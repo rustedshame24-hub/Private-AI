@@ -1,0 +1,84 @@
+# Panduan Step-by-Step Private AI
+
+Folder ini adalah **checklist sekaligus panduan belajar**. Setiap step punya folder sendiri dengan `README.md` yang berisi:
+
+| Bagian | Isi |
+|---|---|
+| **Ringkasan** | Apa yang dilakukan di step ini |
+| **Kenapa step ini perlu?** | Alasan step ini harus dijalankan |
+| **Cara kerjanya** | Konsep di baliknya, supaya kamu paham, bukan hanya menjalankan |
+| **Hands-on** | Perintah manual yang bisa kamu ketik sendiri |
+| **Jalan pintas** | Script yang melakukan hal yang sama secara otomatis (kalau ada) |
+| **Eksperimen** | Percobaan kecil untuk belajar |
+| **Checklist** | Tandai `[x]` kalau sudah selesai |
+| **Troubleshooting** | Solusi kalau ada masalah |
+
+Panduan ini ditulis supaya bisa **diulang dari nol di laptop lain**: ikuti step 01 sampai selesai.
+
+## Arti status
+
+| Simbol | Arti |
+|---|---|
+| ✅ | Selesai |
+| 🔄 | Sedang dikerjakan |
+| ⬜ | Belum dimulai |
+| 👤 | Harus kamu lakukan sendiri (misalnya klik di aplikasi) |
+
+## Phase 1 – Fondasi Infrastruktur
+
+| No | Step | Status | Ringkasan |
+|---|---|---|---|
+| 01 | [Cek lingkungan](step01-environment-check/README.md) | ✅ | Cek OS, CPU, RAM, GPU, disk, dan tools; pilih model AI yang cocok dengan hardware |
+| 02 | [Pindahkan disk Docker ke D:](step02-docker-disk-to-d/README.md) 👤 | ✅ | Supaya image, model AI, dan database tidak memakan ruang C: |
+| 03 | [Setup project](step03-project-setup/README.md) | ✅ | Git, file konfigurasi dasar, versi .NET, file secret `.env` |
+| 04 | [Docker Compose](step04-docker-compose/README.md) | ✅ | Satu file yang mendefinisikan semua service (Ollama, PostgreSQL, Qdrant) |
+| 05 | [Membuat LLM (Ollama + model)](step05-create-llm/README.md) | Setup ✅ · Eksperimen ⬜👤 | Jalankan Ollama dengan GPU, unduh model, dapat jawaban pertama dari AI lokal |
+| 06 | [PostgreSQL](step06-postgres/README.md) | Setup ✅ · Eksperimen ⬜👤 | Database untuk riwayat chat (dipakai di Phase 2) |
+| 07 | [Qdrant](step07-qdrant/README.md) | Setup ✅ · Eksperimen ⬜👤 | Vector database untuk pencarian berdasarkan makna (dipakai di Phase 3) |
+| 08 | [Verifikasi + tes offline](step08-verify-offline/README.md) | Online ✅ 12/12 · Offline ⬜👤 | Pastikan semua jalan, dan buktikan semuanya bekerja tanpa internet |
+
+> **Urutan penting:** step 05–08 menunggu step 02 selesai, supaya unduhan besar (±17 GB) langsung tersimpan di D:.
+>
+> **Laporan akhir Phase 1:** [docs/phase-1-report.md](../docs/phase-1-report.md)
+
+## Phase 2 – 6
+
+Belum dimulai. Step baru (step09, step10, ...) akan ditambahkan di sini setelah phase sebelumnya selesai dan phase berikutnya disetujui.
+
+| Phase | Isi |
+|---|---|
+| 2 | Aplikasi chat AI: backend .NET 10 + frontend Next.js + riwayat chat di PostgreSQL (MVP) |
+| 3 | Knowledge base & RAG: upload dokumen, AI menjawab berdasarkan dokumen |
+| 4 | Source code intelligence: AI memahami repository .NET |
+| 5 | Developer assistant: debugging, unit test, code review |
+| 6 | Keamanan & production readiness |
+
+## Pertanyaan umum
+
+### Bagaimana cara mematikan dan menyalakan semua service?
+
+```powershell
+cd D:\PrivateAi\infrastructure
+docker compose stop      # matikan semua (model & database tetap tersimpan)
+docker compose start     # nyalakan lagi (cepat, tidak butuh internet)
+docker compose ps        # cek status
+```
+
+- Service yang dimatikan manual tetap mati walaupun laptop di-restart.
+- Supaya laptop benar-benar bersih: **Quit Docker Desktop** (klik kanan ikon 🐳 di taskbar).
+- Supaya Docker tidak menyala otomatis saat login: Docker Desktop → Settings → General → hilangkan centang **"Start Docker Desktop when you sign in"**.
+- ⚠️ Menghapus semuanya (model ±7 GB + database ikut hilang): `docker compose down -v`, lalu `docker rmi ollama/ollama:0.40.22 postgres:18.7 qdrant/qdrant:v1.20.4`.
+
+### Apakah nanti butuh internet?
+
+**Tidak, untuk pemakaian sehari-hari.** Internet hanya dibutuhkan **sekali** untuk mengunduh:
+
+- image Docker: Ollama, PostgreSQL, Qdrant (±9.6 GB)
+- model AI (±7.2 GB)
+- paket NuGet/npm saat build pertama (Phase 2)
+
+Setelah itu chat dengan AI, database, dan pencarian semuanya berjalan di laptop. Step 08 membuktikannya dengan tes dalam keadaan Wi-Fi mati.
+
+### Apakah semua data bisa disimpan di D:?
+
+**Ya.** Setelah step 02, semua data Docker (image, model AI, database, vector database) tersimpan di `D:\Docker`. Yang tetap di C: hanya program yang memang sudah terinstall (Docker Desktop, .NET SDK, Node.js, Git) dan ukurannya tidak bertambah. Detailnya ada di step 02.

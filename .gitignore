@@ -1,0 +1,30 @@
+# --- Secrets: never commit ---
+.env
+.env.*
+*.pfx
+*.key
+
+# --- Corporate TLS-inspection CA certificates: org specific, exported per machine ---
+infrastructure/certs/*.pem
+
+# --- Local package caches kept on D: ---
+/.cache/
+
+# --- .NET ---
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# --- Node / Next.js ---
+node_modules/
+.next/
+out/
+
+# --- OS / editors ---
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

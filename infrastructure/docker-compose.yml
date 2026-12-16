@@ -1,0 +1,89 @@
+# Private AI - local infrastructure (Phase 1)
+#
+# Security defaults:
+#   - Every published port is bound to 127.0.0.1: reachable from this computer
+#     only, never from the network.
+#   - Secrets come from infrastructure/.env (git-ignored), never from this file.
+#   - Image versions are pinned in .env; upgrade deliberately, never "latest".
+
+name: privateai
+
+services:
+  ollama:
+    image: ollama/ollama:${OLLAMA_VERSION:?set OLLAMA_VERSION in .env}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+    environment:
+      # How long a model stays in GPU memory after the last request.
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      # Max tokens the model sees at once. Bigger = more GPU memory (KV cache).
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-4096}
+      # Disable Ollama cloud models (inference on ollama.com). Everything must run locally.
+      OLLAMA_NO_CLOUD: "true"
+      # Trust the system CAs plus any corporate TLS-inspection CA in ./certs
+      # (e.g. Cloudflare WARP). An empty ./certs folder changes nothing.
+      SSL_CERT_DIR: /etc/ssl/certs:/usr/local/share/corporate-ca
+    volumes:
+      - ollama-models:/root/.ollama
+      - ./certs:/usr/local/share/corporate-ca:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  postgres:
+    image: postgres:${POSTGRES_VERSION:?set POSTGRES_VERSION in .env}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?set POSTGRES_ADMIN_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
+      POSTGRES_DB: postgres
+      # Read by postgres/init/01-create-app-database.sh on the very first start.
+      APP_DB_NAME: ${APP_DB_NAME:?set APP_DB_NAME in .env}
+      APP_DB_USER: ${APP_DB_USER:?set APP_DB_USER in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    volumes:
+      # PostgreSQL 18+ images store data under /var/lib/postgresql/<major>/docker.
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  qdrant:
+    image: qdrant/qdrant:${QDRANT_VERSION:?set QDRANT_VERSION in .env}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${QDRANT_HTTP_PORT:-6333}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?set QDRANT_API_KEY in .env}
+      # Qdrant sends anonymous usage statistics by default; a private system must not.
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      # The image has no curl/wget; bash's /dev/tcp checks the port accepts connections.
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6333"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  ollama-models:
+  postgres-data:
+  qdrant-data:
