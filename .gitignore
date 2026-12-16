@@ -22,6 +22,10 @@ node_modules/
 .next/
 out/
 
+# --- Claude Code: per-machine settings and tool data ---
+.claude/settings.local.json
+.claude/tools/
+
 # --- OS / editors ---
 Thumbs.db
 .DS_Store

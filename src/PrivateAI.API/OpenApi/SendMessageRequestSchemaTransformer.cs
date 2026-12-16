@@ -1,0 +1,41 @@
+using Microsoft.AspNetCore.OpenApi;
+using Microsoft.OpenApi;
+using PrivateAI.API.Contracts;
+using PrivateAI.Application.Chat;
+
+namespace PrivateAI.API.OpenApi;
+
+/// <summary>
+/// Describes each field of POST /api/chat in Swagger using the real settings, so the allowed
+/// models and the message limit shown there always match appsettings.json.
+/// </summary>
+internal sealed class SendMessageRequestSchemaTransformer(ChatOptions options) : IOpenApiSchemaTransformer
+{
+    public Task TransformAsync(
+        OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
+    {
+        if (context.JsonTypeInfo.Type != typeof(SendMessageRequest))
+        {
+            return Task.CompletedTask;
+        }
+
+        Describe(schema, "conversationId",
+            "Conversation to continue (the conversationId from an earlier 'conversation' event). " +
+            "Leave it out to start a new conversation.");
+        Describe(schema, "message",
+            $"What the user typed. Required, at most {options.MaxMessageLength} characters.");
+        Describe(schema, "model",
+            $"Model that answers. Leave it out for the default ({options.DefaultModel}). " +
+            $"Allowed: {string.Join(", ", options.AllowedModels)}.");
+
+        return Task.CompletedTask;
+    }
+
+    private static void Describe(OpenApiSchema schema, string propertyName, string description)
+    {
+        if (schema.Properties?.TryGetValue(propertyName, out var property) == true && property is OpenApiSchema editable)
+        {
+            editable.Description = description;
+        }
+    }
+}

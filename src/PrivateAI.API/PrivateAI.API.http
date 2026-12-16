@@ -1,0 +1,53 @@
+# Manual API requests. Open in VS Code (REST Client extension), Visual Studio or Rider
+# and click "Send Request" above each request. Start the API first: dotnet run --project src/PrivateAI.API
+# Tip: the chat reply is a stream; these tools show it when it is complete. For live streaming use curl -N.
+
+@baseUrl = http://localhost:5080
+
+### Health check: "Healthy" when Ollama and PostgreSQL are reachable
+GET {{baseUrl}}/health
+
+### Models the user can pick, and the default
+GET {{baseUrl}}/api/models
+
+### Start a new conversation (fast 3B model)
+POST {{baseUrl}}/api/chat
+Content-Type: application/json
+
+{
+  "message": "Halo, nama saya Budi. Jawab singkat saja.",
+  "model": "llama3.2:3b-instruct-q4_K_M"
+}
+
+### Continue it: paste the conversationId from the "conversation" event above
+@conversationId = 00000000-0000-0000-0000-000000000000
+
+POST {{baseUrl}}/api/chat
+Content-Type: application/json
+
+{
+  "conversationId": "{{conversationId}}",
+  "message": "Siapa nama saya?",
+  "model": "llama3.2:3b-instruct-q4_K_M"
+}
+
+### List conversations, most recently updated first
+GET {{baseUrl}}/api/conversations?limit=20
+
+### One conversation with all its messages and stats
+GET {{baseUrl}}/api/conversations/{{conversationId}}
+
+### Delete it
+DELETE {{baseUrl}}/api/conversations/{{conversationId}}
+
+### Rejected: model not in the allowed list (400)
+POST {{baseUrl}}/api/chat
+Content-Type: application/json
+
+{
+  "message": "Halo",
+  "model": "gpt-4"
+}
+
+### OpenAPI description (development only). The readable version: {{baseUrl}}/swagger
+GET {{baseUrl}}/openapi/v1.json

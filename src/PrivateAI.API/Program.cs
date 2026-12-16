@@ -1,0 +1,48 @@
+using PrivateAI.AI;
+using PrivateAI.API;
+using PrivateAI.API.Endpoints;
+using PrivateAI.API.OpenApi;
+using PrivateAI.Infrastructure;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddOpenApi(options =>
+{
+    // Swagger shows a working example and real field descriptions for POST /api/chat.
+    options.AddSchemaTransformer<SendMessageRequestSchemaTransformer>();
+    options.AddOperationTransformer<SendMessageExampleOperationTransformer>();
+});
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+
+builder.Services.AddChatUseCases(builder.Configuration);
+builder.Services.AddChatUiCors(builder.Configuration);
+builder.Services.AddOllamaChatModel(builder.Configuration);
+builder.Services.AddChatDatabase(builder.Configuration);
+builder.Services.AddHealthChecks()
+    .AddOllama()
+    .AddChatDatabase();
+
+var app = builder.Build();
+
+// Errors become RFC 7807 problem details; unexpected ones never leak stack traces.
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseCors();
+
+if (app.Environment.IsDevelopment())
+{
+    // Machine-readable API description, and a page to read and try it: /swagger.
+    app.MapOpenApi();
+    app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "Private AI API v1"));
+
+    // Creates or upgrades the chat tables on start, so a fresh clone works after one `dotnet run`.
+    // Production would apply migrations as a separate, reviewed deployment step instead.
+    await app.Services.MigrateChatDatabaseAsync(app.Lifetime.ApplicationStopping);
+}
+
+app.MapHealthChecks("/health");
+app.MapChatEndpoints();
+app.MapConversationEndpoints();
+
+await app.RunAsync();

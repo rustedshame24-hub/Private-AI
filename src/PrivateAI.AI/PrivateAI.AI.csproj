@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- LLM adapters (Ollama). Implements interfaces declared in Application. -->
+
+  <ItemGroup>
+    <!-- HttpClient factory, options, logging and health checks from the ASP.NET Core shared
+         framework that ships with .NET: no extra NuGet downloads, versions match the runtime. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PrivateAI.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrivateAI.Application\PrivateAI.Application.csproj" />
+  </ItemGroup>
+
+</Project>

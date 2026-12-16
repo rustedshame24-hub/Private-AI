@@ -1,0 +1,27 @@
+namespace PrivateAI.Application.Chat;
+
+/// <summary>
+/// Everything the model needs to write the next reply. Models are stateless, so
+/// <see cref="Messages"/> must contain the whole conversation every time, not just the new question.
+/// </summary>
+public sealed record ChatRequest
+{
+    public ChatRequest(string model, IReadOnlyList<ChatTurn> messages)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(model);
+        ArgumentNullException.ThrowIfNull(messages);
+        if (messages.Count == 0)
+        {
+            throw new ArgumentException("A chat request needs at least one message.", nameof(messages));
+        }
+
+        Model = model;
+        Messages = messages;
+    }
+
+    /// <summary>Model name as known by the model server, for example "llama3.1:8b-instruct-q4_K_M".</summary>
+    public string Model { get; }
+
+    /// <summary>System instructions first, then the conversation, oldest message first.</summary>
+    public IReadOnlyList<ChatTurn> Messages { get; }
+}

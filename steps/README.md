@@ -41,13 +41,26 @@ Panduan ini ditulis supaya bisa **diulang dari nol di laptop lain**: ikuti step 
 >
 > **Laporan akhir Phase 1:** [docs/phase-1-report.md](../docs/phase-1-report.md)
 
-## Phase 2 – 6
+## Phase 2 – Aplikasi Chat AI (MVP)
 
-Belum dimulai. Step baru (step09, step10, ...) akan ditambahkan di sini setelah phase sebelumnya selesai dan phase berikutnya disetujui.
+Backend .NET 10 + frontend Next.js + riwayat chat di PostgreSQL. Dikerjakan di branch git `phase-2-chat`.
+
+| No | Step | Status | Ringkasan |
+|---|---|---|---|
+| 09 | [Kerangka solution .NET](step09-dotnet-solution/README.md) | Setup ✅ · Hands-on ⬜👤 | 5 project Clean Architecture, aturan kualitas dan keamanan, API minimal `/health` |
+| 10 | [Domain: Conversation & Message](step10-domain/README.md) | Setup ✅ · Hands-on ⬜👤 | Inti aplikasi chat dan aturannya, ditulis dengan TDD (26 test, coverage 100%) |
+| 11 | [Adapter Ollama + streaming](step11-ollama-adapter/README.md) | Setup ✅ · Hands-on ⬜👤 | Backend bicara dengan Llama, jawaban mengalir potong demi potong, error yang jelas, `/health` cek Ollama |
+| 12 | [Database riwayat chat](step12-database/README.md) | Setup ✅ · Hands-on ⬜👤 | EF Core + migration ke PostgreSQL, password lewat user-secrets, test dengan PostgreSQL sementara (Testcontainers) |
+| 13 | [Endpoint API chat + Swagger](step13-chat-api/README.md) | Setup ✅ · Hands-on ⬜👤 | `POST /api/chat` (streaming SSE), daftar/lihat/hapus percakapan, pemangkasan riwayat, error rapi, Swagger UI |
+| 14 | [UI chat Next.js](step14-nextjs-ui/README.md) | Setup ✅ · Hands-on ⬜👤 | Chat di browser: riwayat per hari, jawaban mengalir, pilih model, hentikan, hapus, status layanan; CORS di API |
+| 15 | Verifikasi + laporan Phase 2 | ⬜ | Cek kriteria penerimaan, ADR, laporan akhir |
+
+## Phase 3 – 6
+
+Belum dimulai.
 
 | Phase | Isi |
 |---|---|
-| 2 | Aplikasi chat AI: backend .NET 10 + frontend Next.js + riwayat chat di PostgreSQL (MVP) |
 | 3 | Knowledge base & RAG: upload dokumen, AI menjawab berdasarkan dokumen |
 | 4 | Source code intelligence: AI memahami repository .NET |
 | 5 | Developer assistant: debugging, unit test, code review |

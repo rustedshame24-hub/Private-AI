@@ -1,0 +1,231 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { ApiError, createChatApi } from "./chat-api.ts";
+import type { ChatStreamEvent } from "./api-types.ts";
+
+const BaseUrl = "http://api.test";
+
+interface Call {
+  url: string;
+  method: string;
+  body: string | null;
+  contentType: string | null;
+}
+
+function fakeFetch(respond: () => Response | Promise<Response>) {
+  const calls: Call[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const headers = new Headers(init?.headers);
+    calls.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      body: typeof init?.body === "string" ? init.body : null,
+      contentType: headers.get("Content-Type"),
+    });
+    return respond();
+  };
+  return { calls, fetchImpl };
+}
+
+function json(body: unknown, status = 200, contentType = "application/json") {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": contentType } });
+}
+
+/** A text/event-stream body delivered in the given byte-level pieces. */
+function eventStream(text: string, cuts: number[] = []) {
+  const bytes = new TextEncoder().encode(text);
+  const bounds = [0, ...cuts, bytes.length];
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let i = 0; i < bounds.length - 1; i++) {
+        controller.enqueue(bytes.slice(bounds[i], bounds[i + 1]));
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}
+
+const doneMessage = {
+  id: "m2",
+  role: "assistant",
+  content: "Halo Budi 👋",
+  model: "llama3.2:3b",
+  createdAt: "2026-12-17T01:00:00Z",
+  stats: { promptTokens: 86, completionTokens: 4, durationSeconds: 0.2, tokensPerSecond: 20 },
+};
+
+const fullStream =
+  'event: conversation\ndata: {"conversationId":"c1","title":"Halo","userMessageId":"m1","model":"llama3.2:3b"}\n\n' +
+  'event: delta\ndata: {"text":"Halo "}\n\n' +
+  'event: delta\ndata: {"text":"Budi 👋"}\n\n' +
+  `event: done\ndata: ${JSON.stringify(doneMessage)}\n\n`;
+
+describe("createChatApi reads", () => {
+  it("gets the models", async () => {
+    const { calls, fetchImpl } = fakeFetch(() => json({ defaultModel: "a", allowedModels: ["a", "b"] }));
+
+    const models = await createChatApi(BaseUrl, fetchImpl).getModels();
+
+    assert.deepEqual(models, { defaultModel: "a", allowedModels: ["a", "b"] });
+    assert.equal(calls[0].url, "http://api.test/api/models");
+  });
+
+  it("lists the conversations", async () => {
+    const { calls, fetchImpl } = fakeFetch(() => json([]));
+
+    await createChatApi(BaseUrl, fetchImpl).listConversations();
+
+    assert.equal(calls[0].url, "http://api.test/api/conversations");
+  });
+
+  it("gets one conversation, escaping the id", async () => {
+    const { calls, fetchImpl } = fakeFetch(() => json({ id: "a/b", messages: [] }));
+
+    await createChatApi(BaseUrl, fetchImpl).getConversation("a/b");
+
+    assert.equal(calls[0].url, "http://api.test/api/conversations/a%2Fb");
+  });
+
+  it("deletes a conversation", async () => {
+    const { calls, fetchImpl } = fakeFetch(() => new Response(null, { status: 204 }));
+
+    await createChatApi(BaseUrl, fetchImpl).deleteConversation("c1");
+
+    assert.equal(calls[0].method, "DELETE");
+    assert.equal(calls[0].url, "http://api.test/api/conversations/c1");
+  });
+
+  it("reads the health status, also when it is unhealthy (503)", async () => {
+    const { calls, fetchImpl } = fakeFetch(() => new Response("Unhealthy", { status: 503 }));
+
+    const health = await createChatApi(BaseUrl, fetchImpl).getHealth();
+
+    assert.equal(health, "Unhealthy");
+    assert.equal(calls[0].url, "http://api.test/health");
+  });
+});
+
+describe("createChatApi errors", () => {
+  it("turns problem details into an ApiError with status, code and detail", async () => {
+    const problem = { status: 503, title: "The AI model is not available", detail: "Ollama is down", code: "Unavailable" };
+    const { fetchImpl } = fakeFetch(() => json(problem, 503, "application/problem+json"));
+
+    const error = await createChatApi(BaseUrl, fetchImpl).getModels().catch((e: unknown) => e);
+
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.status, 503);
+    assert.equal(error.code, "Unavailable");
+    assert.equal(error.detail, "Ollama is down");
+    assert.equal(error.message, "The AI model is not available");
+  });
+
+  it("keeps the field errors of a validation problem", async () => {
+    const problem = { status: 400, title: "One or more validation errors occurred.", errors: { model: ["Model 'x' is not allowed."] } };
+    const { fetchImpl } = fakeFetch(() => json(problem, 400, "application/problem+json"));
+
+    const error = await createChatApi(BaseUrl, fetchImpl).listConversations().catch((e: unknown) => e);
+
+    assert.ok(error instanceof ApiError);
+    assert.deepEqual(error.fieldErrors, { model: ["Model 'x' is not allowed."] });
+  });
+
+  it("still gives an ApiError when the error body is not JSON", async () => {
+    const { fetchImpl } = fakeFetch(() => new Response("oops", { status: 500 }));
+
+    const error = await createChatApi(BaseUrl, fetchImpl).getModels().catch((e: unknown) => e);
+
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.status, 500);
+    assert.equal(error.code, null);
+  });
+
+  it("reports an unreachable API as status 0", async () => {
+    const fetchImpl: typeof fetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+
+    const error = await createChatApi(BaseUrl, fetchImpl).getHealth().catch((e: unknown) => e);
+
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.status, 0);
+  });
+
+  it("lets a cancellation through unchanged", async () => {
+    const abort = new DOMException("The operation was aborted.", "AbortError");
+    const fetchImpl: typeof fetch = async () => {
+      throw abort;
+    };
+
+    const error = await createChatApi(BaseUrl, fetchImpl).getModels().catch((e: unknown) => e);
+
+    assert.equal(error, abort);
+  });
+});
+
+describe("createChatApi sendMessage", () => {
+  it("posts the message as JSON", async () => {
+    const { calls, fetchImpl } = fakeFetch(() => eventStream(fullStream));
+
+    await createChatApi(BaseUrl, fetchImpl).sendMessage({ message: "Halo", model: "llama3.2:3b" }, () => {});
+
+    assert.equal(calls[0].method, "POST");
+    assert.equal(calls[0].url, "http://api.test/api/chat");
+    assert.equal(calls[0].contentType, "application/json");
+    assert.deepEqual(JSON.parse(calls[0].body ?? ""), { message: "Halo", model: "llama3.2:3b" });
+  });
+
+  it("hands out the stream events in order, however the bytes are split", async () => {
+    // Cuts fall mid-line and inside the 4-byte emoji, as real network chunks can.
+    const emojiStart = new TextEncoder().encode(fullStream.slice(0, fullStream.indexOf("👋"))).length;
+    const { fetchImpl } = fakeFetch(() => eventStream(fullStream, [7, 60, 61, emojiStart + 2, emojiStart + 3]));
+    const events: ChatStreamEvent[] = [];
+
+    await createChatApi(BaseUrl, fetchImpl).sendMessage({ message: "Halo" }, (event) => events.push(event));
+
+    assert.deepEqual(events, [
+      { type: "conversation", conversationId: "c1", title: "Halo", userMessageId: "m1", model: "llama3.2:3b" },
+      { type: "delta", text: "Halo " },
+      { type: "delta", text: "Budi 👋" },
+      { type: "done", message: doneMessage },
+    ]);
+  });
+
+  it("hands out an error event and ignores unknown events", async () => {
+    const text =
+      'event: conversation\ndata: {"conversationId":"c1","title":"t","userMessageId":"m1","model":"m"}\n\n' +
+      'event: ping\ndata: {}\n\n' +
+      'event: error\ndata: {"code":"Failed","message":"model crashed"}\n\n';
+    const { fetchImpl } = fakeFetch(() => eventStream(text));
+    const events: ChatStreamEvent[] = [];
+
+    await createChatApi(BaseUrl, fetchImpl).sendMessage({ message: "x" }, (event) => events.push(event));
+
+    assert.deepEqual(events.map((event) => event.type), ["conversation", "error"]);
+    assert.deepEqual(events[1], { type: "error", code: "Failed", message: "model crashed" });
+  });
+
+  it("throws the problem when the reply cannot start", async () => {
+    const problem = { status: 503, title: "The AI model is not available", code: "ModelNotFound" };
+    const { fetchImpl } = fakeFetch(() => json(problem, 503, "application/problem+json"));
+    const events: ChatStreamEvent[] = [];
+
+    const error = await createChatApi(BaseUrl, fetchImpl)
+      .sendMessage({ message: "x" }, (event) => events.push(event))
+      .catch((e: unknown) => e);
+
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.code, "ModelNotFound");
+    assert.deepEqual(events, []);
+  });
+
+  it("throws when the stream stops before the reply is done", async () => {
+    const text = 'event: conversation\ndata: {"conversationId":"c1","title":"t","userMessageId":"m1","model":"m"}\n\nevent: delta\ndata: {"text":"Hal"}\n\n';
+    const { fetchImpl } = fakeFetch(() => eventStream(text));
+
+    const error = await createChatApi(BaseUrl, fetchImpl).sendMessage({ message: "x" }, () => {}).catch((e: unknown) => e);
+
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.code, "StreamEnded");
+  });
+});

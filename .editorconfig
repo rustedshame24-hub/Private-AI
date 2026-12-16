@@ -13,3 +13,21 @@ indent_size = 2
 [*.md]
 indent_size = 2
 trim_trailing_whitespace = false
+
+[*.{csproj,props,targets,xml,config}]
+indent_size = 2
+
+[*.cs]
+# Prefer file-scoped namespaces and 'var' where the type is obvious.
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_style_var_when_type_is_apparent = true:suggestion
+
+[src/**/Migrations/**.cs]
+# Written by `dotnet ef migrations add`; analyzers and style rules skip generated code.
+generated_code = true
+
+[tests/**.cs]
+# Test names use underscores for readability: Method_condition_expected_result.
+dotnet_diagnostic.CA1707.severity = none
+# Performance hint (use concrete types); irrelevant in tests and makes helpers awkward.
+dotnet_diagnostic.CA1859.severity = none

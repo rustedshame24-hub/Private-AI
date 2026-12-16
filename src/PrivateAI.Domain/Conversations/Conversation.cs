@@ -1,0 +1,80 @@
+namespace PrivateAI.Domain.Conversations;
+
+/// <summary>
+/// A chat between the user and the model. This is the aggregate root: messages are only
+/// added through it, so its rules (who may speak next, ordering, timestamps) always hold.
+/// </summary>
+public sealed class Conversation
+{
+    /// <summary>Longest title shown in the conversation list, including the ellipsis.</summary>
+    public const int MaxTitleLength = 60;
+
+    private readonly List<Message> _messages = [];
+
+    private Conversation(Guid id, string title, DateTimeOffset createdAt)
+    {
+        Id = id;
+        Title = title;
+        CreatedAt = createdAt;
+        UpdatedAt = createdAt;
+    }
+
+    public Guid Id { get; private set; }
+
+    public string Title { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    /// <summary>Time of the latest message; the conversation list is sorted by it.</summary>
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    public IReadOnlyList<Message> Messages => _messages.AsReadOnly();
+
+    /// <summary>Starts a conversation with the user's first message, which also becomes its title.</summary>
+    /// <param name="firstUserMessage">What the user typed; must not be blank.</param>
+    /// <param name="now">Current time, passed in so the domain never reads the clock itself.</param>
+    public static Conversation Start(string firstUserMessage, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(firstUserMessage);
+
+        var conversation = new Conversation(
+            Guid.CreateVersion7(now),
+            ConversationTitle.FromFirstMessage(firstUserMessage, MaxTitleLength),
+            now);
+        conversation.AddUserMessage(firstUserMessage, now);
+        return conversation;
+    }
+
+    /// <summary>Adds a user message. Allowed at any time, including right after another user message
+    /// (the user retrying after the model failed to answer).</summary>
+    public Message AddUserMessage(string content, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(content);
+
+        return Append(MessageRole.User, content, model: null, stats: null, now);
+    }
+
+    /// <summary>Records the model's reply. A reply always answers the latest user message.</summary>
+    /// <exception cref="InvalidOperationException">The latest message is already a reply.</exception>
+    public Message AddAssistantMessage(string content, string model, GenerationStats stats, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(content);
+        ArgumentException.ThrowIfNullOrWhiteSpace(model);
+        ArgumentNullException.ThrowIfNull(stats);
+
+        if (_messages[^1].Role != MessageRole.User)
+        {
+            throw new InvalidOperationException("The model can only reply to a user message.");
+        }
+
+        return Append(MessageRole.Assistant, content, model, stats, now);
+    }
+
+    private Message Append(MessageRole role, string content, string? model, GenerationStats? stats, DateTimeOffset now)
+    {
+        var message = new Message(Id, _messages.Count, role, content, model, stats, now);
+        _messages.Add(message);
+        UpdatedAt = now;
+        return message;
+    }
+}

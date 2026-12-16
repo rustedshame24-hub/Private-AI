@@ -1,0 +1,33 @@
+# Private AI – UI chat (Next.js)
+
+Tampilan chat Private AI di browser. Halaman ini memanggil API .NET (`src/PrivateAI.API`) langsung dari browser, dan tidak menyimpan data sendiri.
+
+Panduan lengkap (cara kerja, hands-on, troubleshooting): [`steps/step14-nextjs-ui/README.md`](../../steps/step14-nextjs-ui/README.md).
+
+## Menjalankan
+
+```powershell
+$env:npm_config_cache = "D:\PrivateAi\.cache\npm"   # cache npm tetap di D:
+$env:NEXT_TELEMETRY_DISABLED = "1"
+npm ci
+npm run dev          # http://localhost:3000 (API harus jalan di http://localhost:5080)
+```
+
+Kalau alamat API berbeda: `$env:NEXT_PUBLIC_API_BASE_URL = "http://localhost:PORT"` sebelum `npm run dev` atau `npm run build`.
+
+## Perintah
+
+| Perintah | Fungsi |
+|---|---|
+| `npm run dev` | Dev server dengan hot reload |
+| `npm test` | Tes logika (`node --test`, butuh Node ≥ 22.18) |
+| `npm run typecheck` | Cek tipe TypeScript |
+| `npm run lint` | ESLint |
+| `npm run build` | Build produksi |
+
+## Struktur
+
+- `src/lib/`: logika tanpa React (parser SSE, klien API, reducer chat, pesan error, format), semuanya dengan tes `*.test.ts`.
+- `src/components/`: komponen tampilan. `ChatApp` memegang state, komponen lain hanya menampilkan.
+- `src/hooks/`: cek status layanan (`/health`).
+- `src/app/`: halaman, layout, dan tema (`globals.css`).
