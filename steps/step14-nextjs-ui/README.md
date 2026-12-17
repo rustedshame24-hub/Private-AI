@@ -98,6 +98,7 @@ Jawaban AI bisa berisi `<script>` atau `<img onerror=…>`, entah karena diminta
 
 - Template bawaan Next.js memakai `next/font/google`, yang **mengunduh font dari Google saat build**. Itu sudah dihapus. Sebagai gantinya dipakai font bawaan Windows: **Bahnschrift** untuk judul dan angka, **Segoe UI** untuk teks. Tidak ada request keluar, jadi UI tetap jalan offline.
 - Telemetri Next.js dimatikan (`npx next telemetry disable`).
+- `npm run dev` menjalankan `next dev --hostname localhost`. Tanpa opsi ini, dev server bisa dibuka dari perangkat lain di jaringan yang sama (ditambahkan di step 15).
 - Pengingat **security upgrade** Next.js tetap aktif, karena memperingatkan kalau versi yang terpasang punya celah keamanan. Pengingat ini menulis file `AGENTS.md` kecil yang diabaikan git.
 
 ### Desain
@@ -111,7 +112,7 @@ Jawaban AI bisa berisi `<script>` atau `<img onerror=…>`, entah karena diminta
 
 1. Kalau Ollama mati **sebelum** jawaban dimulai (503) pada **percakapan baru**, pertanyaannya sudah tersimpan tetapi UI tidak menerima id percakapannya. Percakapan itu baru muncul di sidebar setelah daftar disegarkan. Ini terjadi karena API sengaja menunggu kata pertama dari model sebelum menjawab 200 (lihat step 13).
 2. Pilihan model kembali ke default setelah halaman di-refresh.
-3. Belum ada login (Phase 6). Siapa pun yang bisa membuka `localhost:3000` di laptop ini bisa membaca riwayat.
+3. Belum ada login (Phase 6). Siapa pun yang bisa memakai laptop ini dan membuka `localhost:3000` bisa membaca riwayat.
 4. Jawaban masih teks biasa, belum markdown dan belum ada highlight kode.
 5. Komponen React belum dites otomatis karena butuh paket tambahan (jsdom/testing-library). Logikanya dites oleh 58 tes. Tampilannya diuji end-to-end di Edge headless dan lewat screenshot.
 6. Model 3B kadang salah paham system prompt "*without internet access*", lalu menolak pertanyaan pengetahuan umum ("saya tidak memiliki akses internet"). Lihat Eksperimen 6.
@@ -326,7 +327,8 @@ Tekan **F12**, lalu **Ctrl+Shift+M** (device toolbar) dan pilih ukuran HP. Untuk
 | Gejala | Penyebab / solusi |
 |---|---|
 | Status "API tidak bisa dihubungi" | API belum jalan (Terminal 1), atau berjalan di port lain. Kalau port-nya beda, jalankan UI dengan `$env:NEXT_PUBLIC_API_BASE_URL="http://localhost:PORT"; npm run dev`. |
-| Console: "*blocked by CORS policy*" | UI dibuka dari origin yang tidak terdaftar, **termasuk `http://127.0.0.1:3000`** (bagi browser, itu beda dengan `localhost`). Buka lewat `http://localhost:3000`, atau tambahkan origin-nya ke `Cors:AllowedOrigins`. |
+| Console: "*blocked by CORS policy*" | UI dibuka dari origin yang tidak terdaftar (bagi browser, `127.0.0.1` beda dengan `localhost`). Buka lewat `http://localhost:3000`, atau tambahkan origin-nya ke `Cors:AllowedOrigins`. |
+| `http://127.0.0.1:3000` tidak bisa dibuka sama sekali | Sejak step 15, dev server hanya mendengar di `localhost` (di Windows biasanya `[::1]`). Pakai `http://localhost:3000`. |
 | Banner "Ollama tidak menjawab" | `cd D:\PrivateAi\infrastructure; docker compose ps`, lalu `docker compose start ollama` |
 | Banner "Model ini belum terpasang" | Jalankan perintah `ollama pull …` yang tertulis di bawah banner (lewat `docker compose exec ollama …`) |
 | Jawaban pertama lama sekali | Model sedang dimuat ke GPU, atau Ollama menukar 3B ↔ 8B. Ini normal untuk pesan pertama. Kalau semua jawaban lambat, lihat "Temuan penting" di step 13. |

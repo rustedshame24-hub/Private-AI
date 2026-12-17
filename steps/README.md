@@ -53,7 +53,9 @@ Backend .NET 10 + frontend Next.js + riwayat chat di PostgreSQL. Dikerjakan di b
 | 12 | [Database riwayat chat](step12-database/README.md) | Setup ✅ · Hands-on ⬜👤 | EF Core + migration ke PostgreSQL, password lewat user-secrets, test dengan PostgreSQL sementara (Testcontainers) |
 | 13 | [Endpoint API chat + Swagger](step13-chat-api/README.md) | Setup ✅ · Hands-on ⬜👤 | `POST /api/chat` (streaming SSE), daftar/lihat/hapus percakapan, pemangkasan riwayat, error rapi, Swagger UI |
 | 14 | [UI chat Next.js](step14-nextjs-ui/README.md) | Setup ✅ · Hands-on ⬜👤 | Chat di browser: riwayat per hari, jawaban mengalir, pilih model, hentikan, hapus, status layanan; CORS di API |
-| 15 | Verifikasi + laporan Phase 2 | ⬜ | Cek kriteria penerimaan, ADR, laporan akhir |
+| 15 | [Verifikasi + laporan Phase 2](step15-verify-phase2/README.md) | Verifikasi ✅ 9/9 · Hands-on ⬜👤 | Script verifikasi live (termasuk restart API), semua test + coverage, audit paket, ADR 0004–0010, laporan akhir |
+
+> **Laporan akhir Phase 2:** [docs/phase-2-report.md](../docs/phase-2-report.md) (disetujui 2026-12-17).
 
 ## Phase 3 – 6
 

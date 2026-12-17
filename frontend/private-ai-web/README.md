@@ -19,7 +19,7 @@ Kalau alamat API berbeda: `$env:NEXT_PUBLIC_API_BASE_URL = "http://localhost:POR
 
 | Perintah | Fungsi |
 |---|---|
-| `npm run dev` | Dev server dengan hot reload |
+| `npm run dev` | Dev server dengan hot reload, hanya bisa dibuka dari laptop ini (`--hostname localhost`) |
 | `npm test` | Tes logika (`node --test`, butuh Node ≥ 22.18) |
 | `npm run typecheck` | Cek tipe TypeScript |
 | `npm run lint` | ESLint |
