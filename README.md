@@ -11,7 +11,7 @@ Asisten AI pribadi yang berjalan **sepenuhnya di komputer sendiri**. Model AI, d
 |---|---|
 | 1. Fondasi infrastruktur | ✅ Selesai ([laporan](docs/phase-1-report.md)) |
 | 2. Aplikasi chat AI (MVP) | ✅ Selesai dan terverifikasi, disetujui 2026-12-17 ([laporan](docs/phase-2-report.md)) |
-| 3. Knowledge base & RAG | 🔄 Sedang dikerjakan di branch `phase-3-rag` (step 16 dari 16–22 selesai) |
+| 3. Knowledge base & RAG | 🔄 Sedang dikerjakan di branch `phase-3-rag` (step 16–18 dari 16–22 selesai) |
 | 4–6. Source code, developer assistant, keamanan | ⬜ Belum dimulai |
 
 ## Komponen
@@ -52,10 +52,10 @@ Kalau baru pertama kali, ikuti **[steps/README.md](steps/README.md)** step demi 
 ```text
 PrivateAi/
 ├── infrastructure/          docker-compose.yml, env.template, script init PostgreSQL
-├── scripts/                 init-env, pull-models, verify-infra, set-api-secrets, verify-chat, coverage-summary
+├── scripts/                 init-env, pull-models, verify-infra, set-api-secrets, verify-chat, coverage-summary, pdf-text
 ├── steps/                   panduan + checklist per step (mulai di sini)
 ├── docs/                    referensi infrastruktur, ADR (catatan keputusan arsitektur), laporan per phase
-├── src/                     backend .NET 10: Domain, Application, Infrastructure, AI, API
+├── src/                     backend .NET 10: Domain, Application, Infrastructure, AI, RAG, API
 ├── tests/                   unit test + integration test (.NET)
 ├── frontend/private-ai-web/ UI chat Next.js
 └── PRIVATE_AI_PROJECT_PLAN.md

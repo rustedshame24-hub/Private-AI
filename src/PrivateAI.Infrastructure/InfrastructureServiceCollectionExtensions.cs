@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using PrivateAI.Application.Conversations;
+using PrivateAI.Application.Knowledge;
 using PrivateAI.Infrastructure.Persistence;
 
 namespace PrivateAI.Infrastructure;
@@ -15,7 +16,8 @@ public static class InfrastructureServiceCollectionExtensions
     private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// Registers the chat database (EF Core + PostgreSQL) and <see cref="IConversationRepository"/>.
+    /// Registers the application database (EF Core + PostgreSQL), <see cref="IConversationRepository"/>
+    /// and <see cref="IKnowledgeDocumentRepository"/>.
     /// A missing connection string stops the application at startup with instructions.
     /// </summary>
     public static IServiceCollection AddChatDatabase(this IServiceCollection services, IConfiguration configuration)
@@ -33,6 +35,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddDbContext<ChatDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<IConversationRepository, ConversationRepository>();
+        services.AddScoped<IKnowledgeDocumentRepository, KnowledgeDocumentRepository>();
         return services;
     }
 

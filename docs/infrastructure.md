@@ -18,7 +18,7 @@ Versi dan setting ada di `infrastructure/.env` (template-nya: `infrastructure/en
 |---|---|---|---|
 | `OLLAMA_CHAT_MODEL` | `llama3.1:8b-instruct-q4_K_M` | ±4.9 GB | Model utama |
 | `OLLAMA_FAST_MODEL` | `llama3.2:3b-instruct-q4_K_M` | ±2.0 GB | Model cepat / pembanding |
-| `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text:v1.5` | ±0.3 GB | Mengubah teks menjadi vector (768 dimensi) |
+| `OLLAMA_EMBEDDING_MODEL` | `bge-m3:567m` | ±1.2 GB | Mengubah teks menjadi vector (1024 dimensi). Berjalan di CPU ([ADR-0011](adr/0011-embedding-model-bge-m3-on-cpu.md)); sebelum step 18: `nomic-embed-text:v1.5` |
 
 Alasan pemilihannya: [ADR-0002](adr/0002-model-selection.md).
 

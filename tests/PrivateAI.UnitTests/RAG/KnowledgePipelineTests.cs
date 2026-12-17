@@ -1,0 +1,84 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using PrivateAI.Application.Knowledge;
+using PrivateAI.Domain.Knowledge;
+using PrivateAI.RAG.Chunking;
+using PrivateAI.RAG.Extraction;
+using PrivateAI.UnitTests.Application;
+using PrivateAI.UnitTests.Application.Knowledge;
+
+namespace PrivateAI.UnitTests.RAG;
+
+/// <summary>
+/// The real readers and chunker behind the step 16 use cases: proves the pieces fit together.
+/// Only storage, embedding and the index are fakes (they get real adapters in step 18).
+/// </summary>
+public sealed class KnowledgePipelineTests
+{
+    private readonly InMemoryKnowledgeDocumentRepository _repository = new();
+    private readonly InMemoryKnowledgeIndex _index = new();
+    private readonly RecordingProcessingScheduler _scheduler = new();
+    private readonly FixedTimeProvider _clock = new(new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
+    private readonly KnowledgeOptions _options = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Uploaded_pdf_ends_up_as_indexed_chunks_that_cite_their_pages()
+    {
+        var pdf = TestFiles.Pdf(
+            ["SOP Ganti Mold", "1. Matikan heater dan tunggu 15 menit."],
+            [],
+            ["Checklist akhir: kencangkan semua baut."]);
+
+        var accepted = Assert.IsType<DocumentAccepted>(await UploadAsync("sop-mold.pdf", pdf)).Document;
+        var processed = await ProcessAsync(accepted.Id);
+
+        Assert.Equal(new DocumentIndexed(accepted.Id, 2), processed);
+        Assert.Equal([1, 3], _index.Chunks.Select(chunk => chunk.PageNumber)); // the empty page 2 was dropped at upload
+        Assert.Contains("Matikan heater", _index.Chunks[0].Text, StringComparison.Ordinal);
+        Assert.Contains("kencangkan semua baut", _index.Chunks[1].Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Uploaded_markdown_is_chunked_by_its_headings()
+    {
+        var markdown = "# Persiapan\n\nSiapkan kunci torsi.\n\n# Pelaksanaan\n\nLepas mold lama."u8.ToArray();
+
+        var accepted = Assert.IsType<DocumentAccepted>(await UploadAsync("panduan.md", markdown)).Document;
+        await ProcessAsync(accepted.Id);
+
+        Assert.Equal(
+            ["# Persiapan\n\nSiapkan kunci torsi.", "# Pelaksanaan\n\nLepas mold lama."],
+            _index.Chunks.Select(chunk => chunk.Text));
+    }
+
+    [Fact]
+    public async Task Scanned_pdf_without_any_text_is_rejected_at_upload()
+    {
+        var outcome = await UploadAsync("scan.pdf", TestFiles.Pdf([], []));
+
+        Assert.Contains("scanned", Assert.IsType<UnreadableDocument>(outcome).Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(_repository.Documents);
+    }
+
+    [Fact]
+    public async Task Text_file_renamed_to_pdf_is_rejected_at_upload()
+    {
+        var outcome = await UploadAsync("laporan.pdf", "hanya teks"u8.ToArray());
+
+        Assert.Contains("not a PDF", Assert.IsType<UnreadableDocument>(outcome).Reason, StringComparison.Ordinal);
+    }
+
+    private Task<UploadDocumentOutcome> UploadAsync(string fileName, byte[] content)
+    {
+        var extractor = new DocumentTextExtractor(
+            [new PdfTextReader(), new WordTextReader(), new PlainTextReader()], NullLogger<DocumentTextExtractor>.Instance);
+        return new UploadDocumentHandler(_repository, extractor, _scheduler, _options, _clock)
+            .UploadAsync(new UploadDocumentCommand(fileName, new MemoryStream(content)), Ct);
+    }
+
+    private Task<ProcessDocumentOutcome> ProcessAsync(Guid documentId) =>
+        new ProcessDocumentHandler(
+                _repository, new TextChunker(new TextChunkerOptions()), new FakeTextEmbedder(), _index, _options, _clock)
+            .ProcessAsync(documentId, Ct);
+}

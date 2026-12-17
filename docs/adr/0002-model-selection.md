@@ -1,6 +1,6 @@
 # ADR-0002: Pemilihan model AI untuk GPU 6 GB
 
-- **Status:** Diterima
+- **Status:** Diterima. Baris *Embedding* digantikan oleh [ADR-0011](0011-embedding-model-bge-m3-on-cpu.md) (bge-m3 di CPU, 2026-12-17)
 - **Tanggal:** 2026-12-16
 
 ## Konteks

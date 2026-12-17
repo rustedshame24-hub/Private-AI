@@ -54,6 +54,8 @@ Setiap request berdiri sendiri. Supaya AI "ingat" percakapan, **aplikasi** harus
 
 `nomic-embed-text` tidak menulis jawaban. Model ini mengubah teks menjadi **768 angka** (vector) yang mewakili maknanya. Kalimat dengan makna mirip menghasilkan vector yang berdekatan. Dipakai untuk pencarian di Phase 3.
 
+> **Pembaruan step 18:** knowledge base Phase 3 memakai **`bge-m3:567m`** (1024 angka, berjalan di CPU), karena untuk bahasa Indonesia hasil pencariannya jauh lebih tepat (100% vs 70% di peringkat 1). `nomic-embed-text` tetap dipakai sebagai pembanding. Alasannya: [ADR-0011](../../docs/adr/0011-embedding-model-bge-m3-on-cpu.md).
+
 ## Hands-on
 
 ```powershell
@@ -73,11 +75,12 @@ docker compose logs ollama | Select-String -Pattern "inference compute"
 # 3b. Pastikan cloud models mati (harus OLLAMA_NO_CLOUD:true)
 docker compose logs ollama | Select-String -Pattern "OLLAMA_NO_CLOUD:\w+" -AllMatches | ForEach-Object { $_.Matches.Value } | Select-Object -Last 1
 
-# 4. Unduh model (sekali saja, butuh internet, total ±7.2 GB)
+# 4. Unduh model (sekali saja, butuh internet, total ±8.4 GB termasuk bge-m3)
 #    ⚠️ Di jaringan kantor (Cloudflare WARP / proxy)? Kerjakan dulu bagian "Jaringan kantor" di bawah.
 docker compose exec ollama ollama pull llama3.2:3b-instruct-q4_K_M
 docker compose exec ollama ollama pull llama3.1:8b-instruct-q4_K_M
 docker compose exec ollama ollama pull nomic-embed-text:v1.5
+docker compose exec ollama ollama pull bge-m3:567m   # model embedding Phase 3 (step 18), +1.2 GB
 
 # 5. Lihat model yang sudah terpasang
 docker compose exec ollama ollama list

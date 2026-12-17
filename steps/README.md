@@ -64,8 +64,8 @@ Upload dokumen (PDF, TXT, Markdown, DOCX), lalu AI menjawab berdasarkan isinya d
 | No | Step | Status | Ringkasan |
 |---|---|---|---|
 | 16 | [Domain & use case knowledge base](step16-knowledge-use-cases/README.md) | Setup ✅ · Hands-on ⬜👤 | Dokumen + status Diproses/Siap/Gagal, use case upload/proses/cari/hapus, 6 port; TDD, 94 test baru, tanpa library baru |
-| 17 | Ekstraksi teks + chunking | ⬜ | Baca PDF/DOCX/TXT/MD (cek isi file, bukan nama), potong menjadi chunk |
-| 18 | Embedding + Qdrant + tabel PostgreSQL | ⬜ | Adapter embedding Ollama, adapter Qdrant, tabel dokumen; uji kualitas pencarian bahasa Indonesia |
+| 17 | [Ekstraksi teks + chunking](step17-text-extraction-chunking/README.md) | Setup ✅ · Hands-on ⬜👤 | Project `PrivateAI.RAG`: baca PDF/DOCX/TXT/MD (cek isi file, perlindungan zip bomb), potong menjadi chunk ±375 token per halaman/judul; 55 test baru |
+| 18 | [Embedding + Qdrant + tabel PostgreSQL](step18-embedding-qdrant-storage/README.md) | Setup ✅ · Keputusan model ✅ · Hands-on ⬜👤 | Adapter embedding Ollama, adapter Qdrant, tabel `knowledge_documents`; uji kualitas bahasa Indonesia: bge-m3 100% vs nomic 70% di peringkat 1, bge-m3 dijalankan di CPU supaya tidak berebut GPU dengan Llama (ADR-0011); 61 test baru |
 | 19 | Endpoint knowledge + proses latar belakang | ⬜ | `POST /api/knowledge/upload`, daftar, hapus, cari; antrean proses; perlindungan CSRF |
 | 20 | RAG di chat | ⬜ | Jawaban berdasarkan dokumen, kutipan bernomor, event `sources`, "tidak ditemukan di dokumen" |
 | 21 | UI Pengetahuan | ⬜ | Halaman dokumen + sumber di bawah jawaban |

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using PrivateAI.AI.Ollama;
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Knowledge;
 
 namespace PrivateAI.AI;
 
@@ -23,20 +24,46 @@ public static class AiServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        AddOllamaOptions(services, configuration);
+        services.AddHttpClient(OllamaHttpClientName, ConfigureOllamaClient)
+            .AddTypedClient<IChatModel, OllamaChatModel>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers <see cref="ITextEmbedder"/> backed by an Ollama embedding model, configured from the
+    /// "Ollama" (address, timeout) and "Embedding" (model, prefixes) sections. Validated at startup.
+    /// </summary>
+    public static IServiceCollection AddOllamaTextEmbedder(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        AddOllamaOptions(services, configuration);
+        services.AddOptions<EmbeddingOptions>()
+            .Bind(configuration.GetSection(EmbeddingOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // The adapter receives the plain settings object, like the use cases do.
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<EmbeddingOptions>>().Value);
+        services.AddHttpClient<ITextEmbedder, OllamaTextEmbedder>(ConfigureOllamaClient);
+
+        return services;
+    }
+
+    private static void AddOllamaOptions(IServiceCollection services, IConfiguration configuration) =>
         services.AddOptions<OllamaOptions>()
             .Bind(configuration.GetSection(OllamaOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        services.AddHttpClient(OllamaHttpClientName, static (serviceProvider, client) =>
-            {
-                var options = serviceProvider.GetRequiredService<IOptions<OllamaOptions>>().Value;
-                client.BaseAddress = options.BaseUrl;
-                client.Timeout = options.RequestTimeout;
-            })
-            .AddTypedClient<IChatModel, OllamaChatModel>();
-
-        return services;
+    private static void ConfigureOllamaClient(IServiceProvider serviceProvider, HttpClient client)
+    {
+        var options = serviceProvider.GetRequiredService<IOptions<OllamaOptions>>().Value;
+        client.BaseAddress = options.BaseUrl;
+        client.Timeout = options.RequestTimeout;
     }
 
     /// <summary>Adds an "ollama" entry to GET /health that turns unhealthy when Ollama does not answer.</summary>
