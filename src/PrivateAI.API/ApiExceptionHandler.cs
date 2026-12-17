@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using PrivateAI.Application.Chat;
 using PrivateAI.Application.Conversations;
+using PrivateAI.Application.Knowledge;
 
 namespace PrivateAI.API;
 
@@ -23,6 +24,16 @@ internal sealed partial class ApiExceptionHandler(
                 Problem(StatusCodes.Status502BadGateway, "The AI model failed", model.Message, model.Error.ToString()),
             ConversationConflictException conflict =>
                 Problem(StatusCodes.Status409Conflict, "The conversation was changed by another request", conflict.Message, "Conflict"),
+            EmbeddingModelException { Error: EmbeddingModelError.Unavailable or EmbeddingModelError.ModelNotFound } embedding =>
+                Problem(StatusCodes.Status503ServiceUnavailable, "The embedding model is not available", embedding.Message, $"Embedding{embedding.Error}"),
+            EmbeddingModelException embedding =>
+                Problem(StatusCodes.Status502BadGateway, "The embedding model failed", embedding.Message, $"Embedding{embedding.Error}"),
+            KnowledgeIndexException index =>
+                Problem(StatusCodes.Status503ServiceUnavailable, "The knowledge index is not available", index.Message, "KnowledgeIndexUnavailable"),
+            // Thrown for unreadable request bodies when RouteHandlerOptions.ThrowOnBadRequest is on (Development)
+            // and by Kestrel for bodies over its size limit; it carries the right status (400, 413).
+            BadHttpRequestException badRequest =>
+                Problem(badRequest.StatusCode, "The request is not valid", badRequest.Message, "BadRequest"),
             _ => null,
         };
 

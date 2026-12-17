@@ -12,6 +12,11 @@
     <ProjectReference Include="..\PrivateAI.Application\PrivateAI.Application.csproj" />
     <ProjectReference Include="..\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
     <ProjectReference Include="..\PrivateAI.AI\PrivateAI.AI.csproj" />
+    <ProjectReference Include="..\PrivateAI.RAG\PrivateAI.RAG.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PrivateAI.UnitTests" />
   </ItemGroup>
 
   <ItemGroup>

@@ -56,21 +56,37 @@ public sealed class QdrantFixture : IAsyncLifetime
     }
 
     /// <summary>Same registration as the API, pointed at this container and a collection of the test's own.</summary>
+    /// <param name="collectionName">Collection used by this test only.</param>
+    /// <param name="vectorSize">Numbers per vector.</param>
+    /// <param name="apiKey">Overrides the container's key, e.g. to test a wrong one.</param>
+    /// <param name="url">Overrides the container's address, e.g. to test an unreachable one.</param>
+    /// <param name="configure">Extra registrations, e.g. health checks.</param>
     public ServiceProvider BuildServices(
-        string collectionName, int vectorSize = 4, string? apiKey = null, string? url = null) =>
-        new ServiceCollection()
+        string collectionName,
+        int vectorSize = 4,
+        string? apiKey = null,
+        string? url = null,
+        Action<IServiceCollection>? configure = null)
+    {
+        var services = new ServiceCollection()
             .AddLogging()
             .AddQdrantKnowledgeIndex(new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Qdrant:Url"] = url ?? Url,
-                    ["Qdrant:ApiKey"] = apiKey ?? ApiKey,
-                    ["Qdrant:CollectionName"] = collectionName,
-                    ["Qdrant:VectorSize"] = vectorSize.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ["Qdrant:RequestTimeout"] = "00:00:10",
-                })
-                .Build())
-            .BuildServiceProvider(validateScopes: true);
+                .AddInMemoryCollection(Settings(collectionName, vectorSize, apiKey, url))
+                .Build());
+        configure?.Invoke(services);
+        return services.BuildServiceProvider(validateScopes: true);
+    }
+
+    /// <summary>The "Qdrant" settings that point the API at this container.</summary>
+    public Dictionary<string, string?> Settings(string collectionName, int vectorSize = 4, string? apiKey = null, string? url = null) =>
+        new()
+        {
+            ["Qdrant:Url"] = url ?? Url,
+            ["Qdrant:ApiKey"] = apiKey ?? ApiKey,
+            ["Qdrant:CollectionName"] = collectionName,
+            ["Qdrant:VectorSize"] = vectorSize.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["Qdrant:RequestTimeout"] = "00:00:10",
+        };
 
     public async ValueTask DisposeAsync()
     {

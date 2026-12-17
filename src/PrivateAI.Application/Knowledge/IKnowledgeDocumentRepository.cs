@@ -15,6 +15,12 @@ public interface IKnowledgeDocumentRepository
     /// <param name="limit">Maximum number of documents to return.</param>
     Task<IReadOnlyList<KnowledgeDocumentSummary>> ListAsync(int limit, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Ids of documents still <see cref="DocumentStatus.Processing"/>, oldest upload first. The background
+    /// worker queues them again after a restart, so an interrupted document is not stuck forever.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListProcessingIdsAsync(CancellationToken cancellationToken);
+
     /// <summary>Finds the document uploaded from a file with this SHA-256, or <c>null</c>.</summary>
     Task<KnowledgeDocumentSummary?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken);
 

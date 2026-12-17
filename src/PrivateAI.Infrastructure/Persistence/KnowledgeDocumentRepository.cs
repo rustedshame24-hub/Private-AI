@@ -26,6 +26,15 @@ internal sealed class KnowledgeDocumentRepository(ChatDbContext db) : IKnowledge
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Guid>> ListProcessingIdsAsync(CancellationToken cancellationToken) =>
+        await db.KnowledgeDocuments
+            .AsNoTracking()
+            .Where(document => document.Status == DocumentStatus.Processing)
+            .OrderBy(document => document.UploadedAt)
+            .ThenBy(document => document.Id)
+            .Select(document => document.Id)
+            .ToListAsync(cancellationToken);
+
     public Task<KnowledgeDocumentSummary?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken) =>
         Summaries(db.KnowledgeDocuments.AsNoTracking().Where(document => document.ContentHash == contentHash))
             .SingleOrDefaultAsync(cancellationToken);

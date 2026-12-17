@@ -16,6 +16,7 @@
     <ProjectReference Include="..\..\src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\PrivateAI.AI\PrivateAI.AI.csproj" />
     <ProjectReference Include="..\..\src\PrivateAI.RAG\PrivateAI.RAG.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.API\PrivateAI.API.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -197,6 +197,27 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Documents_still_processing_are_listed_oldest_upload_first()
+    {
+        postgres.SkipIfUnavailable();
+        var later = NewDocument("antre-kedua.pdf", uploadedAt: T0.AddMinutes(1));
+        var earlier = NewDocument("antre-pertama.pdf", uploadedAt: T0);
+        var ready = NewDocument("sudah-siap.pdf");
+        ready.MarkReady(1, T0);
+        var failed = NewDocument("sudah-gagal.pdf");
+        failed.MarkFailed("Rusak.", T0);
+        foreach (var document in new[] { later, earlier, ready, failed })
+        {
+            await SaveNewAsync(document);
+        }
+
+        var ids = await InNewScopeAsync(repository => repository.ListProcessingIdsAsync(Ct));
+
+        // The shared test database holds other tests' documents too, so only look at these four.
+        Assert.Equal([earlier.Id, later.Id], ids.Where(id => id == earlier.Id || id == later.Id || id == ready.Id || id == failed.Id));
+    }
+
+    [Fact]
     public async Task Deleting_removes_the_document_once()
     {
         postgres.SkipIfUnavailable();

@@ -166,13 +166,29 @@ internal sealed class InMemoryKnowledgeDocumentRepository : IKnowledgeDocumentRe
     /// <summary>Removed by "another request" just before the next save.</summary>
     public Guid? DeletedConcurrently { get; set; }
 
+    /// <summary>Thrown by <see cref="ListProcessingIdsAsync"/>, like a database that is down.</summary>
+    public Exception? ListFailure { get; set; }
+
+    /// <summary>Documents whose loading throws, like a database failing in the middle of processing.</summary>
+    public HashSet<Guid> CrashOnGet { get; } = [];
+
     public void Seed(KnowledgeDocument document) => _saved[document.Id] = document;
 
     public Task<KnowledgeDocument?> GetAsync(Guid id, CancellationToken cancellationToken) =>
-        Task.FromResult(_saved.GetValueOrDefault(id));
+        CrashOnGet.Contains(id)
+            ? throw new InvalidOperationException($"Loading {id} failed.")
+            : Task.FromResult(_saved.GetValueOrDefault(id));
 
     public Task<IReadOnlyList<KnowledgeDocumentSummary>> ListAsync(int limit, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Not used by the use case tests.");
+
+    public Task<IReadOnlyList<Guid>> ListProcessingIdsAsync(CancellationToken cancellationToken) =>
+        ListFailure is not null
+            ? throw ListFailure
+            : Task.FromResult<IReadOnlyList<Guid>>([.. _saved.Values
+                .Where(document => document.Status == DocumentStatus.Processing)
+                .OrderBy(document => document.UploadedAt)
+                .Select(document => document.Id)]);
 
     public Task<KnowledgeDocumentSummary?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken) =>
         Task.FromResult(_saved.Values

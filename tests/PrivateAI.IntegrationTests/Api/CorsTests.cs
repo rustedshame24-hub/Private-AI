@@ -24,6 +24,8 @@ public sealed class CorsTests
     [Theory]
     [InlineData("POST", "/api/chat")]
     [InlineData("DELETE", "/api/conversations/0195f3d2-0000-7000-8000-000000000000")]
+    [InlineData("POST", "/api/knowledge/search")]
+    [InlineData("DELETE", "/api/knowledge/documents/0195f3d2-0000-7000-8000-000000000000")]
     public async Task Preflight_from_the_chat_ui_is_allowed(string method, string path)
     {
         await using var api = CreateApi();

@@ -4,7 +4,7 @@
 
 @baseUrl = http://localhost:5080
 
-### Health check: "Healthy" when Ollama and PostgreSQL are reachable
+### Health check: "Healthy" when Ollama, PostgreSQL and Qdrant are reachable (and Qdrant accepts the API key)
 GET {{baseUrl}}/health
 
 ### Models the user can pick, and the default
@@ -48,6 +48,37 @@ Content-Type: application/json
   "message": "Halo",
   "model": "gpt-4"
 }
+
+### --- Knowledge base (Phase 3). Use dummy or public documents only. ---
+
+### Upload a document (PDF, DOCX, TXT, MD). 202 = stored, now "processing" in the background.
+### The path is relative to this file; change it to any test document.
+POST {{baseUrl}}/api/knowledge/documents
+Content-Type: multipart/form-data; boundary=batas
+
+--batas
+Content-Disposition: form-data; name="file"; filename="contoh.md"
+Content-Type: text/markdown
+
+< ../../README.md
+--batas--
+
+### List documents and their status: processing -> ready (or failed with a reason)
+GET {{baseUrl}}/api/knowledge/documents?limit=20
+
+### Find passages that answer a question (only "ready" documents, score >= 0.5)
+POST {{baseUrl}}/api/knowledge/search
+Content-Type: application/json
+
+{
+  "query": "Bagaimana cara menjalankan API?",
+  "limit": 4
+}
+
+### Delete a document: paste its id from the list above
+@documentId = 00000000-0000-0000-0000-000000000000
+
+DELETE {{baseUrl}}/api/knowledge/documents/{{documentId}}
 
 ### OpenAPI description (development only). The readable version: {{baseUrl}}/swagger
 GET {{baseUrl}}/openapi/v1.json

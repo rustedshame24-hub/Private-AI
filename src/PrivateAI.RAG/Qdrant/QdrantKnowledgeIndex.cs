@@ -153,22 +153,13 @@ internal sealed partial class QdrantKnowledgeIndex(
         }
         catch (RpcException exception)
         {
-            throw new KnowledgeIndexException(Explain(exception, action), exception);
+            throw new KnowledgeIndexException(QdrantErrors.Explain(exception, options, action), exception);
         }
         catch (QdrantException exception)
         {
             throw new KnowledgeIndexException($"Qdrant could not {action}: {exception.Message}", exception);
         }
     }
-
-    private string Explain(RpcException exception, string action) => exception.StatusCode switch
-    {
-        StatusCode.Unavailable or StatusCode.DeadlineExceeded =>
-            $"Qdrant is not reachable at {options.Url} or did not answer within {options.RequestTimeout}. Is the container running?",
-        StatusCode.Unauthenticated or StatusCode.PermissionDenied =>
-            "Qdrant rejected the API key. Run scripts/set-api-secrets.ps1 again so the API uses QDRANT_API_KEY from infrastructure/.env.",
-        _ => $"Qdrant could not {action}: {exception.Status.Detail}",
-    };
 
     private static PointStruct ToPoint(KnowledgeChunk chunk)
     {

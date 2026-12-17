@@ -1,0 +1,139 @@
+using Microsoft.Extensions.DependencyInjection;
+using PrivateAI.API.Knowledge;
+using PrivateAI.Application.Knowledge;
+using PrivateAI.Domain.Knowledge;
+using PrivateAI.UnitTests.Application.Knowledge;
+
+namespace PrivateAI.UnitTests.Api;
+
+/// <summary>
+/// The background worker must keep going whatever one document does, and must leave interrupted work
+/// for the next start. Runs the real worker and use case with in-memory fakes.
+/// </summary>
+public sealed class DocumentProcessingWorkerTests
+{
+    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(10);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Documents_left_processing_by_an_earlier_run_are_processed_on_start()
+    {
+        var repository = new InMemoryKnowledgeDocumentRepository();
+        var leftOver = TestDocuments.Upload("tertunda.pdf");
+        repository.Seed(leftOver);
+        using var services = BuildServices(repository);
+
+        await RunWorkerAsync(services, async () => await WaitUntilAsync(() => leftOver.Status == DocumentStatus.Ready));
+
+        Assert.Equal(DocumentStatus.Ready, leftOver.Status);
+    }
+
+    [Fact]
+    public async Task A_crash_on_one_document_does_not_stop_the_worker()
+    {
+        var repository = new InMemoryKnowledgeDocumentRepository();
+        var crashing = TestDocuments.Upload("crash.pdf", at: new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero));
+        var next = TestDocuments.Upload("berikutnya.pdf", at: new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
+        repository.Seed(crashing);
+        repository.Seed(next);
+        repository.CrashOnGet.Add(crashing.Id);
+        using var services = BuildServices(repository);
+
+        await RunWorkerAsync(services, async () => await WaitUntilAsync(() => next.Status == DocumentStatus.Ready));
+
+        // The crashed one is not marked failed: it stays processing and is retried at the next start.
+        Assert.Equal(DocumentStatus.Processing, crashing.Status);
+        Assert.Equal(DocumentStatus.Ready, next.Status);
+    }
+
+    [Fact]
+    public async Task New_uploads_are_processed_even_when_unfinished_documents_cannot_be_looked_up()
+    {
+        var repository = new InMemoryKnowledgeDocumentRepository { ListFailure = new InvalidOperationException("Database is down.") };
+        using var services = BuildServices(repository);
+        var uploaded = TestDocuments.Upload("baru.pdf");
+
+        await RunWorkerAsync(services, async () =>
+        {
+            repository.Seed(uploaded);
+            services.GetRequiredService<IDocumentProcessingScheduler>().Schedule(uploaded.Id);
+            await WaitUntilAsync(() => uploaded.Status == DocumentStatus.Ready);
+        });
+
+        Assert.Equal(DocumentStatus.Ready, uploaded.Status);
+    }
+
+    [Fact]
+    public async Task Stopping_in_the_middle_leaves_the_document_processing_for_the_next_start()
+    {
+        var repository = new InMemoryKnowledgeDocumentRepository();
+        var document = TestDocuments.Upload("panjang.pdf");
+        repository.Seed(document);
+        var embedder = new EmbedderThatWaitsForever();
+        using var services = BuildServices(repository, embedder);
+
+        await RunWorkerAsync(services, async () => await embedder.Started.Task.WaitAsync(WaitLimit, Ct));
+
+        Assert.Equal(DocumentStatus.Processing, document.Status);
+    }
+
+    /// <summary>The same registrations as the API, with in-memory adapters.</summary>
+    private static ServiceProvider BuildServices(InMemoryKnowledgeDocumentRepository repository, ITextEmbedder? embedder = null)
+    {
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IKnowledgeDocumentRepository>(repository)
+            .AddSingleton<ITextChunker>(new FakeTextChunker())
+            .AddSingleton(embedder ?? new FakeTextEmbedder())
+            .AddSingleton<IKnowledgeIndex>(new InMemoryKnowledgeIndex())
+            .AddSingleton(new KnowledgeOptions())
+            .AddSingleton(TimeProvider.System)
+            .AddScoped<ProcessDocumentHandler>()
+            .AddSingleton<DocumentProcessingChannel>()
+            .AddSingleton<IDocumentProcessingScheduler>(provider => provider.GetRequiredService<DocumentProcessingChannel>())
+            .AddSingleton<DocumentProcessingWorker>();
+        return services.BuildServiceProvider(validateScopes: true);
+    }
+
+    /// <summary>Starts the worker, runs <paramref name="whileRunning"/>, then stops it like the API shutting down.</summary>
+    private static async Task RunWorkerAsync(ServiceProvider services, Func<Task> whileRunning)
+    {
+        var worker = services.GetRequiredService<DocumentProcessingWorker>();
+        await worker.StartAsync(Ct);
+        try
+        {
+            await whileRunning();
+        }
+        finally
+        {
+            await worker.StopAsync(Ct);
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTimeOffset.UtcNow + WaitLimit;
+        while (!condition())
+        {
+            Assert.True(DateTimeOffset.UtcNow < deadline, "The worker did not get there in time.");
+            await Task.Delay(TimeSpan.FromMilliseconds(20), Ct);
+        }
+    }
+
+    /// <summary>An embedding call that only ends when it is cancelled, like a long document when the API stops.</summary>
+    private sealed class EmbedderThatWaitsForever : ITextEmbedder
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedDocumentsAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException("Unreachable: the delay only ends by cancellation.");
+        }
+
+        public Task<ReadOnlyMemory<float>> EmbedQueryAsync(string text, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+}

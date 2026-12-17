@@ -1,8 +1,10 @@
 using PrivateAI.AI;
 using PrivateAI.API;
 using PrivateAI.API.Endpoints;
+using PrivateAI.API.Knowledge;
 using PrivateAI.API.OpenApi;
 using PrivateAI.Infrastructure;
+using PrivateAI.RAG;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,9 +21,17 @@ builder.Services.AddChatUseCases(builder.Configuration);
 builder.Services.AddChatUiCors(builder.Configuration);
 builder.Services.AddOllamaChatModel(builder.Configuration);
 builder.Services.AddChatDatabase(builder.Configuration);
+
+// Knowledge base: use cases + background worker, document reading, embeddings (Ollama) and the vector index (Qdrant).
+builder.Services.AddKnowledgeUseCases(builder.Configuration);
+builder.Services.AddDocumentTextProcessing(builder.Configuration);
+builder.Services.AddOllamaTextEmbedder(builder.Configuration);
+builder.Services.AddQdrantKnowledgeIndex(builder.Configuration);
+
 builder.Services.AddHealthChecks()
     .AddOllama()
-    .AddChatDatabase();
+    .AddChatDatabase()
+    .AddQdrant();
 
 var app = builder.Build();
 
@@ -36,7 +46,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "Private AI API v1"));
 
-    // Creates or upgrades the chat tables on start, so a fresh clone works after one `dotnet run`.
+    // Creates or upgrades the chat and knowledge tables on start, so a fresh clone works after one `dotnet run`.
     // Production would apply migrations as a separate, reviewed deployment step instead.
     await app.Services.MigrateChatDatabaseAsync(app.Lifetime.ApplicationStopping);
 }
@@ -44,5 +54,6 @@ if (app.Environment.IsDevelopment())
 app.MapHealthChecks("/health");
 app.MapChatEndpoints();
 app.MapConversationEndpoints();
+app.MapKnowledgeEndpoints();
 
 await app.RunAsync();
