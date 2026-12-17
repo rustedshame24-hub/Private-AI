@@ -34,7 +34,7 @@ Use the following technologies:
 
 ### AI Infrastructure
 - Ollama
-- Llama model (select an appropriate model based on available hardware)
+- Llama model (select an appropriate model based on available hardware — see section 10 for the on-prem server specification)
 - Local embedding model
 
 ### Data Infrastructure
@@ -366,3 +366,92 @@ Do not proceed to the next phase without approval.
 The final product should become a private developer AI assistant capable of understanding multiple repositories, internal documentation, technical architecture and development workflows.
 
 The system should provide reliable, source-grounded answers while keeping confidential information within the organization's controlled infrastructure.
+
+## 10. Spesifikasi Server On-Prem (Hardware Ideal)
+
+> Ditambahkan 2026-12-18, berdasarkan pengukuran Phase 3 di laptop dev. Angka untuk ukuran server di bawah adalah **perkiraan** dan harus dibuktikan di server calon dengan langkah di 10.5 sebelum membeli.
+
+### 10.1 Pelajaran dari pengukuran di laptop dev
+
+Laptop dev: RTX 4050 Laptop (VRAM 6 GB), Ryzen 7 8845HS (8 core / 16 thread), RAM 32 GB.
+
+| Pengukuran | Hasil | Artinya untuk server |
+|---|---|---|
+| llama3.1:8b (q4_K_M, `num_ctx` 4096) | Butuh 5,2–5,6 GB; hanya 26 dari 33 layer muat di GPU (`ollama ps`: 25%/75% CPU/GPU) | Kecepatan chat ditentukan **VRAM**: model harus 100% di GPU |
+| Chat sendirian | 18–22 token/detik | Batas bawah yang masih nyaman |
+| bge-m3 di GPU bersama model chat | Model saling usir dari GPU: **+12–15 detik per pertanyaan** | VRAM harus cukup untuk model chat **dan** embedding sekaligus |
+| bge-m3 di GPU vs CPU (indexing) | 35 vs 1.158 ms per chunk (33× lebih cepat di GPU) | Embedding di CPU hanya jalan darurat |
+| Indexing di CPU selagi chat | Chat turun ke **±1 token/detik**. Sudah diatasi dengan "chat didahulukan" (step 20), tapi indexing jadi menunggu | Di server, embedding sebaiknya di GPU |
+| Beban lain di mesin yang sama (5 proses editor + RAM hampir penuh) | Memuat bge-m3 1 menit 50 detik; chat 0,7 token/detik | Server harus **khusus** untuk Private AI, dan model tetap dimuat |
+
+**Aturan utama:**
+
+1. Model chat + KV cache + model embedding harus **muat seluruhnya di VRAM**: `ollama ps` menunjukkan `100% GPU` untuk semuanya.
+2. Setelah VRAM cukup, kecepatan per pengguna ditentukan **bandwidth memori GPU** (GB/s di datasheet), bukan jumlah core CUDA.
+3. Server **khusus**, tanpa beban lain, dengan model yang terus dimuat (tidak ada *cold start*).
+
+### 10.2 Rumus kebutuhan VRAM
+
+```text
+VRAM ≥ bobot model chat
+     + KV cache  = num_ctx × jumlah chat bersamaan (OLLAMA_NUM_PARALLEL) × KV per token
+     + bobot model embedding (bge-m3 ±1,2 GB)
+     + cadangan 1–2 GB
+KV per token (f16): Llama 3.1 8B ±128 KB, model 14B ±192 KB, model 32B ±256 KB
+```
+
+| Konfigurasi | Perkiraan VRAM |
+|---|---|
+| 8B q4 (4,9 GB) + 4 chat bersamaan × 4K + bge-m3 | ±10 GB |
+| 8B q4 + 4 × 8K + bge-m3 | ±12 GB |
+| 14B q4 (±9 GB, mis. model coder untuk Phase 4–5) + 4 × 8K + bge-m3 | ±18 GB |
+| 32B q4 (±20 GB) + 4 × 8K + bge-m3 | ±31 GB |
+| 70B q4 (±43 GB) | 48 GB terlalu pas; perlu 2 GPU atau 80 GB |
+
+`OLLAMA_KV_CACHE_TYPE=q8_0` (perlu flash attention) bisa memangkas KV cache sekitar setengahnya, dengan sedikit penurunan kualitas. Ukur dulu sebelum mengandalkannya.
+
+### 10.3 Tingkatan spesifikasi
+
+Asumsi: sekitar 10% pengguna chat pada saat yang sama. Ganti dengan pola pemakaian nyata begitu ada data.
+
+| Tingkat | Untuk | GPU | CPU | RAM | Disk |
+|---|---|---|---|---|---|
+| **Pilot** | 1–10 pengguna (1–2 chat bersamaan), model 8B | 1× 16–20 GB VRAM (mis. RTX 4000 Ada 20 GB, RTX A4000 16 GB) | 8+ core | 64 GB | NVMe 1 TB |
+| **Disarankan** | 10–50 pengguna (±4 chat bersamaan), 8B dengan konteks 8K atau 14B untuk Phase 4–5 | 1× 24–32 GB VRAM (mis. RTX 5000 Ada 32 GB) | 16 core | 128 GB ECC | 2× NVMe 2 TB (RAID 1) |
+| **Besar** | 50+ pengguna, atau model 32B–70B | 48 GB+ VRAM (mis. RTX 6000 Ada / L40S 48 GB) atau 2 GPU | 24–32 core | 256 GB ECC | 2× NVMe 4 TB (RAID 1) + backup terpisah |
+
+Catatan memilih GPU:
+
+- **Bandingkan bandwidth memori.** L4 24 GB (±300 GB/s) hemat daya, tapi per pengguna lebih lambat daripada RTX 5000 Ada (±576 GB/s) atau RTX 6000 Ada (±960 GB/s).
+- **Kartu GeForce** (mis. RTX 4090 24 GB, ±1 TB/s) murah dan cepat, tapi tanpa ECC dan pendinginannya tidak dirancang untuk rak 24/7. Lisensi driver GeForce juga membatasi pemakaian di datacenter. Cek dulu ke tim legal/IT; kartu workstation atau data-center lebih aman.
+- Setup dan test project ini memakai **NVIDIA** + NVIDIA Container Toolkit.
+
+**RAM:** Qdrant menyimpan vektor di RAM. Satu chunk bge-m3 (1024 dimensi) butuh ±6–8 KB termasuk index dan teksnya, jadi 1 juta chunk ≈ 6–8 GB. Phase 4 (indexing repository kode) bisa menghasilkan ratusan ribu sampai jutaan chunk. RAM juga dipakai PostgreSQL, cache file model, dan OS. RAM yang penuh membuat model dimuat ulang dari disk, seperti yang terjadi di laptop dev.
+
+**Disk:** NVMe, karena memuat model dari disk lambat memperpanjang jawaban pertama. Satu model berukuran 5–45 GB. Sisakan ruang untuk beberapa model, volume Docker, dan backup.
+
+### 10.4 Setelan yang diubah di server
+
+| Setelan | Laptop dev | Server |
+|---|---|---|
+| `Embedding:CpuOnly` | `true` (VRAM tidak cukup) | `false`: bge-m3 di GPU, 33× lebih cepat dan tidak berebut CPU. "Chat didahulukan" tetap aktif sebagai pengaman |
+| `Knowledge:EmbeddingBatchSize` | 4 | Bisa dinaikkan lagi (mis. 32) saat embedding di GPU |
+| `Chat:ContextWindowTokens` + `OLLAMA_CONTEXT_LENGTH` | 4096 | 8192 kalau VRAM cukup (keduanya harus sama) |
+| `OLLAMA_NUM_PARALLEL` | default | Sesuai jumlah chat bersamaan yang direncanakan (masuk rumus VRAM) |
+| `OLLAMA_MAX_LOADED_MODELS` | default | ≥ 2 (model chat + embedding tetap dimuat) |
+| `OLLAMA_KEEP_ALIVE` | 30m | Lama (mis. 24h) supaya tidak ada *cold start* |
+
+Lain-lain: Ubuntu Server LTS + driver NVIDIA + NVIDIA Container Toolkit, UPS, backup PostgreSQL + snapshot Qdrant, akses hanya lewat LAN (tidak butuh internet), serta TLS dan login (Phase 6).
+
+### 10.5 Cara mengukur server calon (uji terima)
+
+1. `nvidia-smi` untuk VRAM. Lalu `docker exec privateai-ollama-1 ollama ps`: kolom PROCESSOR harus `100% GPU` untuk model chat dan embedding.
+2. Jalankan test pengukuran yang sudah ada (lihat `steps/step20-rag-in-chat/README.md`, bagian Jalan pintas):
+   - `ModelSwapMeasurementTests`: tidak ada waktu *loading* setelah pemanasan; batch embedding GPU vs CPU; kecepatan chat saat indexing harus ≈ chat sendirian.
+   - `RagAnswerQualityTests`: kualitas dan waktu jawaban dengan model asli.
+3. **Uji beban** N chat bersamaan. Belum ada; ditambahkan di Phase 6 (test explicit atau k6).
+4. Target yang diusulkan:
+   - ≥ 20 token/detik **per pengguna** pada jumlah chat bersamaan sesuai tingkatnya.
+   - Embedding + pencarian per pertanyaan < 0,5 detik; jawaban pertama setelah server lama diam tidak memuat ulang model.
+   - Indexing ≥ 10 chunk/detik tanpa menurunkan kecepatan chat.
+5. Catat hasilnya di dokumen (ADR atau README step). Ukur ulang setiap kali hardware, model, `num_ctx`, `OLLAMA_NUM_PARALLEL`, versi Ollama, atau driver berubah, dan **sebelum Phase 4** (indexing repository besar).

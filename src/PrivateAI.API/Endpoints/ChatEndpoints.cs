@@ -20,8 +20,9 @@ internal static partial class ChatEndpoints
             .WithName("SendMessage")
             .WithSummary("Send a message and stream the reply")
             .WithDescription(
-                "Server-Sent Events: 'conversation' (ids and title), then many 'delta' (reply text), " +
-                "then 'done' (the saved reply with its stats) or 'error'. Omit conversationId to start a new conversation.")
+                "Server-Sent Events: 'conversation' (ids and title), then 'sources' (only with useKnowledge: the passages " +
+                "the reply may cite as [1], [2]), then many 'delta' (reply text), then 'done' (the saved reply with its stats " +
+                "and sources) or 'error'. Omit conversationId to start a new conversation.")
             .Produces(StatusCodes.Status200OK, contentType: EventStreamContentType)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -43,7 +44,8 @@ internal static partial class ChatEndpoints
         CancellationToken cancellationToken)
     {
         var outcome = await handler.StartAsync(
-            new SendChatMessageCommand(request.ConversationId, request.Message, request.Model), cancellationToken);
+            new SendChatMessageCommand(request.ConversationId, request.Message, request.Model, request.UseKnowledge ?? false),
+            cancellationToken);
 
         return outcome switch
         {
@@ -89,6 +91,11 @@ internal static partial class ChatEndpoints
             yield return new SseItem<object>(
                 new ConversationStartedEvent(reply.ConversationId, reply.Title, reply.UserMessageId, reply.Model),
                 "conversation");
+
+            if (MessageSourceResponse.FromAll(reply.Sources) is { } sources)
+            {
+                yield return new SseItem<object>(new SourcesEvent(sources), "sources");
+            }
 
             while (true)
             {

@@ -5,11 +5,17 @@ namespace PrivateAI.AI.Ollama;
 // JSON shapes of Ollama's /api/chat endpoint (https://github.com/ollama/ollama/blob/main/docs/api.md).
 // Only the fields this application uses are declared; System.Text.Json ignores the rest.
 
-/// <summary>Body of POST /api/chat.</summary>
+/// <summary>Body of POST /api/chat. Options are left out when null, so Ollama uses its own settings.</summary>
 internal sealed record OllamaChatRequest(
     [property: JsonPropertyName("model")] string Model,
     [property: JsonPropertyName("messages")] IReadOnlyList<OllamaMessage> Messages,
-    [property: JsonPropertyName("stream")] bool Stream);
+    [property: JsonPropertyName("stream")] bool Stream,
+    [property: JsonPropertyName("options"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    OllamaChatOptions? Options = null);
+
+/// <summary>Model settings for one request. num_ctx is the context window in tokens.</summary>
+internal sealed record OllamaChatOptions(
+    [property: JsonPropertyName("num_ctx")] int ContextWindowTokens);
 
 internal sealed record OllamaMessage(
     [property: JsonPropertyName("role")] string Role,

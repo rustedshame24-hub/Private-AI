@@ -66,6 +66,9 @@ internal sealed class FakeTextEmbedder : ITextEmbedder
 
     public bool DropLastVector { get; set; }
 
+    /// <summary>Called with the batch number (starting at 1) after each batch is embedded.</summary>
+    public Action<int>? OnBatch { get; set; }
+
     public static ReadOnlyMemory<float> VectorFor(string text, int batchNumber) => new[] { (float)text.Length, batchNumber };
 
     public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedDocumentsAsync(
@@ -83,6 +86,8 @@ internal sealed class FakeTextEmbedder : ITextEmbedder
         {
             vectors.RemoveAt(vectors.Count - 1);
         }
+
+        OnBatch?.Invoke(batchNumber);
 
         return Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(vectors);
     }

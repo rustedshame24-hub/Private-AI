@@ -17,7 +17,8 @@ public sealed class Message
         string content,
         string? model,
         GenerationStats? stats,
-        DateTimeOffset createdAt)
+        DateTimeOffset createdAt,
+        IReadOnlyList<MessageSource>? sources)
     {
         Id = Guid.CreateVersion7(createdAt);
         ConversationId = conversationId;
@@ -27,6 +28,7 @@ public sealed class Message
         Model = model;
         Stats = stats;
         CreatedAt = createdAt;
+        Sources = sources;
     }
 
     public Guid Id { get; private set; }
@@ -47,4 +49,10 @@ public sealed class Message
     public GenerationStats? Stats { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
+
+    /// <summary>
+    /// Knowledge base passages a reply was based on, numbered like its citations; empty when the search found
+    /// nothing; <c>null</c> for user messages and replies written without the knowledge base.
+    /// </summary>
+    public IReadOnlyList<MessageSource>? Sources { get; private set; }
 }

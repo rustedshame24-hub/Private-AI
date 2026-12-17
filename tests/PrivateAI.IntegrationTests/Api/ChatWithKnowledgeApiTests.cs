@@ -1,0 +1,114 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using PrivateAI.Application.Knowledge;
+using PrivateAI.Domain.Conversations;
+using PrivateAI.IntegrationTests.Knowledge;
+using PrivateAI.IntegrationTests.Persistence;
+using static PrivateAI.IntegrationTests.Api.KnowledgeApiCalls;
+
+namespace PrivateAI.IntegrationTests.Api;
+
+/// <summary>
+/// POST /api/chat with <c>useKnowledge</c>: the real API, PostgreSQL, Qdrant and background worker; the chat
+/// model is scripted and <see cref="KeywordEmbedder"/> stands in for the embedding model.
+/// </summary>
+[Collection(PostgresCollectionDefinition.Name)]
+public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFixture qdrant) : IClassFixture<QdrantFixture>
+{
+    private static readonly GenerationStats Stats =
+        new(promptTokens: 300, completionTokens: 8, duration: TimeSpan.FromSeconds(1));
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Answer_from_the_documents_streams_its_sources_and_keeps_them_with_the_reply()
+    {
+        SkipUnlessServicesRun();
+        var model = ScriptedChatModel.Replying(Stats, "12 hari ", "[1].");
+        await using var api = CreateApi(model);
+        using var client = api.CreateClient();
+        var documentId = await UploadReadyAsync(client, "kebijakan-cuti.txt", "Karyawan tetap mendapat 12 hari cuti tahunan.");
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/chat", new { message = "Berapa hari cuti tahunan?", useKnowledge = true }, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(["conversation", "sources", "delta", "delta", "done"], events.Select(sse => sse.Name));
+        var streamed = Assert.Single(events[1].Data.GetProperty("sources").EnumerateArray());
+        Assert.Equal(1, streamed.GetProperty("number").GetInt32());
+        Assert.Equal(documentId, streamed.GetProperty("documentId").GetGuid());
+        Assert.Equal("kebijakan-cuti.txt", streamed.GetProperty("fileName").GetString());
+        Assert.Contains("12 hari cuti tahunan", streamed.GetProperty("text").GetString(), StringComparison.Ordinal);
+        Assert.Equal(JsonValueKind.Null, streamed.GetProperty("pageNumber").ValueKind);
+        Assert.Contains("12 hari cuti tahunan", model.LastRequest!.Messages[0].Content, StringComparison.Ordinal);
+
+        var done = events[4].Data;
+        Assert.Equal(1, done.GetProperty("sources").GetArrayLength());
+
+        var conversationId = events[0].Data.GetProperty("conversationId").GetGuid();
+        var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
+        var messages = conversation.GetProperty("messages").EnumerateArray().ToList();
+        Assert.Equal(JsonValueKind.Null, messages[0].GetProperty("sources").ValueKind);
+        var saved = Assert.Single(messages[1].GetProperty("sources").EnumerateArray());
+        Assert.Equal(documentId, saved.GetProperty("documentId").GetGuid());
+    }
+
+    [Fact]
+    public async Task When_no_document_matches_the_sources_are_an_empty_list()
+    {
+        SkipUnlessServicesRun();
+        var model = ScriptedChatModel.Replying(Stats, "Tidak ditemukan di dokumen.");
+        await using var api = CreateApi(model);
+        using var client = api.CreateClient();
+        await UploadReadyAsync(client, "lembur.md", "# Lembur\n\nLembur maksimal 4 jam per hari.");
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/chat", new { message = "Apa menu kantin hari ini?", useKnowledge = true }, Ct);
+
+        var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(["conversation", "sources", "delta", "done"], events.Select(sse => sse.Name));
+        Assert.Equal(0, events[1].Data.GetProperty("sources").GetArrayLength());
+        Assert.Equal(0, events[3].Data.GetProperty("sources").GetArrayLength());
+        Assert.Contains("not found in the documents", model.LastRequest!.Messages[0].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Embedding_model_outage_returns_503_before_the_question_is_saved()
+    {
+        SkipUnlessServicesRun();
+        var ollamaDown = new EmbeddingModelException(EmbeddingModelError.Unavailable, "Ollama is not reachable.");
+        var model = ScriptedChatModel.Replying(Stats, "Tidak terpakai.");
+        await using var api = CreateApi(model, KeywordEmbedder.Failing(ollamaDown));
+        using var client = api.CreateClient();
+        var title = $"Berapa hari cuti? {Guid.NewGuid()}";
+
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = title, useKnowledge = true }, Ct);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("EmbeddingUnavailable", problem.GetProperty("code").GetString());
+        Assert.Null(model.LastRequest);
+        var conversations = await client.GetFromJsonAsync<JsonElement>("/api/conversations?limit=200", Ct);
+        Assert.DoesNotContain(conversations.EnumerateArray(), conversation => conversation.GetProperty("title").GetString() == title);
+    }
+
+    private void SkipUnlessServicesRun()
+    {
+        postgres.SkipIfUnavailable();
+        qdrant.SkipIfUnavailable();
+    }
+
+    private ApiTestHost CreateApi(ScriptedChatModel model, ITextEmbedder? embedder = null) =>
+        new(postgres.ConnectionString, model, qdrant.Settings($"chat_{Guid.NewGuid():N}", KeywordEmbedder.Dimensions), embedder);
+
+    /// <summary>Uploads text no other test uploads and waits until it can be searched.</summary>
+    private static async Task<Guid> UploadReadyAsync(HttpClient client, string fileName, string text)
+    {
+        var id = await UploadReadyOrNotAsync(client, fileName, Encoding.UTF8.GetBytes($"{text}\n\nKode uji {Guid.NewGuid()}."));
+        await WaitForStatusAsync(client, id, "ready");
+        return id;
+    }
+}

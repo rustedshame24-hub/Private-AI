@@ -50,6 +50,7 @@ public sealed class ChatApiTests(PostgresFixture postgres)
         Assert.Equal("Halo!", events[3].Data.GetProperty("content").GetString());
         Assert.Equal(DefaultModel, events[3].Data.GetProperty("model").GetString());
         Assert.Equal(2, events[3].Data.GetProperty("stats").GetProperty("completionTokens").GetInt32());
+        Assert.Equal(JsonValueKind.Null, events[3].Data.GetProperty("sources").ValueKind); // documents not searched
 
         var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
         Assert.Equal("Halo", conversation.GetProperty("title").GetString());

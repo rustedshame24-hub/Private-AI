@@ -59,7 +59,7 @@ Backend .NET 10 + frontend Next.js + riwayat chat di PostgreSQL. Dikerjakan di b
 
 ## Phase 3 – Knowledge Base & RAG
 
-Upload dokumen (PDF, TXT, Markdown, DOCX), lalu AI menjawab berdasarkan isinya dan menyebut sumbernya. Dikerjakan di branch git `phase-3-rag`.
+Upload dokumen (PDF, TXT, Markdown, DOCX), lalu AI menjawab berdasarkan isinya dan menyebut sumbernya. Ditambah data absensi dari CSV yang dijawab lewat *tool calling* (disetujui 2026-12-17). Dikerjakan di branch git `phase-3-rag`.
 
 | No | Step | Status | Ringkasan |
 |---|---|---|---|
@@ -67,11 +67,13 @@ Upload dokumen (PDF, TXT, Markdown, DOCX), lalu AI menjawab berdasarkan isinya d
 | 17 | [Ekstraksi teks + chunking](step17-text-extraction-chunking/README.md) | Setup ✅ · Hands-on ⬜👤 | Project `PrivateAI.RAG`: baca PDF/DOCX/TXT/MD (cek isi file, perlindungan zip bomb), potong menjadi chunk ±375 token per halaman/judul; 55 test baru |
 | 18 | [Embedding + Qdrant + tabel PostgreSQL](step18-embedding-qdrant-storage/README.md) | Setup ✅ · Keputusan model ✅ · Hands-on ⬜👤 | Adapter embedding Ollama, adapter Qdrant, tabel `knowledge_documents`; uji kualitas bahasa Indonesia: bge-m3 100% vs nomic 70% di peringkat 1, bge-m3 dijalankan di CPU supaya tidak berebut GPU dengan Llama (ADR-0011); 61 test baru |
 | 19 | [Endpoint knowledge + proses di background](step19-knowledge-endpoints/README.md) | Setup ✅ · Verifikasi langsung ✅ · Hands-on ⬜👤 | Upload/daftar/hapus/cari di `/api/knowledge`, background worker (lanjut otomatis setelah restart), perlindungan CSRF untuk upload, health check Qdrant, error 502/503 yang jelas; 50 test baru |
-| 20 | RAG di chat | ⬜ | Jawaban berdasarkan dokumen, kutipan bernomor, event `sources`, "tidak ditemukan di dokumen" |
-| 21 | UI Pengetahuan | ⬜ | Halaman dokumen + sumber di bawah jawaban |
-| 22 | Verifikasi + laporan Phase 3 | ⬜ | Verifikasi live, ADR, laporan akhir |
+| 20 | [RAG di chat](step20-rag-in-chat/README.md) | Setup ✅ · Verifikasi langsung ✅ · Hands-on ⬜👤 | `useKnowledge` di chat: kutipan bernomor `[1]`, event `sources`, sumber tersimpan (jsonb), "tidak ditemukan di dokumen"; `num_ctx` eksplisit; chat didahulukan daripada indexing (chat ±1 → ±21 token/detik saat indexing); uji kualitas model asli 20/20 |
+| 21 | Import absensi CSV | ⬜ | Tabel `attendance_records` (nik = nomor induk karyawan, nama, dept, tgl, in, out, status Hadir/Sakit/Cuti), `POST /api/attendance/imports` dengan validasi per baris (file salah ditolak utuh), CsvHelper (disetujui) |
+| 22 | Tanya absensi lewat chat | ⬜ | *Tool calling*: alat tetap `cari_absensi` dan `ringkasan_absensi` (query aman, model tidak menulis SQL), jawaban hanya dari hasil query, uji kualitas pemanggilan alat |
+| 23 | UI Pengetahuan + Absensi | ⬜ | Halaman dokumen dan import absensi, sumber di bawah jawaban |
+| 24 | Verifikasi + laporan Phase 3 | ⬜ | Verifikasi live, ADR, laporan akhir |
 
-> **Untuk uji coba, pakai dokumen dummy atau dokumen publik.** Sebelum mengunggah dokumen kantor yang mungkin berisi data pribadi, kabari tim AIX dulu di aix@bizcover.com.au.
+> **Untuk uji coba, pakai dokumen dan data absensi dummy.** Sebelum memakai dokumen kantor atau data absensi asli (data pribadi; status "Sakit" termasuk data kesehatan), kabari tim AIX dulu di aix@bizcover.com.au. API belum punya login sampai Phase 6.
 
 ## Phase 4 – 6
 

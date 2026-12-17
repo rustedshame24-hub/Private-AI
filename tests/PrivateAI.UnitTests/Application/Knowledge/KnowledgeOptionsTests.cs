@@ -31,6 +31,18 @@ public sealed class KnowledgeOptionsTests
         Assert.Contains(nameof(KnowledgeOptions.MinRelevanceScore), error.MemberNames);
     }
 
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("01:00:01")]
+    public void Longest_pause_for_a_chat_must_be_between_one_second_and_an_hour(string pause)
+    {
+        var options = new KnowledgeOptions { MaxChatPause = TimeSpan.Parse(pause, System.Globalization.CultureInfo.InvariantCulture) };
+
+        var error = Assert.Single(Validate(options));
+
+        Assert.Contains(nameof(KnowledgeOptions.MaxChatPause), error.MemberNames);
+    }
+
     private static List<ValidationResult> Validate(KnowledgeOptions options)
     {
         var results = new List<ValidationResult>();

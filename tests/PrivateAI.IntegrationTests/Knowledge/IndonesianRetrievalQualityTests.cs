@@ -19,7 +19,8 @@ public sealed class IndonesianRetrievalQualityTests
     private const int TopK = 4;
     private const string Nomic = "nomic-embed-text:v1.5";
 
-    private static readonly string[] Passages =
+    /// <summary>A small dummy factory handbook; <see cref="RagAnswerQualityTests"/> uploads it too.</summary>
+    internal static readonly string[] Passages =
     [
         "SOP ganti mold mesin injeksi: sebelum mengganti mold, matikan heater dan tunggu suhu barrel turun di bawah 60 derajat Celsius. Gunakan crane untuk mengangkat mold yang beratnya lebih dari 25 kg. Setelah terpasang, kencangkan baut clamp dengan kunci torsi 120 Nm.",
         "Jadwal perawatan mesin: oli hidrolik mesin injeksi diganti setiap 4.000 jam operasi. Filter oli dibersihkan setiap bulan. Catat setiap perawatan di buku log mesin dan laporkan kebocoran oli ke tim maintenance.",

@@ -15,6 +15,7 @@ public sealed class PendingReply
     private readonly ChatRequest _request;
     private readonly IChatModel _chatModel;
     private readonly IConversationRepository _repository;
+    private readonly ChatActivity _chatActivity;
     private readonly TimeProvider _timeProvider;
 
     internal PendingReply(
@@ -22,14 +23,18 @@ public sealed class PendingReply
         ChatRequest request,
         IChatModel chatModel,
         IConversationRepository repository,
-        TimeProvider timeProvider)
+        ChatActivity chatActivity,
+        TimeProvider timeProvider,
+        IReadOnlyList<MessageSource>? sources = null)
     {
         _conversation = conversation;
         _request = request;
         _chatModel = chatModel;
         _repository = repository;
+        _chatActivity = chatActivity;
         _timeProvider = timeProvider;
         UserMessageId = conversation.Messages[^1].Id;
+        Sources = sources;
     }
 
     public Guid ConversationId => _conversation.Id;
@@ -40,13 +45,24 @@ public sealed class PendingReply
 
     public string Model => _request.Model;
 
-    /// <summary>Streams the answer piece by piece, then saves it and reports <see cref="ReplyFinished"/>.</summary>
+    /// <summary>
+    /// Passages the model was given, in citation order; empty when the documents were searched without a
+    /// match; <c>null</c> when the knowledge base is not used. Saved with the reply.
+    /// </summary>
+    public IReadOnlyList<MessageSource>? Sources { get; }
+
+    /// <summary>
+    /// Streams the answer piece by piece, then saves it and reports <see cref="ReplyFinished"/>. While it
+    /// streams, <see cref="ChatActivity"/> counts the chat as busy, so document indexing waits.
+    /// </summary>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
     public async IAsyncEnumerable<ReplyUpdate> StreamAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var text = new StringBuilder();
 
+        // Disposed however the stream ends: finished, failed, or abandoned by the caller.
+        using var busy = _chatActivity.BeginReply();
         await foreach (var update in _chatModel.StreamReplyAsync(_request, cancellationToken))
         {
             switch (update)
@@ -70,7 +86,7 @@ public sealed class PendingReply
             throw new ChatModelException(ChatModelError.Failed, "The model finished without writing a reply.");
         }
 
-        var message = _conversation.AddAssistantMessage(answer, _request.Model, stats, _timeProvider.GetUtcNow());
+        var message = _conversation.AddAssistantMessage(answer, _request.Model, stats, _timeProvider.GetUtcNow(), Sources);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await _repository.SaveChangesAsync(CancellationToken.None);

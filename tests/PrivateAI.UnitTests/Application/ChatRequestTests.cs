@@ -17,4 +17,13 @@ public sealed class ChatRequestTests
     {
         Assert.Throws<ArgumentException>(() => new ChatRequest("llama3.2:3b-instruct-q4_K_M", []));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Context_window_must_be_positive_when_given(int tokens)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ChatRequest("llama3.2:3b-instruct-q4_K_M", [new ChatTurn(ChatRole.User, "Halo")], tokens));
+    }
 }

@@ -1,3 +1,4 @@
+using PrivateAI.Application.Chat;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Knowledge;
 
@@ -15,6 +16,7 @@ public sealed class ProcessDocumentHandlerTests
     private readonly InMemoryKnowledgeIndex _index = new();
     private readonly FixedTimeProvider _clock = new(Done);
     private readonly KnowledgeOptions _options = new() { EmbeddingBatchSize = 2 };
+    private readonly ChatActivity _chatActivity = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -199,6 +201,68 @@ public sealed class ProcessDocumentHandlerTests
         Assert.Empty(_index.Chunks);
     }
 
+    // --- Chat comes first ---
+
+    [Fact]
+    public async Task Indexing_waits_while_a_chat_reply_is_being_written()
+    {
+        var document = Seed(FiveSections());
+        var reply = _chatActivity.BeginReply();
+
+        var processing = ProcessAsync(document.Id);
+        await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
+        Assert.Empty(_embedder.DocumentBatches);
+        Assert.False(processing.IsCompleted);
+
+        reply.Dispose();
+
+        Assert.Equal(new DocumentIndexed(document.Id, 5), await processing);
+    }
+
+    [Fact]
+    public async Task A_chat_that_starts_during_indexing_pauses_it_before_the_next_batch()
+    {
+        var document = Seed(FiveSections());
+        IDisposable? reply = null;
+        _embedder.OnBatch = batchNumber => reply ??= _chatActivity.BeginReply();
+
+        var processing = ProcessAsync(document.Id);
+        await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
+        Assert.Single(_embedder.DocumentBatches);
+
+        reply!.Dispose();
+
+        Assert.Equal(new DocumentIndexed(document.Id, 5), await processing);
+        Assert.Equal(3, _embedder.DocumentBatches.Count);
+    }
+
+    [Fact]
+    public async Task Indexing_goes_on_after_the_longest_pause_when_the_chat_never_stops()
+    {
+        var document = Seed(FiveSections());
+        _options.MaxChatPause = TimeSpan.FromMilliseconds(20);
+        using var reply = _chatActivity.BeginReply();
+
+        var outcome = await ProcessAsync(document.Id);
+
+        Assert.Equal(new DocumentIndexed(document.Id, 5), outcome);
+    }
+
+    [Fact]
+    public async Task Stopping_while_waiting_for_the_chat_leaves_the_document_processing()
+    {
+        var document = Seed(FiveSections());
+        using var reply = _chatActivity.BeginReply();
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var processing = CreateHandler().ProcessAsync(document.Id, stopping.Token);
+        await stopping.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => processing);
+        Assert.Equal(DocumentStatus.Processing, document.Status);
+        Assert.Empty(_embedder.DocumentBatches);
+    }
+
     private static DocumentSection[] FiveSections() =>
     [
         new(1, "Halaman satu."),
@@ -215,7 +279,8 @@ public sealed class ProcessDocumentHandlerTests
         return document;
     }
 
-    private Task<ProcessDocumentOutcome> ProcessAsync(Guid documentId) =>
-        new ProcessDocumentHandler(_repository, _chunker, _embedder, _index, _options, _clock)
-            .ProcessAsync(documentId, Ct);
+    private Task<ProcessDocumentOutcome> ProcessAsync(Guid documentId) => CreateHandler().ProcessAsync(documentId, Ct);
+
+    private ProcessDocumentHandler CreateHandler() =>
+        new(_repository, _chunker, _embedder, _index, _chatActivity, _options, _clock);
 }

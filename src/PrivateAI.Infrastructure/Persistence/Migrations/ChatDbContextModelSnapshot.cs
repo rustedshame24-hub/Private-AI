@@ -85,6 +85,10 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("sequence");
 
+                    b.Property<string>("Sources")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sources");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Stats", "PrivateAI.Domain.Conversations.Message.Stats#GenerationStats", b1 =>
                         {
                             b1.Property<int>("CompletionTokens")

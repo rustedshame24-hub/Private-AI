@@ -55,24 +55,39 @@ public sealed class Conversation
     }
 
     /// <summary>Records the model's reply. A reply always answers the latest user message.</summary>
+    /// <param name="content">The reply text.</param>
+    /// <param name="model">Model that wrote it.</param>
+    /// <param name="stats">Speed and token counts.</param>
+    /// <param name="now">When the reply was completed.</param>
+    /// <param name="sources">
+    /// Passages from the knowledge base the reply was based on, numbered 1, 2, 3 like its citations; empty when
+    /// the search found nothing; <c>null</c> when the knowledge base was not used.
+    /// </param>
     /// <exception cref="InvalidOperationException">The latest message is already a reply.</exception>
-    public Message AddAssistantMessage(string content, string model, GenerationStats stats, DateTimeOffset now)
+    public Message AddAssistantMessage(
+        string content, string model, GenerationStats stats, DateTimeOffset now, IReadOnlyList<MessageSource>? sources = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentNullException.ThrowIfNull(stats);
+
+        if (sources is not null && sources.Where((source, index) => source.Number != index + 1).Any())
+        {
+            throw new ArgumentException("Sources must be numbered 1, 2, 3, ... in order, like the citations.", nameof(sources));
+        }
 
         if (_messages[^1].Role != MessageRole.User)
         {
             throw new InvalidOperationException("The model can only reply to a user message.");
         }
 
-        return Append(MessageRole.Assistant, content, model, stats, now);
+        return Append(MessageRole.Assistant, content, model, stats, now, sources is null ? null : [.. sources]);
     }
 
-    private Message Append(MessageRole role, string content, string? model, GenerationStats? stats, DateTimeOffset now)
+    private Message Append(
+        MessageRole role, string content, string? model, GenerationStats? stats, DateTimeOffset now, IReadOnlyList<MessageSource>? sources = null)
     {
-        var message = new Message(Id, _messages.Count, role, content, model, stats, now);
+        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources);
         _messages.Add(message);
         UpdatedAt = now;
         return message;

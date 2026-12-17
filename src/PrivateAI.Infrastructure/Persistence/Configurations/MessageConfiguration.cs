@@ -1,5 +1,8 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using PrivateAI.Domain.Conversations;
 
 namespace PrivateAI.Infrastructure.Persistence.Configurations;
@@ -9,6 +12,18 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
 {
     private const int RoleMaxLength = 16;
     private const int ModelMaxLength = 200;
+
+    private static readonly JsonSerializerOptions SourcesJson = new(JsonSerializerDefaults.Web);
+
+    private static readonly ValueConverter<IReadOnlyList<MessageSource>?, string?> SourcesConverter = new(
+        sources => sources == null ? null : JsonSerializer.Serialize(sources, SourcesJson),
+        json => json == null ? null : JsonSerializer.Deserialize<List<MessageSource>>(json, SourcesJson));
+
+    // Sources never change after the reply is saved; comparing them as a sequence keeps EF from rewriting them.
+    private static readonly ValueComparer<IReadOnlyList<MessageSource>?> SourcesComparer = new(
+        (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
+        sources => sources == null ? 0 : sources.Count,
+        sources => sources == null ? null : sources.ToList());
 
     public void Configure(EntityTypeBuilder<Message> builder)
     {
@@ -35,6 +50,13 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             stats.Property(value => value.CompletionTokens).HasColumnName("completion_tokens");
             stats.Property(value => value.Duration).HasColumnName("generation_duration");
         });
+
+        // Knowledge base passages behind a reply, as one JSON array; only ever read with the message.
+        // NULL (knowledge base not used) and [] (searched, nothing found) stay different.
+        builder.Property(message => message.Sources)
+            .HasColumnName("sources")
+            .HasColumnType("jsonb")
+            .HasConversion(SourcesConverter, SourcesComparer);
 
         // One message per position in a conversation. If two requests append at the same moment,
         // the database rejects the second one instead of mixing their messages.

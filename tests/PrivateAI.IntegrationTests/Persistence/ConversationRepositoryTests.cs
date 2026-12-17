@@ -58,6 +58,43 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Sources_of_a_reply_survive_the_round_trip()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Berapa hari cuti tahunan?", T0);
+        MessageSource[] sources =
+        [
+            new(1, Guid.CreateVersion7(), "kebijakan-cuti.pdf", 2, 4, "Karyawan tetap mendapat 12 hari cuti.", 0.648),
+            new(2, Guid.CreateVersion7(), "faq.md", null, 0, "Cuti diajukan lewat atasan.", 0.552),
+        ];
+        conversation.AddAssistantMessage("12 hari [1].", ChatModel, Stats(), T0.AddSeconds(3), sources);
+        await SaveNewAsync(conversation);
+
+        var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+
+        Assert.Equal(sources, reloaded!.Messages[1].Sources);
+    }
+
+    [Fact]
+    public async Task No_sources_and_an_empty_search_stay_different()
+    {
+        postgres.SkipIfUnavailable();
+        var withoutKnowledge = Conversation.Start("Halo", T0);
+        withoutKnowledge.AddAssistantMessage("Halo!", ChatModel, Stats(), T0);
+        var nothingFound = Conversation.Start("Resep rendang?", T0);
+        nothingFound.AddAssistantMessage("Tidak ditemukan di dokumen.", ChatModel, Stats(), T0, []);
+        await SaveNewAsync(withoutKnowledge);
+        await SaveNewAsync(nothingFound);
+
+        var first = await InNewScopeAsync(repository => repository.GetAsync(withoutKnowledge.Id, Ct));
+        var second = await InNewScopeAsync(repository => repository.GetAsync(nothingFound.Id, Ct));
+
+        Assert.Null(first!.Messages[1].Sources);
+        Assert.NotNull(second!.Messages[1].Sources);
+        Assert.Empty(second.Messages[1].Sources!);
+    }
+
+    [Fact]
     public async Task Unknown_conversation_is_not_found()
     {
         postgres.SkipIfUnavailable();

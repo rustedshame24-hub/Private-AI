@@ -19,7 +19,11 @@ public sealed class ChatOptions : IValidatableObject
     [Required]
     public string SystemPrompt { get; set; } = string.Empty;
 
-    /// <summary>How many tokens the model can see at once. Keep equal to OLLAMA_CONTEXT_LENGTH in infrastructure/.env.</summary>
+    /// <summary>
+    /// How many tokens the model can see at once; sent to Ollama as num_ctx with every chat request, so
+    /// document passages are never cut off silently. Keep equal to OLLAMA_CONTEXT_LENGTH in infrastructure/.env,
+    /// or Ollama reloads the model whenever another client asks with its own size.
+    /// </summary>
     [Range(1024, 131072)]
     public int ContextWindowTokens { get; set; } = 4096;
 

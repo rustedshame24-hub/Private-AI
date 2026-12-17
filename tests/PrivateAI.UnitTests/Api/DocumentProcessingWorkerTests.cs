@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.API.Knowledge;
+using PrivateAI.Application.Chat;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Knowledge;
 using PrivateAI.UnitTests.Application.Knowledge;
@@ -88,6 +89,7 @@ public sealed class DocumentProcessingWorkerTests
             .AddSingleton(embedder ?? new FakeTextEmbedder())
             .AddSingleton<IKnowledgeIndex>(new InMemoryKnowledgeIndex())
             .AddSingleton(new KnowledgeOptions())
+            .AddSingleton<ChatActivity>()
             .AddSingleton(TimeProvider.System)
             .AddScoped<ProcessDocumentHandler>()
             .AddSingleton<DocumentProcessingChannel>()

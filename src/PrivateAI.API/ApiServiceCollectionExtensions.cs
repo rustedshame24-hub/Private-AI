@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using PrivateAI.Application.Chat;
@@ -18,6 +19,7 @@ internal static class ApiServiceCollectionExtensions
         // Use cases receive the plain settings object, so the Application layer needs no options library.
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<ChatOptions>>().Value);
         services.AddSingleton(TimeProvider.System);
+        services.TryAddSingleton<ChatActivity>(); // shared with document indexing, which waits for replies
         services.AddScoped<SendChatMessageHandler>();
 
         return services;

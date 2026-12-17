@@ -13,12 +13,23 @@ namespace PrivateAI.IntegrationTests.Knowledge;
 /// the other, and every question pays for reloading. This prints, per step, how long it took, how much of
 /// that was loading, and which models are in GPU memory afterwards.
 /// Explicit because it loads the 8B chat model and changes what is in GPU memory. Run it with:
-/// dotnet test --project tests/PrivateAI.IntegrationTests --filter-class "*ModelSwapMeasurementTests" --explicit only --output Detailed
+/// dotnet build tests/PrivateAI.IntegrationTests
+/// tests/PrivateAI.IntegrationTests/bin/Debug/net10.0/PrivateAI.IntegrationTests.exe -class "PrivateAI.IntegrationTests.Knowledge.ModelSwapMeasurementTests" -explicit only -showLiveOutput
+/// (dotnet test hides the output of tests that pass; the xUnit runner in the test executable shows it.)
 /// </summary>
 public sealed class ModelSwapMeasurementTests
 {
     /// <summary>The API's default chat model (Chat:DefaultModel in appsettings.json).</summary>
     private const string ChatModel = "llama3.1:8b-instruct-q4_K_M";
+
+    /// <summary>The API's embedding model (Embedding:Model), which runs on the CPU (Embedding:CpuOnly).</summary>
+    private const string EmbeddingModel = "bge-m3:567m";
+
+    /// <summary>Chunks per embedding request while indexing; small, so the indexing loop stops soon after the chat.</summary>
+    private const int IndexingBatchSize = 4;
+
+    /// <summary>Answers measured while indexing; fewer than <see cref="Rounds"/> because each can take minutes.</summary>
+    private const int IndexingRounds = 2;
 
     private const int Rounds = 3;
     private const double NanosecondsPerMillisecond = 1_000_000;
@@ -87,6 +98,90 @@ public sealed class ModelSwapMeasurementTests
             $"CPU {cpuTime.TotalMilliseconds:F0} ms ({cpuTime.TotalMilliseconds / chunks.Length:F0} ms per chunk), " +
             $"lowest GPU/CPU cosine {closest:F4}"));
     }
+
+    /// <summary>
+    /// Does indexing slow the chat down? The embedding model works on the CPU while the chat model answers on
+    /// the GPU, but the CPU also feeds the GPU. Measures the same answer alone, then while full-size chunks are
+    /// embedded on the CPU without pause, as when a large document is being indexed. Each line is written as
+    /// soon as it is measured, so a slow run shows its progress.
+    /// </summary>
+    /// <param name="embeddingThreads">num_thread for the embedding model; 0 lets Ollama pick (all physical cores).</param>
+    [Theory(Explicit = true)]
+    [InlineData(0)]
+    [InlineData(4)]
+    public async Task Chat_speed_while_a_document_is_indexed_on_the_cpu(int embeddingThreads)
+    {
+        await OllamaTestServer.SkipUnlessRunningAsync(Ct);
+        using var client = new HttpClient { BaseAddress = new Uri(OllamaTestServer.Url), Timeout = TimeSpan.FromMinutes(10) };
+        var embedOptions = new Dictionary<string, int> { ["num_gpu"] = 0 };
+        if (embeddingThreads > 0)
+        {
+            embedOptions["num_thread"] = embeddingThreads;
+        }
+
+        var chunks = FullSizeChunks();
+        await UnloadAsync(client, EmbeddingModel); // num_thread only takes effect when the model loads
+        await PostAsync(client, "api/embed", new { model = EmbeddingModel, input = chunks[0], options = embedOptions });
+        await LongChatAsync(client);
+        var output = TestContext.Current.TestOutputHelper;
+        output?.WriteLine(
+            $"=== {ChatModel}, while {EmbeddingModel} indexes on the CPU with {(embeddingThreads > 0 ? $"{embeddingThreads} threads" : "Ollama's default threads")}: {await LoadedModelsAsync(client)}");
+        for (var round = 1; round <= Rounds; round++)
+        {
+            output?.WriteLine($"alone, round {round}:          {Speed(await LongChatAsync(client))}");
+        }
+
+        var indexedChunks = 0;
+        var indexingTime = Stopwatch.StartNew();
+        using var stopIndexing = new CancellationTokenSource();
+        var indexing = Task.Run(async () =>
+        {
+            for (var next = 0; !stopIndexing.IsCancellationRequested; next = (next + IndexingBatchSize) % chunks.Length)
+            {
+                await PostAsync(client, "api/embed", new { model = EmbeddingModel, input = chunks[next..(next + IndexingBatchSize)], options = embedOptions });
+                indexedChunks += IndexingBatchSize;
+            }
+        }, Ct);
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), Ct);
+            for (var round = 1; round <= IndexingRounds; round++)
+            {
+                output?.WriteLine($"while indexing, round {round}: {Speed(await LongChatAsync(client))}");
+            }
+        }
+        finally
+        {
+            await stopIndexing.CancelAsync();
+            await indexing;
+        }
+
+        output?.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"indexing meanwhile: {indexedChunks} chunks in {indexingTime.Elapsed.TotalSeconds:F0} s ({indexingTime.Elapsed.TotalMilliseconds / indexedChunks:F0} ms per chunk)"));
+    }
+
+    private static async Task UnloadAsync(HttpClient client, string model) =>
+        await PostAsync(client, "api/generate", new { model, keep_alive = 0 });
+
+    /// <summary>"12.3 s total, 180 tokens at 45.1 tokens/s, prompt 0.2 s".</summary>
+    private static string Speed(JsonElement response)
+    {
+        var tokens = response.GetProperty("eval_count").GetInt32();
+        var generating = response.GetProperty("eval_duration").GetInt64() / NanosecondsPerMillisecond / 1000;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{response.GetProperty("total_duration").GetInt64() / NanosecondsPerMillisecond / 1000,5:F1} s total, " +
+            $"{tokens} tokens at {tokens / generating,5:F1} tokens/s, " +
+            $"prompt {response.GetProperty("prompt_eval_duration").GetInt64() / NanosecondsPerMillisecond / 1000:F1} s");
+    }
+
+    /// <summary>A fixed-length answer (200 tokens), the size of a typical chat reply.</summary>
+    private static Task<JsonElement> LongChatAsync(HttpClient client) => PostAsync(client, "api/generate", new
+    {
+        model = ChatModel,
+        prompt = "Jelaskan langkah-langkah mengganti mold pada mesin injeksi plastik secara rinci.",
+        stream = false,
+        options = new { num_predict = 200, num_ctx = 4096 },
+    });
 
     /// <summary>Times the second of two identical calls, so loading the model is not counted.</summary>
     private static async Task<(float[][] Vectors, TimeSpan Elapsed)> EmbedBatchAsync(

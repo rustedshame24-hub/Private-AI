@@ -1,3 +1,4 @@
+using PrivateAI.Application.Chat;
 using PrivateAI.Domain.Knowledge;
 
 namespace PrivateAI.Application.Knowledge;
@@ -5,6 +6,7 @@ namespace PrivateAI.Application.Knowledge;
 /// <summary>
 /// Use case "make an uploaded document searchable", run in the background: split the stored text into
 /// chunks, embed them in batches, put them in the vector index, then mark the document ready or failed.
+/// Before each batch it waits while a chat reply is being written (see <see cref="ChatActivity"/>).
 /// </summary>
 /// <remarks>
 /// Safe to run again for the same document: chunks of an earlier, interrupted attempt are removed first.
@@ -15,6 +17,7 @@ public sealed class ProcessDocumentHandler(
     ITextChunker chunker,
     ITextEmbedder embedder,
     IKnowledgeIndex index,
+    ChatActivity chatActivity,
     KnowledgeOptions options,
     TimeProvider timeProvider)
 {
@@ -71,6 +74,8 @@ public sealed class ProcessDocumentHandler(
             await index.DeleteDocumentAsync(document.Id, cancellationToken);
             foreach (var batch in chunks.Chunk(options.EmbeddingBatchSize))
             {
+                // The chat comes first: embedding on the CPU makes a reply many times slower.
+                await chatActivity.WaitUntilIdleAsync(options.MaxChatPause, cancellationToken);
                 var vectors = await EmbedAsync(batch, cancellationToken);
                 await index.UpsertAsync(
                     [.. batch.Zip(vectors, (chunk, vector) =>

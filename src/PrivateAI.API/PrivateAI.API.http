@@ -75,6 +75,15 @@ Content-Type: application/json
   "limit": 4
 }
 
+### Chat answered from the documents: a "sources" event follows "conversation", and the reply cites them as [1], [2]
+POST {{baseUrl}}/api/chat
+Content-Type: application/json
+
+{
+  "message": "Bagaimana cara menjalankan API?",
+  "useKnowledge": true
+}
+
 ### Delete a document: paste its id from the list above
 @documentId = 00000000-0000-0000-0000-000000000000
 

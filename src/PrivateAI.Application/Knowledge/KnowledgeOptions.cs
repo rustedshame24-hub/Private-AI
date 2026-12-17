@@ -37,9 +37,20 @@ public sealed class KnowledgeOptions : IValidatableObject
     [Range(0.0, 1.0)]
     public double MinRelevanceScore { get; set; } = 0.5;
 
-    /// <summary>Chunks sent to the embedding model per request while processing a document.</summary>
+    /// <summary>
+    /// Chunks sent to the embedding model per request while processing a document. Small on purpose: a chat
+    /// that starts during a batch shares the CPU until that batch ends (about 1.2 seconds per chunk on the
+    /// CPU), and batching gains almost nothing on the CPU.
+    /// </summary>
     [Range(1, 512)]
-    public int EmbeddingBatchSize { get; set; } = 32;
+    public int EmbeddingBatchSize { get; set; } = 4;
+
+    /// <summary>
+    /// Longest time indexing waits for chat replies to finish before it carries on with the next batch anyway.
+    /// See <see cref="Chat.ChatActivity"/>.
+    /// </summary>
+    [Range(typeof(TimeSpan), "00:00:01", "01:00:00")]
+    public TimeSpan MaxChatPause { get; set; } = TimeSpan.FromMinutes(2);
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {

@@ -1,4 +1,6 @@
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Knowledge;
+using PrivateAI.UnitTests.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
 
 namespace PrivateAI.UnitTests.Application;
@@ -14,6 +16,7 @@ public sealed class SendChatMessageHandlerTests
 
     private readonly InMemoryConversationRepository _repository = new();
     private readonly FixedTimeProvider _clock = new(T0);
+    private readonly ChatActivity _chatActivity = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -165,16 +168,82 @@ public sealed class SendChatMessageHandlerTests
 
     // --- Helpers ---
 
-    private SendChatMessageHandler CreateHandler(ScriptedChatModel model) =>
-        new(_repository, model, new ChatOptions
+    [Fact]
+    public async Task Model_is_told_the_context_window_the_history_was_trimmed_for()
+    {
+        var model = ScriptedChatModel.Replying(ReplyStats, "Halo!");
+
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+        await CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply);
+
+        Assert.Equal(4096, model.LastRequest!.ContextWindowTokens);
+    }
+
+    // --- Chat comes first (indexing waits while a reply is written) ---
+
+    [Fact]
+    public async Task Chat_counts_as_busy_only_while_the_reply_is_being_written()
+    {
+        var model = ScriptedChatModel.Replying(ReplyStats, "Hal", "o!");
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+        var reply = Assert.IsType<ReplyStarted>(outcome).Reply;
+        Assert.True(_chatActivity.IsIdle);
+
+        await using (var updates = reply.StreamAsync(Ct).GetAsyncEnumerator(Ct))
         {
-            DefaultModel = DefaultModel,
-            AllowedModels = [DefaultModel, FastModel],
-            SystemPrompt = SystemPrompt,
-            ContextWindowTokens = 4096,
-            ReplyTokenReserve = 1024,
-            MaxMessageLength = 100,
-        }, _clock);
+            Assert.True(await updates.MoveNextAsync());
+            Assert.False(_chatActivity.IsIdle);
+            while (await updates.MoveNextAsync())
+            {
+            }
+        }
+
+        Assert.True(_chatActivity.IsIdle);
+    }
+
+    [Fact]
+    public async Task A_failed_reply_does_not_leave_the_chat_busy()
+    {
+        var model = ScriptedChatModel.Failing(new ChatModelException(ChatModelError.Unavailable, "Ollama is down."));
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+
+        await Assert.ThrowsAsync<ChatModelException>(() => CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply));
+
+        Assert.True(_chatActivity.IsIdle);
+    }
+
+    [Fact]
+    public async Task A_reply_abandoned_halfway_does_not_leave_the_chat_busy()
+    {
+        var model = ScriptedChatModel.Replying(ReplyStats, "Hal", "o!");
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+
+        await using (var updates = Assert.IsType<ReplyStarted>(outcome).Reply.StreamAsync(Ct).GetAsyncEnumerator(Ct))
+        {
+            Assert.True(await updates.MoveNextAsync());
+        }
+
+        Assert.True(_chatActivity.IsIdle);
+    }
+
+    private SendChatMessageHandler CreateHandler(ScriptedChatModel model) =>
+        new(
+            _repository,
+            model,
+            _chatActivity,
+            new SearchKnowledgeHandler(
+                new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
+            new ChatOptions
+            {
+                DefaultModel = DefaultModel,
+                AllowedModels = [DefaultModel, FastModel],
+                SystemPrompt = SystemPrompt,
+                ContextWindowTokens = 4096,
+                ReplyTokenReserve = 1024,
+                MaxMessageLength = 100,
+            },
+            new KnowledgeOptions(),
+            _clock);
 
     private void AssertNothingHappened(ScriptedChatModel model)
     {

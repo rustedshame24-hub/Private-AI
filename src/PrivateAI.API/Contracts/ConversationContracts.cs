@@ -21,13 +21,18 @@ internal sealed record ConversationResponse(
 
 /// <summary>One message. Also the data of the "done" event that ends a reply stream.</summary>
 /// <param name="Role">"user" or "assistant".</param>
+/// <param name="Sources">
+/// Passages the reply was given, numbered as cited; empty when the documents had nothing relevant;
+/// null when the documents were not searched (and always for user messages).
+/// </param>
 internal sealed record MessageResponse(
     Guid Id,
     string Role,
     string Content,
     string? Model,
     DateTimeOffset CreatedAt,
-    GenerationStatsResponse? Stats)
+    GenerationStatsResponse? Stats,
+    IReadOnlyList<MessageSourceResponse>? Sources)
 {
     public static MessageResponse From(Message message) =>
         new(
@@ -41,7 +46,20 @@ internal sealed record MessageResponse(
             message.Content,
             message.Model,
             message.CreatedAt,
-            message.Stats is null ? null : GenerationStatsResponse.From(message.Stats));
+            message.Stats is null ? null : GenerationStatsResponse.From(message.Stats),
+            MessageSourceResponse.FromAll(message.Sources));
+}
+
+/// <summary>A document passage a reply can cite as [Number].</summary>
+/// <param name="PageNumber">Page in a PDF; null for other files.</param>
+internal sealed record MessageSourceResponse(
+    int Number, Guid DocumentId, string FileName, int? PageNumber, int ChunkIndex, string Text, double Score)
+{
+    public static IReadOnlyList<MessageSourceResponse>? FromAll(IReadOnlyList<MessageSource>? sources) =>
+        sources is null ? null : [.. sources.Select(From)];
+
+    public static MessageSourceResponse From(MessageSource source) =>
+        new(source.Number, source.DocumentId, source.FileName, source.PageNumber, source.ChunkIndex, source.Text, source.Score);
 }
 
 internal sealed record GenerationStatsResponse(

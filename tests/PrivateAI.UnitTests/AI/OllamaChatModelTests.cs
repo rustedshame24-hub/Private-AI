@@ -92,6 +92,29 @@ public sealed class OllamaChatModelTests
         Assert.Equal(expectedMessages, sentMessages);
     }
 
+    [Fact]
+    public async Task Context_window_is_sent_as_num_ctx_so_ollama_never_silently_cuts_the_prompt()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+        var request = new ChatRequest(Model, [new ChatTurn(ChatRole.User, "Halo")], contextWindowTokens: 4096);
+
+        await CollectAsync(CreateModel(handler), request);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.Equal(4096, body.RootElement.GetProperty("options").GetProperty("num_ctx").GetInt32());
+    }
+
+    [Fact]
+    public async Task Without_a_context_window_ollama_uses_its_own_setting()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+
+        await CollectAsync(CreateModel(handler), SimpleRequest);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.False(body.RootElement.TryGetProperty("options", out _), "No options should be sent.");
+    }
+
     // --- Errors reported by Ollama ---
 
     [Fact]

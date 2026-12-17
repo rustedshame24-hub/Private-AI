@@ -7,10 +7,17 @@ namespace PrivateAI.API.Contracts;
 /// <param name="ConversationId">Conversation to continue; omit to start a new one.</param>
 /// <param name="Message">What the user typed.</param>
 /// <param name="Model">Model to answer with; omit for the default (see GET /api/models).</param>
-internal sealed record SendMessageRequest(Guid? ConversationId, string? Message, string? Model);
+/// <param name="UseKnowledge">Answer from the uploaded documents, citing them as [1], [2]; default false.</param>
+internal sealed record SendMessageRequest(Guid? ConversationId, string? Message, string? Model, bool? UseKnowledge = null);
 
 /// <summary>First event of every reply stream ("conversation").</summary>
 internal sealed record ConversationStartedEvent(Guid ConversationId, string Title, Guid UserMessageId, string Model);
+
+/// <summary>
+/// Passages the reply may cite ("sources"), sent right after "conversation" when the documents were searched.
+/// An empty list means nothing relevant was found.
+/// </summary>
+internal sealed record SourcesEvent(IReadOnlyList<MessageSourceResponse> Sources);
 
 /// <summary>One piece of reply text ("delta").</summary>
 internal sealed record TextDeltaEvent(string Text);

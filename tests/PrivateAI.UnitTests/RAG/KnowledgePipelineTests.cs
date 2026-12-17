@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using PrivateAI.Application.Chat;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Knowledge;
 using PrivateAI.RAG.Chunking;
@@ -79,6 +80,6 @@ public sealed class KnowledgePipelineTests
 
     private Task<ProcessDocumentOutcome> ProcessAsync(Guid documentId) =>
         new ProcessDocumentHandler(
-                _repository, new TextChunker(new TextChunkerOptions()), new FakeTextEmbedder(), _index, _options, _clock)
+                _repository, new TextChunker(new TextChunkerOptions()), new FakeTextEmbedder(), _index, new ChatActivity(), _options, _clock)
             .ProcessAsync(documentId, Ct);
 }

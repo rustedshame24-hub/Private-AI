@@ -10,6 +10,7 @@ using PrivateAI.Domain.Conversations;
 using PrivateAI.Domain.Knowledge;
 using PrivateAI.IntegrationTests.Knowledge;
 using PrivateAI.IntegrationTests.Persistence;
+using static PrivateAI.IntegrationTests.Api.KnowledgeApiCalls;
 
 namespace PrivateAI.IntegrationTests.Api;
 
@@ -20,14 +21,11 @@ namespace PrivateAI.IntegrationTests.Api;
 [Collection(PostgresCollectionDefinition.Name)]
 public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qdrant) : IClassFixture<QdrantFixture>
 {
-    private const string DocumentsPath = "/api/knowledge/documents";
     private const string SearchPath = "/api/knowledge/search";
     private const string ChatUi = "http://localhost:3000";
 
     private static readonly GenerationStats Stats =
         new(promptTokens: 1, completionTokens: 1, duration: TimeSpan.FromSeconds(1));
-
-    private static readonly TimeSpan ProcessingTimeout = TimeSpan.FromSeconds(30);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -390,47 +388,6 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
     private static byte[] UniqueText(string text) => Encoding.UTF8.GetBytes($"{text}\n\nKode uji {Guid.NewGuid()}.");
 
     private static string HashOf(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-
-    private static async Task<HttpResponseMessage> UploadAsync(HttpClient client, string fileName, byte[] content, string? origin = null)
-    {
-        using var form = new MultipartFormDataContent { { new ByteArrayContent(content), "file", fileName } };
-        using var request = new HttpRequestMessage(HttpMethod.Post, DocumentsPath) { Content = form };
-        if (origin is not null)
-        {
-            request.Headers.Add("Origin", origin);
-        }
-
-        return await client.SendAsync(request, Ct);
-    }
-
-    /// <summary>Uploads and returns the new document's id, whatever happens to it afterwards.</summary>
-    private static async Task<Guid> UploadReadyOrNotAsync(HttpClient client, string fileName, byte[] content)
-    {
-        using var response = await UploadAsync(client, fileName, content);
-        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
-    }
-
-    /// <summary>Polls the list until the background worker has moved the document to <paramref name="status"/>.</summary>
-    private static async Task<JsonElement> WaitForStatusAsync(HttpClient client, Guid id, string status)
-    {
-        var deadline = DateTimeOffset.UtcNow + ProcessingTimeout;
-        JsonElement? last = null;
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var list = await client.GetFromJsonAsync<JsonElement>($"{DocumentsPath}?limit=200", Ct);
-            last = list.EnumerateArray().Where(document => document.GetProperty("id").GetGuid() == id).Cast<JsonElement?>().FirstOrDefault();
-            if (last?.GetProperty("status").GetString() == status)
-            {
-                return last.Value;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
-        }
-
-        Assert.Fail($"Document {id} did not become '{status}' within {ProcessingTimeout}. Last seen: {last}");
-        return default;
-    }
 
     private static async Task<JsonElement> SearchAsync(HttpClient client, string query)
     {

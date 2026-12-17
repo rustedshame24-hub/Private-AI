@@ -27,6 +27,10 @@ internal sealed class SendMessageRequestSchemaTransformer(ChatOptions options) :
         Describe(schema, "model",
             $"Model that answers. Leave it out for the default ({options.DefaultModel}). " +
             $"Allowed: {string.Join(", ", options.AllowedModels)}.");
+        Describe(schema, "useKnowledge",
+            "true: answer from the uploaded documents. A 'sources' event lists the passages found, and the reply " +
+            "cites them as [1], [2]; when none is relevant the reply says the documents do not contain it. " +
+            "Leave it out or false for a normal chat.");
 
         return Task.CompletedTask;
     }
