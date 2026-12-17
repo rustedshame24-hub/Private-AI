@@ -11,7 +11,8 @@ Asisten AI pribadi yang berjalan **sepenuhnya di komputer sendiri**. Model AI, d
 |---|---|
 | 1. Fondasi infrastruktur | ✅ Selesai ([laporan](docs/phase-1-report.md)) |
 | 2. Aplikasi chat AI (MVP) | ✅ Selesai dan terverifikasi, disetujui 2026-12-17 ([laporan](docs/phase-2-report.md)) |
-| 3–6. RAG, source code, developer assistant, keamanan | ⬜ Belum dimulai |
+| 3. Knowledge base & RAG | 🔄 Sedang dikerjakan di branch `phase-3-rag` (step 16 dari 16–22 selesai) |
+| 4–6. Source code, developer assistant, keamanan | ⬜ Belum dimulai |
 
 ## Komponen
 

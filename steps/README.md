@@ -57,13 +57,28 @@ Backend .NET 10 + frontend Next.js + riwayat chat di PostgreSQL. Dikerjakan di b
 
 > **Laporan akhir Phase 2:** [docs/phase-2-report.md](../docs/phase-2-report.md) (disetujui 2026-12-17).
 
-## Phase 3 – 6
+## Phase 3 – Knowledge Base & RAG
+
+Upload dokumen (PDF, TXT, Markdown, DOCX), lalu AI menjawab berdasarkan isinya dan menyebut sumbernya. Dikerjakan di branch git `phase-3-rag`.
+
+| No | Step | Status | Ringkasan |
+|---|---|---|---|
+| 16 | [Domain & use case knowledge base](step16-knowledge-use-cases/README.md) | Setup ✅ · Hands-on ⬜👤 | Dokumen + status Diproses/Siap/Gagal, use case upload/proses/cari/hapus, 6 port; TDD, 94 test baru, tanpa library baru |
+| 17 | Ekstraksi teks + chunking | ⬜ | Baca PDF/DOCX/TXT/MD (cek isi file, bukan nama), potong menjadi chunk |
+| 18 | Embedding + Qdrant + tabel PostgreSQL | ⬜ | Adapter embedding Ollama, adapter Qdrant, tabel dokumen; uji kualitas pencarian bahasa Indonesia |
+| 19 | Endpoint knowledge + proses latar belakang | ⬜ | `POST /api/knowledge/upload`, daftar, hapus, cari; antrean proses; perlindungan CSRF |
+| 20 | RAG di chat | ⬜ | Jawaban berdasarkan dokumen, kutipan bernomor, event `sources`, "tidak ditemukan di dokumen" |
+| 21 | UI Pengetahuan | ⬜ | Halaman dokumen + sumber di bawah jawaban |
+| 22 | Verifikasi + laporan Phase 3 | ⬜ | Verifikasi live, ADR, laporan akhir |
+
+> **Untuk uji coba, pakai dokumen dummy atau dokumen publik.** Sebelum mengunggah dokumen kantor yang mungkin berisi data pribadi, kabari tim AIX dulu di aix@bizcover.com.au.
+
+## Phase 4 – 6
 
 Belum dimulai.
 
 | Phase | Isi |
 |---|---|
-| 3 | Knowledge base & RAG: upload dokumen, AI menjawab berdasarkan dokumen |
 | 4 | Source code intelligence: AI memahami repository .NET |
 | 5 | Developer assistant: debugging, unit test, code review |
 | 6 | Keamanan & production readiness |
