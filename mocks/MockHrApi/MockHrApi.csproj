@@ -1,0 +1,6 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Stand-in for the company's internal HR system on the LAN: a separate process with fictional
+       attendance data in memory. Private AI only talks to it over HTTP (see step 21). Not part of Private AI. -->
+
+</Project>

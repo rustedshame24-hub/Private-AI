@@ -4,7 +4,8 @@ namespace PrivateAI.UnitTests.Architecture;
 
 /// <summary>
 /// Guards the Clean Architecture dependency rule: inner layers never depend on outer layers,
-/// and the adapters (Infrastructure, AI, RAG) never depend on each other.
+/// and the adapters (Infrastructure, AI, RAG) never depend on each other. No Private AI project may
+/// reference the dummy HR system: like the real one, it is reached over HTTP only.
 /// </summary>
 public sealed class DependencyRuleTests
 {
@@ -14,14 +15,16 @@ public sealed class DependencyRuleTests
     private const string Ai = "PrivateAI.AI";
     private const string Rag = "PrivateAI.RAG";
     private const string Api = "PrivateAI.API";
+    private const string MockHr = "MockHrApi";
 
     public static TheoryData<string, string[]> ForbiddenDependencies => new()
     {
-        { Domain, [Application, Infrastructure, Ai, Rag, Api] },
-        { Application, [Infrastructure, Ai, Rag, Api] },
-        { Infrastructure, [Ai, Rag, Api] },
-        { Ai, [Infrastructure, Rag, Api] },
-        { Rag, [Infrastructure, Ai, Api] },
+        { Domain, [Application, Infrastructure, Ai, Rag, Api, MockHr] },
+        { Application, [Infrastructure, Ai, Rag, Api, MockHr] },
+        { Infrastructure, [Ai, Rag, Api, MockHr] },
+        { Ai, [Infrastructure, Rag, Api, MockHr] },
+        { Rag, [Infrastructure, Ai, Api, MockHr] },
+        { Api, [MockHr] },
     };
 
     [Theory]

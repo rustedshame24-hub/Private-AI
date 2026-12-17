@@ -1,0 +1,23 @@
+# Dummy HR system (fictional data). Start it with: dotnet run --project mocks/MockHrApi
+@hr = http://localhost:5090
+
+### Employees: nik (employee number), nama, dept
+GET {{hr}}/api/employees
+
+### All attendance (6 employees x 14 working days, 1-18 Dec 2026)
+GET {{hr}}/api/attendance
+
+### One employee in a date range (dates yyyy-MM-dd, inclusive)
+GET {{hr}}/api/attendance?nik=K-001&from=2026-12-01&to=2026-12-05
+
+### Part of a name, any case
+GET {{hr}}/api/attendance?nama=siti
+
+### Who was sick (status: Hadir, Sakit or Cuti)
+GET {{hr}}/api/attendance?status=Sakit
+
+### One department on one day
+GET {{hr}}/api/attendance?dept=Gudang&from=2026-12-07&to=2026-12-07
+
+### Invalid date: 400 with the parameter name
+GET {{hr}}/api/attendance?from=01/12/2026
