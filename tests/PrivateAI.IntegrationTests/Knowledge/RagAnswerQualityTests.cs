@@ -70,7 +70,7 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
     [
         "tidak ditemukan", "tidak ada informasi", "tidak disebutkan", "tidak terdapat", "tidak tercantum",
         "tidak dijelaskan", "tidak memuat", "tidak menemukan", "tidak dapat menemukan", "tidak tersedia", "not found", "not mentioned", "do not contain",
-        "does not contain", "doesn't contain",
+        "does not contain", "doesn't contain", "tidak ada dalam dokumen", "tidak ada di dalam dokumen", "tidak ada di dokumen",
     ];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
