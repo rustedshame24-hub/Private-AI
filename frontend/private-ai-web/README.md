@@ -2,7 +2,10 @@
 
 Tampilan chat Private AI di browser. Halaman ini memanggil API .NET (`src/PrivateAI.API`) langsung dari browser, dan tidak menyimpan data sendiri.
 
-Panduan lengkap (cara kerja, hands-on, troubleshooting): [`steps/step14-nextjs-ui/README.md`](../../steps/step14-nextjs-ui/README.md).
+- `/`: chat, dengan pilihan sumber jawaban **Biasa / Dokumen / Absensi**, sumber dokumen `[n]` dan data HR di bawah jawaban.
+- `/pengetahuan`: unggah, pantau, dan hapus dokumen.
+
+Panduan lengkap (cara kerja, hands-on, troubleshooting): [`steps/step14-nextjs-ui/README.md`](../../steps/step14-nextjs-ui/README.md) (chat) dan [`steps/step23-knowledge-attendance-ui/README.md`](../../steps/step23-knowledge-attendance-ui/README.md) (dokumen dan absensi).
 
 ## Menjalankan
 
@@ -27,7 +30,7 @@ Kalau alamat API berbeda: `$env:NEXT_PUBLIC_API_BASE_URL = "http://localhost:POR
 
 ## Struktur
 
-- `src/lib/`: logika tanpa React (parser SSE, klien API, reducer chat, pesan error, format), semuanya dengan tes `*.test.ts`.
+- `src/lib/`: logika tanpa React (parser SSE, klien API chat dan pengetahuan, reducer chat, sumber jawaban, kutipan `[n]`, cek upload, pesan error, format), semuanya dengan tes `*.test.ts`.
 - `src/components/`: komponen tampilan. `ChatApp` memegang state, komponen lain hanya menampilkan.
 - `src/hooks/`: cek status layanan (`/health`).
 - `src/app/`: halaman, layout, dan tema (`globals.css`).

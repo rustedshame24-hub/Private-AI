@@ -4,39 +4,18 @@ import type {
   ConversationSummary,
   HealthStatus,
   MessageDto,
+  MessageSourceDto,
   ModelsDto,
   SendMessageRequest,
+  ToolCallDto,
 } from "./api-types.ts";
+import { ApiError, UnreachableStatus, createHttp, failureText, isAbort } from "./http.ts";
 import { SseParser, type SseEvent } from "./sse.ts";
 
-/** Status 0 means the API could not be reached at all (not running, wrong URL, CORS refused). */
-export const UnreachableStatus = 0;
+export { ApiError, UnreachableStatus } from "./http.ts";
 
 /** The stream closed before a "done" or "error" event: the reply never finished. */
 export const StreamEndedCode = "StreamEnded";
-
-/** A failed API call. `code` comes from the API's problem details (Unavailable, ModelNotFound, Failed, Conflict). */
-export class ApiError extends Error {
-  readonly status: number;
-  readonly code: string | null;
-  readonly detail: string | null;
-  readonly fieldErrors: Record<string, string[]>;
-
-  constructor(
-    status: number,
-    message: string,
-    code: string | null = null,
-    detail: string | null = null,
-    fieldErrors: Record<string, string[]> = {},
-  ) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-    this.code = code;
-    this.detail = detail;
-    this.fieldErrors = fieldErrors;
-  }
-}
 
 export interface ChatApi {
   getModels(): Promise<ModelsDto>;
@@ -53,36 +32,8 @@ export interface ChatApi {
   ): Promise<void>;
 }
 
-interface ProblemDetails {
-  title?: string;
-  detail?: string;
-  code?: string;
-  errors?: Record<string, string[]>;
-}
-
 export function createChatApi(baseUrl: string, fetchImpl: typeof fetch = fetch): ChatApi {
-  async function send(path: string, init?: RequestInit): Promise<Response> {
-    let response: Response;
-    try {
-      response = await fetchImpl(`${baseUrl}${path}`, init);
-    } catch (error) {
-      if (isAbort(error)) {
-        throw error;
-      }
-      throw new ApiError(UnreachableStatus, "The API could not be reached.", null, describe(error));
-    }
-    return response;
-  }
-
-  async function sendOk(path: string, init?: RequestInit): Promise<Response> {
-    const response = await send(path, init);
-    if (!response.ok) {
-      throw await toApiError(response);
-    }
-    return response;
-  }
-
-  const getJson = async <T>(path: string): Promise<T> => (await (await sendOk(path)).json()) as T;
+  const { send, sendOk, getJson } = createHttp(baseUrl, fetchImpl);
 
   return {
     getModels: () => getJson<ModelsDto>("/api/models"),
@@ -149,7 +100,7 @@ async function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>) {
     if (isAbort(error)) {
       throw error;
     }
-    throw new ApiError(UnreachableStatus, "The connection to the API was lost.", StreamEndedCode, describe(error));
+    throw new ApiError(UnreachableStatus, "The connection to the API was lost.", StreamEndedCode, failureText(error));
   }
 }
 
@@ -159,6 +110,10 @@ function toStreamEvent({ event, data }: SseEvent): ChatStreamEvent | null {
       const parsed = JSON.parse(data) as Omit<Extract<ChatStreamEvent, { type: "conversation" }>, "type">;
       return { type: "conversation", ...parsed };
     }
+    case "sources":
+      return { type: "sources", sources: (JSON.parse(data) as { sources: MessageSourceDto[] }).sources };
+    case "toolCall":
+      return { type: "toolCall", toolCall: JSON.parse(data) as ToolCallDto };
     case "delta":
       return { type: "delta", text: (JSON.parse(data) as { text: string }).text };
     case "done":
@@ -170,30 +125,4 @@ function toStreamEvent({ event, data }: SseEvent): ChatStreamEvent | null {
     default:
       return null; // newer API versions may add events; old UIs simply skip them
   }
-}
-
-async function toApiError(response: Response): Promise<ApiError> {
-  const fallback = `HTTP ${response.status}`;
-  let problem: ProblemDetails = {};
-  try {
-    problem = (await response.json()) as ProblemDetails;
-  } catch {
-    // Not JSON (e.g. a proxy error page): the status code alone still says what happened.
-  }
-
-  return new ApiError(
-    response.status,
-    problem.title ?? fallback,
-    problem.code ?? null,
-    problem.detail ?? null,
-    problem.errors ?? {},
-  );
-}
-
-function isAbort(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

@@ -57,7 +57,15 @@ internal static class AttendanceArguments
         }
 
         var (employeeNumber, employeeName) = ReadEmployee(arguments);
-        return new AttendanceLookup(employeeNumber, employeeName, Clean(arguments, Department), first, last);
+        var department = Clean(arguments, Department);
+
+        // A model sometimes repeats the department as the employee (karyawan = dept = "Gudang"), which finds nobody.
+        if (department is not null && string.Equals(employeeName, department, StringComparison.OrdinalIgnoreCase))
+        {
+            employeeName = null;
+        }
+
+        return new AttendanceLookup(employeeNumber, employeeName, department, first, last);
     }
 
     /// <summary>An employee given with digits is an employee number, otherwise (part of) a name.</summary>

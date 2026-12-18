@@ -1,6 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { describeStats, formatSpeed, groupByDay, shortModelName } from "./format.ts";
+import {
+  describeSource,
+  describeStats,
+  describeToolCall,
+  formatDateTime,
+  formatFileSize,
+  formatSpeed,
+  groupByDay,
+  shortModelName,
+} from "./format.ts";
+import type { ToolCallDto } from "./api-types.ts";
 
 const stats = { promptTokens: 86, completionTokens: 32, durationSeconds: 1.6234, tokensPerSecond: 19.8 };
 
@@ -56,5 +66,93 @@ describe("shortModelName", () => {
   it("keeps names that have no build details", () => {
     assert.equal(shortModelName("qwen2.5:7b"), "qwen2.5:7b");
     assert.equal(shortModelName("mistral"), "mistral");
+  });
+});
+
+describe("describeSource", () => {
+  it("names the file and the page of a PDF passage", () => {
+    assert.equal(describeSource({ fileName: "kebijakan-cuti.pdf", pageNumber: 3 }), "kebijakan-cuti.pdf, hlm. 3");
+  });
+
+  it("names only the file when it has no pages", () => {
+    assert.equal(describeSource({ fileName: "sop-mold.md", pageNumber: null }), "sop-mold.md");
+  });
+});
+
+describe("describeToolCall", () => {
+  const call = (name: string, args: Record<string, string>, recordCount = 1, succeeded = true): ToolCallDto => ({
+    name,
+    arguments: args,
+    succeeded,
+    recordCount,
+  });
+
+  it("describes a lookup of one employee on one day", () => {
+    assert.equal(
+      describeToolCall(call("cari_absensi", { karyawan: "K-001", dari: "2026-12-02", sampai: "2026-12-02" })),
+      "Absensi harian K-001, 2 Des 2026: 1 catatan",
+    );
+  });
+
+  it("describes a summary over a range within one month", () => {
+    assert.equal(
+      describeToolCall(call("ringkasan_absensi", { karyawan: "Budi Santoso", dari: "2026-12-01", sampai: "2026-12-18" }, 14)),
+      "Ringkasan absensi Budi Santoso, 1–18 Des 2026: 14 catatan",
+    );
+  });
+
+  it("names the department, and says 'semua karyawan' when neither employee nor department was given", () => {
+    assert.equal(
+      describeToolCall(call("cari_absensi", { karyawan: "", dept: "Gudang", dari: "2026-12-07", sampai: "2026-12-07" }, 2)),
+      "Absensi harian dept. Gudang, 7 Des 2026: 2 catatan",
+    );
+    assert.equal(
+      describeToolCall(call("cari_absensi", { karyawan: "None", dept: "null", dari: "2026-11-30", sampai: "2026-12-04" }, 24)),
+      "Absensi harian semua karyawan, 30 Nov – 4 Des 2026: 24 catatan",
+    );
+  });
+
+  it("leaves out an employee that only repeats the department, as the API does", () => {
+    assert.equal(
+      describeToolCall(call("cari_absensi", { karyawan: "Gudang", dept: "gudang", dari: "2026-12-07" }, 2)),
+      "Absensi harian dept. gudang, 7 Des 2026: 2 catatan",
+    );
+  });
+
+  it("treats a single date as one day and writes ranges across years in full", () => {
+    assert.equal(describeToolCall(call("cari_absensi", { karyawan: "K-002", dari: "2026-12-03" })), "Absensi harian K-002, 3 Des 2026: 1 catatan");
+    assert.equal(
+      describeToolCall(call("cari_absensi", { dari: "2026-12-30", sampai: "2027-01-02" }, 0)),
+      "Absensi harian semua karyawan, 30 Des 2026 – 2 Jan 2027: tidak ada catatan",
+    );
+  });
+
+  it("says when the HR system could not be asked", () => {
+    assert.equal(
+      describeToolCall(call("cari_absensi", { karyawan: "K-001", dari: "2026-12-02" }, 0, false)),
+      "Absensi harian K-001, 2 Des 2026: gagal diambil",
+    );
+  });
+
+  it("shows dates the model wrote in another format as they are, and unknown tools by name", () => {
+    assert.equal(
+      describeToolCall(call("cek_lembur", { karyawan: "K-001", dari: "12 jan 2026" }, 0, false)),
+      "cek_lembur K-001, 12 jan 2026: gagal diambil",
+    );
+  });
+});
+
+describe("formatFileSize", () => {
+  it("uses bytes, KB or MB with an Indonesian decimal comma", () => {
+    assert.equal(formatFileSize(512), "512 B");
+    assert.equal(formatFileSize(48213), "47 KB");
+    assert.equal(formatFileSize(3565158), "3,4 MB");
+  });
+});
+
+describe("formatDateTime", () => {
+  it("shows the date with a short month and the local time", () => {
+    // Built in local time, so the test gives the same answer in any time zone.
+    assert.equal(formatDateTime(new Date(2026, 11, 18, 9, 5).toISOString()), "18 Des 2026 09.05");
   });
 });

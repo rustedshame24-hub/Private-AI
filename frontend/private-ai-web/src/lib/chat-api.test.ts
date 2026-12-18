@@ -163,6 +163,39 @@ describe("createChatApi errors", () => {
   });
 });
 
+describe("createChatApi sendMessage with documents or attendance", () => {
+  const source = { number: 1, documentId: "d1", fileName: "cuti.pdf", pageNumber: 3, chunkIndex: 0, text: "12 hari cuti.", score: 0.71 };
+  const toolCall = { name: "cari_absensi", arguments: { karyawan: "K-001", dari: "2026-12-02" }, succeeded: true, recordCount: 1 };
+
+  it("hands out the sources and each tool call before the reply text", async () => {
+    const stream =
+      'event: conversation\ndata: {"conversationId":"c1","title":"Cuti","userMessageId":"m1","model":"llama3.1:8b"}\n\n' +
+      `event: sources\ndata: ${JSON.stringify({ sources: [source] })}\n\n` +
+      `event: toolCall\ndata: ${JSON.stringify(toolCall)}\n\n` +
+      'event: delta\ndata: {"text":"12 hari [1]."}\n\n' +
+      `event: done\ndata: ${JSON.stringify({ ...doneMessage, sources: [source], toolCalls: [toolCall] })}\n\n`;
+    const { fetchImpl } = fakeFetch(() => eventStream(stream));
+    const events: ChatStreamEvent[] = [];
+
+    await createChatApi(BaseUrl, fetchImpl).sendMessage({ message: "Cuti?" }, (event) => events.push(event));
+
+    assert.deepEqual(
+      events.map((event) => event.type),
+      ["conversation", "sources", "toolCall", "delta", "done"],
+    );
+    assert.deepEqual(events[1], { type: "sources", sources: [source] });
+    assert.deepEqual(events[2], { type: "toolCall", toolCall });
+  });
+
+  it("sends the chosen answer source", async () => {
+    const { calls, fetchImpl } = fakeFetch(() => eventStream(fullStream));
+
+    await createChatApi(BaseUrl, fetchImpl).sendMessage({ message: "Absensi K-001?", useAttendance: true }, () => {});
+
+    assert.deepEqual(JSON.parse(calls[0].body!), { message: "Absensi K-001?", useAttendance: true });
+  });
+});
+
 describe("createChatApi sendMessage", () => {
   it("posts the message as JSON", async () => {
     const { calls, fetchImpl } = fakeFetch(() => eventStream(fullStream));

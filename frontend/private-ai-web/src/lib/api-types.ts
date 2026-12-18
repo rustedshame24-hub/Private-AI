@@ -9,6 +9,27 @@ export interface GenerationStats {
   tokensPerSecond: number;
 }
 
+/** A document passage a reply can cite as [number]. */
+export interface MessageSourceDto {
+  number: number;
+  documentId: string;
+  fileName: string;
+  /** Page in a PDF; null for other files. */
+  pageNumber: number | null;
+  chunkIndex: number;
+  text: string;
+  score: number;
+}
+
+/** A lookup the model made in the HR system, e.g. name "cari_absensi", arguments { karyawan: "K-001", dari: "2026-12-02" }. */
+export interface ToolCallDto {
+  name: string;
+  /** As the model sent them; may contain empty placeholders such as "" or "None", which the API ignored. */
+  arguments: Record<string, string>;
+  succeeded: boolean;
+  recordCount: number;
+}
+
 export interface MessageDto {
   id: string;
   role: MessageRole;
@@ -16,6 +37,10 @@ export interface MessageDto {
   model: string | null;
   createdAt: string;
   stats: GenerationStats | null;
+  /** Passages the reply was given; [] when the documents had nothing relevant; null when they were not searched. */
+  sources?: MessageSourceDto[] | null;
+  /** HR lookups made for the reply; [] when offered but not used; null when not offered. */
+  toolCalls?: ToolCallDto[] | null;
 }
 
 export interface ConversationDto {
@@ -43,14 +68,41 @@ export interface SendMessageRequest {
   conversationId?: string;
   message: string;
   model?: string;
+  /** Answer from the uploaded documents. Never together with useAttendance (the API answers 400). */
+  useKnowledge?: boolean;
+  /** Let the model look up attendance in the HR system. */
+  useAttendance?: boolean;
 }
 
-/** Events of the POST /api/chat stream, in order: conversation, delta..., then done or error. */
+/**
+ * Events of the POST /api/chat stream, in order: conversation, sources (documents only), toolCall (attendance
+ * only, one per lookup), delta..., then done or error.
+ */
 export type ChatStreamEvent =
   | { type: "conversation"; conversationId: string; title: string; userMessageId: string; model: string }
+  | { type: "sources"; sources: MessageSourceDto[] }
+  | { type: "toolCall"; toolCall: ToolCallDto }
   | { type: "delta"; text: string }
   | { type: "done"; message: MessageDto }
   | { type: "error"; code: string; message: string };
 
 /** Text body of GET /health. */
 export type HealthStatus = "Healthy" | "Degraded" | "Unhealthy";
+
+export type DocumentKind = "pdf" | "text" | "markdown" | "word";
+
+/** processing: text stored, being indexed. ready: can be searched. failed: see failureReason. */
+export type DocumentStatus = "processing" | "ready" | "failed";
+
+/** One document in the knowledge base (GET /api/knowledge/documents, answer of the upload). */
+export interface KnowledgeDocumentDto {
+  id: string;
+  fileName: string;
+  kind: DocumentKind;
+  sizeBytes: number;
+  status: DocumentStatus;
+  failureReason: string | null;
+  chunkCount: number;
+  uploadedAt: string;
+  processedAt: string | null;
+}

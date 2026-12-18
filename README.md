@@ -11,7 +11,7 @@ Asisten AI pribadi yang berjalan **sepenuhnya di komputer sendiri**. Model AI, d
 |---|---|
 | 1. Fondasi infrastruktur | ✅ Selesai ([laporan](docs/phase-1-report.md)) |
 | 2. Aplikasi chat AI (MVP) | ✅ Selesai dan terverifikasi, disetujui 2026-12-17 ([laporan](docs/phase-2-report.md)) |
-| 3. Knowledge base & RAG | 🔄 Sedang dikerjakan di branch `phase-3-rag` (step 16–22 dari 16–24 selesai) |
+| 3. Knowledge base & RAG | 🔄 Sedang dikerjakan di branch `phase-3-rag` (step 16–23 dari 16–24 selesai) |
 | 4–6. Source code, developer assistant, keamanan | ⬜ Belum dimulai |
 
 ## Komponen
@@ -22,7 +22,7 @@ Asisten AI pribadi yang berjalan **sepenuhnya di komputer sendiri**. Model AI, d
 | PostgreSQL 18 | Menyimpan riwayat chat, user, metadata dokumen | 5432 |
 | Qdrant | Vector database untuk pencarian berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
 | API .NET 10 (`src/`) | Endpoint chat (streaming, bisa menjawab dari dokumen dengan sumber, atau dari data absensi HR lewat *tool calling*), riwayat percakapan, knowledge base (upload, daftar, cari, hapus dokumen), Swagger di `/swagger` | 5080 |
-| UI Next.js (`frontend/private-ai-web`) | Tampilan chat di browser | 3000 |
+| UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban Biasa / Dokumen / Absensi) dan halaman Pengetahuan untuk unggah dokumen | 3000 |
 | HR API tiruan (`mocks/MockHrApi`) | Data absensi dummy untuk dicoba lewat chat (meniru sistem HR internal) | 5090 |
 
 ## Quick start (kalau sudah paham)

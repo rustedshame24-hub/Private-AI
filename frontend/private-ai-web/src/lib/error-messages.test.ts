@@ -56,6 +56,19 @@ describe("describeError", () => {
     assert.equal(text.detail, "Message must not be empty. Model 'x' is not allowed.");
   });
 
+  it("points to the embedding model when the documents cannot be searched", () => {
+    const text = describeError(new ApiError(503, "The embedding model is not available", "EmbeddingUnavailable", "Connection refused"));
+
+    assert.match(text.title, /dokumen tidak bisa dicari/);
+    assert.equal(text.detail, "Connection refused");
+    assert.match(describeError(new ApiError(503, "x", "EmbeddingModelNotFound")).title, /dokumen tidak bisa dicari/);
+    assert.match(describeError(new ApiError(502, "x", "EmbeddingFailed")).title, /dokumen tidak bisa dicari/);
+  });
+
+  it("points to the Qdrant container when the search index is down", () => {
+    assert.match(describeError(new ApiError(503, "x", "KnowledgeIndexUnavailable")).title, /Qdrant/);
+  });
+
   it("shows the status of any other API failure", () => {
     const text = describeError(new ApiError(500, "HTTP 500"));
 

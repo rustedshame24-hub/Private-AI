@@ -112,6 +112,18 @@ public sealed class AttendanceToolboxTests
         Assert.Equal(employeeName, lookup.EmployeeName);
     }
 
+    [Theory]
+    [InlineData("Gudang")]
+    [InlineData("gudang ")]
+    public async Task An_employee_that_is_just_the_department_again_is_ignored(string employee)
+    {
+        // Measured with llama3.1:8b in a follow-up question: karyawan="Gudang", dept="Gudang" found nobody.
+        await RunAsync(AttendanceToolbox.SearchToolName, ("karyawan", employee), ("dept", "Gudang"), ("dari", "2026-12-07"));
+
+        var lookup = Assert.Single(_hr.Lookups);
+        Assert.Equal((null, null, "Gudang"), (lookup.EmployeeNumber, lookup.EmployeeName, lookup.Department));
+    }
+
     [Fact]
     public async Task Department_is_passed_on()
     {

@@ -24,7 +24,7 @@ function run(...actions: ChatAction[]): ChatState {
   return actions.reduce(chatReducer, initialChatState);
 }
 
-const submitted: ChatAction = { type: "submitted", text: "Halo", key: "tmp-1" };
+const submitted: ChatAction = { type: "submitted", text: "Halo", key: "tmp-1", source: "chat" };
 
 describe("chatReducer while sending", () => {
   it("shows the question right away and waits for the model", () => {
@@ -32,7 +32,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "waiting");
     assert.deepEqual(state.messages, [
-      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, state: "sending" },
+      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, state: "sending" },
     ]);
   });
 
@@ -48,7 +48,9 @@ describe("chatReducer while sending", () => {
     assert.equal(state.phase, "streaming");
     assert.equal(state.conversationId, "c1");
     assert.equal(state.title, "Halo");
-    assert.deepEqual(state.messages[0], { key: "m1", role: "user", content: "Halo", model: null, stats: null, state: "saved" });
+    assert.deepEqual(state.messages[0], {
+      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, state: "saved",
+    });
     assert.equal(state.messages[1].role, "assistant");
     assert.equal(state.messages[1].content, "");
     assert.equal(state.messages[1].model, "llama3.2:3b");
@@ -76,8 +78,64 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "idle");
     assert.deepEqual(state.messages[1], {
-      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, state: "saved",
+      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, state: "saved",
     });
+  });
+});
+
+describe("chatReducer with documents or attendance", () => {
+  const source = { number: 1, documentId: "d1", fileName: "cuti.pdf", pageNumber: 3, chunkIndex: 0, text: "12 hari cuti.", score: 0.71 };
+  const budi = { name: "cari_absensi", arguments: { karyawan: "K-001", dari: "2026-12-02" }, succeeded: true, recordCount: 1 };
+  const siti = { name: "ringkasan_absensi", arguments: { karyawan: "Siti", dari: "2026-12-01" }, succeeded: false, recordCount: 0 };
+
+  it("remembers which source the question asked for while it waits", () => {
+    const state = run({ ...submitted, source: "attendance" });
+
+    assert.equal(state.answerSource, "attendance");
+  });
+
+  it("attaches the passages found to the reply being written", () => {
+    const state = run(submitted, opened, { type: "streamEvent", event: { type: "sources", sources: [source] } });
+
+    assert.deepEqual(state.messages[1].sources, [source]);
+  });
+
+  it("adds each HR lookup to the reply as it is reported", () => {
+    const state = run(
+      submitted,
+      opened,
+      { type: "streamEvent", event: { type: "toolCall", toolCall: budi } },
+      { type: "streamEvent", event: { type: "toolCall", toolCall: siti } },
+    );
+
+    assert.deepEqual(state.messages[1].toolCalls, [budi, siti]);
+  });
+
+  it("keeps the saved sources and lookups when the reply is done, and forgets the waiting source", () => {
+    const state = run(
+      { ...submitted, source: "attendance" },
+      opened,
+      { type: "streamEvent", event: { type: "done", message: { ...savedReply, sources: [source], toolCalls: [budi] } } },
+    );
+
+    assert.deepEqual(state.messages[1].sources, [source]);
+    assert.deepEqual(state.messages[1].toolCalls, [budi]);
+    assert.equal(state.answerSource, null);
+  });
+
+  it("reads sources and lookups of saved messages, treating missing ones as none", () => {
+    const conversation: ConversationDto = {
+      id: "c1",
+      title: "Absensi",
+      createdAt: "2026-12-17T01:00:00Z",
+      updatedAt: "2026-12-17T01:00:00Z",
+      messages: [savedReply, { ...savedReply, id: "m3", toolCalls: [budi], sources: null }],
+    };
+
+    const state = run({ type: "loadStarted", conversationId: "c1" }, { type: "loaded", conversation });
+
+    assert.deepEqual([state.messages[0].sources, state.messages[0].toolCalls], [null, null]);
+    assert.deepEqual(state.messages[1].toolCalls, [budi]);
   });
 });
 

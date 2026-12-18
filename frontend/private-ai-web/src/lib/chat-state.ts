@@ -1,5 +1,14 @@
 import { ApiError } from "./chat-api.ts";
-import type { ChatStreamEvent, ConversationDto, GenerationStats, MessageDto, MessageRole } from "./api-types.ts";
+import type { AnswerSource } from "./answer-source.ts";
+import type {
+  ChatStreamEvent,
+  ConversationDto,
+  GenerationStats,
+  MessageDto,
+  MessageRole,
+  MessageSourceDto,
+  ToolCallDto,
+} from "./api-types.ts";
 
 /**
  * saved: stored in the database. sending: question shown, server not answered yet.
@@ -14,6 +23,10 @@ export interface ChatMessage {
   content: string;
   model: string | null;
   stats: GenerationStats | null;
+  /** Document passages the reply was given (null: documents not searched). */
+  sources: MessageSourceDto[] | null;
+  /** HR lookups made for the reply (null: attendance not used). */
+  toolCalls: ToolCallDto[] | null;
   state: MessageState;
 }
 
@@ -25,6 +38,8 @@ export interface ChatState {
   title: string | null;
   messages: ChatMessage[];
   phase: ChatPhase;
+  /** Where the reply being waited for gets its facts; null when no reply is on its way. */
+  answerSource: AnswerSource | null;
   /** Last failure, shown to the user (see describeError). */
   error: unknown;
 }
@@ -34,14 +49,21 @@ export type ChatAction =
   | { type: "loadStarted"; conversationId: string }
   | { type: "loaded"; conversation: ConversationDto }
   | { type: "loadFailed"; error: unknown }
-  | { type: "submitted"; text: string; key: string }
+  | { type: "submitted"; text: string; key: string; source: AnswerSource }
   | { type: "streamEvent"; event: ChatStreamEvent }
   | { type: "sendFailed"; error: unknown }
   | { type: "stopped" }
   | { type: "failed"; error: unknown }
   | { type: "errorDismissed" };
 
-export const initialChatState: ChatState = { conversationId: null, title: null, messages: [], phase: "idle", error: null };
+export const initialChatState: ChatState = {
+  conversationId: null,
+  title: null,
+  messages: [],
+  phase: "idle",
+  answerSource: null,
+  error: null,
+};
 
 const StreamingReplyKey = "streaming-reply";
 
@@ -64,10 +86,11 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         phase: "waiting",
+        answerSource: action.source,
         error: null,
         messages: [
           ...state.messages,
-          { key: action.key, role: "user", content: action.text, model: null, stats: null, state: "sending" },
+          { key: action.key, role: "user", content: action.text, model: null, stats: null, sources: null, toolCalls: null, state: "sending" },
         ],
       };
     case "streamEvent":
@@ -93,13 +116,29 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
         phase: "streaming",
         messages: [
           ...updateWhere(state.messages, (m) => m.state === "sending", (m) => ({ ...m, key: event.userMessageId, state: "saved" })),
-          { key: StreamingReplyKey, role: "assistant", content: "", model: event.model, stats: null, state: "streaming" },
+          {
+            key: StreamingReplyKey,
+            role: "assistant",
+            content: "",
+            model: event.model,
+            stats: null,
+            sources: null,
+            toolCalls: null,
+            state: "streaming",
+          },
         ],
+      };
+    case "sources":
+      return { ...state, messages: updateStreaming(state.messages, (m) => ({ ...m, sources: event.sources })) };
+    case "toolCall":
+      return {
+        ...state,
+        messages: updateStreaming(state.messages, (m) => ({ ...m, toolCalls: [...(m.toolCalls ?? []), event.toolCall] })),
       };
     case "delta":
       return { ...state, messages: updateStreaming(state.messages, (m) => ({ ...m, content: m.content + event.text })) };
     case "done":
-      return { ...state, phase: "idle", messages: updateStreaming(state.messages, () => fromSaved(event.message)) };
+      return { ...state, phase: "idle", answerSource: null, messages: updateStreaming(state.messages, () => fromSaved(event.message)) };
     case "error":
       return endReply(state, "interrupted", new ApiError(200, event.message, event.code));
   }
@@ -111,7 +150,7 @@ function endReply(state: ChatState, replyState: "interrupted" | "stopped", error
     state.phase === "streaming"
       ? updateStreaming(state.messages, (m) => ({ ...m, state: replyState }))
       : updateWhere(state.messages, (m) => m.state === "sending", (m) => ({ ...m, state: "unanswered" }));
-  return { ...state, phase: "idle", error, messages };
+  return { ...state, phase: "idle", answerSource: null, error, messages };
 }
 
 function isSending(state: ChatState): boolean {
@@ -119,7 +158,16 @@ function isSending(state: ChatState): boolean {
 }
 
 function fromSaved(message: MessageDto): ChatMessage {
-  return { key: message.id, role: message.role, content: message.content, model: message.model, stats: message.stats, state: "saved" };
+  return {
+    key: message.id,
+    role: message.role,
+    content: message.content,
+    model: message.model,
+    stats: message.stats,
+    sources: message.sources ?? null,
+    toolCalls: message.toolCalls ?? null,
+    state: "saved",
+  };
 }
 
 function updateStreaming(messages: ChatMessage[], update: (message: ChatMessage) => ChatMessage): ChatMessage[] {

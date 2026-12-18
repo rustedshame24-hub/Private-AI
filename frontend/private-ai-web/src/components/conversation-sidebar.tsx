@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Link from "next/link";
 import type { ConversationSummary } from "@/lib/api-types";
 import { groupByDay } from "@/lib/format";
 import type { ServiceHealth } from "@/hooks/use-service-health";
@@ -14,6 +15,8 @@ interface ConversationSidebarProps {
   list: ConversationList | null;
   activeId: string | null;
   health: ServiceHealth;
+  /** Documents ready to answer from; null while unknown. */
+  readyDocuments: number | null;
   open: boolean;
   onClose: () => void;
   onNewChat: () => void;
@@ -22,7 +25,17 @@ interface ConversationSidebarProps {
 }
 
 /** History of conversations, grouped by day, with "new chat" on top and service status at the bottom. */
-export function ConversationSidebar({ list, activeId, health, open, onClose, onNewChat, onOpen, onDelete }: ConversationSidebarProps) {
+export function ConversationSidebar({
+  list,
+  activeId,
+  health,
+  readyDocuments,
+  open,
+  onClose,
+  onNewChat,
+  onOpen,
+  onDelete,
+}: ConversationSidebarProps) {
   const groups = list ? groupByDay(list.items, list.fetchedAt) : [];
 
   return (
@@ -50,6 +63,15 @@ export function ConversationSidebar({ list, activeId, health, open, onClose, onN
           >
             Percakapan baru
           </button>
+          <Link
+            href="/pengetahuan"
+            className="mt-2 flex items-baseline justify-between gap-3 rounded-md border border-rule px-4 py-2 text-[0.9375rem] hover:bg-paper"
+          >
+            <span>Pengetahuan</span>
+            {readyDocuments !== null && (
+              <span className="text-[0.8125rem] text-muted tabular-nums">{readyDocuments} dokumen siap</span>
+            )}
+          </Link>
         </div>
 
         <nav aria-label="Daftar percakapan" className="mt-4 flex-1 overflow-y-auto px-2 pb-4">

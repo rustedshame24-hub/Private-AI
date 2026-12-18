@@ -2,8 +2,8 @@ import type { ServiceHealth } from "@/hooks/use-service-health";
 
 const text: Record<ServiceHealth, string> = {
   checking: "Memeriksa layanan…",
-  healthy: "Ollama dan database siap. Semua berjalan di komputer ini.",
-  unhealthy: "Ollama atau database bermasalah. Cek dengan: docker compose ps",
+  healthy: "Ollama, database, dan indeks dokumen siap. Semua berjalan di komputer ini.",
+  unhealthy: "Ollama, database, atau indeks dokumen bermasalah. Cek dengan: docker compose ps",
   unreachable: "API tidak bisa dihubungi.",
 };
 

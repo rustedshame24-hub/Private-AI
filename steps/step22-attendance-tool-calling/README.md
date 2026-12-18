@@ -82,6 +82,7 @@ Late (terlambat) means clocking in after 08:00.
 | `karyawan="0098383"` | Ada angka → dicari sebagai **NIK**, nol di depan tetap utuh (semua argumen dikirim sebagai teks) |
 | `karyawan="Budi Santoso"` | Tanpa angka → dicari sebagai **nama** (sebagian nama boleh) |
 | `""`, `"None"`, `"unknown"`, `"semua"`, `"karyawan"` (nama parameternya sendiri) | Dianggap tidak diisi |
+| `karyawan="Gudang"` bersama `dept="Gudang"` | `karyawan` diabaikan, yang dicari departemennya (temuan uji di browser, step 23) |
 | Hanya `dari` | Satu hari |
 | `dari` setelah `sampai` | Ditukar |
 | Rentang > 62 hari (`Attendance:MaxRangeDays`) atau format bukan `yyyy-MM-dd` | Ditolak; alasannya diteruskan ke jawaban |

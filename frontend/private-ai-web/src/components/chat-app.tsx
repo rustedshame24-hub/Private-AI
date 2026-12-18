@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ModelsDto } from "@/lib/api-types";
-import { chatApi } from "@/lib/api-client";
+import type { KnowledgeDocumentDto, ModelsDto } from "@/lib/api-types";
+import { chatApi, knowledgeApi } from "@/lib/api-client";
+import { defaultAnswerSource, requestFlags, type AnswerSource } from "@/lib/answer-source";
 import { chatReducer, initialChatState, type ChatState } from "@/lib/chat-state";
 import { shortModelName } from "@/lib/format";
 import { useServiceHealth } from "@/hooks/use-service-health";
@@ -10,12 +11,15 @@ import { ConversationSidebar, type ConversationList } from "./conversation-sideb
 import { MessageList } from "./message-list";
 import { Composer } from "./composer";
 import { ErrorBanner } from "./error-banner";
+import { AnswerSourcePicker } from "./answer-source-picker";
 
 /** The whole chat screen: owns the state and talks to the API; the child components only display. */
 export function ChatApp() {
   const [chat, dispatch] = useReducer(chatReducer, initialChatState);
   const [models, setModels] = useState<ModelsDto | null>(null);
   const [chosenModel, setChosenModel] = useState<string | null>(null);
+  const [documents, setDocuments] = useState<KnowledgeDocumentDto[] | null>(null);
+  const [chosenSource, setChosenSource] = useState<AnswerSource | null>(null);
   const [list, setList] = useState<ConversationList | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { health, recheck } = useServiceHealth(chatApi);
@@ -25,6 +29,9 @@ export function ChatApp() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const model = chosenModel ?? models?.defaultModel ?? null;
+  // Until the user picks one: documents when at least one is ready to search, otherwise plain chat.
+  const source = chosenSource ?? defaultAnswerSource(documents);
+  const readyDocuments = documents?.filter((document) => document.status === "ready").length ?? null;
   const busy = chat.phase === "waiting" || chat.phase === "streaming";
 
   const refreshList = useCallback(() => {
@@ -36,6 +43,8 @@ export function ChatApp() {
 
   useEffect(() => {
     chatApi.getModels().then(setModels, (error: unknown) => dispatch({ type: "failed", error }));
+    // Only picks the default source, so a failure (e.g. Qdrant down) just leaves plain chat as the default.
+    knowledgeApi.listDocuments().then(setDocuments, () => setDocuments([]));
     refreshList();
   }, [refreshList]);
 
@@ -43,11 +52,11 @@ export function ChatApp() {
     const reply = new AbortController();
     const isShown = () => replyRef.current === reply;
     replyRef.current = reply;
-    dispatch({ type: "submitted", text, key: crypto.randomUUID() });
+    dispatch({ type: "submitted", text, key: crypto.randomUUID(), source });
 
     try {
       await chatApi.sendMessage(
-        { conversationId: chat.conversationId ?? undefined, message: text, model: model ?? undefined },
+        { conversationId: chat.conversationId ?? undefined, message: text, model: model ?? undefined, ...requestFlags(source) },
         (event) => {
           if (isShown()) {
             dispatch({ type: "streamEvent", event });
@@ -122,6 +131,7 @@ export function ChatApp() {
         list={list}
         activeId={chat.conversationId}
         health={health}
+        readyDocuments={readyDocuments}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         onNewChat={startNewChat}
@@ -158,10 +168,16 @@ export function ChatApp() {
           </label>
         </header>
 
-        <MessageList messages={chat.messages} phase={chat.phase} model={model} />
+        <MessageList messages={chat.messages} phase={chat.phase} model={model} answerSource={chat.answerSource} />
 
         <div className="mx-auto w-full max-w-[46rem] space-y-3 px-5 pt-2 pb-5 md:px-8">
           {chat.error !== null && <ErrorBanner error={chat.error} onDismiss={() => dispatch({ type: "errorDismissed" })} />}
+          <AnswerSourcePicker
+            value={source}
+            onChange={setChosenSource}
+            disabled={chat.phase === "loading"}
+            readyDocuments={readyDocuments}
+          />
           <Composer inputRef={inputRef} busy={busy} disabled={chat.phase === "loading"} onSend={send} onStop={stop} />
         </div>
 
@@ -176,7 +192,11 @@ export function ChatApp() {
 /** Short status for screen readers; the reply text itself is not read out piece by piece. */
 function announce(chat: ChatState): string {
   if (chat.phase === "waiting") {
-    return "Pesan terkirim. Menunggu jawaban.";
+    return chat.answerSource === "attendance"
+      ? "Pesan terkirim. Mengambil data absensi."
+      : chat.answerSource === "documents"
+        ? "Pesan terkirim. Mencari di dokumen."
+        : "Pesan terkirim. Menunggu jawaban.";
   }
   if (chat.phase === "streaming") {
     return "Model sedang menjawab.";

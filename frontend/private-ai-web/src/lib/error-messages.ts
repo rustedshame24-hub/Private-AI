@@ -9,6 +9,9 @@ export interface ErrorText {
 const HttpNotFound = 404;
 const HttpBadRequest = 400;
 
+const embeddingDown =
+  "Model embedding (bge-m3) di Ollama tidak bisa dipakai, jadi dokumen tidak bisa dicari. Cek container-nya dengan: docker compose ps";
+
 // Keyed by the "code" the API puts in its problem details and "error" events.
 const titleByCode: Record<string, string> = {
   Unavailable: "Ollama tidak menjawab. Cek container-nya dengan: docker compose ps",
@@ -16,6 +19,10 @@ const titleByCode: Record<string, string> = {
   Failed: "Model gagal menjawab. Coba kirim lagi.",
   Conflict: "Percakapan ini baru saja diubah dari tempat lain. Muat ulang percakapannya, lalu coba lagi.",
   [StreamEndedCode]: "Sambungan ke API terputus sebelum jawaban selesai. Jawaban ini tidak disimpan.",
+  EmbeddingUnavailable: embeddingDown,
+  EmbeddingModelNotFound: embeddingDown,
+  EmbeddingFailed: embeddingDown,
+  KnowledgeIndexUnavailable: "Indeks dokumen (Qdrant) tidak menjawab. Cek container-nya dengan: docker compose ps",
 };
 
 export function describeError(error: unknown): ErrorText {
