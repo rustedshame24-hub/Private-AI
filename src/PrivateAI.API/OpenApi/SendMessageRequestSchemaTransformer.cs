@@ -31,6 +31,10 @@ internal sealed class SendMessageRequestSchemaTransformer(ChatOptions options) :
             "true: answer from the uploaded documents. A 'sources' event lists the passages found, and the reply " +
             "cites them as [1], [2]; when none is relevant the reply says the documents do not contain it. " +
             "Leave it out or false for a normal chat.");
+        Describe(schema, "useAttendance",
+            "true: the model may look up attendance in the HR system (by employee number or name, department and " +
+            "dates). A 'toolCall' event shows each lookup; the reply answers from what the HR system returned. " +
+            "Cannot be combined with useKnowledge. Leave it out or false for a normal chat.");
 
         return Task.CompletedTask;
     }

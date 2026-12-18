@@ -4,36 +4,50 @@ using PrivateAI.Domain.Conversations;
 
 namespace PrivateAI.UnitTests.Application;
 
-/// <summary>A model that "answers" with scripted pieces, or fails, and remembers what it was asked.</summary>
-internal sealed class ScriptedChatModel(
-    IReadOnlyList<string> pieces, GenerationStats? stats, Exception? failure) : IChatModel
+/// <summary>
+/// A model that plays scripted answers, or fails, and remembers every request. With <see cref="Rounds"/> each
+/// request plays the next round (for example a tool call, then the answer); the last round repeats.
+/// </summary>
+internal sealed class ScriptedChatModel : IChatModel
 {
-    public ChatRequest? LastRequest { get; private set; }
+    private readonly Queue<IReadOnlyList<ChatStreamUpdate>> _rounds;
+    private readonly Exception? _failure;
 
-    public static ScriptedChatModel Replying(GenerationStats stats, params string[] pieces) => new(pieces, stats, null);
+    private ScriptedChatModel(IEnumerable<IReadOnlyList<ChatStreamUpdate>> rounds, Exception? failure)
+    {
+        _rounds = new Queue<IReadOnlyList<ChatStreamUpdate>>(rounds);
+        _failure = failure;
+    }
 
-    public static ScriptedChatModel Failing(Exception failure) => new([], null, failure);
+    public List<ChatRequest> Requests { get; } = [];
+
+    public ChatRequest? LastRequest => Requests.Count == 0 ? null : Requests[^1];
+
+    public static ScriptedChatModel Replying(GenerationStats stats, params string[] pieces) =>
+        new([[.. pieces.Select(piece => new ChatTextDelta(piece)), new ChatCompleted(stats)]], null);
+
+    public static ScriptedChatModel Failing(Exception failure) => new([[]], failure);
+
+    public static ScriptedChatModel Rounds(params IReadOnlyList<ChatStreamUpdate>[] rounds) => new(rounds, null);
 
     public IAsyncEnumerable<ChatStreamUpdate> StreamReplyAsync(ChatRequest request, CancellationToken cancellationToken)
     {
-        LastRequest = request;
-        return PlayAsync();
+        Requests.Add(request);
+        return PlayAsync(_rounds.Count > 1 ? _rounds.Dequeue() : _rounds.Peek());
     }
 
-    private async IAsyncEnumerable<ChatStreamUpdate> PlayAsync()
+    private async IAsyncEnumerable<ChatStreamUpdate> PlayAsync(IReadOnlyList<ChatStreamUpdate> round)
     {
         await Task.Yield();
-        foreach (var piece in pieces)
+        foreach (var update in round)
         {
-            yield return new ChatTextDelta(piece);
+            yield return update;
         }
 
-        if (failure is not null)
+        if (_failure is not null)
         {
-            throw failure;
+            throw _failure;
         }
-
-        yield return new ChatCompleted(stats!);
     }
 }
 

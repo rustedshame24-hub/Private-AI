@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Persistence adapters (PostgreSQL). Implements interfaces declared in Application. -->
+  <!-- Adapters for PostgreSQL (persistence) and the HR system's API (attendance). Implements interfaces declared in Application. -->
 
   <ItemGroup>
     <!-- DI, options, configuration and health checks from the shared framework that ships with .NET. -->

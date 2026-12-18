@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace PrivateAI.AI.Ollama;
@@ -5,21 +6,59 @@ namespace PrivateAI.AI.Ollama;
 // JSON shapes of Ollama's /api/chat endpoint (https://github.com/ollama/ollama/blob/main/docs/api.md).
 // Only the fields this application uses are declared; System.Text.Json ignores the rest.
 
-/// <summary>Body of POST /api/chat. Options are left out when null, so Ollama uses its own settings.</summary>
+/// <summary>
+/// Body of POST /api/chat. Options are left out when null, so Ollama uses its own settings;
+/// tools are left out when null, so the model can only answer in text.
+/// </summary>
 internal sealed record OllamaChatRequest(
     [property: JsonPropertyName("model")] string Model,
     [property: JsonPropertyName("messages")] IReadOnlyList<OllamaMessage> Messages,
     [property: JsonPropertyName("stream")] bool Stream,
     [property: JsonPropertyName("options"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    OllamaChatOptions? Options = null);
+    OllamaChatOptions? Options = null,
+    [property: JsonPropertyName("tools"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<OllamaTool>? Tools = null);
 
 /// <summary>Model settings for one request. num_ctx is the context window in tokens.</summary>
 internal sealed record OllamaChatOptions(
     [property: JsonPropertyName("num_ctx")] int ContextWindowTokens);
 
+/// <summary>
+/// One chat message, sent and received. A received assistant message may carry the tool calls the model
+/// asked for instead of text.
+/// </summary>
 internal sealed record OllamaMessage(
     [property: JsonPropertyName("role")] string Role,
-    [property: JsonPropertyName("content")] string Content);
+    [property: JsonPropertyName("content")] string Content,
+    [property: JsonPropertyName("tool_calls"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<OllamaToolCall>? ToolCalls = null);
+
+/// <summary>A tool call. Ollama sends the arguments as a JSON object whose values may be of any type.</summary>
+internal sealed record OllamaToolCall(
+    [property: JsonPropertyName("function")] OllamaFunctionCall Function);
+
+internal sealed record OllamaFunctionCall(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("arguments")] IReadOnlyDictionary<string, JsonElement>? Arguments);
+
+/// <summary>A tool the model may call, described as a function with a JSON schema for its parameters.</summary>
+internal sealed record OllamaTool(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("function")] OllamaFunction Function);
+
+internal sealed record OllamaFunction(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("parameters")] OllamaParameters Parameters);
+
+internal sealed record OllamaParameters(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("properties")] IReadOnlyDictionary<string, OllamaParameter> Properties,
+    [property: JsonPropertyName("required")] IReadOnlyList<string> Required);
+
+internal sealed record OllamaParameter(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("description")] string Description);
 
 /// <summary>
 /// One line of the streamed response (newline-delimited JSON). Every line carries a piece of

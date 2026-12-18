@@ -84,6 +84,16 @@ Content-Type: application/json
   "useKnowledge": true
 }
 
+### Chat with attendance data (start the dummy HR API first: dotnet run --project mocks/MockHrApi).
+### A "toolCall" event shows each lookup in the HR system before the reply. The data is fictional.
+POST {{baseUrl}}/api/chat
+Content-Type: application/json
+
+{
+  "message": "Minta data absensi nik K-001 tanggal 2 Desember 2026",
+  "useAttendance": true
+}
+
 ### Delete a document: paste its id from the list above
 @documentId = 00000000-0000-0000-0000-000000000000
 

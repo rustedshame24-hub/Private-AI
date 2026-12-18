@@ -2,13 +2,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Application.Knowledge;
+using PrivateAI.Infrastructure.HrApi;
 using PrivateAI.Infrastructure.Persistence;
 
 namespace PrivateAI.Infrastructure;
 
-/// <summary>Registers the persistence adapters. Called once from the API's Program.cs (the composition root).</summary>
+/// <summary>Registers the persistence and HR system adapters. Called once from the API's Program.cs (the composition root).</summary>
 public static class InfrastructureServiceCollectionExtensions
 {
     private const string ConnectionStringName = "ChatDb";
@@ -36,6 +39,29 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddDbContext<ChatDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IKnowledgeDocumentRepository, KnowledgeDocumentRepository>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers <see cref="IAttendanceSource"/> backed by the HR system's API, configured from the "HrApi"
+    /// section (address and timeout). Invalid settings stop the application at startup.
+    /// </summary>
+    public static IServiceCollection AddHrAttendanceApi(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddOptions<HrApiOptions>()
+            .Bind(configuration.GetSection(HrApiOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddHttpClient<IAttendanceSource, HrApiAttendanceSource>((provider, client) =>
+        {
+            var options = provider.GetRequiredService<IOptions<HrApiOptions>>().Value;
+            client.BaseAddress = options.BaseUrl;
+            client.Timeout = options.RequestTimeout;
+        });
+
         return services;
     }
 

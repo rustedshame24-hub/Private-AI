@@ -22,6 +22,10 @@ builder.Services.AddChatUiCors(builder.Configuration);
 builder.Services.AddOllamaChatModel(builder.Configuration);
 builder.Services.AddChatDatabase(builder.Configuration);
 
+// Attendance in chat (useAttendance): the tools the model may call, and the HR system they ask (HrApi:BaseUrl).
+builder.Services.AddAttendanceUseCases(builder.Configuration);
+builder.Services.AddHrAttendanceApi(builder.Configuration);
+
 // Knowledge base: use cases + background worker, document reading, embeddings (Ollama) and the vector index (Qdrant).
 builder.Services.AddKnowledgeUseCases(builder.Configuration);
 builder.Services.AddDocumentTextProcessing(builder.Configuration);

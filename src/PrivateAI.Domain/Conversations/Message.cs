@@ -18,7 +18,8 @@ public sealed class Message
         string? model,
         GenerationStats? stats,
         DateTimeOffset createdAt,
-        IReadOnlyList<MessageSource>? sources)
+        IReadOnlyList<MessageSource>? sources,
+        IReadOnlyList<MessageToolCall>? toolCalls)
     {
         Id = Guid.CreateVersion7(createdAt);
         ConversationId = conversationId;
@@ -29,6 +30,7 @@ public sealed class Message
         Stats = stats;
         CreatedAt = createdAt;
         Sources = sources;
+        ToolCalls = toolCalls;
     }
 
     public Guid Id { get; private set; }
@@ -55,4 +57,10 @@ public sealed class Message
     /// nothing; <c>null</c> for user messages and replies written without the knowledge base.
     /// </summary>
     public IReadOnlyList<MessageSource>? Sources { get; private set; }
+
+    /// <summary>
+    /// Tools the model used for a reply, in the order it called them; empty when tools were offered but not
+    /// used; <c>null</c> for user messages and replies written without tools.
+    /// </summary>
+    public IReadOnlyList<MessageToolCall>? ToolCalls { get; private set; }
 }

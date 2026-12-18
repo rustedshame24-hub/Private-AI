@@ -6,7 +6,8 @@ namespace PrivateAI.Application.Chat;
 /// </summary>
 public sealed record ChatRequest
 {
-    public ChatRequest(string model, IReadOnlyList<ChatTurn> messages, int? contextWindowTokens = null)
+    public ChatRequest(
+        string model, IReadOnlyList<ChatTurn> messages, int? contextWindowTokens = null, IReadOnlyList<ChatTool>? tools = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentNullException.ThrowIfNull(messages);
@@ -23,7 +24,15 @@ public sealed record ChatRequest
         Model = model;
         Messages = messages;
         ContextWindowTokens = contextWindowTokens;
+        Tools = tools;
     }
+
+    /// <summary>Tools the model may ask for in this reply; <c>null</c> when none are offered.</summary>
+    public IReadOnlyList<ChatTool>? Tools { get; }
+
+    /// <summary>The same request with other messages (the answer round after tools ran), offering <paramref name="tools"/>.</summary>
+    internal ChatRequest Continue(IReadOnlyList<ChatTurn> messages, IReadOnlyList<ChatTool>? tools) =>
+        new(Model, messages, ContextWindowTokens, tools);
 
     /// <summary>Model name as known by the model server, for example "llama3.1:8b-instruct-q4_K_M".</summary>
     public string Model { get; }

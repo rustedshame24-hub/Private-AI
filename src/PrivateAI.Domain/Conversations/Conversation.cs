@@ -65,7 +65,12 @@ public sealed class Conversation
     /// </param>
     /// <exception cref="InvalidOperationException">The latest message is already a reply.</exception>
     public Message AddAssistantMessage(
-        string content, string model, GenerationStats stats, DateTimeOffset now, IReadOnlyList<MessageSource>? sources = null)
+        string content,
+        string model,
+        GenerationStats stats,
+        DateTimeOffset now,
+        IReadOnlyList<MessageSource>? sources = null,
+        IReadOnlyList<MessageToolCall>? toolCalls = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -81,13 +86,20 @@ public sealed class Conversation
             throw new InvalidOperationException("The model can only reply to a user message.");
         }
 
-        return Append(MessageRole.Assistant, content, model, stats, now, sources is null ? null : [.. sources]);
+        return Append(
+            MessageRole.Assistant, content, model, stats, now, sources is null ? null : [.. sources], toolCalls is null ? null : [.. toolCalls]);
     }
 
     private Message Append(
-        MessageRole role, string content, string? model, GenerationStats? stats, DateTimeOffset now, IReadOnlyList<MessageSource>? sources = null)
+        MessageRole role,
+        string content,
+        string? model,
+        GenerationStats? stats,
+        DateTimeOffset now,
+        IReadOnlyList<MessageSource>? sources = null,
+        IReadOnlyList<MessageToolCall>? toolCalls = null)
     {
-        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources);
+        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls);
         _messages.Add(message);
         UpdatedAt = now;
         return message;

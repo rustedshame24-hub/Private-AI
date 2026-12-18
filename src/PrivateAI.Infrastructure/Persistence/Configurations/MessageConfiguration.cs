@@ -13,17 +13,26 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
     private const int RoleMaxLength = 16;
     private const int ModelMaxLength = 200;
 
-    private static readonly JsonSerializerOptions SourcesJson = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static readonly ValueConverter<IReadOnlyList<MessageSource>?, string?> SourcesConverter = new(
-        sources => sources == null ? null : JsonSerializer.Serialize(sources, SourcesJson),
-        json => json == null ? null : JsonSerializer.Deserialize<List<MessageSource>>(json, SourcesJson));
+        sources => sources == null ? null : JsonSerializer.Serialize(sources, Json),
+        json => json == null ? null : JsonSerializer.Deserialize<List<MessageSource>>(json, Json));
 
     // Sources never change after the reply is saved; comparing them as a sequence keeps EF from rewriting them.
     private static readonly ValueComparer<IReadOnlyList<MessageSource>?> SourcesComparer = new(
         (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
         sources => sources == null ? 0 : sources.Count,
         sources => sources == null ? null : sources.ToList());
+
+    private static readonly ValueConverter<IReadOnlyList<MessageToolCall>?, string?> ToolCallsConverter = new(
+        toolCalls => toolCalls == null ? null : JsonSerializer.Serialize(toolCalls, Json),
+        json => json == null ? null : JsonSerializer.Deserialize<List<MessageToolCall>>(json, Json));
+
+    private static readonly ValueComparer<IReadOnlyList<MessageToolCall>?> ToolCallsComparer = new(
+        (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
+        toolCalls => toolCalls == null ? 0 : toolCalls.Count,
+        toolCalls => toolCalls == null ? null : toolCalls.ToList());
 
     public void Configure(EntityTypeBuilder<Message> builder)
     {
@@ -57,6 +66,13 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasColumnName("sources")
             .HasColumnType("jsonb")
             .HasConversion(SourcesConverter, SourcesComparer);
+
+        // Tools the model used for a reply (name, arguments, outcome), as one JSON array. NULL (no tools
+        // offered) and [] (offered, not used) stay different. Tool results are not stored: they may hold personal data.
+        builder.Property(message => message.ToolCalls)
+            .HasColumnName("tool_calls")
+            .HasColumnType("jsonb")
+            .HasConversion(ToolCallsConverter, ToolCallsComparer);
 
         // One message per position in a conversation. If two requests append at the same moment,
         // the database rejects the second one instead of mixing their messages.

@@ -76,6 +76,44 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Tool_calls_of_a_reply_survive_the_round_trip()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Absensi nik 0098383 tanggal 12 Januari 2026?", T0);
+        MessageToolCall[] used =
+        [
+            new("cari_absensi", new Dictionary<string, string> { ["karyawan"] = "0098383", ["dari"] = "2026-01-12", ["sampai"] = "2026-01-12" }, true, 0),
+            new("ringkasan_absensi", new Dictionary<string, string> { ["dari"] = "kemarin" }, false, 0),
+        ];
+        conversation.AddAssistantMessage("Tidak ada data absensi.", ChatModel, Stats(), T0.AddSeconds(3), toolCalls: used);
+        await SaveNewAsync(conversation);
+
+        var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages[1].ToolCalls!;
+
+        Assert.Equal(used.Select(call => (call.Name, call.Succeeded, call.RecordCount)), reloaded.Select(call => (call.Name, call.Succeeded, call.RecordCount)));
+        Assert.Equal(used[0].Arguments, reloaded[0].Arguments);
+        Assert.Equal("0098383", reloaded[0].Arguments["karyawan"]);
+    }
+
+    [Fact]
+    public async Task No_tools_and_unused_tools_stay_different()
+    {
+        postgres.SkipIfUnavailable();
+        var withoutTools = Conversation.Start("Halo", T0);
+        withoutTools.AddAssistantMessage("Halo!", ChatModel, Stats(), T0);
+        var unused = Conversation.Start("Halo lagi", T0);
+        unused.AddAssistantMessage("Halo!", ChatModel, Stats(), T0, toolCalls: []);
+        await SaveNewAsync(withoutTools);
+        await SaveNewAsync(unused);
+
+        var first = await InNewScopeAsync(repository => repository.GetAsync(withoutTools.Id, Ct));
+        var second = await InNewScopeAsync(repository => repository.GetAsync(unused.Id, Ct));
+
+        Assert.Null(first!.Messages[1].ToolCalls);
+        Assert.Empty(second!.Messages[1].ToolCalls!);
+    }
+
+    [Fact]
     public async Task No_sources_and_an_empty_search_stay_different()
     {
         postgres.SkipIfUnavailable();

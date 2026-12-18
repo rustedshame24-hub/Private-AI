@@ -1,7 +1,9 @@
+using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.UnitTests.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
+using PrivateAI.UnitTests.Application.Attendance;
 
 namespace PrivateAI.UnitTests.Application;
 
@@ -233,6 +235,7 @@ public sealed class SendChatMessageHandlerTests
             _chatActivity,
             new SearchKnowledgeHandler(
                 new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
+            new AttendanceToolbox(new FakeAttendanceSource(), new AttendanceOptions()),
             new ChatOptions
             {
                 DefaultModel = DefaultModel,

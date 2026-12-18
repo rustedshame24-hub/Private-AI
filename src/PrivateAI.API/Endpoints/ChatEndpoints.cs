@@ -21,8 +21,9 @@ internal static partial class ChatEndpoints
             .WithSummary("Send a message and stream the reply")
             .WithDescription(
                 "Server-Sent Events: 'conversation' (ids and title), then 'sources' (only with useKnowledge: the passages " +
-                "the reply may cite as [1], [2]), then many 'delta' (reply text), then 'done' (the saved reply with its stats " +
-                "and sources) or 'error'. Omit conversationId to start a new conversation.")
+                "the reply may cite as [1], [2]), then 'toolCall' for each lookup the model made (only with useAttendance), " +
+                "then many 'delta' (reply text), then 'done' (the saved reply with its stats, sources and tool calls) or " +
+                "'error'. Omit conversationId to start a new conversation.")
             .Produces(StatusCodes.Status200OK, contentType: EventStreamContentType)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -44,7 +45,8 @@ internal static partial class ChatEndpoints
         CancellationToken cancellationToken)
     {
         var outcome = await handler.StartAsync(
-            new SendChatMessageCommand(request.ConversationId, request.Message, request.Model, request.UseKnowledge ?? false),
+            new SendChatMessageCommand(
+                request.ConversationId, request.Message, request.Model, request.UseKnowledge ?? false, request.UseAttendance ?? false),
             cancellationToken);
 
         return outcome switch
@@ -135,6 +137,7 @@ internal static partial class ChatEndpoints
     private static SseItem<object> ToEvent(ReplyUpdate update) => update switch
     {
         ReplyText text => new SseItem<object>(new TextDeltaEvent(text.Text), "delta"),
+        ReplyToolCalled called => new SseItem<object>(MessageToolCallResponse.From(called.ToolCall), "toolCall"),
         ReplyFinished finished => new SseItem<object>(MessageResponse.From(finished.AssistantMessage), "done"),
         _ => throw new UnreachableException($"Unhandled reply update {update.GetType().Name}."),
     };

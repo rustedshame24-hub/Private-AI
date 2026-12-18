@@ -1,6 +1,8 @@
+using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
+using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.Domain.Knowledge;
 using PrivateAI.UnitTests.Application.Knowledge;
 
@@ -241,6 +243,7 @@ public sealed class ChatWithKnowledgeTests
             model,
             new ChatActivity(),
             new SearchKnowledgeHandler(_documents, _embedder, _index, knowledgeOptions),
+            new AttendanceToolbox(new FakeAttendanceSource(), new AttendanceOptions()),
             chatOptions ?? new ChatOptions
             {
                 DefaultModel = DefaultModel,

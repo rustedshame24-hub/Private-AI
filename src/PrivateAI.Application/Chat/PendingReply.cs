@@ -17,6 +17,7 @@ public sealed class PendingReply
     private readonly IConversationRepository _repository;
     private readonly ChatActivity _chatActivity;
     private readonly TimeProvider _timeProvider;
+    private readonly ToolUse? _tools;
 
     internal PendingReply(
         Conversation conversation,
@@ -25,7 +26,8 @@ public sealed class PendingReply
         IConversationRepository repository,
         ChatActivity chatActivity,
         TimeProvider timeProvider,
-        IReadOnlyList<MessageSource>? sources = null)
+        IReadOnlyList<MessageSource>? sources = null,
+        ToolUse? tools = null)
     {
         _conversation = conversation;
         _request = request;
@@ -35,6 +37,7 @@ public sealed class PendingReply
         _timeProvider = timeProvider;
         UserMessageId = conversation.Messages[^1].Id;
         Sources = sources;
+        _tools = tools;
     }
 
     public Guid ConversationId => _conversation.Id;
@@ -55,38 +58,101 @@ public sealed class PendingReply
     /// Streams the answer piece by piece, then saves it and reports <see cref="ReplyFinished"/>. While it
     /// streams, <see cref="ChatActivity"/> counts the chat as busy, so document indexing waits.
     /// </summary>
+    /// <remarks>
+    /// With tools the reply may take two rounds. In the first the model may call them; each call is run and
+    /// reported as <see cref="ReplyToolCalled"/>. The second offers no tools: the same conversation with the
+    /// results in the system prompt (see <see cref="IChatToolbox.AnswerInstructions"/>), and the model answers.
+    /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
     public async IAsyncEnumerable<ReplyUpdate> StreamAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var text = new StringBuilder();
+        var answer = new StringBuilder();
+        var rounds = new List<GenerationStats>();
+        var requested = new List<ChatToolCall>();
+        var used = _tools is null ? null : new List<MessageToolCall>();
 
         // Disposed however the stream ends: finished, failed, or abandoned by the caller.
         using var busy = _chatActivity.BeginReply();
-        await foreach (var update in _chatModel.StreamReplyAsync(_request, cancellationToken))
+        await foreach (var text in StreamRoundAsync(_request, answer, rounds, requested, cancellationToken))
         {
-            switch (update)
-            {
-                case ChatTextDelta delta:
-                    text.Append(delta.Text);
-                    yield return new ReplyText(delta.Text);
-                    break;
+            yield return text;
+        }
 
-                case ChatCompleted completed:
-                    yield return new ReplyFinished(await SaveAnswerAsync(text.ToString(), completed.Stats));
-                    yield break;
+        if (requested.Count > 0)
+        {
+            var results = new List<ChatToolResult>();
+            foreach (var toolCall in requested)
+            {
+                var result = await _tools!.Toolbox.RunAsync(toolCall, cancellationToken);
+                results.Add(result);
+                var record = new MessageToolCall(toolCall.Name, toolCall.Arguments, result.Succeeded, result.RecordCount);
+                used!.Add(record);
+                yield return new ReplyToolCalled(record);
+            }
+
+            await foreach (var text in StreamRoundAsync(AnswerRound(results), answer, rounds, requested, cancellationToken))
+            {
+                yield return text;
+            }
+        }
+
+        yield return new ReplyFinished(await SaveAnswerAsync(answer.ToString(), Total(rounds), used));
+    }
+
+    /// <summary>
+    /// One request to the model: streams its text, adds it to <paramref name="answer"/>, and collects the tool
+    /// calls (only when the request offered tools) and the round's cost.
+    /// </summary>
+    private async IAsyncEnumerable<ReplyText> StreamRoundAsync(
+        ChatRequest request,
+        StringBuilder answer,
+        List<GenerationStats> rounds,
+        List<ChatToolCall> toolCalls,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var update in _chatModel.StreamReplyAsync(request, cancellationToken))
+        {
+            if (update is ChatTextDelta delta)
+            {
+                answer.Append(delta.Text);
+                yield return new ReplyText(delta.Text);
+            }
+            else if (update is ChatToolCallRequested toolCall && request.Tools is not null)
+            {
+                toolCalls.Add(toolCall.ToolCall);
+            }
+            else if (update is ChatCompleted completed)
+            {
+                rounds.Add(completed.Stats);
+                yield break;
             }
         }
     }
 
-    private async Task<Message> SaveAnswerAsync(string answer, GenerationStats stats)
+    /// <summary>The first round's conversation without tools, its system prompt replaced by one holding the results.</summary>
+    private ChatRequest AnswerRound(IReadOnlyList<ChatToolResult> results) =>
+        _request.Continue(
+            [new ChatTurn(ChatRole.System, _tools!.AnsweringPrompt(results)), .. _request.Messages.Skip(1)], // [0] is the system prompt
+            tools: null);
+
+    /// <summary>The cost of the whole reply: every round's tokens and time added up.</summary>
+    private static GenerationStats Total(List<GenerationStats> rounds) =>
+        rounds.Count == 1
+            ? rounds[0]
+            : new GenerationStats(
+                rounds.Sum(stats => stats.PromptTokens),
+                rounds.Sum(stats => stats.CompletionTokens),
+                TimeSpan.FromTicks(rounds.Sum(stats => stats.Duration.Ticks)));
+
+    private async Task<Message> SaveAnswerAsync(string answer, GenerationStats stats, IReadOnlyList<MessageToolCall>? toolCalls)
     {
         if (string.IsNullOrWhiteSpace(answer))
         {
             throw new ChatModelException(ChatModelError.Failed, "The model finished without writing a reply.");
         }
 
-        var message = _conversation.AddAssistantMessage(answer, _request.Model, stats, _timeProvider.GetUtcNow(), Sources);
+        var message = _conversation.AddAssistantMessage(answer, _request.Model, stats, _timeProvider.GetUtcNow(), Sources, toolCalls);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await _repository.SaveChangesAsync(CancellationToken.None);

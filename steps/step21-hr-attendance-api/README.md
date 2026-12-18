@@ -32,7 +32,7 @@ Browser (UI :3000) ──► Private AI API (:5080) ──► Ollama (Llama memu
 
 - **Proses dan URL terpisah.** HR API tidak menjadi bagian dari `/api/...` milik Private AI.
 - **Hanya server Private AI yang memanggilnya** (server ke server). Browser tidak pernah memanggil HR API langsung, jadi HR API cukup bisa dijangkau dari server Private AI, dan API key-nya (kalau ada) tetap di server.
-- **Di step 22 alamatnya menjadi setelan** (rencana: `HrApi:BaseUrl`, default `http://localhost:5090/`). Untuk sistem HR asli, cukup ganti URL itu di server on-prem (`appsettings.Production.json` atau environment variable `HrApi__BaseUrl`). API key disimpan di user-secrets atau environment variable.
+- **Di step 22 alamatnya menjadi setelan** `HrApi:BaseUrl` (default `http://localhost:5090/`, lihat [step 22](../step22-attendance-tool-calling/README.md)). Untuk sistem HR asli, cukup ganti URL itu di server on-prem (`appsettings.Production.json` atau environment variable `HrApi__BaseUrl`). API key disimpan di user-secrets atau environment variable.
 - **Kalau JSON sistem HR asli berbeda** (misalnya `employee_id`, bukan `nik`), yang diubah hanya adapter pemetaan di Private AI. Tool chat dan logikanya tetap sama.
 - **Pengaman arsitektur:** tidak ada project Private AI yang boleh mereferensikan `MockHrApi` (`DependencyRuleTests`), jadi komunikasinya pasti lewat HTTP.
 

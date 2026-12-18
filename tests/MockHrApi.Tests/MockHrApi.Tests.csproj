@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Tests for the dummy HR attendance API (mocks/MockHrApi), running it in memory. -->
+  <!-- Tests for the dummy HR attendance API (mocks/MockHrApi), running it in memory, and for Private AI's adapter against it. -->
 
   <PropertyGroup>
     <!-- xUnit v3 test projects are standalone executables. -->
@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\mocks\MockHrApi\MockHrApi.csproj" />
+    <!-- Contract tests: Private AI's HR adapter must read what this dummy serves. -->
+    <ProjectReference Include="..\..\src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>

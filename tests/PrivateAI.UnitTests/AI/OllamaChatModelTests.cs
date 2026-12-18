@@ -115,6 +115,65 @@ public sealed class OllamaChatModelTests
         Assert.False(body.RootElement.TryGetProperty("options", out _), "No options should be sent.");
     }
 
+    // --- Tool calling ---
+
+    [Fact]
+    public async Task Tools_are_sent_as_functions_whose_parameters_are_all_text()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+        ChatTool[] tools =
+        [
+            new("cari_absensi", "List attendance.",
+            [
+                new("karyawan", "Employee number or name.", Required: false),
+                new("dari", "First day, yyyy-MM-dd.", Required: true),
+            ]),
+        ];
+
+        await CollectAsync(CreateModel(handler), new ChatRequest(Model, [new ChatTurn(ChatRole.User, "Absensi?")], tools: tools));
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        var tool = Assert.Single(body.RootElement.GetProperty("tools").EnumerateArray());
+        Assert.Equal("function", tool.GetProperty("type").GetString());
+        var function = tool.GetProperty("function");
+        Assert.Equal("cari_absensi", function.GetProperty("name").GetString());
+        Assert.Equal("List attendance.", function.GetProperty("description").GetString());
+        var parameters = function.GetProperty("parameters");
+        Assert.Equal("object", parameters.GetProperty("type").GetString());
+        var employee = parameters.GetProperty("properties").GetProperty("karyawan");
+        Assert.Equal("string", employee.GetProperty("type").GetString());
+        Assert.Equal("Employee number or name.", employee.GetProperty("description").GetString());
+        Assert.Equal(["dari"], parameters.GetProperty("required").EnumerateArray().Select(name => name.GetString()));
+    }
+
+    [Fact]
+    public async Task Without_tools_no_tools_field_is_sent()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+
+        await CollectAsync(CreateModel(handler), SimpleRequest);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.False(body.RootElement.TryGetProperty("tools", out _), "No tools should be sent.");
+    }
+
+    [Fact]
+    public async Task Tool_calls_in_the_stream_are_reported_with_every_argument_as_text()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(
+            """{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call_1","function":{"index":0,"name":"cari_absensi","arguments":{"karyawan":"0098383","dari":"2026-01-12","hari":12,"semua":true,"dept":null}}},{"function":{"index":1,"name":"ringkasan_absensi","arguments":{"dari":"2026-01-01"}}}]},"done":false}""",
+            DoneLine));
+
+        var updates = await CollectAsync(CreateModel(handler), SimpleRequest);
+
+        var calls = updates.OfType<ChatToolCallRequested>().Select(update => update.ToolCall).ToList();
+        Assert.Equal(["cari_absensi", "ringkasan_absensi"], calls.Select(call => call.Name));
+        Assert.Equal(
+            new Dictionary<string, string> { ["karyawan"] = "0098383", ["dari"] = "2026-01-12", ["hari"] = "12", ["semua"] = "true" },
+            calls[0].Arguments);
+        Assert.IsType<ChatCompleted>(updates[^1]);
+    }
+
     // --- Errors reported by Ollama ---
 
     [Fact]

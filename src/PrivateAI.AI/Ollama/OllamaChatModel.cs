@@ -16,6 +16,9 @@ internal sealed partial class OllamaChatModel(HttpClient httpClient, ILogger<Oll
 {
     private const string ChatPath = "api/chat";
     private const long NanosecondsPerTick = 100;
+    private const string FunctionType = "function";
+    private const string ObjectType = "object";
+    private const string TextType = "string";
 
     public async IAsyncEnumerable<ChatStreamUpdate> StreamReplyAsync(
         ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -41,6 +44,11 @@ internal sealed partial class OllamaChatModel(HttpClient httpClient, ILogger<Oll
             if (!string.IsNullOrEmpty(chunk.Message?.Content))
             {
                 yield return new ChatTextDelta(chunk.Message.Content);
+            }
+
+            foreach (var toolCall in chunk.Message?.ToolCalls ?? [])
+            {
+                yield return new ChatToolCallRequested(FromOllama(toolCall));
             }
 
             if (chunk.Done)
@@ -141,11 +149,25 @@ internal sealed partial class OllamaChatModel(HttpClient httpClient, ILogger<Oll
     private static OllamaChatRequest ToOllama(ChatRequest request) =>
         new(
             request.Model,
-            [.. request.Messages.Select(turn => new OllamaMessage(ToOllamaRole(turn.Role), turn.Content))],
+            [.. request.Messages.Select(ToOllama)],
             Stream: true,
             // Ollama cuts the oldest tokens without warning when a prompt exceeds its window (the system
             // prompt first). Sending the window the history was trimmed for keeps both sides in step.
-            request.ContextWindowTokens is { } tokens ? new OllamaChatOptions(tokens) : null);
+            request.ContextWindowTokens is { } tokens ? new OllamaChatOptions(tokens) : null,
+            request.Tools is { } tools ? [.. tools.Select(ToOllama)] : null);
+
+    private static OllamaMessage ToOllama(ChatTurn turn) => new(ToOllamaRole(turn.Role), turn.Content);
+
+    // Every parameter is declared as text: the toolbox reads dates, numbers and names itself, so a
+    // model that sends 0098383 as a number cannot lose the leading zeros on the way.
+    private static OllamaTool ToOllama(ChatTool tool) =>
+        new(FunctionType, new OllamaFunction(
+            tool.Name,
+            tool.Description,
+            new OllamaParameters(
+                ObjectType,
+                tool.Parameters.ToDictionary(parameter => parameter.Name, parameter => new OllamaParameter(TextType, parameter.Description)),
+                [.. tool.Parameters.Where(parameter => parameter.Required).Select(parameter => parameter.Name)])));
 
     private static string ToOllamaRole(ChatRole role) => role switch
     {
@@ -154,6 +176,21 @@ internal sealed partial class OllamaChatModel(HttpClient httpClient, ILogger<Oll
         ChatRole.Assistant => "assistant",
         _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unknown chat role."),
     };
+
+    /// <summary>
+    /// Turns the model's arguments into text. Small models sometimes send a number or a boolean
+    /// where text was asked for; their JSON text is kept as written. A null means "not given".
+    /// </summary>
+    private static ChatToolCall FromOllama(OllamaToolCall toolCall) =>
+        new(
+            toolCall.Function.Name,
+            (toolCall.Function.Arguments ?? new Dictionary<string, JsonElement>())
+                .Where(argument => argument.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+                .ToDictionary(
+                    argument => argument.Key,
+                    argument => argument.Value.ValueKind == JsonValueKind.String
+                        ? argument.Value.GetString()!
+                        : argument.Value.GetRawText()));
 
     private static GenerationStats ToStats(OllamaChatChunk chunk) =>
         new(

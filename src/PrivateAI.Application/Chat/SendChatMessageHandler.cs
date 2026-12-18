@@ -1,3 +1,4 @@
+using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
@@ -13,6 +14,7 @@ public sealed class SendChatMessageHandler(
     IChatModel chatModel,
     ChatActivity chatActivity,
     SearchKnowledgeHandler knowledgeSearch,
+    AttendanceToolbox attendanceTools,
     ChatOptions options,
     KnowledgeOptions knowledgeOptions,
     TimeProvider timeProvider)
@@ -59,13 +61,18 @@ public sealed class SendChatMessageHandler(
         // Saved before asking the model, so the question survives even when the model fails.
         await repository.SaveChangesAsync(cancellationToken);
 
-        var systemPrompt = knowledge?.SystemPrompt ?? options.SystemPrompt;
+        var tools = command.UseAttendance
+            ? new ToolUse(attendanceTools, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
+            : null;
+        var systemPrompt = knowledge?.SystemPrompt ?? tools?.ChoosingPrompt ?? options.SystemPrompt;
+        var historyBudget = options.HistoryTokenBudget - (tools?.Toolbox.ReservedTokens ?? 0);
         var request = new ChatRequest(
             model,
-            ChatContext.Build(systemPrompt, conversation.Messages, options.HistoryTokenBudget),
-            options.ContextWindowTokens);
-        return new ReplyStarted(
-            new PendingReply(conversation, request, chatModel, repository, chatActivity, timeProvider, knowledge?.Sources));
+            ChatContext.Build(systemPrompt, conversation.Messages, historyBudget),
+            options.ContextWindowTokens,
+            tools?.Toolbox.Tools);
+        return new ReplyStarted(new PendingReply(
+            conversation, request, chatModel, repository, chatActivity, timeProvider, knowledge?.Sources, tools));
     }
 
     /// <summary>
@@ -103,6 +110,12 @@ public sealed class SendChatMessageHandler(
         if (command.Message.Length > options.MaxMessageLength)
         {
             return new InvalidChatInput("message", $"Message must be at most {options.MaxMessageLength} characters.");
+        }
+
+        if (command.UseKnowledge && command.UseAttendance)
+        {
+            return new InvalidChatInput(
+                "useAttendance", "Choose either useKnowledge (documents) or useAttendance (attendance data), not both.");
         }
 
         if (!options.AllowedModels.Contains(model, StringComparer.Ordinal))
