@@ -49,7 +49,7 @@ public sealed class ChatWithAttendanceTests
 
         var request = model.LastRequest!;
         Assert.Equal(
-            [AttendanceToolbox.SearchToolName, AttendanceToolbox.SummaryToolName, AttendanceToolbox.ChartToolName],
+            [AttendanceToolbox.SearchToolName, AttendanceToolbox.SummaryToolName, AttendanceToolbox.ChartToolName, AttendanceToolbox.HelpToolName],
             request.Tools!.Select(tool => tool.Name));
         var system = request.Messages[0].Content;
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);

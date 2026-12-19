@@ -29,6 +29,16 @@ describe("answer source", () => {
     );
   });
 
+  it("tells what attendance can do, charts included, so nobody has to ask the model", () => {
+    // Measured: asked "ada pilihan chart apa aja?", llama3.1:8b said it could not know.
+    const attendance = AnswerSources.find((source) => source.value === "attendance")!;
+
+    assert.equal(
+      attendance.description,
+      "Model mengambil data absensi dari sistem HR. Bisa juga grafik: pie per status, atau batang per karyawan, departemen, atau tanggal.",
+    );
+  });
+
   it("turns each choice into exactly the request flag the API expects, never both", () => {
     assert.deepEqual(requestFlags("chat"), {});
     assert.deepEqual(requestFlags("documents"), { useKnowledge: true });

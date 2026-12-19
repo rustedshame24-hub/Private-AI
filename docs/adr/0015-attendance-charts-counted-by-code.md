@@ -38,6 +38,11 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
    - Warna mengikuti status: Hadir selalu biru, Sakit oranye, Cuti aqua.
    - Angka selalu terbaca tanpa bergantung pada warna: di legenda (pie), di ujung batang (bar), dan di tabel "Lihat angka". Dua warna di mode terang kontrasnya di bawah 3:1, jadi ini wajib.
 
+7. **Alat bantuan `bantuan_absensi`** (ditambahkan setelah pengguna mencoba). Untuk "ada pilihan chart apa aja?", model menjawab "tidak bisa mengetahui".
+   - Aturan "jawab tanpa alat" gagal 4 dari 4, karena selama alat ditawarkan, `llama3.1:8b` tetap memanggil `cari_absensi` atau `grafik_absensi` (sejalan dengan keterbatasan yang dicatat di ADR-0012).
+   - Maka ada alat keempat tanpa argumen yang mengembalikan daftar kemampuan sebagai data. Alat ini tidak memanggil HR API, dan UI tidak menampilkannya di "Data dari sistem HR".
+   - Keterangan di bawah pilihan **Absensi** di UI juga menyebut grafiknya, jadi pengguna tidak perlu bertanya.
+
 ## Pengukuran
 
 | Yang diukur | Hasil |
@@ -46,6 +51,8 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
 | Jawaban teks per departemen | Angka di teks sama dengan grafik (Gudang 27/0/1, Produksi 26/2/0, QC 26/0/2) |
 | `AttendanceAnswerQualityTests` (explicit), run pertama | Grafik benar, tetapi teks model: "96,3% hadir" (seharusnya 94%), "79 karyawan" (seharusnya hari), "Tidak dapat menampilkan grafik"; `dept="departemen"` → 0 catatan; "minggu pertama" sebagai 27 Nov–4 Des (2 dari 6) |
 | Sama, setelah perbaikan di keputusan 3 | **0 pemeriksaan gagal, dua run berturut-turut** (10 pertanyaan × 2 putaran per run) |
+| "ada pilihan chart apa aja?" dengan aturan "jawab tanpa alat" | Gagal 4 dari 4 (model memanggil alat data) |
+| Sama, dengan `bantuan_absensi` (3 run, 11 pertanyaan × 2 putaran) | "ada pilihan chart apa aja?" **6/6 benar**. Pemeriksaan gagal per run: 0, 2, 1, masing-masing dari satu jawaban: grafik per departemen sekali tanpa grafik (diulang langsung 6/6 benar), dan jawaban K-003 sekali tanpa kata "terlambat" (pertanyaan lama) |
 
 ## Alternatif yang dipertimbangkan
 
@@ -61,5 +68,5 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
 - (+) Grafik ikut tersimpan dan tampil lagi saat riwayat dibuka. Isinya hanya hitungan, bukan catatan per hari.
 - (+) Sumber data lain (misalnya statistik repository di Phase 4) cukup menulis penghitungnya saja. Bentuk data, penyimpanan, API, dan UI sudah siap.
 - (−) Grafik per karyawan menyimpan jumlah hari sakit per orang di riwayat chat, sama sensitifnya dengan teks jawabannya. Untuk data asli, kabari AIX dulu, dan login (Phase 6) diperlukan sebelum dipakai bersama.
-- (−) Alat ketiga menambah ±200 token definisi di setiap pesan dengan sumber Absensi.
+- (−) Alat ketiga dan keempat menambah ±250 token definisi di setiap pesan dengan sumber Absensi.
 - (−) Pie dengan irisan yang sangat kecil (2%) sulit dibaca. Legenda dan tabel menampilkan angkanya.

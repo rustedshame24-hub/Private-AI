@@ -6,14 +6,26 @@ namespace PrivateAI.Application.Attendance;
 /// <summary>
 /// The attendance tools offered to the model when the user turns on "Data absensi": find records
 /// (<see cref="SearchToolName"/>), count them per employee (<see cref="SummaryToolName"/>) and draw a chart of
-/// them for the user (<see cref="ChartToolName"/>). All ask the HR system through <see cref="IAttendanceSource"/>;
-/// the model never writes a query itself, and the code does every count.
+/// them for the user (<see cref="ChartToolName"/>). These ask the HR system through <see cref="IAttendanceSource"/>;
+/// the model never writes a query itself, and the code does every count. A fourth, <see cref="HelpToolName"/>, only
+/// lists what can be asked: with tools offered, llama3.1:8b calls one even for "ada pilihan chart apa aja?" (measured),
+/// so that question gets a tool too.
 /// </summary>
 public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOptions options) : IChatToolbox
 {
     public const string SearchToolName = "cari_absensi";
     public const string SummaryToolName = "ringkasan_absensi";
     public const string ChartToolName = "grafik_absensi";
+    public const string HelpToolName = "bantuan_absensi";
+
+    /// <summary>What <see cref="HelpToolName"/> returns: the data the model answers "what can you do?" from.</summary>
+    private const string HelpText = """
+        What can be asked about attendance (data from the company's HR system), to tell the user:
+        - Day-by-day attendance of one employee (by name or employee number), a department or everyone, for a date or a period: clock-in and clock-out times and the status (Hadir, Sakit or Cuti), with late arrivals and missing clock-outs marked.
+        - Counts per employee over a period: days present, late, without clock-out, sick and on leave.
+        - Charts, drawn by the application from the HR data: a pie chart of days per status (Hadir, Sakit, Cuti), or a bar chart per karyawan, per departemen or per tanggal.
+        - Questions need a date or a period, for example "buatkan pie chart status absensi bulan ini" or "grafik batang absensi per departemen minggu lalu".
+        """;
 
     // Room per listed record or chart line (about 70 characters) and for the lines around them.
     private const int TokensPerRecordLine = 30;
@@ -58,6 +70,10 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
                     $"Chart type the user asked for: {ChartRequest.KindChoices}. Leave it out when the user did not say.",
                     Required: false),
             ]),
+        new(HelpToolName,
+            "List what can be asked about attendance and which charts can be drawn. " +
+            "Use it when the user asks what you can do, what is possible, or which charts or graphs are available.",
+            []),
     ];
 
     public IReadOnlyList<ChatTool> Tools => AttendanceTools;
@@ -84,6 +100,7 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
             - Pass karyawan exactly as the user wrote it, as text, including leading zeros. Leave out karyawan and dept when the user did not mention them.
             - Write dates as yyyy-MM-dd. For a single day, dari and sampai are the same date. Work out relative dates (yesterday, last week, this month) from today's date. The first week of a month (minggu pertama) is day 1 to day 7 of that month.
             - Never invent attendance data: names, dates, times and statuses come only from the HR system.
+            - If the user asks what you can do or which charts you can make, call {HelpToolName}.
             - If the message is not about attendance (a greeting, for example), reply briefly without calling a tool.
             Examples:
             - "absensi nik K-001 tanggal 2 des {today:yyyy}" -> {SearchToolName}(karyawan="K-001", dari="{today:yyyy}-12-02", sampai="{today:yyyy}-12-02")
@@ -91,6 +108,7 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
             - "siapa yang cuti minggu pertama bulan ini?" -> {SearchToolName}(dari="{firstOfMonth:yyyy-MM-dd}", sampai="{firstOfMonth.AddDays(6):yyyy-MM-dd}")
             - "berapa kali Budi terlambat bulan ini?" -> {SummaryToolName}(karyawan="Budi", dari="{firstOfMonth:yyyy-MM-dd}", sampai="{today:yyyy-MM-dd}")
             - "tampilkan grafik lingkaran status kehadiran bulan ini" -> {ChartToolName}(dari="{firstOfMonth:yyyy-MM-dd}", sampai="{today:yyyy-MM-dd}", per="status", jenis="pie")
+            - "grafik apa saja yang bisa kamu buat?" -> {HelpToolName}()
             - "diagram batang absensi tiap pegawai minggu lalu" -> {ChartToolName}(dari="{lastWeekMonday:yyyy-MM-dd}", sampai="{lastWeekMonday.AddDays(6):yyyy-MM-dd}", per="karyawan", jenis="bar")
             """);
     }
@@ -127,6 +145,12 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
     {
         ArgumentNullException.ThrowIfNull(toolCall);
 
+        if (toolCall.Name == HelpToolName)
+        {
+            // Nothing to look up, so any arguments the model made up do not matter.
+            return new ChatToolResult(HelpText, Succeeded: true, RecordCount: 0);
+        }
+
         if (ChooseAnswer(toolCall, out var error) is not { } answer
             || AttendanceArguments.TryRead(toolCall.Arguments, options, out error) is not { } lookup)
         {
@@ -162,7 +186,7 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
                     ? (records, lookup) => AttendanceChart.Build(records, lookup, chart, options)
                     : null;
             default:
-                error = $"There is no tool named '{toolCall.Name}'. Use {SearchToolName}, {SummaryToolName} or {ChartToolName}.";
+                error = $"There is no tool named '{toolCall.Name}'. Use {SearchToolName}, {SummaryToolName}, {ChartToolName} or {HelpToolName}.";
                 return null;
         }
     }

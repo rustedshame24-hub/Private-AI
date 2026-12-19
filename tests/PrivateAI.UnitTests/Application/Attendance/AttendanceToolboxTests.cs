@@ -20,14 +20,15 @@ public sealed class AttendanceToolboxTests
     // --- What the model is offered ---
 
     [Fact]
-    public void Three_tools_are_offered_each_with_employee_department_and_a_date_range()
+    public void Three_data_tools_and_a_help_tool_are_offered_the_data_tools_with_employee_department_and_a_date_range()
     {
         var tools = CreateToolbox().Tools;
 
         Assert.Equal(
-            [AttendanceToolbox.SearchToolName, AttendanceToolbox.SummaryToolName, AttendanceToolbox.ChartToolName],
+            [AttendanceToolbox.SearchToolName, AttendanceToolbox.SummaryToolName, AttendanceToolbox.ChartToolName, AttendanceToolbox.HelpToolName],
             tools.Select(tool => tool.Name));
-        Assert.All(tools, tool =>
+        Assert.Empty(tools[3].Parameters);
+        Assert.All(tools.Take(3), tool =>
         {
             Assert.Equal(["karyawan", "dept", "dari", "sampai"], tool.Parameters.Take(4).Select(parameter => parameter.Name));
             Assert.Equal(["dari", "sampai"], tool.Parameters.Where(parameter => parameter.Required).Select(parameter => parameter.Name));
@@ -590,6 +591,40 @@ public sealed class AttendanceToolboxTests
         Assert.Contains("dari=\"2026-12-07\", sampai=\"2026-12-13\"", instructions, StringComparison.Ordinal); // last week
         Assert.Contains("dari=\"2026-12-01\", sampai=\"2026-12-07\"", instructions, StringComparison.Ordinal); // first week of this month
         Assert.Contains("dari=\"2026-12-01\", sampai=\"2026-12-18\"", instructions, StringComparison.Ordinal); // this month
+    }
+
+    [Fact]
+    public void A_question_about_what_can_be_done_is_sent_to_the_help_tool()
+    {
+        // Measured: "ada pilihan chart apa aja?" got "Maaf, saya tidak bisa mengetahui pilihan chart apa yang tersedia".
+        // A rule to answer it without a tool failed 4 of 4: with tools offered, llama3.1:8b calls one anyway.
+        var instructions = CreateToolbox().Instructions(December(18));
+
+        Assert.Contains($"If the user asks what you can do or which charts you can make, call {AttendanceToolbox.HelpToolName}", instructions, StringComparison.Ordinal);
+        Assert.Contains($"\"grafik apa saja yang bisa kamu buat?\" -> {AttendanceToolbox.HelpToolName}()", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_help_tool_lists_the_questions_and_charts_without_asking_the_hr_system()
+    {
+        var result = await RunAsync(AttendanceToolbox.HelpToolName);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, result.RecordCount);
+        Assert.Null(result.Chart);
+        Assert.Empty(_hr.Lookups);
+        Assert.Contains("pie chart of days per status (Hadir, Sakit, Cuti)", result.Content, StringComparison.Ordinal);
+        Assert.Contains("bar chart per karyawan, per departemen or per tanggal", result.Content, StringComparison.Ordinal);
+        Assert.Contains("clock-in and clock-out", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_help_tool_ignores_any_arguments_the_model_sends()
+    {
+        var result = await RunAsync(AttendanceToolbox.HelpToolName, ("dari", "kemarin"), ("per", "lokasi"));
+
+        Assert.True(result.Succeeded);
+        Assert.Empty(_hr.Lookups);
     }
 
     [Fact]

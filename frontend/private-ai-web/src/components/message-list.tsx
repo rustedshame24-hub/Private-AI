@@ -3,7 +3,7 @@ import type { ChatMessage, ChatPhase, MessageState } from "@/lib/chat-state";
 import type { MessageSourceDto, ToolCallDto } from "@/lib/api-types";
 import { waitingText, type AnswerSource } from "@/lib/answer-source";
 import { splitCitations } from "@/lib/citations";
-import { describeSource, describeStats, describeToolCall, formatSpeed, shortModelName } from "@/lib/format";
+import { describeSource, describeStats, describeToolCall, formatSpeed, hrLookups, shortModelName } from "@/lib/format";
 import { ChartView } from "./chart-view";
 
 interface MessageListProps {
@@ -88,13 +88,14 @@ function UserTurn({ message }: { message: ChatMessage }) {
 function AssistantTurn({ message }: { message: ChatMessage }) {
   const streaming = message.state === "streaming";
   const sources = message.sources ?? [];
+  const lookups = hrLookups(message.toolCalls ?? []);
 
   return (
     <div className="pl-[calc(3px+1rem)]">
       <p className="text-[0.8125rem] font-semibold text-muted" title={message.model ?? undefined}>
         {message.model ? shortModelName(message.model) : "Asisten"}
       </p>
-      {message.toolCalls && message.toolCalls.length > 0 && <ToolCallList toolCalls={message.toolCalls} />}
+      {lookups.length > 0 && <ToolCallList toolCalls={lookups} />}
       {message.toolCalls?.map((call, index) => (call.chart ? <ChartView key={index} chart={call.chart} /> : null))}
       <p className={`mt-1 text-base leading-relaxed break-words whitespace-pre-wrap ${streaming ? "reply-caret" : ""}`}>
         {splitCitations(message.content, sources.length).map((part, index) =>

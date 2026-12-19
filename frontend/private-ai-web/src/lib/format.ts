@@ -86,6 +86,14 @@ const emptyValues = new Set([
   "semua departemen",
 ]);
 
+// Lists what can be asked (AttendanceToolbox.HelpToolName); it reads no HR data, so it is not shown as a lookup.
+const HelpTool = "bantuan_absensi";
+
+/** The tool calls that read the HR system, in order: what the "Data dari sistem HR" list shows. */
+export function hrLookups(toolCalls: ToolCallDto[]): ToolCallDto[] {
+  return toolCalls.filter((call) => call.name !== HelpTool);
+}
+
 /**
  * One HR lookup in a sentence, e.g. "Absensi harian K-001, 2 Des 2026: 1 catatan" or
  * "Absensi harian semua karyawan, 30 Nov – 4 Des 2026: gagal diambil".

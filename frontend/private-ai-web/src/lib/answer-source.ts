@@ -9,7 +9,12 @@ export type AnswerSource = "chat" | "documents" | "attendance";
 export const AnswerSources: { value: AnswerSource; label: string; description: string }[] = [
   { value: "chat", label: "Biasa", description: "Jawaban dari model saja, tanpa data tambahan." },
   { value: "documents", label: "Dokumen", description: "Jawaban dari dokumen di halaman Pengetahuan, dengan sumbernya." },
-  { value: "attendance", label: "Absensi", description: "Model mengambil data absensi dari sistem HR." },
+  {
+    value: "attendance",
+    label: "Absensi",
+    description:
+      "Model mengambil data absensi dari sistem HR. Bisa juga grafik: pie per status, atau batang per karyawan, departemen, atau tanggal.",
+  },
 ];
 
 /** The request flag for the choice: none, useKnowledge or useAttendance (never both). */

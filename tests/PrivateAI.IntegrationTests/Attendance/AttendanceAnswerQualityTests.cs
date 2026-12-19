@@ -35,6 +35,9 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     private const int Rounds = 2;
     private const string HrApiUrl = "http://localhost:5090/";
     private const string ChartTool = "grafik_absensi";
+    private const string HelpTool = "bantuan_absensi";
+
+    private static readonly string[] CannotPhrases = ["tidak bisa mengetahui", "tidak memiliki kemampuan", "tidak dapat mengetahui"];
 
     // The dummy HR data for 1-18 December 2026: 6 employees x 14 working days, 2 sick days, 3 leave days,
     // which the chart and the UI show as 94%, 2% and 4%.
@@ -92,6 +95,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             await AskForAPieChartAsync(client, report, failures);
             await AskForBarsPerEmployeeAsync(client, report, failures);
             await AskForBarsPerDepartmentAsync(client, report, failures);
+            await AskWhichChartsExistAsync(client, report, failures);
         }
 
         report.AppendLine(CultureInfo.InvariantCulture, $"=== {failures.Count} failed checks");
@@ -216,6 +220,19 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         CheckChartAnswer(failures, question, answer);
     }
 
+    private static async Task AskWhichChartsExistAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // The user's own wording. Measured before the help tool: "Maaf, saya tidak bisa mengetahui pilihan chart apa yang
+        // tersedia", and with a rule to answer without a tool it still called cari_absensi or grafik_absensi (4 of 4).
+        const string question = "ada pilihan chart apa aja?";
+        var answer = await AskAsync(client, question, report);
+        Check(failures, question, answer.Calls.Any(call => call.Name == HelpTool), "did not call the help tool");
+        Check(failures, question, answer.Calls.All(call => call.Name == HelpTool), "asked the HR system for data");
+        Check(failures, question, PieWord().IsMatch(answer.Content), "does not mention the pie chart");
+        Check(failures, question, BarWord().IsMatch(answer.Content), "does not mention the bar chart");
+        Check(failures, question, !CannotPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot");
+    }
+
     // --- Helpers ---
 
     private static async Task<Answer> AskAsync(HttpClient client, string question, StringBuilder report)
@@ -324,6 +341,12 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             .AddOllamaChatModel(configuration)
             .BuildServiceProvider(validateScopes: true);
     }
+
+    [GeneratedRegex(@"\b(pie|lingkaran)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex PieWord();
+
+    [GeneratedRegex(@"\b(bar|batang)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex BarWord();
 
     [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*%")]
     private static partial Regex Percent();

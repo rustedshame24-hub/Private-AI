@@ -5,6 +5,7 @@ import {
   describeStats,
   describeToolCall,
   formatDateTime,
+  hrLookups,
   formatFileSize,
   formatSpeed,
   groupByDay,
@@ -76,6 +77,21 @@ describe("describeSource", () => {
 
   it("names only the file when it has no pages", () => {
     assert.equal(describeSource({ fileName: "sop-mold.md", pageNumber: null }), "sop-mold.md");
+  });
+});
+
+describe("hrLookups", () => {
+  const call = (name: string): ToolCallDto => ({ name, arguments: {}, succeeded: true, recordCount: 0 });
+
+  it("leaves out the help tool, which only lists what can be asked and never reads HR data", () => {
+    assert.deepEqual(
+      hrLookups([call("bantuan_absensi"), call("cari_absensi"), call("grafik_absensi")]).map((lookup) => lookup.name),
+      ["cari_absensi", "grafik_absensi"],
+    );
+  });
+
+  it("is empty for a reply that only asked for help", () => {
+    assert.deepEqual(hrLookups([call("bantuan_absensi")]), []);
   });
 });
 

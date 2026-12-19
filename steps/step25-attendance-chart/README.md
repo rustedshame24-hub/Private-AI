@@ -17,6 +17,8 @@ Dengan sumber jawaban **Absensi**, pengguna kini bisa meminta grafik:
 | API | Grafik ikut di event `toolCall` sebagai `chart`, dan tersimpan bersama jawaban |
 | UI | Pie (SVG) atau batang bertumpuk (HTML) di bawah "Data dari sistem HR", dengan legenda berisi angka dan tabel **Lihat angka** |
 
+Pertanyaan seperti "ada pilihan chart apa aja?" dijawab lewat alat keempat, `bantuan_absensi`, yang hanya mengembalikan daftar kemampuan.
+
 Prinsipnya: **angka tidak pernah datang dari model.** Keputusan dan alasannya ada di [ADR-0015](../../docs/adr/0015-attendance-charts-counted-by-code.md).
 
 ## Kenapa step ini perlu?
@@ -145,6 +147,7 @@ Uji kualitas pertama dengan model asli menemukan tiga masalah. Semuanya diperbai
 | "Tidak dapat menampilkan grafik" padahal grafiknya tampil | Larangan diletakkan **di dalam** `<attendance_data>`, sedangkan model disuruh mengabaikan instruksi di dalam data (perlindungan *prompt injection*) | Aturan grafik pindah ke instruksi putaran 2, hanya kalau ada grafik, dengan contoh kalimat pembuka "Grafik di atas menunjukkan …" |
 | "Diagram batang per departemen" → `dept="departemen"` → 0 catatan | Model mengisi filter dengan kata umum | "departemen", "department", "pegawai", "employee", "semua karyawan", "semua departemen" dianggap isian kosong (server **dan** UI) |
 | "Minggu pertama Desember" → `dari="2026-11-27"` (2 dari 6 kali; sebelum step ini 0) | Prompt jadi lebih panjang karena alat ketiga | Aturan eksplisit: "minggu pertama = tanggal 1–7 bulan itu" |
+| "ada pilihan chart apa aja?" → "Maaf, saya tidak bisa mengetahui pilihan chart apa yang tersedia" (ditemukan pengguna saat mencoba) | Instruksi hanya mengatur **kapan** alat dipanggil, dan pesan lain dijawab singkat tanpa alat (aturan untuk salam) | Percobaan 1: aturan "jawab tanpa alat" → **gagal 4 dari 4**, karena selama alat ditawarkan, model tetap memanggil `cari_absensi`/`grafik_absensi`. Percobaan 2: **alat keempat `bantuan_absensi`** tanpa argumen, yang mengembalikan daftar kemampuan sebagai data; kecenderungan memanggil alat jadi dimanfaatkan. UI: keterangan di bawah pilihan **Absensi** juga menyebut grafiknya, dan `bantuan_absensi` tidak ditampilkan di "Data dari sistem HR" |
 
 ### Data pribadi
 
@@ -164,24 +167,28 @@ Uji kualitas pertama dengan model asli menemukan tiga masalah. Semuanya diperbai
 | UI `lib/chart.ts`: warna, persen, busur pie, baris batang, kalimat pembaca layar, judul kolom | Modul tidak ada | 14/14 |
 | UI `format.ts`: label "Grafik absensi", kata umum diabaikan | 1 + 1 gagal | lulus |
 | Perbaikan setelah uji kualitas: persen + satuan, data tanpa instruksi, aturan grafik di putaran 2, minggu pertama, "departemen" | 5 + 5 gagal | 438/438 unit |
+| Pertanyaan "grafik apa saja" (setelah dicoba pengguna): keterangan di UI, lalu alat `bantuan_absensi` (tanpa HR API, argumen diabaikan) dan disembunyikan dari daftar HR | 1 + 4 + 1 gagal | 442 unit, 122 UI |
 
 ### Uji kualitas model asli (`AttendanceAnswerQualityTests`, explicit)
 
-Tiga pertanyaan grafik ditambahkan ke tujuh pertanyaan step 22, dan dijalankan 2 putaran per run. Ketujuh pertanyaan lama kini juga dicek **tidak** memanggil grafik.
+Empat pertanyaan grafik ditambahkan ke tujuh pertanyaan step 22, dan dijalankan 2 putaran per run. Ketujuh pertanyaan lama kini juga dicek **tidak** memanggil grafik.
 
 | Pertanyaan | Yang diperiksa |
 |---|---|
 | Buatkan pie chart karyawan bulan Desember 2026 berdasarkan status absensi | Pie; irisan Hadir/Sakit/Cuti = 79/2/3; persen di jawaban hanya 94/2/4; tidak menyebut "79 karyawan"; tidak bilang "tidak bisa menampilkan" |
 | Tampilkan grafik batang kehadiran setiap pegawai selama Desember 2026 | Bar; 6 batang karyawan; tidak bilang "tidak bisa menampilkan" |
 | Bikinkan diagram batang absensi per departemen bulan Desember 2026 | Bar; batang Gudang, Produksi, Quality Control |
+| ada pilihan chart apa aja? | Hanya memanggil `bantuan_absensi` (tidak mengambil data HR); menyebut pie/lingkaran dan bar/batang; tidak bilang "tidak bisa mengetahui" / "tidak memiliki kemampuan" |
 
 | Versi | Pemeriksaan gagal |
 |---|---|
 | Pertama | 1 (minggu pertama), ditambah temuan di jawaban: persen karangan, "tidak dapat menampilkan grafik" |
 | + persen & satuan dari kode, aturan grafik di putaran 2, pemeriksaan baru | 3 dan 4 (dua run): `dept="departemen"`, minggu pertama, sekali "tidak bisa menampilkan" |
 | + kata umum diabaikan, aturan minggu pertama, kalimat pembuka | **0, dua kali berturut-turut** |
+| + "ada pilihan chart apa aja?" dengan aturan "jawab tanpa alat" | Pertanyaan itu gagal 4 dari 4 (model memanggil alat data); pertanyaan lain lulus |
+| + alat `bantuan_absensi` (3 run) | 0, 2, 1. "ada pilihan chart" **6/6 benar**. Kegagalan masing-masing dari satu jawaban: grafik per departemen sekali tanpa grafik (diulang langsung 6/6 benar), jawaban K-003 sekali tanpa kata "terlambat" (pertanyaan lama step 22) |
 
-Waktu per pertanyaan grafik: 5–10 detik (dua panggilan model).
+Waktu per pertanyaan grafik: 5–10 detik (dua panggilan model). Dengan 4 alat dan prompt yang lebih panjang, model 8B kadang menghasilkan satu jawaban yang meleset per run. Grafiknya sendiri selalu benar kalau alatnya dipanggil, karena angkanya dari kode.
 
 ### Verifikasi di browser (2026-12-19)
 
@@ -199,10 +206,10 @@ Dengan headless Edge lewat DevTools (skrip sekali pakai di `.cache/`, tidak di-c
 
 | | Sesudah step 24 | Sesudah step 25 |
 |---|---|---|
-| Test unit | 390 | **439** |
+| Test unit | 390 | **442** |
 | Test integrasi + HR API tiruan | 136 (+10 explicit) | **140** (+10 explicit) |
-| Test frontend | 103 | **119** |
-| Total .NET | 526 lulus + 10 explicit | **579 lulus + 10 explicit** |
+| Test frontend | 103 | **122** |
+| Total .NET | 526 lulus + 10 explicit | **582 lulus + 10 explicit** |
 | Coverage (baris / cabang) | 96,6% / 92,6% | **96,7% / 93,1%** (tanpa file WIP Phase 4 yang belum di-commit) |
 | Build | 0 warning | 0 warning, **tidak ada library baru**, tidak ada migration |
 
@@ -213,7 +220,7 @@ Dengan headless Edge lewat DevTools (skrip sekali pakai di `.cache/`, tidak di-c
 | `src/PrivateAI.Domain/Conversations/MessageChart.cs` | `MessageChart`, `ChartSeries`, `ChartKind` |
 | `src/PrivateAI.Domain/Conversations/MessageToolCall.cs` | Field `Chart` |
 | `src/PrivateAI.Application/Attendance/AttendanceChart.cs` | `ChartRequest` (baca `per`/`jenis`) dan `AttendanceChart` (hitung + teks untuk model) |
-| `src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` | Alat ketiga, instruksi + contoh, aturan grafik di putaran 2 |
+| `src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` | Alat `grafik_absensi` dan `bantuan_absensi`, instruksi + contoh, aturan grafik di putaran 2 |
 | `src/PrivateAI.Application/Attendance/AttendanceArguments.cs` | Kata umum sebagai isian kosong |
 | `src/PrivateAI.Application/Chat/ChatTools.cs`, `PendingReply.cs` | `ChatToolResult.Chart` diteruskan ke tool call |
 | `src/PrivateAI.Infrastructure/Persistence/Configurations/MessageConfiguration.cs` | Enum disimpan sebagai nama |
@@ -222,7 +229,9 @@ Dengan headless Edge lewat DevTools (skrip sekali pakai di `.cache/`, tidak di-c
 | `frontend/private-ai-web/src/lib/chart.ts` | Logika gambar (tanpa React) + test |
 | `frontend/private-ai-web/src/components/chart-view.tsx` | Pie, batang, tabel "Lihat angka" |
 | `frontend/private-ai-web/src/app/globals.css` | Warna `--chart-1..3` terang/gelap |
-| `tests/…/AttendanceAnswerQualityTests.cs` | Tiga pertanyaan grafik + pemeriksaan "tanpa grafik" |
+| `tests/…/AttendanceAnswerQualityTests.cs` | Empat pertanyaan grafik + pemeriksaan "tanpa grafik" |
+| `frontend/private-ai-web/src/lib/answer-source.ts` | Keterangan pilihan Absensi menyebut grafiknya |
+| `frontend/private-ai-web/src/lib/format.ts` | `hrLookups`: `bantuan_absensi` tidak ditampilkan sebagai pengambilan data HR |
 | `docs/adr/0015-attendance-charts-counted-by-code.md` | Keputusan dan pengukurannya |
 
 ## Hands-on
@@ -260,19 +269,29 @@ Klik **Lihat angka** di bawah grafik. Cocokkan satu baris dengan data HR API tir
 http://localhost:5090/api/attendance?nik=K-002&from=2026-12-01&to=2026-12-31
 ```
 
-### 4. Bandingkan angka di teks dengan grafik
+### 4. Tanya apa saja yang bisa dibuat
+
+Baca dulu keterangan di bawah pilihan **Absensi**, lalu tanyakan ke model:
+
+```text
+ada pilihan chart apa aja?
+```
+
+Model memanggil `bantuan_absensi`, yang tidak mengambil data HR, sehingga tidak muncul baris "Data dari sistem HR". Jawabannya menyebut pie per status serta grafik batang per karyawan, departemen, atau tanggal. Lihat panggilan alatnya di DevTools → Network → `chat` → EventStream.
+
+### 5. Bandingkan angka di teks dengan grafik
 
 Baca jawaban teks model. Apakah setiap angka dan persen di teks ada di grafik? Kalau ada yang tidak ada, itu karangan model. Catat, karena itu bahan untuk uji kualitas.
 
-### 5. Riwayat
+### 6. Riwayat
 
 Klik percakapan lain di sidebar, lalu kembali. Grafiknya masih ada, karena disimpan di `tool_calls`.
 
-### 6. Mode gelap dan HP
+### 7. Mode gelap dan HP
 
 Ubah tema Windows ke gelap, atau di DevTools: ⋮ → More tools → Rendering → *prefers-color-scheme: dark*. Lalu coba mode perangkat HP (Ctrl+Shift+M).
 
-### 7. Jalankan uji kualitas (±2 menit)
+### 8. Jalankan uji kualitas (±2 menit)
 
 ```powershell
 dotnet run --project mocks/MockHrApi          # terminal lain
@@ -321,10 +340,10 @@ Set `Attendance:MaxChartCategories` ke `5` di `appsettings.json`, restart API, l
 - [x] Angka dan persen dihitung kode, model hanya menjelaskan
 - [x] `MessageChart` dipakai bersama, grafik ikut `toolCall` dan tersimpan (tanpa migration, enum sebagai nama)
 - [x] UI pie + bar bertumpuk tanpa library, palet tervalidasi, angka terbaca tanpa warna, tabel "Lihat angka"
-- [x] Uji kualitas model asli dengan 3 pertanyaan grafik + pemeriksaan "tanpa grafik"
+- [x] Uji kualitas model asli dengan 4 pertanyaan grafik + pemeriksaan "tanpa grafik"
 - [x] Verifikasi di browser (riwayat, live, gelap, HP)
 - [x] ADR-0015
-- [ ] 👤 Hands-on 1–7
+- [ ] 👤 Hands-on 1–8
 - [ ] 👤 Eksperimen 1–5
 
 ## Troubleshooting
