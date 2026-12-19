@@ -7,6 +7,7 @@ Yang sudah bisa dilakukan:
 - **Chat dengan AI lokal** (Llama 3.1 8B). Jawabannya mengalir kata demi kata, dan riwayat percakapan tersimpan.
 - **Tanya isi dokumen (RAG).** Unggah PDF, DOCX, TXT, atau Markdown, lalu AI menjawab dari isinya dan menyebut sumbernya (`[1]`, `[2]`). Kalau jawabannya tidak ada di dokumen, AI bilang tidak ditemukan.
 - **Tanya data absensi (*tool calling*).** AI memanggil API sistem HR (sekarang API tiruan berisi data fiktif), lalu menjawab dari data itu.
+- **Grafik absensi.** Minta misalnya "pie chart status absensi Desember 2026", "pie per departemen", atau "bar chart absensi per karyawan". Grafiknya muncul di bawah pertanyaan, dengan angka yang dihitung oleh kode, bukan oleh AI, dan bisa diunduh sebagai PNG atau CSV.
 
 Dokumen penting:
 
@@ -22,7 +23,7 @@ Dokumen penting:
 | 1. Fondasi infrastruktur | ✅ Selesai ([laporan](docs/phase-1-report.md)) |
 | 2. Aplikasi chat AI (MVP) | ✅ Selesai dan terverifikasi, disetujui 2026-12-17 ([laporan](docs/phase-2-report.md)) |
 | 3. Knowledge base & RAG | ✅ Selesai dan terverifikasi, disetujui 2026-12-18 ([laporan](docs/phase-3-report.md)) |
-| 4. Source code intelligence | 🔄 Sedang dikerjakan (step 25–32), belum masuk `main` |
+| 4. Source code intelligence | 🔄 Sedang dikerjakan (step 26–33), belum masuk `main` |
 | 5–6. Developer assistant, keamanan | ⬜ Belum dimulai |
 
 ---
@@ -87,7 +88,7 @@ flowchart TD
    - *Saat bertanya:* pertanyaan diubah menjadi vector → Qdrant mencari potongan paling mirip (skor ≥ 0,5) → potongan diberi nomor dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
 3. **Dari data absensi (*tool calling*):** putaran 1, Llama memilih alat `cari_absensi` atau `ringkasan_absensi` beserta argumennya → API memanggil HR API → putaran 2, Llama menjawab dari data yang dimasukkan ke prompt. Alasan memakai dua putaran ada di [ADR-0012](docs/adr/0012-attendance-via-tool-calling.md).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0014).
+Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0016).
 
 ---
 
@@ -343,7 +344,7 @@ Private-AI/
 │                                   verify-chat, verify-knowledge, export-corporate-ca, coverage-summary
 ├── steps/                          panduan belajar step 01–24 (konsep, hands-on, eksperimen, troubleshooting)
 ├── docs/
-│   ├── adr/                        ADR 0001–0014: catatan keputusan arsitektur
+│   ├── adr/                        ADR 0001–0016: catatan keputusan arsitektur
 │   ├── infrastructure.md           referensi service, model, dan perintah
 │   └── phase-N-report.md           laporan akhir tiap phase
 ├── .config/dotnet-tools.json       tool .NET lokal (dotnet-ef)

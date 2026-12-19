@@ -60,8 +60,10 @@ public sealed class PendingReply
     /// </summary>
     /// <remarks>
     /// With tools the reply may take two rounds. In the first the model may call them; each call is run and
-    /// reported as <see cref="ReplyToolCalled"/>. The second offers no tools: the same conversation with the
+    /// reported as <see cref="ReplyToolCalled"/>. The second offers no tools: the same question with the
     /// results in the system prompt (see <see cref="IChatToolbox.AnswerInstructions"/>), and the model answers.
+    /// Both get the question alone, without the history: a follow-up such as "bikin pie" is first rewritten into
+    /// a question that stands on its own (<see cref="FollowUpQuestion"/>), in a round that is not shown.
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
@@ -74,7 +76,8 @@ public sealed class PendingReply
 
         // Disposed however the stream ends: finished, failed, or abandoned by the caller.
         using var busy = _chatActivity.BeginReply();
-        await foreach (var text in StreamRoundAsync(_request, answer, rounds, requested, cancellationToken))
+        var firstRound = _tools is null ? _request : await QuestionAloneAsync(rounds, cancellationToken);
+        await foreach (var text in StreamRoundAsync(firstRound, answer, rounds, requested, cancellationToken))
         {
             yield return text;
         }
@@ -86,12 +89,12 @@ public sealed class PendingReply
             {
                 var result = await _tools!.Toolbox.RunAsync(toolCall, cancellationToken);
                 results.Add(result);
-                var record = new MessageToolCall(toolCall.Name, toolCall.Arguments, result.Succeeded, result.RecordCount);
+                var record = new MessageToolCall(toolCall.Name, toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart);
                 used!.Add(record);
                 yield return new ReplyToolCalled(record);
             }
 
-            await foreach (var text in StreamRoundAsync(AnswerRound(results), answer, rounds, requested, cancellationToken))
+            await foreach (var text in StreamRoundAsync(AnswerRound(firstRound, results), answer, rounds, requested, cancellationToken))
             {
                 yield return text;
             }
@@ -130,10 +133,39 @@ public sealed class PendingReply
         }
     }
 
-    /// <summary>The first round's conversation without tools, its system prompt replaced by one holding the results.</summary>
-    private ChatRequest AnswerRound(IReadOnlyList<ChatToolResult> results) =>
-        _request.Continue(
-            [new ChatTurn(ChatRole.System, _tools!.AnsweringPrompt(results)), .. _request.Messages.Skip(1)], // [0] is the system prompt
+    /// <summary>
+    /// The first round with tools: the system prompt and the question alone. A follow-up is first rewritten from
+    /// the conversation into a question that stands on its own; that round's cost is counted, its text is not shown.
+    /// </summary>
+    private async Task<ChatRequest> QuestionAloneAsync(List<GenerationStats> rounds, CancellationToken cancellationToken)
+    {
+        var question = _request.Messages[^1].Content;
+        if (FollowUpQuestion.IsNeeded(_conversation.Messages))
+        {
+            var reply = new StringBuilder();
+            await foreach (var update in _chatModel.StreamReplyAsync(FollowUpQuestion.Request(_request, _conversation.Messages), cancellationToken))
+            {
+                if (update is ChatTextDelta delta)
+                {
+                    reply.Append(delta.Text);
+                }
+                else if (update is ChatCompleted completed)
+                {
+                    rounds.Add(completed.Stats);
+                    break;
+                }
+            }
+
+            question = FollowUpQuestion.Read(reply.ToString(), question);
+        }
+
+        return _request.Continue([_request.Messages[0], new ChatTurn(ChatRole.User, question)], _request.Tools);
+    }
+
+    /// <summary>The first round's question without tools, its system prompt replaced by one holding the results.</summary>
+    private ChatRequest AnswerRound(ChatRequest firstRound, IReadOnlyList<ChatToolResult> results) =>
+        firstRound.Continue(
+            [new ChatTurn(ChatRole.System, _tools!.AnsweringPrompt(results)), .. firstRound.Messages.Skip(1)], // [0] is the system prompt
             tools: null);
 
     /// <summary>The cost of the whole reply: every round's tokens and time added up.</summary>

@@ -17,4 +17,11 @@ public sealed class AttendanceOptions
     /// <summary>Most records listed for the model; more would crowd its context window.</summary>
     [Range(1, 500)]
     public int MaxRecordsForModel { get; set; } = 40;
+
+    /// <summary>
+    /// Most slices or bars in one chart. Each is also a line for the model, and more would not be readable;
+    /// a chart that needs more is refused and the model asks the user to narrow the question.
+    /// </summary>
+    [Range(1, 500)]
+    public int MaxChartCategories { get; set; } = 40;
 }

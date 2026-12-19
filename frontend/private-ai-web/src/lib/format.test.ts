@@ -5,6 +5,7 @@ import {
   describeStats,
   describeToolCall,
   formatDateTime,
+  hrLookups,
   formatFileSize,
   formatSpeed,
   groupByDay,
@@ -79,6 +80,21 @@ describe("describeSource", () => {
   });
 });
 
+describe("hrLookups", () => {
+  const call = (name: string): ToolCallDto => ({ name, arguments: {}, succeeded: true, recordCount: 0 });
+
+  it("leaves out the help tool, which only lists what can be asked and never reads HR data", () => {
+    assert.deepEqual(
+      hrLookups([call("bantuan_absensi"), call("cari_absensi"), call("grafik_absensi")]).map((lookup) => lookup.name),
+      ["cari_absensi", "grafik_absensi"],
+    );
+  });
+
+  it("is empty for a reply that only asked for help", () => {
+    assert.deepEqual(hrLookups([call("bantuan_absensi")]), []);
+  });
+});
+
 describe("describeToolCall", () => {
   const call = (name: string, args: Record<string, string>, recordCount = 1, succeeded = true): ToolCallDto => ({
     name,
@@ -101,6 +117,13 @@ describe("describeToolCall", () => {
     );
   });
 
+  it("describes a chart over a month by the records it counted", () => {
+    assert.equal(
+      describeToolCall(call("grafik_absensi", { dari: "2026-12-01", sampai: "2026-12-31", per: "status", jenis: "pie" }, 84)),
+      "Grafik absensi semua karyawan, 1–31 Des 2026: 84 catatan",
+    );
+  });
+
   it("names the department, and says 'semua karyawan' when neither employee nor department was given", () => {
     assert.equal(
       describeToolCall(call("cari_absensi", { karyawan: "", dept: "Gudang", dari: "2026-12-07", sampai: "2026-12-07" }, 2)),
@@ -109,6 +132,13 @@ describe("describeToolCall", () => {
     assert.equal(
       describeToolCall(call("cari_absensi", { karyawan: "None", dept: "null", dari: "2026-11-30", sampai: "2026-12-04" }, 24)),
       "Absensi harian semua karyawan, 30 Nov – 4 Des 2026: 24 catatan",
+    );
+  });
+
+  it("ignores the generic words the API also ignores, such as dept 'departemen'", () => {
+    assert.equal(
+      describeToolCall(call("grafik_absensi", { dept: "Departemen", karyawan: "pegawai", dari: "2026-12-01", sampai: "2026-12-31", per: "dept" }, 84)),
+      "Grafik absensi semua karyawan, 1–31 Des 2026: 84 catatan",
     );
   });
 

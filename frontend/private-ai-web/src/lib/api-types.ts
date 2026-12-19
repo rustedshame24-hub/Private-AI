@@ -21,6 +21,23 @@ export interface MessageSourceDto {
   score: number;
 }
 
+/** One row of counts in a chart: one value per category, in the same order. */
+export interface ChartSeriesDto {
+  name: string;
+  values: number[];
+}
+
+/**
+ * Counts to draw, made by the API from the HR data (never by the model). A pie has one series (a slice per
+ * category); a bar chart has a bar per category, stacked from its series (e.g. Hadir, Sakit, Cuti).
+ */
+export interface ChartDto {
+  kind: "pie" | "bar";
+  title: string;
+  categories: string[];
+  series: ChartSeriesDto[];
+}
+
 /** A lookup the model made in the HR system, e.g. name "cari_absensi", arguments { karyawan: "K-001", dari: "2026-12-02" }. */
 export interface ToolCallDto {
   name: string;
@@ -28,6 +45,8 @@ export interface ToolCallDto {
   arguments: Record<string, string>;
   succeeded: boolean;
   recordCount: number;
+  /** The chart grafik_absensi drew; null (or absent in older replies) for other tools or when nothing was found. */
+  chart?: ChartDto | null;
 }
 
 export interface MessageDto {

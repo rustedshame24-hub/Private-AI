@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -13,7 +14,11 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
     private const int RoleMaxLength = 16;
     private const int ModelMaxLength = 200;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    // Enums by name ("pie", not 0), so reordering an enum can never change what an old row means.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
 
     private static readonly ValueConverter<IReadOnlyList<MessageSource>?, string?> SourcesConverter = new(
         sources => sources == null ? null : JsonSerializer.Serialize(sources, Json),

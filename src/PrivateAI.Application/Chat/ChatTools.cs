@@ -1,3 +1,5 @@
+using PrivateAI.Domain.Conversations;
+
 namespace PrivateAI.Application.Chat;
 
 /// <summary>
@@ -16,11 +18,15 @@ public sealed record ChatToolParameter(string Name, string Description, bool Req
 /// <summary>The model asks for a tool to be run with these arguments (all as text).</summary>
 public sealed record ChatToolCall(string Name, IReadOnlyDictionary<string, string> Arguments);
 
-/// <summary>What running a tool produced, as text for the model.</summary>
+/// <summary>What running a tool produced: text for the model, and possibly a chart for the user.</summary>
 /// <param name="Content">Given to the model in the answer round, which answers from it.</param>
 /// <param name="Succeeded">False when the arguments were wrong or the data source failed; the content says why.</param>
 /// <param name="RecordCount">How many records the tool found, for the user to see.</param>
-public sealed record ChatToolResult(string Content, bool Succeeded, int RecordCount);
+/// <param name="Chart">
+/// Counts the code drew from the data for the user (the model only describes them); <c>null</c> when the tool
+/// draws no chart or had nothing to draw.
+/// </param>
+public sealed record ChatToolResult(string Content, bool Succeeded, int RecordCount, MessageChart? Chart = null);
 
 /// <summary>The tools offered for one reply, and what the system prompts of its two rounds are built from.</summary>
 /// <param name="BaseSystemPrompt">The configured system prompt, before any tool instructions.</param>

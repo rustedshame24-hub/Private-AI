@@ -48,7 +48,9 @@ public sealed class ChatWithAttendanceTests
         await CollectAsync(await StartAsync(model, "Halo"));
 
         var request = model.LastRequest!;
-        Assert.Equal([AttendanceToolbox.SearchToolName, AttendanceToolbox.SummaryToolName], request.Tools!.Select(tool => tool.Name));
+        Assert.Equal(
+            [AttendanceToolbox.SearchToolName, AttendanceToolbox.SummaryToolName, AttendanceToolbox.ChartToolName, AttendanceToolbox.HelpToolName],
+            request.Tools!.Select(tool => tool.Name));
         var system = request.Messages[0].Content;
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
         Assert.Contains("Today is 2026-12-18", system, StringComparison.Ordinal);
@@ -90,6 +92,25 @@ public sealed class ChatWithAttendanceTests
         Assert.Equal((AttendanceToolbox.SearchToolName, true, 1), (used.Name, used.Succeeded, used.RecordCount));
         Assert.Equal("K-001", used.Arguments["karyawan"]);
         Assert.Equal(["Budi masuk 08:25, ", "terlambat."], updates.OfType<ReplyText>().Select(text => text.Text));
+    }
+
+    [Fact]
+    public async Task A_chart_drawn_by_a_tool_is_reported_with_the_tool_call_and_saved_with_the_reply()
+    {
+        _hr.Records.AddRange([Budi(1), Siti(1, AttendanceStatus.Sick)]);
+        var call = new ChatToolCall(
+            AttendanceToolbox.ChartToolName,
+            new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-31", ["jenis"] = "pie" });
+        var model = ScriptedChatModel.Rounds(
+            [new ChatToolCallRequested(call), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Satu hadir, satu sakit."), new ChatCompleted(RoundStats)]);
+
+        var updates = await CollectAsync(await StartAsync(model, "Buat pie chart status absensi Desember 2026"));
+
+        var reported = Assert.IsType<ReplyToolCalled>(updates[0]).ToolCall.Chart;
+        Assert.Equal([1, 1, 0], Assert.Single(reported!.Series).Values);
+        Assert.Same(reported, Assert.Single(SavedReply().ToolCalls!).Chart);
+        Assert.Contains("- Sakit: 1", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -185,10 +206,209 @@ public sealed class ChatWithAttendanceTests
         var withTools = ScriptedChatModel.Replying(RoundStats, "Oke.");
         await CollectAsync(await StartAsync(withTools, "Lanjut?", conversationId: conversation.Id));
 
-        // 3072 tokens for system prompt + history: both old messages fit without tools; with the tools'
-        // definitions and up to 40 result lines reserved, the oldest one is left out.
+        // 3072 tokens for system prompt + history: both old messages fit without tools. With tools, the rounds that
+        // offer them get the question alone, so the room stays free for the tools' definitions and their results.
         Assert.Contains(withoutTools.LastRequest!.Messages, turn => turn.Content == new string('a', 3000));
-        Assert.DoesNotContain(withTools.LastRequest!.Messages, turn => turn.Content == new string('a', 3000));
+        Assert.All(withTools.Requests.Where(request => request.Tools is not null), request => Assert.Equal(2, request.Messages.Count));
+    }
+
+    [Fact]
+    public async Task A_follow_up_is_rewritten_from_the_last_six_earlier_messages_each_shortened()
+    {
+        // Measured: after a 14-record answer, the history left beside the tools' reserved room was empty, so
+        // "bikin pie untuk november 2026" was never rewritten and lost K-002 (2 of 2). Who and when are in the
+        // user's short questions, so long answers are cut instead of the conversation.
+        var conversation = Conversation.Start("pertanyaan satu", Now);
+        conversation.AddAssistantMessage("jawaban satu", DefaultModel, RoundStats, Now);
+        foreach (var turn in new[] { "dua", "tiga", "empat" })
+        {
+            conversation.AddUserMessage($"pertanyaan {turn}", Now);
+            conversation.AddAssistantMessage(turn == "empat" ? new string('b', 3000) : $"jawaban {turn}", DefaultModel, RoundStats, Now);
+        }
+
+        _conversations.Seed(conversation);
+        var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
+
+        await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
+
+        var transcript = model.Requests[0].Messages[^1].Content;
+        Assert.DoesNotContain("satu", transcript, StringComparison.Ordinal);
+        Assert.Contains("User: pertanyaan dua", transcript, StringComparison.Ordinal);
+        Assert.Contains($"Assistant: {new string('b', 400)}…", transcript, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('b', 401), transcript, StringComparison.Ordinal);
+    }
+
+    // --- Follow-up questions ---
+
+    [Fact]
+    public async Task A_follow_up_is_first_rewritten_into_a_full_question_which_both_rounds_get_without_the_history()
+    {
+        // Measured with the history in the tool round: "bikin pie" after "K-002 tanggal 1 sampai 5 Desember" drew
+        // everyone for this month, and the answer round took K-002's numbers from the earlier answer (3 of 3).
+        var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
+        _hr.Records.AddRange([Siti(3, AttendanceStatus.Sick), Siti(4, AttendanceStatus.Sick)]);
+        var chart = new ChatToolCall(
+            AttendanceToolbox.ChartToolName,
+            new Dictionary<string, string> { ["karyawan"] = "K-002", ["dari"] = "2026-12-01", ["sampai"] = "2026-12-05", ["jenis"] = "pie" });
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("bikin pie absensi K-002 "), new ChatTextDelta("tanggal 1 sampai 5 Desember 2026"), new ChatCompleted(RoundStats)],
+            [new ChatToolCallRequested(chart), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Grafik di atas menunjukkan ..."), new ChatCompleted(RoundStats)]);
+
+        var updates = await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
+
+        Assert.Equal(3, model.Requests.Count);
+        var rewrite = model.Requests[0];
+        Assert.Null(rewrite.Tools);
+        Assert.Contains("understood without the conversation", rewrite.Messages[0].Content, StringComparison.Ordinal);
+        var transcript = Assert.Single(rewrite.Messages.Skip(1)).Content;
+        Assert.Contains("User: absensi K-002 tanggal 1 sampai 5 Desember 2026", transcript, StringComparison.Ordinal);
+        Assert.Contains("Assistant: Siti hadir 2 hari, sakit 2 hari.", transcript, StringComparison.Ordinal);
+        Assert.EndsWith("Last message: bikin pie", transcript, StringComparison.Ordinal);
+
+        var question = new ChatTurn(ChatRole.User, "bikin pie absensi K-002 tanggal 1 sampai 5 Desember 2026");
+        var choosing = model.Requests[1];
+        Assert.NotNull(choosing.Tools);
+        Assert.Contains("Examples:", choosing.Messages[0].Content, StringComparison.Ordinal);
+        Assert.Equal(question, Assert.Single(choosing.Messages.Skip(1)));
+        var answering = model.Requests[2];
+        Assert.Contains("<attendance_data>", answering.Messages[0].Content, StringComparison.Ordinal);
+        Assert.Equal(question, Assert.Single(answering.Messages.Skip(1)));
+
+        // The rewrite is not shown; the user's own words are saved; its cost counts.
+        Assert.Equal(["Grafik di atas menunjukkan ..."], updates.OfType<ReplyText>().Select(text => text.Text));
+        Assert.Equal("bikin pie", conversation.Messages[^2].Content);
+        Assert.Equal("Grafik di atas menunjukkan ...", conversation.Messages[^1].Content);
+        Assert.Equal(1500, conversation.Messages[^1].Stats!.PromptTokens);
+    }
+
+    [Fact]
+    public async Task Without_attendance_a_follow_up_is_sent_as_written_with_the_history()
+    {
+        var conversation = SeedConversation("Apa itu SOP?", "SOP adalah prosedur standar.");
+        var model = ScriptedChatModel.Replying(RoundStats, "Contohnya ...");
+
+        await CollectAsync(await StartAsync(model, "Contohnya?", useAttendance: false, conversationId: conversation.Id));
+
+        var request = Assert.Single(model.Requests);
+        Assert.Equal(["Apa itu SOP?", "SOP adalah prosedur standar.", "Contohnya?"], request.Messages.Skip(1).Select(turn => turn.Content));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("TOO_LONG")]
+    public async Task A_rewrite_that_is_empty_or_far_too_long_is_not_used(string rewrite)
+    {
+        // Longer than a question can be: the model answered or explained instead of rewriting.
+        rewrite = rewrite == "TOO_LONG" ? new string('x', 501) : rewrite;
+        var conversation = SeedConversation("absensi K-002 tanggal 1 Desember 2026", "Siti hadir.");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
+
+        Assert.Equal("bikin pie", model.Requests[1].Messages[^1].Content);
+    }
+
+    [Theory]
+    [InlineData("siapa yang cuti tanggal 10 sampai 11 Desember 2026?", "siapa yang cuti tanggal 1 sampai 5 desember 2026?")]
+    [InlineData("bikin pie untuk november 2026", "bikin pie absensi K-002 bulan Desember 2026")]
+    public async Task A_rewrite_that_drops_a_number_or_month_of_the_message_is_not_used(string message, string rewrite)
+    {
+        // Measured once: the dates of the earlier question replaced the ones the user had just written.
+        var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
+
+        Assert.Equal(message, model.Requests[1].Messages[^1].Content);
+    }
+
+    [Theory]
+    [InlineData("mksdnya per status kehadiran perdepartment yng tidak hadir", "Grafik per status kehadiran per-departemen bulan des 2026 pie ?")]
+    [InlineData("yang sakit saja", "pie absensi per departemen Desember 2026")]
+    [InlineData("kalau yang cuti?", "kalau yang hadir Desember 2026?")]
+    [InlineData("siapa yang terlambat?", "siapa yang hadir Desember 2026?")]
+    public async Task A_rewrite_that_drops_a_status_of_the_message_is_not_used(string message, string rewrite)
+    {
+        // Measured with the user's own words: "yng tidak hadir" was dropped, and the chart tool got status="kehadiran".
+        var conversation = SeedConversation("kalau per department bulan des 2026 pie ?", "Grafik di atas menunjukkan ...");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
+
+        Assert.Equal(message, model.Requests[1].Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task A_rewrite_that_keeps_the_status_is_used()
+    {
+        var conversation = SeedConversation("kalau per department bulan des 2026 pie ?", "Grafik di atas menunjukkan ...");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("pie per departemen yang Tidak Hadir bulan Desember 2026"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "mksdnya yng tidak hadir", conversationId: conversation.Id));
+
+        Assert.Equal("pie per departemen yang Tidak Hadir bulan Desember 2026", model.Requests[1].Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task The_rewrite_is_shown_how_to_keep_what_the_user_asks_to_count()
+    {
+        var conversation = SeedConversation("kalau per department bulan des 2026 pie ?", "Grafik di atas menunjukkan ...");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("oke"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "oke", conversationId: conversation.Id));
+
+        Assert.Contains("\"pie absensi per departemen Maret 2025\" / \"maksudnya yang tidak hadir\" -> \"pie absensi per departemen yang tidak hadir Maret 2025\"",
+            model.Requests[0].Messages[0].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_rewrite_may_change_case_and_add_who_while_keeping_the_numbers_and_month()
+    {
+        var conversation = SeedConversation("absensi K-002 Desember 2026", "Siti hadir.");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("Bikin pie absensi K-002 untuk November 2026"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "bikin pie untuk november 2026", conversationId: conversation.Id));
+
+        Assert.Equal("Bikin pie absensi K-002 untuk November 2026", model.Requests[1].Messages[^1].Content);
+    }
+
+    [Theory]
+    [InlineData("\"bikin pie absensi K-002\"")]
+    [InlineData("Rewritten message: bikin pie absensi K-002")]
+    [InlineData("Pertanyaan: “bikin pie absensi K-002”\n\n(K-002 diambil dari pesan sebelumnya.)")]
+    [InlineData("\n  bikin pie absensi K-002  \n")]
+    public async Task A_rewrite_is_read_without_a_label_quotes_or_notes(string rewrite)
+    {
+        var conversation = SeedConversation("absensi K-002 tanggal 1 Desember 2026", "Siti hadir.");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
+
+        Assert.Equal("bikin pie absensi K-002", model.Requests[1].Messages[^1].Content);
+    }
+
+    private Conversation SeedConversation(string question, string answer)
+    {
+        var conversation = Conversation.Start(question, Now);
+        conversation.AddAssistantMessage(answer, DefaultModel, RoundStats, Now);
+        _conversations.Seed(conversation);
+        return conversation;
     }
 
     [Fact]

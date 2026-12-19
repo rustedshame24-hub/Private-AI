@@ -58,16 +58,47 @@ internal sealed record MessageResponse(
 
 /// <summary>
 /// A tool the model ran, for example an attendance lookup. Also the data of the "toolCall" event.
-/// The tool's result is not included: it may hold personal data, and the reply says what mattered.
+/// The tool's records are not included: they may hold personal data, and the reply says what mattered.
 /// </summary>
 /// <param name="Arguments">What the model asked for, as text, for example karyawan = "K-001".</param>
 /// <param name="Succeeded">False when the arguments were wrong or the data source failed.</param>
+/// <param name="Chart">The chart the tool drew (grafik_absensi), counts only; null for other tools or when nothing was found.</param>
 internal sealed record MessageToolCallResponse(
-    string Name, IReadOnlyDictionary<string, string> Arguments, bool Succeeded, int RecordCount)
+    string Name, IReadOnlyDictionary<string, string> Arguments, bool Succeeded, int RecordCount, MessageChartResponse? Chart)
 {
     public static MessageToolCallResponse From(MessageToolCall toolCall) =>
-        new(toolCall.Name, toolCall.Arguments, toolCall.Succeeded, toolCall.RecordCount);
+        new(
+            toolCall.Name,
+            toolCall.Arguments,
+            toolCall.Succeeded,
+            toolCall.RecordCount,
+            toolCall.Chart is null ? null : MessageChartResponse.From(toolCall.Chart));
 }
+
+/// <summary>
+/// A chart to draw under a reply. Each series has one value per category: a pie has one series (one slice per
+/// category); a bar chart has one bar per category, stacked from its series.
+/// </summary>
+/// <param name="Kind">"pie" or "bar".</param>
+/// <param name="Categories">Slices or bars, in drawing order, for example "Hadir", "Sakit", "Cuti".</param>
+internal sealed record MessageChartResponse(
+    string Kind, string Title, IReadOnlyList<string> Categories, IReadOnlyList<ChartSeriesResponse> Series)
+{
+    public static MessageChartResponse From(MessageChart chart) =>
+        new(
+            chart.Kind switch
+            {
+                ChartKind.Pie => "pie",
+                ChartKind.Bar => "bar",
+                _ => throw new ArgumentOutOfRangeException(nameof(chart), chart.Kind, "Unknown chart kind."),
+            },
+            chart.Title,
+            chart.Categories,
+            [.. chart.Series.Select(series => new ChartSeriesResponse(series.Name, series.Values))]);
+}
+
+/// <param name="Values">One count per category of the chart, in the same order.</param>
+internal sealed record ChartSeriesResponse(string Name, IReadOnlyList<int> Values);
 
 /// <summary>A document passage a reply can cite as [Number].</summary>
 /// <param name="PageNumber">Page in a PDF; null for other files.</param>

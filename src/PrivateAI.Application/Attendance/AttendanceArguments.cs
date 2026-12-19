@@ -19,11 +19,19 @@ internal static class AttendanceArguments
     private const string EmployeeNumberAlias = "nik";
     private const string EmployeeNameAlias = "nama";
 
-    // Includes the parameters' own names: a model sometimes sends karyawan = "karyawan".
+    // Includes the parameters' own names: a model sometimes sends karyawan = "karyawan". And the generic words for
+    // them: for "diagram batang per departemen" it sent dept = "departemen" besides per = "dept" (measured).
     private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase)
     {
         "-", "*", "?", "unknown", "none", "null", "n/a", "na", "all", "any", "semua", "tidak ada", "tidak diketahui",
         Employee, Department, EmployeeNumberAlias, EmployeeNameAlias,
+        "departemen", "department", "pegawai", "employee", "semua karyawan", "semua departemen",
+    };
+
+    // How a chart is split, put in a filter: dept = "per-departemen" for "per status kehadiran perdepartment" (measured).
+    private static readonly HashSet<string> Splits = new(StringComparer.OrdinalIgnoreCase)
+    {
+        Employee, Department, "departemen", "department", "pegawai", "employee",
     };
 
     /// <summary>Turns the arguments into a lookup, or returns why they cannot be used (for the model to fix).</summary>
@@ -99,7 +107,11 @@ internal static class AttendanceArguments
     }
 
     private static string? Clean(IReadOnlyDictionary<string, string> arguments, string name) =>
-        arguments.TryGetValue(name, out var value) && value.Trim() is { Length: > 0 } trimmed && !Placeholders.Contains(trimmed)
+        arguments.TryGetValue(name, out var value) && value.Trim() is { Length: > 0 } trimmed && !IsPlaceholder(trimmed)
             ? trimmed
             : null;
+
+    private static bool IsPlaceholder(string value) =>
+        Placeholders.Contains(value)
+        || (value.StartsWith("per", StringComparison.OrdinalIgnoreCase) && Splits.Contains(value[3..].TrimStart(' ', '-')));
 }

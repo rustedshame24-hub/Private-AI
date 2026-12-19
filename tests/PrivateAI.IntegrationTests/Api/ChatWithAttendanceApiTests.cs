@@ -74,6 +74,49 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_chart_request_streams_the_chart_with_the_tool_call_and_keeps_it_in_the_history()
+    {
+        postgres.SkipIfUnavailable();
+        var siti = new AttendanceRecord("K-002", "Siti Aminah", "Produksi", December2, null, null, AttendanceStatus.Sick);
+        var hr = new FixedAttendanceSource([BudiLate, siti]);
+        var askForChart = new ChatToolCall(
+            "grafik_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-31", ["jenis"] = "pie" });
+        var model = ScriptedChatModel.Rounds(
+            [new ChatToolCallRequested(askForChart), new ChatCompleted(Stats)],
+            [new ChatTextDelta("Satu hadir, satu sakit."), new ChatCompleted(Stats)]);
+        await using var api = CreateApi(model, hr);
+        using var client = api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/chat", new { message = "Buat pie chart status absensi Desember 2026", useAttendance = true }, Ct);
+
+        var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(["conversation", "toolCall", "delta", "done"], events.Select(sse => sse.Name));
+        AssertPieOfOnePresentAndOneSick(events[1].Data.GetProperty("chart"));
+
+        var conversationId = events[0].Data.GetProperty("conversationId").GetGuid();
+        var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
+        var saved = Assert.Single(conversation.GetProperty("messages")[1].GetProperty("toolCalls").EnumerateArray());
+        AssertPieOfOnePresentAndOneSick(saved.GetProperty("chart"));
+    }
+
+    [Fact]
+    public async Task A_lookup_without_a_chart_sends_chart_null()
+    {
+        postgres.SkipIfUnavailable();
+        var model = ScriptedChatModel.Rounds(
+            [new ChatToolCallRequested(AskForBudi), new ChatCompleted(Stats)],
+            [new ChatTextDelta("Budi terlambat."), new ChatCompleted(Stats)]);
+        await using var api = CreateApi(model, new FixedAttendanceSource([BudiLate]));
+        using var client = api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Absensi K-001?", useAttendance = true }, Ct);
+
+        var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(JsonValueKind.Null, events[1].Data.GetProperty("chart").ValueKind);
+    }
+
+    [Fact]
     public async Task An_unreachable_hr_system_becomes_a_failed_tool_call_and_the_model_is_told_not_to_guess()
     {
         postgres.SkipIfUnavailable();
@@ -129,6 +172,16 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.True(problem.GetProperty("errors").TryGetProperty("useAttendance", out _));
         Assert.Null(model.LastRequest);
+    }
+
+    private static void AssertPieOfOnePresentAndOneSick(JsonElement chart)
+    {
+        Assert.Equal("pie", chart.GetProperty("kind").GetString());
+        Assert.Equal("Jumlah hari per status", chart.GetProperty("title").GetString());
+        Assert.Equal(["Hadir", "Sakit", "Cuti"], chart.GetProperty("categories").EnumerateArray().Select(category => category.GetString()));
+        var series = Assert.Single(chart.GetProperty("series").EnumerateArray());
+        Assert.Equal("Hari", series.GetProperty("name").GetString());
+        Assert.Equal([1, 1, 0], series.GetProperty("values").EnumerateArray().Select(value => value.GetInt32()));
     }
 
     private ApiTestHost CreateApi(ScriptedChatModel model, FixedAttendanceSource hr) =>

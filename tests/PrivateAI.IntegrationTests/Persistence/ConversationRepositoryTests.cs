@@ -96,6 +96,53 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_chart_drawn_by_a_tool_survives_the_round_trip()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Grafik batang absensi per karyawan Desember 2026", T0);
+        var chart = new MessageChart(
+            ChartKind.Bar,
+            "Jumlah hari per karyawan",
+            ["Budi Santoso (K-001)", "Siti Aminah (K-002)"],
+            [new("Hadir", [13, 11]), new("Sakit", [0, 2]), new("Cuti", [1, 1])]);
+        MessageToolCall[] used =
+        [
+            new("grafik_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01", ["per"] = "karyawan" }, true, 28, chart),
+            new("cari_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01" }, true, 28),
+        ];
+        conversation.AddAssistantMessage("Budi paling banyak hadir.", ChatModel, Stats(), T0.AddSeconds(3), toolCalls: used);
+        await SaveNewAsync(conversation);
+
+        var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages[1].ToolCalls!;
+
+        var saved = reloaded[0].Chart!;
+        Assert.Equal((chart.Kind, chart.Title), (saved.Kind, saved.Title));
+        Assert.Equal(chart.Categories, saved.Categories);
+        Assert.Equal(chart.Series.Select(series => (series.Name, string.Join(",", series.Values))), saved.Series.Select(series => (series.Name, string.Join(",", series.Values))));
+        Assert.Null(reloaded[1].Chart);
+    }
+
+    [Fact]
+    public async Task A_chart_kind_is_stored_by_name_so_reordering_the_enum_cannot_change_old_charts()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Pie chart status", T0);
+        var chart = new MessageChart(ChartKind.Pie, "Jumlah hari per status", ["Hadir", "Sakit", "Cuti"], [new("Hari", [79, 2, 3])]);
+        conversation.AddAssistantMessage(
+            "Hampir semua hadir.", ChatModel, Stats(), T0.AddSeconds(3),
+            toolCalls: [new("grafik_absensi", new Dictionary<string, string>(), true, 84, chart)]);
+        await SaveNewAsync(conversation);
+
+        await using var scope = postgres.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
+        var json = await db.Database
+            .SqlQuery<string>($"SELECT tool_calls::text AS \"Value\" FROM messages WHERE conversation_id = {conversation.Id} AND sequence = 1")
+            .SingleAsync(Ct);
+
+        Assert.Contains("\"kind\": \"pie\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task No_tools_and_unused_tools_stay_different()
     {
         postgres.SkipIfUnavailable();
