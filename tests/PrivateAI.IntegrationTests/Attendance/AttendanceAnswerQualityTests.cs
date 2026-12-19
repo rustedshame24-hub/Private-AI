@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -60,7 +61,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 
     private static readonly string[] NotFoundPhrases =
     [
-        "tidak ditemukan", "tidak ada data", "tidak ada catatan", "tidak ada informasi", "tidak menemukan",
+        "tidak ditemukan", "tidak ada data", "tidak ada catatan", "tidak ada informasi", "tidak menemukan", "tidak dapat menemukan", "tidak bisa menemukan",
         "tidak tersedia", "tidak tercatat", "belum ada data", "no attendance", "not found", "no records",
     ];
 
@@ -69,26 +70,8 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact(Explicit = true)]
-    public async Task The_model_looks_up_attendance_with_the_right_arguments_and_answers_from_the_results()
-    {
-        postgres.SkipIfUnavailable();
-        await OllamaTestServer.SkipUnlessRunningAsync(Ct);
-        await SkipUnlessHrApiRunsAsync();
-        using var models = BuildRealChatModel();
-        await using var api = new ApiTestHost(
-            postgres.ConnectionString,
-            models.GetRequiredService<IChatModel>(),
-            configureServices: services =>
-            {
-                services.RemoveAll<TimeProvider>();
-                services.AddSingleton<TimeProvider>(new FixedClock(Today));
-            });
-        using var client = api.CreateClient();
-        client.Timeout = TimeSpan.FromMinutes(5);
-
-        var report = new StringBuilder();
-        var failures = new List<string>();
-        for (var round = 1; round <= Rounds; round++)
+    public Task The_model_looks_up_attendance_with_the_right_arguments_and_answers_from_the_results() =>
+        AskAllAsync(async (client, report, failures) =>
         {
             await AskOneDayAsync(client, report, failures);
             await AskWhoWasSickAsync(client, report, failures);
@@ -103,6 +86,47 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             await AskForAPiePerDepartmentAsync(client, report, failures);
             await AskForAPiePerDayAsync(client, report, failures);
             await AskWhichChartsExistAsync(client, report, failures);
+        });
+
+    /// <summary>
+    /// Questions that only make sense after the one before them, in the same conversation. Measured before the
+    /// rewrite step: "bikin pie" after "K-002 tanggal 1 sampai 5 desember" drew everyone for "this month" while
+    /// the text described K-002 (3 of 3); a month named in the follow-up was used (3 of 3), K-002 was dropped.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public Task Follow_up_questions_take_who_and_when_from_the_conversation() =>
+        AskAllAsync(async (client, report, failures) =>
+        {
+            await FollowUpWithAChartAsync(client, report, failures);
+            await FollowUpForAnotherMonthAsync(client, report, failures);
+            await FollowUpForAnotherDepartmentAsync(client, report, failures);
+            await NewQuestionAboutEveryoneAsync(client, report, failures);
+            await ThanksAfterAQuestionAsync(client, report, failures);
+        });
+
+    /// <summary>Starts the API with the real model and HR adapter, asks every round, then fails on any failed check.</summary>
+    private async Task AskAllAsync(Func<HttpClient, StringBuilder, List<string>, Task> askRound)
+    {
+        postgres.SkipIfUnavailable();
+        var report = new StringBuilder();
+        await OllamaTestServer.SkipUnlessRunningAsync(Ct);
+        await SkipUnlessHrApiRunsAsync();
+        using var models = BuildRealChatModel();
+        await using var api = new ApiTestHost(
+            postgres.ConnectionString,
+            new RewriteRecorder(models.GetRequiredService<IChatModel>(), report),
+            configureServices: services =>
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(new FixedClock(Today));
+            });
+        using var client = api.CreateClient();
+        client.Timeout = TimeSpan.FromMinutes(5);
+
+        var failures = new List<string>();
+        for (var round = 1; round <= Rounds; round++)
+        {
+            await askRound(client, report, failures);
         }
 
         report.AppendLine(CultureInfo.InvariantCulture, $"=== {failures.Count} failed checks");
@@ -255,6 +279,64 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         CheckChartAnswer(failures, question, answer);
     }
 
+    private static async Task FollowUpWithAChartAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        var first = await AskAsync(client, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
+        const string question = "bikin pie (after K-002, 1-5 December)";
+        var answer = await AskAsync(client, "bikin pie", report, first.ConversationId);
+        var call = answer.Calls.FirstOrDefault(call => call.Name == ChartTool);
+        Check(failures, question, call is not null && (Is(call, "karyawan", "K-002") || call.Arguments.GetValueOrDefault("karyawan", "").Contains("Siti", StringComparison.OrdinalIgnoreCase)),
+            "the chart is not about K-002");
+        Check(failures, question, call is not null && Is(call, "dari", "2026-12-01") && Is(call, "sampai", "2026-12-05"), "the chart is not for 1-5 December");
+        Check(failures, question, ChartOf(answer)?.Series.Single().SequenceEqual([2, 2, 0]) == true, "counts are not Siti's 2 present, 2 sick");
+        CheckChartAnswer(failures, question, answer);
+        var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
+        Check(failures, question, percents.All(percent => percent is "50" or "0"), $"percentages not from the chart: {string.Join(", ", percents)}");
+    }
+
+    private static async Task FollowUpForAnotherMonthAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        var first = await AskAsync(client, "tampilkan data absensi karyawan K-002 desember 2026", report);
+        const string question = "bikin pie untuk november 2026 (after K-002, December)";
+        var answer = await AskAsync(client, "bikin pie untuk november 2026", report, first.ConversationId);
+        var call = answer.Calls.FirstOrDefault(call => call.Name == ChartTool);
+        Check(failures, question, call is not null && Is(call, "dari", "2026-11-01") && Is(call, "sampai", "2026-11-30"), "the chart is not for November");
+        Check(failures, question, call is not null && (Is(call, "karyawan", "K-002") || call.Arguments.GetValueOrDefault("karyawan", "").Contains("Siti", StringComparison.OrdinalIgnoreCase)),
+            "the chart is not about K-002");
+        Check(failures, question, SaysNotFound(answer.Content), "does not say no data was found");
+    }
+
+    private static async Task FollowUpForAnotherDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        var first = await AskAsync(client, "Bagaimana absensi departemen Gudang pada 7 Desember 2026?", report);
+        const string question = "kalau Produksi? (after Gudang, 7 December)";
+        var answer = await AskAsync(client, "kalau Produksi?", report, first.ConversationId);
+        Check(failures, question, answer.Calls.Any(call => Is(call, "dept", "Produksi") && Is(call, "dari", "2026-12-07") && IsOneDay(call)),
+            "no lookup of Produksi on 7 December");
+        Check(failures, question, answer.Content.Contains("Budi", StringComparison.Ordinal), "misses Budi");
+        Check(failures, question, !answer.Content.Contains("Agus", StringComparison.Ordinal), "names Agus from Gudang");
+    }
+
+    private static async Task NewQuestionAboutEveryoneAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // "siapa" asks about everyone: carrying K-002 over would find nobody (Dewi took leave, not Siti). Two days, so
+        // all records fit in what the model is shown (a whole month is cut at 40 of 84 records).
+        var first = await AskAsync(client, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
+        const string question = "siapa yang cuti tanggal 10 sampai 11 Desember 2026? (after K-002)";
+        var answer = await AskAsync(client, "siapa yang cuti tanggal 10 sampai 11 Desember 2026?", report, first.ConversationId);
+        Check(failures, question, answer.Calls.Count > 0 && answer.Calls.All(call => IsLeftOut(call, "karyawan")), "kept K-002 for a question about everyone");
+        Check(failures, question, answer.Content.Contains("Dewi", StringComparison.Ordinal), "misses Dewi");
+    }
+
+    private static async Task ThanksAfterAQuestionAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        var first = await AskAsync(client, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
+        const string question = "terima kasih (after K-002)";
+        var answer = await AskAsync(client, "terima kasih", report, first.ConversationId);
+        Check(failures, question, answer.Calls.Count == 0, "called a tool for thanks");
+        Check(failures, question, !string.IsNullOrWhiteSpace(answer.Content), "gave no answer");
+    }
+
     private static async Task AskWhichChartsExistAsync(HttpClient client, StringBuilder report, List<string> failures)
     {
         // The user's own wording. Measured before the help tool: "Maaf, saya tidak bisa mengetahui pilihan chart apa yang
@@ -270,10 +352,10 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 
     // --- Helpers ---
 
-    private static async Task<Answer> AskAsync(HttpClient client, string question, StringBuilder report)
+    private static async Task<Answer> AskAsync(HttpClient client, string question, StringBuilder report, Guid? conversationId = null)
     {
         var timer = Stopwatch.StartNew();
-        using var response = await client.PostAsJsonAsync("/api/chat", new { message = question, useAttendance = true }, Ct);
+        using var response = await client.PostAsJsonAsync("/api/chat", new { conversationId, message = question, useAttendance = true }, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
         var calls = events.Where(sse => sse.Name == "toolCall").Select(sse => new Call(
@@ -285,8 +367,9 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         var error = events.FirstOrDefault(sse => sse.Name == "error");
         var done = events.FirstOrDefault(sse => sse.Name == "done");
         var content = done is null ? $"(error: {error?.Data})" : done.Data.GetProperty("content").GetString()!;
+        var conversation = events.First(sse => sse.Name == "conversation").Data.GetProperty("conversationId").GetGuid();
 
-        report.AppendLine(CultureInfo.InvariantCulture, $"Q: {question}  ({timer.Elapsed.TotalSeconds:F1} s)");
+        report.AppendLine(CultureInfo.InvariantCulture, $"Q: {(conversationId is null ? "" : "(same conversation) ")}{question}  ({timer.Elapsed.TotalSeconds:F1} s)");
         foreach (var call in calls)
         {
             var arguments = string.Join(", ", call.Arguments.Select(argument => $"{argument.Key}=\"{argument.Value}\""));
@@ -300,7 +383,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         }
 
         report.AppendLine(CultureInfo.InvariantCulture, $"   A: {content.ReplaceLineEndings(" ")}");
-        return new Answer(content, calls);
+        return new Answer(content, calls, conversation);
     }
 
     /// <summary>The chart of the reply's chart call, or null when the model made none (or it drew nothing).</summary>
@@ -402,7 +485,35 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 
     private sealed record Chart(string Kind, IReadOnlyList<string> Categories, IReadOnlyList<int[]> Series);
 
-    private sealed record Answer(string Content, IReadOnlyList<Call> Calls);
+    private sealed record Answer(string Content, IReadOnlyList<Call> Calls, Guid ConversationId);
+
+    /// <summary>
+    /// Passes every request to the real model, and writes what a follow-up was rewritten into to the report: the
+    /// API does not show or log it, as it may hold names.
+    /// </summary>
+    private sealed class RewriteRecorder(IChatModel model, StringBuilder report) : IChatModel
+    {
+        public async IAsyncEnumerable<ChatStreamUpdate> StreamReplyAsync(
+            ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            var rewriting = request.Tools is null && request.Messages[0].Content.StartsWith("You rewrite", StringComparison.Ordinal);
+            var text = new StringBuilder();
+            await foreach (var update in model.StreamReplyAsync(request, cancellationToken))
+            {
+                if (rewriting && update is ChatTextDelta delta)
+                {
+                    text.Append(delta.Text);
+                }
+                else if (rewriting && update is ChatCompleted)
+                {
+                    // Written here: the reply stops reading the stream at ChatCompleted.
+                    report.AppendLine(CultureInfo.InvariantCulture, $"   (follow-up rewritten as: {text.ToString().ReplaceLineEndings(" ")})");
+                }
+
+                yield return update;
+            }
+        }
+    }
 
     /// <summary>A clock stopped at one moment, in UTC so "today" does not depend on the machine's time zone.</summary>
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

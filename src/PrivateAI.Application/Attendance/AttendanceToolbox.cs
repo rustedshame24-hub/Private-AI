@@ -101,7 +101,7 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
             - Write dates as yyyy-MM-dd. For a single day, dari and sampai are the same date. Work out relative dates (yesterday, last week, this month) from today's date. The first week of a month (minggu pertama) is day 1 to day 7 of that month.
             - Never invent attendance data: names, dates, times and statuses come only from the HR system.
             - If the user asks what you can do or which charts you can make, call {HelpToolName}.
-            - If the message is not about attendance (a greeting, for example), reply briefly without calling a tool.
+            - If the message is not about attendance (a greeting or thanks, for example), reply briefly without calling a tool.
             Examples:
             - "absensi nik K-001 tanggal 2 des {today:yyyy}" -> {SearchToolName}(karyawan="K-001", dari="{today:yyyy}-12-02", sampai="{today:yyyy}-12-02")
             - "siapa yang sakit minggu lalu?" -> {SearchToolName}(dari="{lastWeekMonday:yyyy-MM-dd}", sampai="{lastWeekMonday.AddDays(6):yyyy-MM-dd}")

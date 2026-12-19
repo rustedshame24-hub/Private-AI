@@ -793,6 +793,15 @@ public sealed class AttendanceToolboxTests
     }
 
     [Fact]
+    public void Greetings_and_thanks_are_answered_without_a_tool()
+    {
+        // Measured after follow-ups were rewritten: "terima kasih" alone called bantuan_absensi (1 of 2).
+        var instructions = CreateToolbox().Instructions(December(18));
+
+        Assert.Contains("(a greeting or thanks, for example), reply briefly without calling a tool", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_answer_round_is_not_shown_how_to_call_tools()
     {
         var instructions = CreateToolbox().AnswerInstructions(December(18), [new("No attendance records.", true, 0)]);
