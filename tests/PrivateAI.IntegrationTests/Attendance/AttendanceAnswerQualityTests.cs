@@ -49,6 +49,11 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     private static readonly int[] DecemberDaysPresentPerDepartment = [27, 26, 26];
     private static readonly HashSet<string> DepartmentPercents = ["34", "33"];
 
+    // Days not present (Sakit or Cuti) per department in December: 1 Cuti, 2 Sakit, 2 Cuti, so 20%, 40%, 40%.
+    private static readonly int[] DecemberDaysNotPresentPerDepartment = [1, 2, 2];
+    private static readonly HashSet<string> NotPresentPercents = ["20", "40"];
+    private static readonly string[] Departments = ["Gudang", "Produksi", "Quality Control"];
+
     // Measured before the chart rule moved into the answer round's instructions: "Tidak dapat menampilkan grafik";
     // and under a pie split by status instead of per department: "Maaf, saya tidak memiliki akses ke database".
     private static readonly string[] CannotShowPhrases =
@@ -85,6 +90,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             await AskForBarsPerDepartmentAsync(client, report, failures);
             await AskForAPiePerDepartmentAsync(client, report, failures);
             await AskForAPiePerDayAsync(client, report, failures);
+            await AskForAPieOfDaysNotPresentPerDepartmentAsync(client, report, failures);
             await AskWhichChartsExistAsync(client, report, failures);
         });
 
@@ -102,6 +108,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             await FollowUpForAnotherDepartmentAsync(client, report, failures);
             await NewQuestionAboutEveryoneAsync(client, report, failures);
             await ThanksAfterAQuestionAsync(client, report, failures);
+            await FollowUpForDaysNotPresentPerDepartmentAsync(client, report, failures);
         });
 
     /// <summary>Starts the API with the real model and HR adapter, asks every round, then fails on any failed check.</summary>
@@ -277,6 +284,44 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         Check(failures, question, chart?.Kind == "pie", "no pie");
         Check(failures, question, chart?.Categories.SequenceEqual(["Hadir", "Sakit", "Cuti"]) == true, "slices are not the statuses");
         CheckChartAnswer(failures, question, answer);
+    }
+
+    private static async Task AskForAPieOfDaysNotPresentPerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        const string question = "Buatkan pie hari tidak hadir per departemen bulan Desember 2026";
+        var answer = await AskAsync(client, question, report);
+        var chart = ChartOf(answer);
+        Check(failures, question, chart?.Kind == "pie", "no pie");
+        Check(failures, question, chart?.Categories.SequenceEqual(Departments) == true, "slices are not the 3 departments");
+        Check(failures, question, chart?.Series.Single().SequenceEqual(DecemberDaysNotPresentPerDepartment) == true, "counts are not 1/2/2 days not present");
+        CheckChartAnswer(failures, question, answer);
+        var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
+        Check(failures, question, percents.All(NotPresentPercents.Contains), $"percentages not from the chart: {string.Join(", ", percents)}");
+        CheckDescribesDaysNotPresent(failures, question, answer);
+    }
+
+    private static async Task FollowUpForDaysNotPresentPerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // The user's own conversation. Measured before the status argument: dept="departemen yang tidak hadir", nothing
+        // found, "Maaf, saya tidak bisa menemukan data kehadiran per departemen yang tidak hadir".
+        var first = await AskAsync(client, "kalau per department bulan des 2026 pie ?", report);
+        const string question = "mksdnya per status kehadiran perdepartment yng tidak hadir (after a pie per department)";
+        var answer = await AskAsync(client, "mksdnya per status kehadiran perdepartment yng tidak hadir", report, first.ConversationId);
+        var chart = ChartOf(answer);
+        Check(failures, question, chart?.Categories.SequenceEqual(Departments) == true, "not the 3 departments");
+        // A pie of days not present, or bars per department of Sakit and Cuti only: either way 1, 2 and 2 days.
+        int[] perDepartment = chart is null ? [] : [.. Enumerable.Range(0, chart.Categories.Count).Select(index => chart.Series.Sum(series => series[index]))];
+        Check(failures, question, perDepartment.SequenceEqual(DecemberDaysNotPresentPerDepartment), "counts are not 1/2/2 days not present");
+        CheckChartAnswer(failures, question, answer);
+        Check(failures, question, !SaysNotFound(answer.Content), "says no data was found");
+        CheckDescribesDaysNotPresent(failures, question, answer);
+    }
+
+    // Measured: the example sentence for a pie split by status was copied under this pie (2 of 2), once as the whole answer.
+    private static void CheckDescribesDaysNotPresent(List<string> failures, string question, Answer answer)
+    {
+        Check(failures, question, Departments.Any(department => answer.Content.Contains(department, StringComparison.Ordinal)), "does not describe the departments");
+        Check(failures, question, !answer.Content.Contains("hanya bisa dibagi", StringComparison.OrdinalIgnoreCase), "explains a split that was not changed");
     }
 
     private static async Task FollowUpWithAChartAsync(HttpClient client, StringBuilder report, List<string> failures)

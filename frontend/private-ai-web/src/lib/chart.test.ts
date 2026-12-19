@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { barRows, chartColor, describeChart, groupLabel, pieSlices, shares } from "./chart.ts";
+import { barColorKey, barRows, chartColor, describeChart, groupLabel, pieSlices, shares } from "./chart.ts";
 import type { ChartDto } from "./api-types.ts";
 
 const statusPie: ChartDto = {
@@ -33,6 +33,38 @@ describe("chartColor", () => {
     assert.equal(chartColor("Produksi", 3), "var(--chart-4)");
     assert.equal(chartColor("Quality Control", 5), "var(--chart-6)");
     assert.equal(chartColor("Lainnya (2 departemen)", 6), "var(--chart-other)");
+  });
+
+  it("does not take names built into every JavaScript object, such as 'constructor', for a status", () => {
+    assert.equal(chartColor("constructor", 0), "var(--chart-1)");
+    assert.equal(chartColor("toString", 6), "var(--chart-other)");
+  });
+});
+
+describe("barColorKey", () => {
+  const colorOf = (chart: ChartDto) =>
+    barRows(chart).map((row, rowIndex) => row.segments.map((segment) => {
+      const key = barColorKey(chart, segment, rowIndex);
+      return chartColor(key.name, key.index);
+    }));
+
+  it("colors stacked bars by their series, so each status keeps its color", () => {
+    assert.deepEqual(colorOf(perEmployee), [["var(--chart-1)"], ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"]]);
+  });
+
+  it("colors bars of one status in that status's color, however many bars there are", () => {
+    const sickDays: ChartDto = {
+      kind: "bar",
+      title: "Jumlah hari sakit per karyawan",
+      categories: ["A", "B", "C", "D", "E", "F", "G"],
+      series: [{ name: "Sakit", values: [1, 1, 1, 1, 1, 1, 1] }],
+    };
+
+    assert.deepEqual(colorOf(sickDays), Array(7).fill(["var(--chart-2)"]));
+  });
+
+  it("colors days per status by each bar's status", () => {
+    assert.deepEqual(colorOf({ ...statusPie, kind: "bar" }), [["var(--chart-1)"], ["var(--chart-2)"], ["var(--chart-3)"]]);
   });
 });
 

@@ -328,6 +328,51 @@ public sealed class ChatWithAttendanceTests
         Assert.Equal(message, model.Requests[1].Messages[^1].Content);
     }
 
+    [Theory]
+    [InlineData("mksdnya per status kehadiran perdepartment yng tidak hadir", "Grafik per status kehadiran per-departemen bulan des 2026 pie ?")]
+    [InlineData("yang sakit saja", "pie absensi per departemen Desember 2026")]
+    [InlineData("kalau yang cuti?", "kalau yang hadir Desember 2026?")]
+    [InlineData("siapa yang terlambat?", "siapa yang hadir Desember 2026?")]
+    public async Task A_rewrite_that_drops_a_status_of_the_message_is_not_used(string message, string rewrite)
+    {
+        // Measured with the user's own words: "yng tidak hadir" was dropped, and the chart tool got status="kehadiran".
+        var conversation = SeedConversation("kalau per department bulan des 2026 pie ?", "Grafik di atas menunjukkan ...");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
+
+        Assert.Equal(message, model.Requests[1].Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task A_rewrite_that_keeps_the_status_is_used()
+    {
+        var conversation = SeedConversation("kalau per department bulan des 2026 pie ?", "Grafik di atas menunjukkan ...");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("pie per departemen yang Tidak Hadir bulan Desember 2026"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "mksdnya yng tidak hadir", conversationId: conversation.Id));
+
+        Assert.Equal("pie per departemen yang Tidak Hadir bulan Desember 2026", model.Requests[1].Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task The_rewrite_is_shown_how_to_keep_what_the_user_asks_to_count()
+    {
+        var conversation = SeedConversation("kalau per department bulan des 2026 pie ?", "Grafik di atas menunjukkan ...");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("oke"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "oke", conversationId: conversation.Id));
+
+        Assert.Contains("\"pie absensi per departemen Maret 2025\" / \"maksudnya yang tidak hadir\" -> \"pie absensi per departemen yang tidak hadir Maret 2025\"",
+            model.Requests[0].Messages[0].Content, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_rewrite_may_change_case_and_add_who_while_keeping_the_numbers_and_month()
     {

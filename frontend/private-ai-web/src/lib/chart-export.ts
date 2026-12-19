@@ -1,5 +1,5 @@
 import type { ChartDto, ToolCallDto } from "./api-types.ts";
-import { barRows, chartSlot, groupLabel, pieSlices, shares } from "./chart.ts";
+import { barColorKey, barRows, chartSlot, groupLabel, pieSlices, shares } from "./chart.ts";
 
 // Files the user downloads from a chart: its numbers as CSV and a picture of it as a standalone SVG (turned into a
 // PNG by the browser, see download.ts). Pure functions, so they are tested without a browser.
@@ -154,7 +154,8 @@ function barBody(chart: ChartDto, top: number, palette: ExportPalette, color: Co
         .map((segment, index) => {
           const width = (segment.percent / 100) * trackWidth;
           const drawn = Math.max(1, width - (index < row.segments.length - 1 ? SegmentGap : 0));
-          const fill = stacked ? color(segment.name, segment.series) : color(row.category, rowIndex);
+          const key = barColorKey(chart, segment, rowIndex);
+          const fill = color(key.name, key.index);
           const part =
             index === row.segments.length - 1
               ? `<path d="${roundedEnd(segmentX, y, drawn, BarHeight)}" fill="${fill}"/>`

@@ -15,7 +15,12 @@ export const SlotCount = 6;
 
 /** Palette slot (1–6) of a status, slice or series, or null past the sixth: never a cycled or generated hue. */
 export function chartSlot(name: string, index: number): number | null {
-  return statusSlots[name] ?? (index < SlotCount ? index + 1 : null);
+  // Own keys only: statusSlots["constructor"] is Object's constructor, not a slot.
+  return (isStatus(name) ? statusSlots[name] : null) ?? (index < SlotCount ? index + 1 : null);
+}
+
+function isStatus(name: string): boolean {
+  return Object.hasOwn(statusSlots, name);
 }
 
 /** CSS color of a status, slice or series; other names take the slots in order. */
@@ -87,6 +92,17 @@ export interface BarRow {
   total: number;
   /** The non-zero parts, in series order. */
   segments: BarSegment[];
+}
+
+/**
+ * The name and position a bar part takes its color from (see chartColor). Stacked parts and bars of one status
+ * ("Jumlah hari sakit per karyawan") follow their series, so a status keeps its color; otherwise each bar follows
+ * its own category (days per status).
+ */
+export function barColorKey(chart: ChartDto, segment: BarSegment, row: number): { name: string; index: number } {
+  return chart.series.length > 1 || isStatus(segment.name)
+    ? { name: segment.name, index: segment.series }
+    : { name: chart.categories[row], index: row };
 }
 
 /** A row per category: its total and its stacked parts, scaled to the longest bar. */

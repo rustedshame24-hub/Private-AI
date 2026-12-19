@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ChartDto, ToolCallDto } from "@/lib/api-types";
-import { barRows, chartColor, describeChart, groupLabel, pieSlices, shares } from "@/lib/chart";
+import { barColorKey, barRows, chartColor, describeChart, groupLabel, pieSlices, shares, type BarSegment } from "@/lib/chart";
 import { chartCsv, chartFileName, chartSvg, LightExportPalette } from "@/lib/chart-export";
 import { csvBlob, pngFromSvg, saveFile } from "@/lib/download";
 import { describeToolCall } from "@/lib/format";
@@ -128,6 +128,10 @@ function BarChart({ chart }: { chart: ChartDto }) {
       )}
       <ul className="space-y-1.5" aria-label={describeChart(chart)}>
         {barRows(chart).map((row, rowIndex) => {
+          const colorOf = (segment: BarSegment) => {
+            const key = barColorKey(chart, segment, rowIndex);
+            return chartColor(key.name, key.index);
+          };
           const share = row.segments.reduce((sum, segment) => sum + segment.percent, 0) / 100;
           return (
             // On a phone the name goes above its bar, so the bars keep most of the width.
@@ -146,7 +150,7 @@ function BarChart({ chart }: { chart: ChartDto }) {
                       className={`h-full min-w-[2px] ${index === row.segments.length - 1 ? "rounded-r-[4px]" : ""}`}
                       style={{
                         flex: `${segment.value} 1 0px`,
-                        background: stacked ? chartColor(segment.name, segment.series) : chartColor(row.category, rowIndex),
+                        background: colorOf(segment),
                       }}
                     />
                   ))}

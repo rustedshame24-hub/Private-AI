@@ -36,11 +36,11 @@ public sealed class AttendanceToolboxTests
     }
 
     [Fact]
-    public void The_chart_tool_also_asks_what_to_split_by_and_which_chart_type()
+    public void The_chart_tool_also_asks_what_to_split_by_which_chart_type_and_which_status()
     {
         var chart = CreateToolbox().Tools.Single(tool => tool.Name == AttendanceToolbox.ChartToolName);
 
-        Assert.Equal(["karyawan", "dept", "dari", "sampai", "per", "jenis"], chart.Parameters.Select(parameter => parameter.Name));
+        Assert.Equal(["karyawan", "dept", "dari", "sampai", "per", "jenis", "status"], chart.Parameters.Select(parameter => parameter.Name));
         Assert.Contains("chart", chart.Description, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -104,6 +104,10 @@ public sealed class AttendanceToolboxTests
     [InlineData("nik")]
     [InlineData("nama")]
     [InlineData("departemen")] // measured: "diagram batang per departemen" -> dept="departemen" besides per="dept"
+    [InlineData("per-departemen")] // measured: "per status kehadiran perdepartment" -> dept="per-departemen"
+    [InlineData("per departemen")]
+    [InlineData("perdepartment")]
+    [InlineData("per karyawan")]
     [InlineData("Department")]
     [InlineData("pegawai")]
     public async Task Placeholder_values_the_model_makes_up_are_ignored(string placeholder)
@@ -134,6 +138,8 @@ public sealed class AttendanceToolboxTests
     public async Task An_employee_that_is_just_the_department_again_is_ignored(string employee)
     {
         // Measured with llama3.1:8b in a follow-up question: karyawan="Gudang", dept="Gudang" found nobody.
+        _hr.Records.Add(Agus(7));
+
         await RunAsync(AttendanceToolbox.SearchToolName, ("karyawan", employee), ("dept", "Gudang"), ("dari", "2026-12-07"));
 
         var lookup = Assert.Single(_hr.Lookups);
@@ -143,6 +149,8 @@ public sealed class AttendanceToolboxTests
     [Fact]
     public async Task Department_is_passed_on()
     {
+        _hr.Records.Add(Agus(7));
+
         await RunAsync(AttendanceToolbox.SearchToolName, ("dept", "Gudang"), ("dari", "2026-12-07"), ("sampai", "2026-12-07"));
 
         Assert.Equal("Gudang", Assert.Single(_hr.Lookups).Department);
@@ -452,6 +460,206 @@ public sealed class AttendanceToolboxTests
         Assert.Equal([1, 1, 1], result.Chart.Series[0].Values);
     }
 
+    // --- status: which days a chart counts ---
+
+    [Fact]
+    public async Task A_pie_per_department_of_days_not_present_counts_sick_and_leave_days()
+    {
+        // The user's own question, after a pie per department: "mksdnya per status kehadiran perdepartment yng
+        // tidak hadir". Without a status the model put "departemen yang tidak hadir" in dept and found nothing.
+        _hr.Records.AddRange([Budi(1), Siti(2, AttendanceStatus.Sick), Siti(3, AttendanceStatus.Leave), Agus(1), Agus(2)]);
+        _hr.Records[^1] = _hr.Records[^1] with { Status = AttendanceStatus.Sick };
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName,
+            ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("per", "dept"), ("jenis", "pie"), ("status", "tidak hadir"));
+
+        var chart = result.Chart!;
+        Assert.Equal((ChartKind.Pie, "Jumlah hari tidak hadir per departemen"), (chart.Kind, chart.Title));
+        Assert.Equal(["Gudang", "Produksi"], chart.Categories);
+        var series = Assert.Single(chart.Series);
+        Assert.Equal("Tidak hadir", series.Name);
+        Assert.Equal([1, 2], series.Values);
+        Assert.Contains("count of days not present (hari tidak hadir: Sakit or Cuti)", result.Content, StringComparison.Ordinal);
+        Assert.Contains("- Produksi: 2 hari (67%)", result.Content, StringComparison.Ordinal);
+        Assert.Contains("Ranked from most to fewest days not present: Produksi 2; Gudang 1.", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Bars_with_a_status_show_only_that_status()
+    {
+        _hr.Records.AddRange([Budi(1), Siti(2, AttendanceStatus.Sick), Siti(3, AttendanceStatus.Leave), Agus(1)]);
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName,
+            ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("per", "karyawan"), ("jenis", "bar"), ("status", "sakit"));
+
+        var chart = result.Chart!;
+        Assert.Equal((ChartKind.Bar, "Jumlah hari sakit per karyawan"), (chart.Kind, chart.Title));
+        var series = Assert.Single(chart.Series);
+        Assert.Equal("Sakit", series.Name);
+        Assert.Equal([0, 1, 0], series.Values);
+    }
+
+    [Fact]
+    public async Task A_pie_per_status_of_days_not_present_shows_sick_and_leave_only()
+    {
+        _hr.Records.AddRange([Budi(1), Siti(2, AttendanceStatus.Sick), Siti(3, AttendanceStatus.Leave), Siti(4, AttendanceStatus.Leave)]);
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName,
+            ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("jenis", "pie"), ("status", "Tidak Hadir"));
+
+        Assert.Equal("Jumlah hari tidak hadir per status", result.Chart!.Title);
+        Assert.Equal(["Sakit", "Cuti"], result.Chart.Categories);
+        Assert.Equal([1, 2], result.Chart.Series[0].Values);
+    }
+
+    [Fact]
+    public async Task A_split_by_status_ignores_a_single_status_which_would_be_one_whole_slice()
+    {
+        _hr.Records.AddRange([Budi(1), Siti(2, AttendanceStatus.Sick)]);
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName,
+            ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("jenis", "pie"), ("status", "sakit"));
+
+        Assert.Equal("Jumlah hari per status", result.Chart!.Title);
+        Assert.Equal(["Hadir", "Sakit", "Cuti"], result.Chart.Categories);
+    }
+
+    [Fact]
+    public async Task Employees_per_day_with_a_status_count_only_that_status()
+    {
+        _hr.Records.AddRange([Budi(1), Siti(1, AttendanceStatus.Sick), Agus(2)]);
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName,
+            ("dari", "2026-12-01"), ("sampai", "2026-12-02"), ("per", "tanggal"), ("status", "absen"));
+
+        Assert.Equal("Jumlah karyawan tidak hadir per tanggal", result.Chart!.Title);
+        Assert.Equal(["Sakit", "Cuti"], result.Chart.Series.Select(series => series.Name));
+        Assert.Equal([1, 0], result.Chart.Series[0].Values);
+    }
+
+    [Theory]
+    [InlineData("hadir", "Jumlah hari hadir per karyawan")]
+    [InlineData("masuk", "Jumlah hari hadir per karyawan")]
+    [InlineData("Sakit", "Jumlah hari sakit per karyawan")]
+    [InlineData("cuti", "Jumlah hari cuti per karyawan")]
+    [InlineData("tidak masuk", "Jumlah hari tidak hadir per karyawan")]
+    [InlineData("sakit dan cuti", "Jumlah hari tidak hadir per karyawan")]
+    [InlineData("semua", "Jumlah hari per karyawan")]
+    [InlineData("status", "Jumlah hari per karyawan")]
+    public async Task Words_the_model_may_use_for_the_status_are_understood(string status, string title)
+    {
+        _hr.Records.Add(Budi(1));
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("per", "karyawan"), ("status", status));
+
+        Assert.Equal(title, result.Chart!.Title);
+    }
+
+    [Theory]
+    [InlineData("kehadiran")] // measured: "per status kehadiran perdepartment yng tidak hadir" after a lost rewrite
+    [InlineData("status kehadiran")]
+    [InlineData("absensi")]
+    [InlineData("attendance")]
+    public async Task Words_for_attendance_in_general_count_every_status(string status)
+    {
+        _hr.Records.AddRange([Budi(1), Siti(2, AttendanceStatus.Sick)]);
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("per", "karyawan"), ("status", status));
+
+        Assert.Equal("Jumlah hari per karyawan", result.Chart!.Title);
+    }
+
+    [Theory]
+    [InlineData("yang tidak hadir", "Jumlah hari tidak hadir per karyawan")]
+    [InlineData("hari sakit", "Jumlah hari sakit per karyawan")]
+    [InlineData("yang cuti", "Jumlah hari cuti per karyawan")]
+    public async Task A_status_written_with_yang_or_hari_is_understood(string status, string title)
+    {
+        _hr.Records.AddRange([Budi(1), Siti(2, AttendanceStatus.Sick)]);
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("per", "karyawan"), ("status", status));
+
+        Assert.Equal(title, result.Chart!.Title);
+    }
+
+    [Fact]
+    public async Task An_unknown_status_is_refused_with_the_choices_before_the_HR_system_is_asked()
+    {
+        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("status", "terlambat"));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("'status' must be one of hadir, sakit, cuti, tidak hadir (got 'terlambat')", result.Content, StringComparison.Ordinal);
+        Assert.Empty(_hr.Lookups);
+    }
+
+    // --- dept that the HR system does not know ---
+
+    [Fact]
+    public async Task A_chart_per_department_ignores_a_department_that_does_not_exist_and_says_so()
+    {
+        // Measured: per="dept" with dept="departemen yang tidak hadir" found nothing, answered "Maaf ...".
+        _hr.Records.AddRange([Budi(1), Agus(1)]);
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName,
+            ("dari", "2026-12-01"), ("per", "dept"), ("dept", "departemen yang tidak hadir"));
+
+        Assert.Equal(["Gudang", "Produksi"], result.Chart!.Categories);
+        Assert.Equal(2, result.RecordCount);
+        // Last and as a fact: measured, the note as the first line was answered with "Tidak bisa menampilkan ..." (1 of 2).
+        Assert.StartsWith("A bar chart", result.Content, StringComparison.Ordinal);
+        Assert.EndsWith("Every department is in the chart; the HR system has no department named 'departemen yang tidak hadir'.", result.Content, StringComparison.Ordinal);
+        Assert.Equal([null, "departemen yang tidak hadir"], _hr.Lookups.Select(lookup => lookup.Department).Reverse());
+    }
+
+    [Fact]
+    public async Task Other_lookups_of_a_department_that_does_not_exist_name_the_departments_there_are()
+    {
+        _hr.Records.AddRange([Budi(1), Agus(1)]);
+
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dari", "2026-12-01"), ("dept", "Keuangan"));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, result.RecordCount);
+        Assert.Null(result.Chart);
+        Assert.Contains("There is no department named 'Keuangan' on these dates. The departments are: Gudang, Produksi.", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_department_written_in_other_letter_case_is_still_found()
+    {
+        _hr.Records.AddRange([Budi(1), Agus(1)]);
+
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dari", "2026-12-01"), ("dept", "gudang"));
+
+        Assert.Equal(1, result.RecordCount);
+        Assert.Contains("Agus Setiawan (K-005, Gudang)", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("no department", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_employee_who_is_not_in_the_department_is_simply_not_found()
+    {
+        // Gudang exists; Budi is in Produksi. Asked again without dept, Budi's records would only name Produksi.
+        _hr.Records.AddRange([Budi(1), Agus(1)]);
+
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dari", "2026-12-01"), ("karyawan", "Budi"), ("dept", "Gudang"));
+
+        Assert.Equal(0, result.RecordCount);
+        Assert.DoesNotContain("no department", result.Content, StringComparison.Ordinal);
+        Assert.Single(_hr.Lookups);
+    }
+
+    [Fact]
+    public async Task A_department_on_dates_without_any_records_is_simply_not_found()
+    {
+        _hr.Records.Add(Budi(1));
+
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dari", "2026-11-02"), ("dept", "Keuangan"));
+
+        Assert.Equal(0, result.RecordCount);
+        Assert.DoesNotContain("no department", result.Content, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Bars_per_employee_stack_each_employees_days_per_status_in_employee_number_order()
     {
@@ -702,6 +910,8 @@ public sealed class AttendanceToolboxTests
         Assert.Contains("pie chart of days per status (Hadir, Sakit, Cuti)", result.Content, StringComparison.Ordinal);
         Assert.Contains("bar chart per karyawan, per departemen or per tanggal", result.Content, StringComparison.Ordinal);
         Assert.Contains("clock-in and clock-out", result.Content, StringComparison.Ordinal);
+        // Measured: "A chart can also count one status only" was listed as "pie chart hari tidak hadir per karyawan".
+        Assert.Contains("A pie per departemen and a bar chart can also count one status only", result.Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -775,13 +985,28 @@ public sealed class AttendanceToolboxTests
         // answered "pie per department" with "Maaf, saya tidak bisa menampilkan ..." under the drawn pie (3 of 3).
         var chart = new MessageChart(ChartKind.Pie, "Jumlah hari per status", ["Hadir", "Sakit", "Cuti"], [new("Hari", [79, 2, 3])]);
 
-        var instructions = CreateToolbox().AnswerInstructions(December(18), [new("- Hadir: 79 hari (94%)", true, 84, chart)]);
+        var instructions = CreateToolbox().AnswerInstructions(December(18),
+            [new("- Hadir: 79 hari (94%)\nA pie chart can only be split by status or by department, so the split by status was drawn.", true, 84, chart)]);
 
         Assert.Contains("split by status instead", instructions, StringComparison.Ordinal);
         // An example sentence: measured, without one it wrote "tidak dapat menampilkan data per tanggal" (1 of 2).
         Assert.Contains("Pie chart hanya bisa dibagi per status atau per departemen", instructions, StringComparison.Ordinal);
         Assert.Contains("grafik batang", instructions, StringComparison.Ordinal);
         Assert.Contains("never apologise", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_chart_drawn_as_asked_gets_no_example_about_another_split()
+    {
+        // Measured: under a pie of days not present per department, llama3.1:8b copied "Pie chart hanya bisa dibagi
+        // ... Untuk per tanggal, minta grafik batang." (2 of 2), once as its whole answer.
+        var chart = new MessageChart(ChartKind.Pie, "Jumlah hari tidak hadir per departemen", ["Gudang", "Produksi"], [new("Tidak hadir", [1, 2])]);
+
+        var instructions = CreateToolbox().AnswerInstructions(December(18), [new("- Gudang: 1 hari (33%)", true, 3, chart)]);
+
+        Assert.Contains("Grafik di atas menunjukkan", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("split by status instead", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("hanya bisa dibagi", instructions, StringComparison.Ordinal);
     }
 
     [Fact]

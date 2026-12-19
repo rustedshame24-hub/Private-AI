@@ -21,26 +21,71 @@ internal enum ChartGrouping
     Day,
 }
 
+/// <summary>Which days a chart counts, when the user asked for one status ("status" argument).</summary>
+internal enum StatusFilter
+{
+    /// <summary>Hadir.</summary>
+    Present,
+
+    /// <summary>Sakit.</summary>
+    Sick,
+
+    /// <summary>Cuti.</summary>
+    Leave,
+
+    /// <summary>Tidak hadir: Sakit and Cuti.</summary>
+    NotPresent,
+}
+
 /// <summary>
 /// The chart the model asked for with <c>grafik_absensi</c>. A pie splits by status, or by department (each
 /// department's share of the days present). A pie per employee or per day splits by status instead: a small model
 /// sends per="karyawan" for "pie chart karyawan berdasarkan status" (measured, 4 of 4), and a pie of dozens of
 /// employees or days cannot be read.
 /// </summary>
-internal sealed record ChartRequest(ChartGrouping Grouping, ChartKind Kind, bool PieForcedToStatus)
+/// <param name="Status">Only these days are counted; <c>null</c> counts every status.</param>
+internal sealed record ChartRequest(ChartGrouping Grouping, ChartKind Kind, bool PieForcedToStatus, StatusFilter? Status = null)
 {
     public const string GroupingArgument = "per";
     public const string KindArgument = "jenis";
+    public const string StatusArgument = "status";
 
     /// <summary>The choices, as the tool's parameter descriptions and error messages name them.</summary>
     public const string GroupingChoices = "status, karyawan, dept, tanggal";
     public const string KindChoices = "pie, bar";
+    public const string StatusChoices = "hadir, sakit, cuti, tidak hadir";
 
     // Words a model fills in when it means "not given", plus the parameters' own names (per = "per").
     private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase)
     {
-        "-", "*", "?", "unknown", "none", "null", "n/a", "na", "all", "any", "semua", "default", GroupingArgument, KindArgument,
+        "-", "*", "?", "unknown", "none", "null", "n/a", "na", "all", "any", "semua", "default", GroupingArgument, KindArgument, StatusArgument,
     };
+
+    private static readonly Dictionary<string, StatusFilter> Statuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["hadir"] = StatusFilter.Present,
+        ["masuk"] = StatusFilter.Present,
+        ["present"] = StatusFilter.Present,
+        ["sakit"] = StatusFilter.Sick,
+        ["sick"] = StatusFilter.Sick,
+        ["cuti"] = StatusFilter.Leave,
+        ["leave"] = StatusFilter.Leave,
+        ["tidak hadir"] = StatusFilter.NotPresent,
+        ["tidak masuk"] = StatusFilter.NotPresent,
+        ["absen"] = StatusFilter.NotPresent,
+        ["absent"] = StatusFilter.NotPresent,
+        ["sakit dan cuti"] = StatusFilter.NotPresent,
+        ["sakit, cuti"] = StatusFilter.NotPresent,
+    };
+
+    // Attendance in general, so every status. Measured: status="kehadiran" for "per status kehadiran".
+    private static readonly HashSet<string> EveryStatus = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "kehadiran", "status kehadiran", "absensi", "attendance",
+    };
+
+    // Words a model keeps from the question before the status: "yang tidak hadir", "hari sakit".
+    private static readonly string[] StatusLeadWords = ["yang ", "yng ", "hari "];
 
     private static readonly Dictionary<string, ChartGrouping> Groupings = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -107,7 +152,25 @@ internal sealed record ChartRequest(ChartGrouping Grouping, ChartKind Kind, bool
             kind = known;
         }
 
-        return (grouping, kind) switch
+        StatusFilter? status = null;
+        if (Read(arguments, StatusArgument, prefix: null, suffix: null) is { } statusText
+            && WithoutLeadWord(statusText) is var wanted
+            && !EveryStatus.Contains(wanted))
+        {
+            if (!Statuses.TryGetValue(wanted, out var known))
+            {
+                error = $"'{StatusArgument}' must be one of {StatusChoices} (got '{statusText}').";
+                return null;
+            }
+
+            status = known;
+        }
+
+        return Choose(grouping, kind) with { Status = status };
+    }
+
+    private static ChartRequest Choose(ChartGrouping? grouping, ChartKind? kind) =>
+        (grouping, kind) switch
         {
             (null or ChartGrouping.Status, null) => new(ChartGrouping.Status, ChartKind.Pie, PieForcedToStatus: false),
             (ChartGrouping.Department, ChartKind.Pie) => new(ChartGrouping.Department, ChartKind.Pie, PieForcedToStatus: false),
@@ -115,7 +178,11 @@ internal sealed record ChartRequest(ChartGrouping Grouping, ChartKind Kind, bool
             ({ } asked, _) => new(asked, ChartKind.Bar, PieForcedToStatus: false),
             (null, _) => new(ChartGrouping.Status, ChartKind.Bar, PieForcedToStatus: false),
         };
-    }
+
+    private static string WithoutLeadWord(string status) =>
+        StatusLeadWords.FirstOrDefault(word => status.StartsWith(word, StringComparison.OrdinalIgnoreCase)) is { } word
+            ? status[word.Length..].Trim()
+            : status;
 
     /// <summary>The trimmed value without the given prefix or suffix; null when left out or a placeholder.</summary>
     private static string? Read(IReadOnlyDictionary<string, string> arguments, string name, string? prefix, string? suffix)
@@ -146,6 +213,9 @@ internal sealed record ChartRequest(ChartGrouping Grouping, ChartKind Kind, bool
 /// </summary>
 internal static class AttendanceChart
 {
+    /// <summary>Told to the model when a pie per employee or per day was drawn per status instead.</summary>
+    public const string PieSplitByStatusNote = "A pie chart can only be split by status or by department, so the split by status was drawn.";
+
     private const string DaysSeries = "Hari";
 
     /// <summary>
@@ -172,14 +242,14 @@ internal static class AttendanceChart
 
         if (request.Grouping == ChartGrouping.Status)
         {
-            return Drawn(ByStatus(records, request.Kind), records, lookup, request);
+            return ByStatus(records, lookup, request);
         }
 
         if (request.Kind == ChartKind.Pie)
         {
-            return PresentPerDepartment(records) is { } perDepartment
+            return PerDepartment(records, request.Status ?? StatusFilter.Present) is { } perDepartment
                 ? Drawn(perDepartment, records, lookup, request)
-                : Drawn(ByStatus(records, ChartKind.Pie), records, lookup, request with { Grouping = ChartGrouping.Status });
+                : ByStatus(records, lookup, request with { Grouping = ChartGrouping.Status });
         }
 
         var groups = Group(records, request.Grouping);
@@ -195,28 +265,64 @@ internal static class AttendanceChart
 
         var chart = new MessageChart(
             ChartKind.Bar,
-            Title(request.Grouping),
+            Title(request.Grouping, request.Status),
             [.. groups.Select(group => group.Label)],
-            [.. Statuses.Select(status => new ChartSeries(status.Label, [.. groups.Select(group => group.Records.Count(record => record.Status == status.Status))]))]);
+            [.. Shown(request.Status).Select(status => new ChartSeries(status.Label, [.. groups.Select(group => group.Records.Count(record => record.Status == status.Status))]))]);
         return Drawn(chart, records, lookup, request);
     }
 
-    private static MessageChart ByStatus(IReadOnlyList<AttendanceRecord> records, ChartKind kind) =>
-        new(
-            kind,
-            Title(ChartGrouping.Status),
-            [.. Statuses.Select(status => status.Label)],
-            [new ChartSeries(DaysSeries, [.. Statuses.Select(status => records.Count(record => record.Status == status.Status))])]);
+    /// <summary>
+    /// Days per status: Hadir, Sakit and Cuti, or only Sakit and Cuti for "tidak hadir". A single status is
+    /// ignored here, as its pie would be one whole circle.
+    /// </summary>
+    private static ChatToolResult ByStatus(IReadOnlyList<AttendanceRecord> records, AttendanceLookup lookup, ChartRequest request)
+    {
+        if (Shown(request.Status).Length < 2)
+        {
+            request = request with { Status = null };
+        }
+
+        var statuses = Shown(request.Status);
+        var chart = new MessageChart(
+            request.Kind,
+            Title(ChartGrouping.Status, request.Status),
+            [.. statuses.Select(status => status.Label)],
+            [new ChartSeries(DaysSeries, [.. statuses.Select(status => records.Count(record => record.Status == status.Status))])]);
+        return Drawn(chart, records, lookup, request);
+    }
+
+    /// <summary>The statuses a chart counts, in their fixed order.</summary>
+    private static (AttendanceStatus Status, string Label)[] Shown(StatusFilter? filter) => filter switch
+    {
+        null => Statuses,
+        StatusFilter.Present => [Statuses[0]],
+        StatusFilter.Sick => [Statuses[1]],
+        StatusFilter.Leave => [Statuses[2]],
+        StatusFilter.NotPresent => [Statuses[1], Statuses[2]],
+        _ => throw new ArgumentOutOfRangeException(nameof(filter), filter, "Unknown status filter."),
+    };
+
+    /// <summary>The words for what a filter counts: in titles, as the pie's series, and for the model.</summary>
+    private static (string Title, string Series, string Counted, string Ranked) Words(StatusFilter filter) => filter switch
+    {
+        StatusFilter.Present => ("hadir", "Hadir", "days present (hari hadir)", "days present"),
+        StatusFilter.Sick => ("sakit", "Sakit", "sick days (hari sakit)", "sick days"),
+        StatusFilter.Leave => ("cuti", "Cuti", "days on leave (hari cuti)", "days on leave"),
+        StatusFilter.NotPresent => ("tidak hadir", "Tidak hadir", "days not present (hari tidak hadir: Sakit or Cuti)", "days not present"),
+        _ => throw new ArgumentOutOfRangeException(nameof(filter), filter, "Unknown status filter."),
+    };
 
     /// <summary>
-    /// Days present per department, in name order, the smallest past <see cref="MaxPieSlices"/> folded into one
-    /// last slice. Null when fewer than two slices would be drawn: one whole circle says nothing, while the split by
-    /// status of the same records does.
+    /// The days of <paramref name="filter"/> per department (days present unless the user asked for another
+    /// status), in name order, the smallest past <see cref="MaxPieSlices"/> folded into one last slice. Null when
+    /// fewer than two slices would be drawn: one whole circle says nothing, while the split by status of the same
+    /// records does.
     /// </summary>
-    private static MessageChart? PresentPerDepartment(IReadOnlyList<AttendanceRecord> records)
+    private static MessageChart? PerDepartment(IReadOnlyList<AttendanceRecord> records, StatusFilter filter)
     {
+        var counted = Shown(filter).Select(status => status.Status).ToHashSet();
         var departments = records.GroupBy(record => record.Department, StringComparer.Ordinal)
-            .Select(group => (Name: group.Key, Present: group.Count(record => record.Status == AttendanceStatus.Present)))
+            .Select(group => (Name: group.Key, Present: group.Count(record => counted.Contains(record.Status))))
             .ToList();
         if (departments.Count(department => department.Present > 0) < 2)
         {
@@ -235,9 +341,9 @@ internal static class AttendanceChart
 
         return new MessageChart(
             ChartKind.Pie,
-            "Jumlah hari hadir per departemen",
+            Title(ChartGrouping.Department, filter),
             [.. slices.Select(slice => slice.Name)],
-            [new ChartSeries(Statuses[0].Label, [.. slices.Select(slice => slice.Present)])]);
+            [new ChartSeries(Words(filter).Series, [.. slices.Select(slice => slice.Present)])]);
     }
 
     /// <summary>The records per bar, in the order the bars are drawn.</summary>
@@ -257,14 +363,19 @@ internal static class AttendanceChart
             _ => throw new ArgumentOutOfRangeException(nameof(grouping), grouping, "Status charts are not grouped into bars."),
         };
 
-    private static string Title(ChartGrouping grouping) => grouping switch
+    /// <summary>"Jumlah hari per karyawan", or "Jumlah hari sakit per karyawan" for one status.</summary>
+    private static string Title(ChartGrouping grouping, StatusFilter? filter)
     {
-        ChartGrouping.Status => "Jumlah hari per status",
-        ChartGrouping.Employee => "Jumlah hari per karyawan",
-        ChartGrouping.Department => "Jumlah hari per departemen",
-        ChartGrouping.Day => "Jumlah karyawan per tanggal",
-        _ => throw new ArgumentOutOfRangeException(nameof(grouping), grouping, "Unknown chart grouping."),
-    };
+        var which = filter is { } counted ? $" {Words(counted).Title}" : string.Empty;
+        return grouping switch
+        {
+            ChartGrouping.Status => $"Jumlah hari{which} per status",
+            ChartGrouping.Employee => $"Jumlah hari{which} per karyawan",
+            ChartGrouping.Department => $"Jumlah hari{which} per departemen",
+            ChartGrouping.Day => $"Jumlah karyawan{which} per tanggal",
+            _ => throw new ArgumentOutOfRangeException(nameof(grouping), grouping, "Unknown chart grouping."),
+        };
+    }
 
     /// <summary>
     /// The chart's counts for the model, one line per slice or bar, with what they count and, per status, their
@@ -273,12 +384,14 @@ internal static class AttendanceChart
     /// </summary>
     private static ChatToolResult Drawn(MessageChart chart, IReadOnlyList<AttendanceRecord> records, AttendanceLookup lookup, ChartRequest request)
     {
+        // A pie per department counts days present unless the user asked for another status.
+        var filter = request is { Grouping: ChartGrouping.Department, Kind: ChartKind.Pie } ? request.Status ?? StatusFilter.Present : request.Status;
         var counted = (request.Grouping, chart.Kind) switch
         {
             (ChartGrouping.Day, _) => "employees (karyawan) on that day",
-            // The share is of the days present: a department with more employees has more of them.
-            (ChartGrouping.Department, ChartKind.Pie) => "days present (hari hadir) in that department, with its share of all days present",
-            _ => "days (hari)",
+            // Its share of the total: a department with more employees also has more days.
+            (ChartGrouping.Department, ChartKind.Pie) => $"{Words(filter!.Value).Counted} in that department, with its share of the total",
+            _ => filter is { } status ? Words(status).Counted : "days (hari)",
         };
         var text = new StringBuilder().AppendLine(CultureInfo.InvariantCulture,
             $"A {(chart.Kind == ChartKind.Pie ? "pie" : "bar")} chart \"{chart.Title}\" was drawn for the user from {records.Count} attendance records {AttendanceReport.Describe(lookup)}. Each number is a count of {counted}:");
@@ -293,7 +406,7 @@ internal static class AttendanceChart
                 text.AppendLine(CultureInfo.InvariantCulture, $"- {chart.Categories[index]}: {values[index]} hari ({shares[index]}%)");
             }
 
-            var ranked = request.Grouping == ChartGrouping.Department ? "days present" : "days";
+            var ranked = filter is { } status ? Words(status).Ranked : "days";
             text.AppendLine(CultureInfo.InvariantCulture, $"Ranked from most to fewest {ranked}: {Ranking(chart.Categories, values)}.");
         }
         else
@@ -307,7 +420,7 @@ internal static class AttendanceChart
 
         if (request.PieForcedToStatus)
         {
-            text.AppendLine("A pie chart can only be split by status or by department, so the split by status was drawn.");
+            text.AppendLine(PieSplitByStatusNote);
         }
 
         return new ChatToolResult(text.ToString().TrimEnd(), Succeeded: true, records.Count, chart);

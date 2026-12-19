@@ -15,7 +15,8 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
 
 1. **Alat ketiga `grafik_absensi`.** Argumennya sama dengan dua alat absensi lain (`karyawan`, `dept`, `dari`, `sampai`), ditambah:
    - `per`: `status`, `karyawan`, `dept`, atau `tanggal`;
-   - `jenis`: `pie` atau `bar`.
+   - `jenis`: `pie` atau `bar`;
+   - `status`: `hadir`, `sakit`, `cuti`, atau `tidak hadir` (Sakit + Cuti). Tanpa `status`, semua status dihitung (lihat keputusan 9).
 
    Kata lain yang sering dipakai model juga dipahami, misalnya "departemen", "pegawai", "batang", "lingkaran", "bar chart", dan "per karyawan". Nilai yang tidak dikenal ditolak beserta daftar pilihannya, sebelum HR API dipanggil.
 2. **Pie dibagi per status atau per departemen.**
@@ -24,7 +25,7 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
    - Paling banyak 6 departemen, urut abjad. Kalau lebih, 6 dengan hari hadir terbanyak tetap ditampilkan, dan sisanya digabung menjadi irisan terakhir "Lainnya (N departemen)" (lihat keputusan 6 untuk warnanya).
    - Kalau hanya ada satu irisan (satu departemen, atau hanya satu yang punya hari hadir), kode menggambar pie per status dari catatan yang sama.
    - Pie **per karyawan atau per tanggal** tetap digambar per status. Model 8B mengirim `per="karyawan"` untuk kalimat "pie chart karyawan … berdasarkan status" (terukur, 4 dari 4), padahal maksudnya per status. Pie berisi puluhan irisan juga tidak bisa dibaca.
-   - Kalau pembagiannya diganti, data untuk model menyebutnya, dan instruksi putaran 2 memberi contoh kalimat: "Pie chart hanya bisa dibagi per status atau per departemen, jadi grafik di atas dibagi per status. Untuk per tanggal, minta grafik batang." Tanpa contoh itu, model menulis "tidak dapat menampilkan data per tanggal".
+   - Kalau pembagiannya diganti, data untuk model menyebutnya, dan instruksi putaran 2 memberi contoh kalimat: "Pie chart hanya bisa dibagi per status atau per departemen, jadi grafik di atas dibagi per status. Untuk per tanggal, minta grafik batang." Tanpa contoh itu, model menulis "tidak dapat menampilkan data per tanggal". Aturan dan contoh ini hanya dikirim kalau pembagiannya memang diganti: di bawah pie hari tidak hadir per departemen, model menyalin contoh kalimat itu (2 dari 2), sekali sebagai seluruh jawabannya.
 3. **Kode yang menghitung.**
    - `AttendanceChart` mengubah catatan HR menjadi `MessageChart`, yang berisi jenis, judul, kategori, dan series. Angka yang sama dikirim ke model sebagai satu baris per kategori.
    - Persen (bulat, jumlahnya 100, sama dengan di UI) dan satuan ("hari" atau "karyawan") ikut ditulis oleh kode, karena model menghitung persennya sendiri dan salah.
@@ -68,6 +69,11 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
    - Nama file mengikuti judul dan periode yang diminta, misalnya `grafik-jumlah-hari-per-status-2026-12-01-sd-2026-12-31.png`. Tanggal hanya dipakai kalau formatnya `yyyy-MM-dd`.
    - Kalau PNG gagal dibuat, UI menampilkan "Gambar gagal dibuat. Coba Unduh CSV." dan mencatat error-nya di console.
 
+9. **Satu status saja, dan penjaga nama departemen** (ditambahkan setelah pengguna mencoba). Untuk "mksdnya per status kehadiran perdepartment yng tidak hadir", model mengirim `grafik_absensi(per="dept", jenis="pie", dept="departemen yang tidak hadir")`. HR API tidak menemukan apa-apa, dan jawabannya "Maaf, saya tidak bisa menemukan data …".
+   - **Argumen `status`** (pilihan pengguna). Pie per departemen menghitung hari dengan status itu ("Jumlah hari tidak hadir per departemen"). Grafik batang hanya menampilkan status itu, dengan warna status itu. Pie per status dengan `tidak hadir` hanya berisi Sakit dan Cuti; satu status saja diabaikan untuk pie per status, karena hasilnya satu lingkaran penuh. Instruksi putaran 1 diberi contoh: "pie hari tidak hadir per departemen bulan lalu" → `per="dept", jenis="pie", status="tidak hadir"`.
+   - **Penjaga nama departemen, di kode.** Kalau tidak ada catatan untuk `dept`, HR API ditanya sekali lagi untuk periode yang sama tanpa filter departemen. Departemen dengan huruf besar/kecil berbeda dipakai dengan nama dari HR. Departemen yang tidak ada diabaikan oleh grafik per departemen (model diberi tahu), dan untuk alat lain model diberi tahu daftar departemen yang ada. Pertanyaan kedua ini hanya terjadi kalau hasil pertama kosong dan tidak ada filter karyawan (catatan satu karyawan hanya menyebut departemennya sendiri).
+   - Pilihan lain yang ditawarkan ke pengguna: hanya penjaga departemen tanpa argumen baru (pertanyaan "yang tidak hadir" tetap tidak bisa dijawab dengan pie), atau menyarankan pengguna menulis pertanyaannya dengan cara lain.
+
 ## Pengukuran
 
 | Yang diukur | Hasil |
@@ -80,6 +86,8 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
 | Sama, dengan `bantuan_absensi` (3 run, 11 pertanyaan × 2 putaran) | "ada pilihan chart apa aja?" **6/6 benar**. Pemeriksaan gagal per run: 0, 2, 1, masing-masing dari satu jawaban: grafik per departemen sekali tanpa grafik (diulang langsung 6/6 benar), dan jawaban K-003 sekali tanpa kata "terlambat" (pertanyaan lama) |
 | "tampilkan data absensi desember 2026 pie per department", sebelum keputusan 2 diubah | `grafik_absensi(per="dept", jenis="pie")` 3 dari 3 → pie per status + "Maaf, saya tidak bisa menampilkan …" 3 dari 3 |
 | Sama, sesudahnya: uji kualitas dengan 2 pertanyaan baru (13 × 2 per run) | Pie 27/26/26 benar, tetapi teks "Gudang dan Quality Control sama-sama 33%" 2/2 → urutan dari kode → 3 pemeriksaan gagal (lihat step 25) → contoh kalimat → **0 gagal, dua run berturut-turut**; pie per departemen 4/4 benar |
+| "mksdnya per status kehadiran perdepartment yng tidak hadir" (pengguna), sebelum keputusan 9 | `dept="departemen yang tidak hadir"` → 0 catatan → "Maaf, saya tidak bisa menemukan data …" |
+| Sama, sesudahnya: uji lanjutan (6 skenario × 2) dan uji utama (14 × 2) | Lanjutan 6 → 1 → **0** gagal (rincian di step 25); percakapan pengguna akhirnya benar 2/2 (pie 1/2/2). Uji utama: 0, lalu 1 gagal (kelemahan lama "Gudang dan Quality Control sama"); "pie hari tidak hadir per departemen" 2/2 benar |
 | Unduh di headless Edge (dua run) | CSV pie `Status;Hari;Persen (%)` / `Hadir;79;94` / `Sakit;2;2` / `Cuti;3;4`, dengan BOM. PNG 1440×744 (pie) dan 1440×640 (6 batang). Tidak ada error di console |
 
 ## Alternatif yang dipertimbangkan
@@ -102,7 +110,9 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
 - (−) Alat ketiga dan keempat menambah ±250 token definisi di setiap pesan dengan sumber Absensi.
 - (−) Pie dengan irisan yang sangat kecil (2%) sulit dibaca. Legenda dan tabel menampilkan angkanya.
 - (−) Pie per departemen bisa disalahartikan sebagai perbandingan kerajinan, padahal irisannya juga mengikuti jumlah karyawan. Grafik batang per departemen tetap tersedia untuk perbandingan itu.
-- (−) Pertanyaan lanjutan seperti "bikin pie" setelah pertanyaan tentang K-002 tanggal 1–5 Desember belum membawa siapa dan kapan ke argumen alat (3 dari 3: semua karyawan, "bulan ini"). Teks jawabannya justru membaca riwayat, sehingga teks dan grafik bisa bertentangan. Bulan yang disebut di pesan baru dipakai dengan benar (3 dari 3).
+- (−) Pertanyaan lanjutan seperti "bikin pie" setelah pertanyaan tentang K-002 tanggal 1–5 Desember awalnya tidak membawa siapa dan kapan ke argumen alat (3 dari 3), dan teksnya bertentangan dengan grafik. Diperbaiki dengan menulis ulang pertanyaan lanjutan: [ADR-0016](0016-follow-up-questions-rewritten-before-tools.md).
 - (+) Grafik bisa dibawa ke laporan (PNG) atau diolah lagi di Excel (CSV) tanpa menyalin angka satu per satu.
 - (−) File unduhan keluar dari aplikasi, jadi riwayat dan login tidak lagi menjaganya. CSV per karyawan berisi jumlah hari sakit per orang, sehingga perlakukan seperti dokumen HR.
+- (+) Kata seperti "tidak hadir" atau nama departemen yang salah tidak lagi berakhir di "Maaf, saya tidak bisa menemukan data". Grafik per departemen tetap tergambar, dan model tahu departemen apa saja yang ada.
+- (−) Pertanyaan dengan departemen yang tidak ada memanggil HR API dua kali.
 - (−) Huruf di PNG memakai font sistem (Segoe UI di Windows), sehingga tampilannya bisa sedikit berbeda di sistem operasi lain.

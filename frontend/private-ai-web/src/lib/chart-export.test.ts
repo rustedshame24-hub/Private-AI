@@ -129,6 +129,18 @@ describe("chartSvg", () => {
     assert.equal(svg.match(/<path /g)?.length, 2);
   });
 
+  it("draws bars of one status in that status's color", () => {
+    const sickDays: ChartDto = {
+      kind: "bar",
+      title: "Jumlah hari sakit per karyawan",
+      categories: ["Budi Santoso (K-001)", "Siti Aminah (K-002)"],
+      series: [{ name: "Sakit", values: [1, 2] }],
+    };
+    const fills = [...chartSvg(sickDays, "", palette).matchAll(/<path d="[^"]+" fill="(#[0-9a-f]{6})"/g)].map((match) => match[1]);
+
+    assert.deepEqual(fills, ["#f47230", "#f47230"]);
+  });
+
   it("rounds only the data end of a bar, not where it starts", () => {
     const svg = chartSvg({ ...perEmployee, categories: ["Budi"], series: [{ name: "Hadir", values: [5] }] }, "", palette);
     const bar = /<path d="([^"]+)"/.exec(svg)![1];

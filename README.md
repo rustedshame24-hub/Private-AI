@@ -88,7 +88,7 @@ flowchart TD
    - *Saat bertanya:* pertanyaan diubah menjadi vector → Qdrant mencari potongan paling mirip (skor ≥ 0,5) → potongan diberi nomor dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
 3. **Dari data absensi (*tool calling*):** putaran 1, Llama memilih alat `cari_absensi` atau `ringkasan_absensi` beserta argumennya → API memanggil HR API → putaran 2, Llama menjawab dari data yang dimasukkan ke prompt. Alasan memakai dua putaran ada di [ADR-0012](docs/adr/0012-attendance-via-tool-calling.md).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0015).
+Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0016).
 
 ---
 
@@ -344,7 +344,7 @@ Private-AI/
 │                                   verify-chat, verify-knowledge, export-corporate-ca, coverage-summary
 ├── steps/                          panduan belajar step 01–24 (konsep, hands-on, eksperimen, troubleshooting)
 ├── docs/
-│   ├── adr/                        ADR 0001–0015: catatan keputusan arsitektur
+│   ├── adr/                        ADR 0001–0016: catatan keputusan arsitektur
 │   ├── infrastructure.md           referensi service, model, dan perintah
 │   └── phase-N-report.md           laporan akhir tiap phase
 ├── .config/dotnet-tools.json       tool .NET lokal (dotnet-ef)

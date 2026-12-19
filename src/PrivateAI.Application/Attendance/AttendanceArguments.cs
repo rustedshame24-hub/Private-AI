@@ -28,6 +28,12 @@ internal static class AttendanceArguments
         "departemen", "department", "pegawai", "employee", "semua karyawan", "semua departemen",
     };
 
+    // How a chart is split, put in a filter: dept = "per-departemen" for "per status kehadiran perdepartment" (measured).
+    private static readonly HashSet<string> Splits = new(StringComparer.OrdinalIgnoreCase)
+    {
+        Employee, Department, "departemen", "department", "pegawai", "employee",
+    };
+
     /// <summary>Turns the arguments into a lookup, or returns why they cannot be used (for the model to fix).</summary>
     public static AttendanceLookup? TryRead(
         IReadOnlyDictionary<string, string> arguments, AttendanceOptions options, out string? error)
@@ -101,7 +107,11 @@ internal static class AttendanceArguments
     }
 
     private static string? Clean(IReadOnlyDictionary<string, string> arguments, string name) =>
-        arguments.TryGetValue(name, out var value) && value.Trim() is { Length: > 0 } trimmed && !Placeholders.Contains(trimmed)
+        arguments.TryGetValue(name, out var value) && value.Trim() is { Length: > 0 } trimmed && !IsPlaceholder(trimmed)
             ? trimmed
             : null;
+
+    private static bool IsPlaceholder(string value) =>
+        Placeholders.Contains(value)
+        || (value.StartsWith("per", StringComparison.OrdinalIgnoreCase) && Splits.Contains(value[3..].TrimStart(' ', '-')));
 }
