@@ -1,5 +1,9 @@
-import type { ChartDto } from "@/lib/api-types";
+import { useState } from "react";
+import type { ChartDto, ToolCallDto } from "@/lib/api-types";
 import { barRows, chartColor, describeChart, groupLabel, pieSlices, shares } from "@/lib/chart";
+import { chartCsv, chartFileName, chartSvg, LightExportPalette } from "@/lib/chart-export";
+import { csvBlob, pngFromSvg, saveFile } from "@/lib/download";
+import { describeToolCall } from "@/lib/format";
 
 const whole = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 
@@ -11,13 +15,54 @@ const TotalWidth = "3rem";
  * A chart the API counted from HR data, drawn under the HR lookups of a reply. The numbers are always readable
  * without the colors: in the legend (pie) or at each bar's end, and in the "Lihat angka" table.
  */
-export function ChartView({ chart }: { chart: ChartDto }) {
+export function ChartView({ chart, call }: { chart: ChartDto; call: ToolCallDto }) {
   return (
     <figure className="mt-3 mb-4 rounded-lg border border-rule p-4">
-      <figcaption className="text-[0.875rem] font-semibold">{chart.title}</figcaption>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+        <figcaption className="text-[0.875rem] font-semibold">{chart.title}</figcaption>
+        <ChartDownloads chart={chart} call={call} />
+      </div>
       {chart.kind === "pie" ? <PieChart chart={chart} /> : <BarChart chart={chart} />}
       <NumbersTable chart={chart} />
     </figure>
+  );
+}
+
+/** The chart as a picture (PNG) and its numbers as a table for Excel (CSV), both made in the browser. */
+function ChartDownloads({ chart, call }: { chart: ChartDto; call: ToolCallDto }) {
+  const [failed, setFailed] = useState(false);
+  const button = "rounded-md border border-rule px-2.5 py-1 text-[0.8125rem] text-muted hover:text-ink";
+
+  const downloadPng = async () => {
+    setFailed(false);
+    try {
+      const png = await pngFromSvg(chartSvg(chart, describeToolCall(call), LightExportPalette));
+      saveFile(png, chartFileName(chart, call, "png"));
+    } catch (error) {
+      console.error("Could not make the chart's PNG", error);
+      setFailed(true);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" onClick={downloadPng} className={button} aria-label={`Unduh gambar PNG: ${chart.title}`}>
+        Unduh PNG
+      </button>
+      <button
+        type="button"
+        onClick={() => saveFile(csvBlob(chartCsv(chart)), chartFileName(chart, call, "csv"))}
+        className={button}
+        aria-label={`Unduh angka CSV: ${chart.title}`}
+      >
+        Unduh CSV
+      </button>
+      {failed && (
+        <span role="alert" className="text-[0.8125rem] text-alert">
+          Gambar gagal dibuat. Coba Unduh CSV.
+        </span>
+      )}
+    </div>
   );
 }
 

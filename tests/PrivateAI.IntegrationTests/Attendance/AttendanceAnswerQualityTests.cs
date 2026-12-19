@@ -44,10 +44,15 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     private static readonly int[] DecemberDaysPerStatus = [79, 2, 3];
     private static readonly HashSet<string> DecemberPercents = ["94", "2", "4"];
 
-    // Measured before the chart rule moved into the answer round's instructions: "Tidak dapat menampilkan grafik".
+    // The same days present per department (Gudang, Produksi, Quality Control): 34%, 33%, 33%.
+    private static readonly int[] DecemberDaysPresentPerDepartment = [27, 26, 26];
+    private static readonly HashSet<string> DepartmentPercents = ["34", "33"];
+
+    // Measured before the chart rule moved into the answer round's instructions: "Tidak dapat menampilkan grafik";
+    // and under a pie split by status instead of per department: "Maaf, saya tidak memiliki akses ke database".
     private static readonly string[] CannotShowPhrases =
     [
-        "tidak dapat menampilkan", "tidak bisa menampilkan", "tidak dapat membuat", "tidak bisa membuat", "tidak dapat menggambar",
+        "maaf", "tidak memiliki akses", "tidak dapat menampilkan", "tidak bisa menampilkan", "tidak dapat membuat", "tidak bisa membuat", "tidak dapat menggambar",
         "tidak bisa menggambar", "cannot display", "cannot show", "can't display", "can't show", "unable to",
     ];
 
@@ -95,6 +100,8 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             await AskForAPieChartAsync(client, report, failures);
             await AskForBarsPerEmployeeAsync(client, report, failures);
             await AskForBarsPerDepartmentAsync(client, report, failures);
+            await AskForAPiePerDepartmentAsync(client, report, failures);
+            await AskForAPiePerDayAsync(client, report, failures);
             await AskWhichChartsExistAsync(client, report, failures);
         }
 
@@ -217,6 +224,34 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         var chart = ChartOf(answer);
         Check(failures, question, chart?.Kind == "bar", "no bar chart");
         Check(failures, question, chart?.Categories.SequenceEqual(["Gudang", "Produksi", "Quality Control"]) == true, "bars are not the 3 departments");
+        CheckChartAnswer(failures, question, answer);
+    }
+
+    private static async Task AskForAPiePerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // The user's own wording. Measured before pies per department: a pie per status under "Maaf, saya tidak bisa
+        // menampilkan data absensi desember 2026 pie per department" (3 of 3).
+        const string question = "tampilkan data absensi desember 2026 pie per department";
+        var answer = await AskAsync(client, question, report);
+        var chart = ChartOf(answer);
+        Check(failures, question, chart?.Kind == "pie", "no pie");
+        Check(failures, question, chart?.Categories.SequenceEqual(["Gudang", "Produksi", "Quality Control"]) == true, "slices are not the 3 departments");
+        Check(failures, question, chart?.Series.Single().SequenceEqual(DecemberDaysPresentPerDepartment) == true, "counts are not 27/26/26 days present");
+        CheckChartAnswer(failures, question, answer);
+        var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
+        Check(failures, question, percents.All(DepartmentPercents.Contains), $"percentages not from the chart: {string.Join(", ", percents)}");
+        // Measured, 2 of 2: "Gudang dan Quality Control sama-sama 33%", while Gudang has the most (27, 34%).
+        Check(failures, question, !GudangPairedWithAnother().IsMatch(answer.Content), "pairs Gudang (27) with a department of 26");
+    }
+
+    private static async Task AskForAPiePerDayAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // A pie per day is drawn per status; the answer has to say so without apologising.
+        const string question = "Buatkan pie chart absensi per tanggal minggu pertama Desember 2026";
+        var answer = await AskAsync(client, question, report);
+        var chart = ChartOf(answer);
+        Check(failures, question, chart?.Kind == "pie", "no pie");
+        Check(failures, question, chart?.Categories.SequenceEqual(["Hadir", "Sakit", "Cuti"]) == true, "slices are not the statuses");
         CheckChartAnswer(failures, question, answer);
     }
 
@@ -350,6 +385,9 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 
     [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*%")]
     private static partial Regex Percent();
+
+    [GeneratedRegex(@"Gudang\s+(dan|&)\s+(Departemen\s+)?(Quality Control|Produksi)|(Quality Control|Produksi)\s+(dan|&)\s+(Departemen\s+)?Gudang", RegexOptions.IgnoreCase)]
+    private static partial Regex GudangPairedWithAnother();
 
     [GeneratedRegex(@"\b79\s+(karyawan|orang|pegawai)\b", RegexOptions.IgnoreCase)]
     private static partial Regex DaysCalledEmployees();

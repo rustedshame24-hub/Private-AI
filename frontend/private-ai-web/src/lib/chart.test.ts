@@ -28,10 +28,11 @@ describe("chartColor", () => {
     assert.equal(chartColor("Cuti", 1), "var(--chart-3)");
   });
 
-  it("colors other names by position in a fixed order, and anything past the third gray instead of cycling", () => {
-    assert.equal(chartColor("Lainnya", 0), "var(--chart-1)");
-    assert.equal(chartColor("Lainnya", 2), "var(--chart-3)");
-    assert.equal(chartColor("Lainnya", 3), "var(--chart-other)");
+  it("colors other names, such as departments, by position in the palette's fixed order, and anything past the sixth gray instead of cycling", () => {
+    assert.equal(chartColor("Gudang", 0), "var(--chart-1)");
+    assert.equal(chartColor("Produksi", 3), "var(--chart-4)");
+    assert.equal(chartColor("Quality Control", 5), "var(--chart-6)");
+    assert.equal(chartColor("Lainnya (2 departemen)", 6), "var(--chart-other)");
   });
 });
 

@@ -287,6 +287,23 @@ public sealed class AttendanceToolboxTests
         Assert.Contains("- Hadir: 3 hari (60%)", result.Content, StringComparison.Ordinal);
         Assert.Contains("- Sakit: 1 hari (20%)", result.Content, StringComparison.Ordinal);
         Assert.Contains("- Cuti: 1 hari (20%)", result.Content, StringComparison.Ordinal);
+        Assert.Contains("Ranked from most to fewest days: Hadir 3; Sakit and Cuti 1 each.", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_code_ranks_the_slices_for_the_model_naming_ties_together()
+    {
+        // Measured with 27/26/26 days present: "Gudang dan Quality Control sama-sama 33%" (2 of 2).
+        var departments = new[] { ("A", 3), ("B", 1), ("C", 4), ("D", 1), ("E", 1) };
+        foreach (var (department, days) in departments)
+        {
+            _hr.Records.AddRange(Enumerable.Range(1, days).Select(day =>
+                new AttendanceRecord($"K-{department}", $"Karyawan {department}", department, December(day), null, null, AttendanceStatus.Present)));
+        }
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("per", "dept"), ("jenis", "pie"));
+
+        Assert.Contains("Ranked from most to fewest days present: C 4; A 3; B, D and E 1 each.", result.Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -353,17 +370,86 @@ public sealed class AttendanceToolboxTests
         Assert.Equal([1, 1, 0], Assert.Single(result.Chart.Series).Values);
     }
 
-    [Fact]
-    public async Task A_pie_always_splits_by_status_and_the_model_is_told_so()
+    [Theory]
+    [InlineData("karyawan")]
+    [InlineData("tanggal")]
+    public async Task A_pie_per_employee_or_per_day_splits_by_status_and_the_model_is_told_so(string per)
     {
-        // "pie chart karyawan ... berdasarkan status": a small model may send per="karyawan" because of the word.
-        _hr.Records.AddRange([Budi(1), Siti(1, AttendanceStatus.Sick)]);
+        // "pie chart karyawan ... berdasarkan status": a small model sends per="karyawan" because of the word (4 of 4).
+        _hr.Records.AddRange([Budi(1), Siti(1, AttendanceStatus.Sick), Agus(2)]);
 
-        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("per", "karyawan"), ("jenis", "pie"));
+        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("per", per), ("jenis", "pie"));
 
         Assert.Equal(ChartKind.Pie, result.Chart!.Kind);
         Assert.Equal(["Hadir", "Sakit", "Cuti"], result.Chart.Categories);
-        Assert.Contains("pie chart can only show the split by status", result.Content, StringComparison.Ordinal);
+        Assert.Contains("A pie chart can only be split by status or by department, so the split by status was drawn.", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_pie_per_department_shows_each_departments_share_of_the_days_present()
+    {
+        // Measured: "tampilkan data absensi desember 2026 pie per department" -> per="dept", jenis="pie" (3 of 3).
+        _hr.Records.AddRange([Budi(1), Budi(2), Siti(1, AttendanceStatus.Sick), Agus(1)]);
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("per", "dept"), ("jenis", "pie"));
+
+        var chart = result.Chart!;
+        Assert.Equal((ChartKind.Pie, "Jumlah hari hadir per departemen"), (chart.Kind, chart.Title));
+        Assert.Equal(["Gudang", "Produksi"], chart.Categories);
+        var series = Assert.Single(chart.Series);
+        Assert.Equal("Hadir", series.Name);
+        Assert.Equal([1, 2], series.Values);
+        Assert.Contains("count of days present (hari hadir)", result.Content, StringComparison.Ordinal);
+        Assert.Contains("- Gudang: 1 hari (33%)", result.Content, StringComparison.Ordinal);
+        Assert.Contains("- Produksi: 2 hari (67%)", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("can only be split", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_pie_per_department_with_more_than_six_departments_folds_the_smallest_into_one_slice()
+    {
+        // Six is the number of palette colors that stay apart next to each other in a pie; gray "Lainnya" comes last.
+        var departments = new[] { ("A", 9), ("B", 8), ("C", 7), ("D", 6), ("E", 5), ("F", 4), ("G", 2), ("H", 1) };
+        foreach (var (department, days) in departments)
+        {
+            _hr.Records.AddRange(Enumerable.Range(1, days).Select(day =>
+                new AttendanceRecord($"K-{department}", $"Karyawan {department}", department, December(day), null, null, AttendanceStatus.Present)));
+        }
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("per", "dept"), ("jenis", "pie"));
+
+        Assert.Equal(["A", "B", "C", "D", "E", "F", "Lainnya (2 departemen)"], result.Chart!.Categories);
+        Assert.Equal([9, 8, 7, 6, 5, 4, 3], result.Chart.Series[0].Values);
+        Assert.Contains("- Lainnya (2 departemen): 3 hari (7%)", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_pie_per_department_keeps_the_largest_departments_in_name_order()
+    {
+        var departments = new[] { ("Z", 9), ("Y", 1), ("X", 8), ("W", 7), ("V", 6), ("U", 5), ("T", 4) };
+        foreach (var (department, days) in departments)
+        {
+            _hr.Records.AddRange(Enumerable.Range(1, days).Select(day =>
+                new AttendanceRecord($"K-{department}", $"Karyawan {department}", department, December(day), null, null, AttendanceStatus.Present)));
+        }
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("per", "dept"), ("jenis", "pie"));
+
+        Assert.Equal(["T", "U", "V", "W", "X", "Z", "Lainnya (1 departemen)"], result.Chart!.Categories);
+    }
+
+    [Fact]
+    public async Task A_pie_per_department_with_fewer_than_two_slices_splits_by_status_instead()
+    {
+        // One department ("pie chart absensi departemen Produksi"), or only one with days present: a pie of one
+        // whole slice says nothing, the split by status of the same records does.
+        _hr.Records.AddRange([Budi(1), Siti(2, AttendanceStatus.Sick), Agus(3, clockIn: null)]);
+        _hr.Records[^1] = _hr.Records[^1] with { Status = AttendanceStatus.Leave };
+
+        var result = await RunAsync(AttendanceToolbox.ChartToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("per", "dept"), ("jenis", "pie"));
+
+        Assert.Equal(("Jumlah hari per status", ChartKind.Pie), (result.Chart!.Title, result.Chart.Kind));
+        Assert.Equal([1, 1, 1], result.Chart.Series[0].Values);
     }
 
     [Fact]
@@ -680,6 +766,22 @@ public sealed class AttendanceToolboxTests
         Assert.Contains("never say that you cannot show", instructions, StringComparison.Ordinal);
         Assert.Contains("do not calculate other numbers or percentages", instructions, StringComparison.Ordinal);
         Assert.Contains("Grafik di atas menunjukkan", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_answer_round_is_told_how_to_explain_a_chart_split_another_way_than_asked()
+    {
+        // Measured: with only "a pie chart can only show the split by status" inside the data, llama3.1:8b
+        // answered "pie per department" with "Maaf, saya tidak bisa menampilkan ..." under the drawn pie (3 of 3).
+        var chart = new MessageChart(ChartKind.Pie, "Jumlah hari per status", ["Hadir", "Sakit", "Cuti"], [new("Hari", [79, 2, 3])]);
+
+        var instructions = CreateToolbox().AnswerInstructions(December(18), [new("- Hadir: 79 hari (94%)", true, 84, chart)]);
+
+        Assert.Contains("split by status instead", instructions, StringComparison.Ordinal);
+        // An example sentence: measured, without one it wrote "tidak dapat menampilkan data per tanggal" (1 of 2).
+        Assert.Contains("Pie chart hanya bisa dibagi per status atau per departemen", instructions, StringComparison.Ordinal);
+        Assert.Contains("grafik batang", instructions, StringComparison.Ordinal);
+        Assert.Contains("never apologise", instructions, StringComparison.Ordinal);
     }
 
     [Fact]

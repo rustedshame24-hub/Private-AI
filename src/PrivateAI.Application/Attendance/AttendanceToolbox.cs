@@ -23,7 +23,7 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
         What can be asked about attendance (data from the company's HR system), to tell the user:
         - Day-by-day attendance of one employee (by name or employee number), a department or everyone, for a date or a period: clock-in and clock-out times and the status (Hadir, Sakit or Cuti), with late arrivals and missing clock-outs marked.
         - Counts per employee over a period: days present, late, without clock-out, sick and on leave.
-        - Charts, drawn by the application from the HR data: a pie chart of days per status (Hadir, Sakit, Cuti), or a bar chart per karyawan, per departemen or per tanggal.
+        - Charts, drawn by the application from the HR data: a pie chart of days per status (Hadir, Sakit, Cuti) or of days present per departemen, or a bar chart per karyawan, per departemen or per tanggal.
         - Questions need a date or a period, for example "buatkan pie chart status absensi bulan ini" or "grafik batang absensi per departemen minggu lalu".
         """;
 
@@ -59,12 +59,12 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
             "Use it for questions like how often, how many times or who was late or sick.",
             Parameters),
         new(ChartToolName,
-            "Draw a chart of attendance over a period for the user: a pie of days per status (Hadir, Sakit, Cuti), " +
+            "Draw a chart of attendance over a period for the user: a pie of days per status (Hadir, Sakit, Cuti) or of days present per department, " +
             "or bars per employee, department or day. Use it only when the user asks for a chart, graph or diagram.",
             [
                 .. Parameters,
                 new(ChartRequest.GroupingArgument,
-                    $"What to split the counts by: {ChartRequest.GroupingChoices}. A pie chart always splits by status.",
+                    $"What to split the counts by: {ChartRequest.GroupingChoices}. A pie chart splits by status or dept.",
                     Required: false),
                 new(ChartRequest.KindArgument,
                     $"Chart type the user asked for: {ChartRequest.KindChoices}. Leave it out when the user did not say.",
@@ -96,7 +96,7 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
         return string.Create(CultureInfo.InvariantCulture, $"""
             Today is {today:yyyy-MM-dd} ({today.DayOfWeek}). You can look up employee attendance in the company's HR system with the tools {SearchToolName} (day-by-day records), {SummaryToolName} (counts per employee) and {ChartToolName} (a chart for the user).
             - Call a tool for every question about attendance: who was present (Hadir), sick (Sakit) or on leave (Cuti), clock-in or clock-out times, late arrivals.
-            - Use {ChartToolName} only when the user asks for a chart, graph, diagram, grafik, pie or bar. A pie shows days per status; bars can be per karyawan, dept or tanggal.
+            - Use {ChartToolName} only when the user asks for a chart, graph, diagram, grafik, pie or bar. A pie shows days per status or days present per dept; bars can be per karyawan, dept or tanggal.
             - Pass karyawan exactly as the user wrote it, as text, including leading zeros. Leave out karyawan and dept when the user did not mention them.
             - Write dates as yyyy-MM-dd. For a single day, dari and sampai are the same date. Work out relative dates (yesterday, last week, this month) from today's date. The first week of a month (minggu pertama) is day 1 to day 7 of that month.
             - Never invent attendance data: names, dates, times and statuses come only from the HR system.
@@ -127,7 +127,10 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
             ? "\n- A chart of this data was already drawn by the application and is shown to the user with your answer: never say that you cannot show a chart, and do not draw it. " +
               "Start with a sentence such as \"Grafik di atas menunjukkan ...\" (in the user's language) and describe in one to three sentences what stands out, " +
               "using only the numbers and percentages in the data; do not calculate other numbers or percentages, " +
-              "and call the counts what the data says they count (days or employees)."
+              "and call the counts what the data says they count (days or employees). " +
+              "If the data says the chart is split by status instead of the way the user asked, say that in one short sentence " +
+              "and suggest a bar chart (grafik batang) for that split, such as \"Pie chart hanya bisa dibagi per status atau per departemen, " +
+              "jadi grafik di atas dibagi per status. Untuk per tanggal, minta grafik batang.\"; never apologise or say that you cannot show the data."
             : string.Empty;
 
         return string.Create(CultureInfo.InvariantCulture, $"""

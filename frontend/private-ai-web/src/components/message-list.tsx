@@ -96,7 +96,7 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
         {message.model ? shortModelName(message.model) : "Asisten"}
       </p>
       {lookups.length > 0 && <ToolCallList toolCalls={lookups} />}
-      {message.toolCalls?.map((call, index) => (call.chart ? <ChartView key={index} chart={call.chart} /> : null))}
+      {message.toolCalls?.map((call, index) => (call.chart ? <ChartView key={index} chart={call.chart} call={call} /> : null))}
       <p className={`mt-1 text-base leading-relaxed break-words whitespace-pre-wrap ${streaming ? "reply-caret" : ""}`}>
         {splitCitations(message.content, sources.length).map((part, index) =>
           part.citation === undefined ? (

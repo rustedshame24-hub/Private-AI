@@ -35,7 +35,7 @@ describe("answer source", () => {
 
     assert.equal(
       attendance.description,
-      "Model mengambil data absensi dari sistem HR. Bisa juga grafik: pie per status, atau batang per karyawan, departemen, atau tanggal.",
+      "Model mengambil data absensi dari sistem HR. Bisa juga grafik: pie per status atau departemen, atau batang per karyawan, departemen, atau tanggal.",
     );
   });
 

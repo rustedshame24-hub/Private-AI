@@ -18,11 +18,18 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
    - `jenis`: `pie` atau `bar`.
 
    Kata lain yang sering dipakai model juga dipahami, misalnya "departemen", "pegawai", "batang", "lingkaran", "bar chart", dan "per karyawan". Nilai yang tidak dikenal ditolak beserta daftar pilihannya, sebelum HR API dipanggil.
-2. **Pie selalu dibagi per status.** Hanya pembagian per status yang irisannya membentuk satu keseluruhan. Selain itu, model 8B mengirim `per="karyawan"` untuk kalimat "pie chart karyawan … berdasarkan status" (terukur). Model diberi tahu kalau pembagiannya diganti.
+2. **Pie dibagi per status atau per departemen.**
+   - Pie per departemen menunjukkan bagian setiap departemen dari seluruh **hari hadir**. Pembagian ini ditambahkan atas permintaan pengguna. Awalnya pie selalu per status, sehingga "pie per department" menghasilkan pie per status dengan jawaban "Maaf, saya tidak bisa menampilkan …" (3 dari 3).
+   - Pengguna memilih ini dengan sadar bahwa besar irisan juga mencerminkan jumlah karyawan per departemen. Pilihan lain yang ditawarkan adalah mengganti pie menjadi batang per departemen, atau tetap per status dengan penjelasan yang lebih baik.
+   - Paling banyak 6 departemen, urut abjad. Kalau lebih, 6 dengan hari hadir terbanyak tetap ditampilkan, dan sisanya digabung menjadi irisan terakhir "Lainnya (N departemen)" (lihat keputusan 6 untuk warnanya).
+   - Kalau hanya ada satu irisan (satu departemen, atau hanya satu yang punya hari hadir), kode menggambar pie per status dari catatan yang sama.
+   - Pie **per karyawan atau per tanggal** tetap digambar per status. Model 8B mengirim `per="karyawan"` untuk kalimat "pie chart karyawan … berdasarkan status" (terukur, 4 dari 4), padahal maksudnya per status. Pie berisi puluhan irisan juga tidak bisa dibaca.
+   - Kalau pembagiannya diganti, data untuk model menyebutnya, dan instruksi putaran 2 memberi contoh kalimat: "Pie chart hanya bisa dibagi per status atau per departemen, jadi grafik di atas dibagi per status. Untuk per tanggal, minta grafik batang." Tanpa contoh itu, model menulis "tidak dapat menampilkan data per tanggal".
 3. **Kode yang menghitung.**
    - `AttendanceChart` mengubah catatan HR menjadi `MessageChart`, yang berisi jenis, judul, kategori, dan series. Angka yang sama dikirim ke model sebagai satu baris per kategori.
    - Persen (bulat, jumlahnya 100, sama dengan di UI) dan satuan ("hari" atau "karyawan") ikut ditulis oleh kode, karena model menghitung persennya sendiri dan salah.
    - Aturan menjawab ada di instruksi putaran 2, **bukan** di dalam `<attendance_data>`: model disuruh mengabaikan instruksi di dalam data (perlindungan *prompt injection*), dan ketika aturan itu diletakkan di sana, model menjawab "Tidak dapat menampilkan grafik". Isi aturannya: grafik sudah ditampilkan, mulai dengan "Grafik di atas menunjukkan …", jelaskan 1–3 hal yang menonjol, dan hanya pakai angka dari data.
+   - Untuk grafik dengan satu series (pie, dan bar per status), kode juga menulis urutannya, misalnya "Ranked from most to fewest days present: Gudang 27; Produksi and Quality Control 26 each." Tanpa baris ini, model membaca 27/26/26 sebagai "Gudang dan Quality Control sama-sama 33%" (2 dari 2).
    - Kata umum seperti "departemen", "pegawai", dan "semua karyawan" dianggap isian kosong (server dan UI), karena model mengirim `dept="departemen"` di samping `per="dept"`.
    - Grafik dengan lebih dari `Attendance:MaxChartCategories` (40) batang ditolak, dan model diminta menyarankan pengguna untuk mempersempit pertanyaan.
 4. **Satu bentuk data untuk semua grafik.**
@@ -34,14 +41,32 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
    - Jawaban lama tanpa `chart` tetap terbaca (`null`).
 6. **UI tanpa library baru.**
    - Pie digambar dengan SVG. Bar digambar sebagai batang horizontal bertumpuk dengan HTML/CSS.
-   - Warnanya tiga slot pertama palet kategorikal skill dataviz, yang dicek dengan validatornya terhadap warna latar UI ini, mode terang dan gelap, untuk semua pasangan warna.
-   - Warna mengikuti status: Hadir selalu biru, Sakit oranye, Cuti aqua.
+   - Warnanya enam slot pertama palet kategorikal skill dataviz, dalam urutannya yang tetap. Semuanya dicek dengan validatornya terhadap warna latar UI ini (mode terang dan gelap) dan putih (PNG):
+     - slot 1–3 lulus untuk semua pasangan;
+     - slot 1–6 lulus untuk pasangan bersebelahan, seperti irisan pie, termasuk irisan terakhir (hijau) di samping yang pertama (biru);
+     - abu-abu "Lainnya" gagal di samping magenta (slot 5, ΔE buta warna 2,6), tetapi lulus di samping hijau dan biru. Karena itu irisan departemen dibatasi 6, dan "Lainnya" selalu menjadi irisan ke-7.
+   - Warna mengikuti status: Hadir selalu biru, Sakit oranye, Cuti aqua. Departemen memakai slot sesuai urutannya di pie.
    - Angka selalu terbaca tanpa bergantung pada warna: di legenda (pie), di ujung batang (bar), dan di tabel "Lihat angka". Dua warna di mode terang kontrasnya di bawah 3:1, jadi ini wajib.
 
 7. **Alat bantuan `bantuan_absensi`** (ditambahkan setelah pengguna mencoba). Untuk "ada pilihan chart apa aja?", model menjawab "tidak bisa mengetahui".
    - Aturan "jawab tanpa alat" gagal 4 dari 4, karena selama alat ditawarkan, `llama3.1:8b` tetap memanggil `cari_absensi` atau `grafik_absensi` (sejalan dengan keterbatasan yang dicatat di ADR-0012).
    - Maka ada alat keempat tanpa argumen yang mengembalikan daftar kemampuan sebagai data. Alat ini tidak memanggil HR API, dan UI tidak menampilkannya di "Data dari sistem HR".
    - Keterangan di bawah pilihan **Absensi** di UI juga menyebut grafiknya, jadi pengguna tidak perlu bertanya.
+
+8. **Unduh PNG dan CSV, dibuat di browser** (ditambahkan atas permintaan pengguna). Setiap grafik punya tombol **Unduh PNG** dan **Unduh CSV**.
+   - Semua angka grafik sudah ada di halaman, jadi tidak ada endpoint baru, tidak ada library baru, dan tidak ada data tambahan yang keluar dari server.
+   - **PNG:** `chartSvg` (`lib/chart-export.ts`) menyusun SVG mandiri berisi judul, baris "Data dari sistem HR" (siapa dan periode), grafiknya, semua angka, dan sumbernya. Browser menggambarnya di canvas 2× (lebar 1440 px), lalu menyimpannya sebagai PNG.
+   - Gambar selalu **terang di atas putih**, apa pun tema aplikasinya, karena gambar unduhan biasanya ditempel ke dokumen atau dicetak. Warnanya tiga slot palet yang sama (divalidasi skill dataviz terhadap putih) dengan warna teks mode terang.
+   - **CSV:** isinya sama dengan tabel "Lihat angka".
+     - Pemisahnya titik koma, karena Excel dengan pengaturan Indonesia memakai koma sebagai tanda desimal.
+     - Ada BOM UTF-8, supaya Excel tidak merusak nama dengan huruf beraksen.
+     - Baris diakhiri CRLF.
+   - **Nama dari HR tidak dipercaya.**
+     - Sel yang diawali `=`, `+`, `-`, `@`, tab, atau CR diberi awalan `'`, supaya Excel tidak menjalankannya sebagai rumus (OWASP *CSV injection*).
+     - Sel yang berisi `;`, `"`, atau baris baru diberi tanda kutip.
+     - Di SVG, nama di-*escape* sebagai XML.
+   - Nama file mengikuti judul dan periode yang diminta, misalnya `grafik-jumlah-hari-per-status-2026-12-01-sd-2026-12-31.png`. Tanggal hanya dipakai kalau formatnya `yyyy-MM-dd`.
+   - Kalau PNG gagal dibuat, UI menampilkan "Gambar gagal dibuat. Coba Unduh CSV." dan mencatat error-nya di console.
 
 ## Pengukuran
 
@@ -53,6 +78,9 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
 | Sama, setelah perbaikan di keputusan 3 | **0 pemeriksaan gagal, dua run berturut-turut** (10 pertanyaan × 2 putaran per run) |
 | "ada pilihan chart apa aja?" dengan aturan "jawab tanpa alat" | Gagal 4 dari 4 (model memanggil alat data) |
 | Sama, dengan `bantuan_absensi` (3 run, 11 pertanyaan × 2 putaran) | "ada pilihan chart apa aja?" **6/6 benar**. Pemeriksaan gagal per run: 0, 2, 1, masing-masing dari satu jawaban: grafik per departemen sekali tanpa grafik (diulang langsung 6/6 benar), dan jawaban K-003 sekali tanpa kata "terlambat" (pertanyaan lama) |
+| "tampilkan data absensi desember 2026 pie per department", sebelum keputusan 2 diubah | `grafik_absensi(per="dept", jenis="pie")` 3 dari 3 → pie per status + "Maaf, saya tidak bisa menampilkan …" 3 dari 3 |
+| Sama, sesudahnya: uji kualitas dengan 2 pertanyaan baru (13 × 2 per run) | Pie 27/26/26 benar, tetapi teks "Gudang dan Quality Control sama-sama 33%" 2/2 → urutan dari kode → 3 pemeriksaan gagal (lihat step 25) → contoh kalimat → **0 gagal, dua run berturut-turut**; pie per departemen 4/4 benar |
+| Unduh di headless Edge (dua run) | CSV pie `Status;Hari;Persen (%)` / `Hadir;79;94` / `Sakit;2;2` / `Cuti;3;4`, dengan BOM. PNG 1440×744 (pie) dan 1440×640 (6 batang). Tidak ada error di console |
 
 ## Alternatif yang dipertimbangkan
 
@@ -61,6 +89,9 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
 - **Library grafik (Recharts, Chart.js).** Tidak dipilih untuk sekarang. Pie dan bar cukup ±150 baris tanpa dependency. Pertimbangkan lagi kalau jenis grafiknya bertambah banyak.
 - **Event SSE `chart` dan kolom baru.** Tidak perlu: grafik selalu lahir dari satu tool call, jadi tempatnya bersama tool call itu.
 - **Parameter `grafik` di `ringkasan_absensi`.** Ditolak: alat dengan dua tugas lebih sulit dipilih dengan benar oleh model kecil.
+- **Endpoint unduh di API** (misalnya `GET …/chart.csv`). Tidak perlu: grafiknya sudah ada di browser. Endpoint baru juga berarti satu tempat lagi yang harus dijaga hak aksesnya setelah login di Phase 6.
+- **Library ekspor (html2canvas, SheetJS untuk .xlsx).** Tidak perlu untuk dua bentuk file ini. SVG → canvas sudah bawaan browser, dan CSV cukup ±20 baris. Kalau nanti diminta file .xlsx yang sesungguhnya, baru pertimbangkan library.
+- **Gambar mengikuti tema aplikasi (gelap kalau gelap).** Ditolak: latar gelap boros tinta dan tidak cocok ditempel di dokumen.
 
 ## Konsekuensi
 
@@ -70,3 +101,8 @@ Data HR per orang juga sengaja tidak dikirim ke browser (ADR-0012, `MessageToolC
 - (−) Grafik per karyawan menyimpan jumlah hari sakit per orang di riwayat chat, sama sensitifnya dengan teks jawabannya. Untuk data asli, kabari AIX dulu, dan login (Phase 6) diperlukan sebelum dipakai bersama.
 - (−) Alat ketiga dan keempat menambah ±250 token definisi di setiap pesan dengan sumber Absensi.
 - (−) Pie dengan irisan yang sangat kecil (2%) sulit dibaca. Legenda dan tabel menampilkan angkanya.
+- (−) Pie per departemen bisa disalahartikan sebagai perbandingan kerajinan, padahal irisannya juga mengikuti jumlah karyawan. Grafik batang per departemen tetap tersedia untuk perbandingan itu.
+- (−) Pertanyaan lanjutan seperti "bikin pie" setelah pertanyaan tentang K-002 tanggal 1–5 Desember belum membawa siapa dan kapan ke argumen alat (3 dari 3: semua karyawan, "bulan ini"). Teks jawabannya justru membaca riwayat, sehingga teks dan grafik bisa bertentangan. Bulan yang disebut di pesan baru dipakai dengan benar (3 dari 3).
+- (+) Grafik bisa dibawa ke laporan (PNG) atau diolah lagi di Excel (CSV) tanpa menyalin angka satu per satu.
+- (−) File unduhan keluar dari aplikasi, jadi riwayat dan login tidak lagi menjaganya. CSV per karyawan berisi jumlah hari sakit per orang, sehingga perlakukan seperti dokumen HR.
+- (−) Huruf di PNG memakai font sistem (Segoe UI di Windows), sehingga tampilannya bisa sedikit berbeda di sistem operasi lain.

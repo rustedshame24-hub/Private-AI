@@ -6,13 +6,21 @@ import type { ChartDto } from "./api-types.ts";
 const whole = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 
 // Color follows the entity, never its position: Hadir is always slot 1, also in a chart that lists it last.
-// The slots are the first three categorical colors of the validated palette (globals.css).
+// The slots are the first six categorical colors of the validated palette (globals.css), in its fixed order: that
+// order keeps neighbours apart, also for color blindness, and the sixth (green) next to the first (blue) where a
+// pie closes. Past the sixth comes gray, which only passes next to the sixth and the first: a pie with more
+// departments folds the rest into one last "Lainnya" slice (AttendanceChart.cs).
 const statusSlots: Record<string, number> = { Hadir: 1, Sakit: 2, Cuti: 3 };
-const SlotCount = 3;
+export const SlotCount = 6;
 
-/** CSS color of a status, slice or series; other names take the slots in order, never a cycled or generated hue. */
+/** Palette slot (1–6) of a status, slice or series, or null past the sixth: never a cycled or generated hue. */
+export function chartSlot(name: string, index: number): number | null {
+  return statusSlots[name] ?? (index < SlotCount ? index + 1 : null);
+}
+
+/** CSS color of a status, slice or series; other names take the slots in order. */
 export function chartColor(name: string, index: number): string {
-  const slot = statusSlots[name] ?? (index < SlotCount ? index + 1 : null);
+  const slot = chartSlot(name, index);
   return slot === null ? "var(--chart-other)" : `var(--chart-${slot})`;
 }
 
