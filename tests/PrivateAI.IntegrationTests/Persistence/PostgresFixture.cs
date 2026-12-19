@@ -1,6 +1,7 @@
 using DotNet.Testcontainers.Builders;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using PrivateAI.Infrastructure;
 using Testcontainers.PostgreSql;
 
@@ -14,6 +15,9 @@ namespace PrivateAI.IntegrationTests.Persistence;
 public sealed class PostgresFixture : IAsyncLifetime
 {
     private const string Image = "postgres:18.7";
+
+    /// <summary>An empty, migrated database that <see cref="CreateIsolatedDatabaseAsync"/> copies.</summary>
+    private const string TemplateDatabase = "migrated_template";
 
     private PostgreSqlContainer? _container;
     private ServiceProvider? _services;
@@ -40,6 +44,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         _services = BuildServices(ConnectionString);
         await _services.MigrateChatDatabaseAsync(CancellationToken.None);
+        await CreateTemplateDatabaseAsync();
     }
 
     public void SkipIfUnavailable()
@@ -49,6 +54,49 @@ public sealed class PostgresFixture : IAsyncLifetime
             Assert.Skip(_skipReason);
         }
     }
+
+    /// <summary>
+    /// A new empty database with every migration applied, for one test only. Use it when the code under test
+    /// reads a whole table: the API's document worker resumes every document left processing when it starts,
+    /// so documents other tests left in the shared database would be indexed into this test's Qdrant
+    /// collection and appear in its search results, depending on the order the tests happen to run in.
+    /// </summary>
+    /// <returns>The new database's connection string, or <c>null</c> when Docker is not running (the test skips itself).</returns>
+    public async Task<string?> CreateIsolatedDatabaseAsync(CancellationToken cancellationToken)
+    {
+        if (_skipReason is not null)
+        {
+            return null;
+        }
+
+        // Copying the template is much faster than running the migrations for every test.
+        var name = $"test_{Guid.NewGuid():N}";
+        await ExecuteAsync($"CREATE DATABASE {name} TEMPLATE {TemplateDatabase}", cancellationToken);
+        return ConnectionStringFor(name);
+    }
+
+    private async Task CreateTemplateDatabaseAsync()
+    {
+        await ExecuteAsync($"CREATE DATABASE {TemplateDatabase}", CancellationToken.None);
+
+        // PostgreSQL copies a template only while nobody is connected to it, so no pooled connection may stay open.
+        var connectionString = new NpgsqlConnectionStringBuilder(ConnectionStringFor(TemplateDatabase)) { Pooling = false }.ConnectionString;
+        await using var services = BuildServices(connectionString);
+        await services.MigrateChatDatabaseAsync(CancellationToken.None);
+    }
+
+    /// <summary>Runs a statement on the shared database; used for CREATE DATABASE, which cannot run in a transaction.</summary>
+    private async Task ExecuteAsync(string sql, CancellationToken cancellationToken)
+    {
+        // Database names are identifiers, which cannot be query parameters. Every name here is a constant or GUID hex.
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private string ConnectionStringFor(string database) =>
+        new NpgsqlConnectionStringBuilder(ConnectionString) { Database = database }.ConnectionString;
 
     /// <summary>Same registrations as the API's Program.cs, pointed at the given database.</summary>
     public static ServiceProvider BuildServices(string connectionString)

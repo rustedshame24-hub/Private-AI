@@ -19,7 +19,7 @@ namespace PrivateAI.IntegrationTests.Api;
 /// real background worker. Only the embedding model is replaced, by <see cref="KeywordEmbedder"/>.
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
-public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qdrant) : IClassFixture<QdrantFixture>
+public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qdrant) : IClassFixture<QdrantFixture>, IAsyncLifetime
 {
     private const string SearchPath = "/api/knowledge/search";
     private const string ChatUi = "http://localhost:3000";
@@ -27,7 +27,17 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
     private static readonly GenerationStats Stats =
         new(promptTokens: 1, completionTokens: 1, duration: TimeSpan.FromSeconds(1));
 
+    /// <summary>This test's own database, so documents other tests left processing never reach its list or search.</summary>
+    private string? _database;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private string Database =>
+        _database ?? throw new InvalidOperationException("PostgreSQL is not available; call SkipUnlessServicesRun first.");
+
+    public async ValueTask InitializeAsync() => _database = await postgres.CreateIsolatedDatabaseAsync(Ct);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     // --- Upload and background processing ---
 
@@ -73,12 +83,7 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
         var document = KnowledgeDocument.Upload(
             "tertunda.txt", DocumentKind.PlainText, 64, HashOf(Guid.NewGuid().ToString()),
             [new DocumentSection(null, "Prosedur kebakaran: keluar lewat jalur evakuasi.")], DateTimeOffset.UtcNow);
-        await using (var scope = postgres.Services.CreateAsyncScope())
-        {
-            var repository = scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>();
-            repository.Add(document);
-            await repository.SaveChangesAsync(Ct);
-        }
+        await AddDocumentAsync(document);
 
         await using var api = CreateApi();
         using var client = api.CreateClient();
@@ -347,12 +352,7 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
             "simpan.txt", DocumentKind.PlainText, 64, HashOf(Guid.NewGuid().ToString()),
             [new DocumentSection(null, "Isi.")], DateTimeOffset.UtcNow);
         document.MarkReady(1, DateTimeOffset.UtcNow);
-        await using (var scope = postgres.Services.CreateAsyncScope())
-        {
-            var repository = scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>();
-            repository.Add(document);
-            await repository.SaveChangesAsync(Ct);
-        }
+        await AddDocumentAsync(document);
 
         await using var api = CreateApi(qdrantUrl: ApiTestHost.NoQdrantUrl);
         using var client = api.CreateClient();
@@ -362,8 +362,7 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.Equal("KnowledgeIndexUnavailable", problem.GetProperty("code").GetString());
-        await using var check = postgres.Services.CreateAsyncScope();
-        Assert.NotNull(await check.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().GetAsync(document.Id, Ct));
+        Assert.NotNull(await GetDocumentAsync(document.Id));
     }
 
     // --- Helpers ---
@@ -374,11 +373,28 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
         qdrant.SkipIfUnavailable();
     }
 
-    /// <summary>The API against the throwaway services, with a Qdrant collection of this test's own.</summary>
+    /// <summary>Stores a document straight in this test's database, as if an earlier API run had saved it.</summary>
+    private async Task AddDocumentAsync(KnowledgeDocument document)
+    {
+        await using var services = PostgresFixture.BuildServices(Database);
+        await using var scope = services.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>();
+        repository.Add(document);
+        await repository.SaveChangesAsync(Ct);
+    }
+
+    private async Task<KnowledgeDocument?> GetDocumentAsync(Guid id)
+    {
+        await using var services = PostgresFixture.BuildServices(Database);
+        await using var scope = services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().GetAsync(id, Ct);
+    }
+
+    /// <summary>The API against the throwaway services, with a database and a Qdrant collection of this test's own.</summary>
     private ApiTestHost CreateApi(
         ITextEmbedder? embedder = null, string? qdrantUrl = null, Action<IServiceCollection>? configureServices = null) =>
         new(
-            postgres.ConnectionString,
+            Database,
             ScriptedChatModel.Replying(Stats, "x"),
             qdrant.Settings($"api_{Guid.NewGuid():N}", KeywordEmbedder.Dimensions, url: qdrantUrl),
             embedder,

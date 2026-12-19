@@ -15,12 +15,22 @@ namespace PrivateAI.IntegrationTests.Api;
 /// model is scripted and <see cref="KeywordEmbedder"/> stands in for the embedding model.
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
-public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFixture qdrant) : IClassFixture<QdrantFixture>
+public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFixture qdrant) : IClassFixture<QdrantFixture>, IAsyncLifetime
 {
     private static readonly GenerationStats Stats =
         new(promptTokens: 300, completionTokens: 8, duration: TimeSpan.FromSeconds(1));
 
+    /// <summary>This test's own database, so documents other tests left processing never reach its search results.</summary>
+    private string? _database;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private string Database =>
+        _database ?? throw new InvalidOperationException("PostgreSQL is not available; call SkipUnlessServicesRun first.");
+
+    public async ValueTask InitializeAsync() => _database = await postgres.CreateIsolatedDatabaseAsync(Ct);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Answer_from_the_documents_streams_its_sources_and_keeps_them_with_the_reply()
@@ -102,7 +112,7 @@ public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFi
     }
 
     private ApiTestHost CreateApi(ScriptedChatModel model, ITextEmbedder? embedder = null) =>
-        new(postgres.ConnectionString, model, qdrant.Settings($"chat_{Guid.NewGuid():N}", KeywordEmbedder.Dimensions), embedder);
+        new(Database, model, qdrant.Settings($"chat_{Guid.NewGuid():N}", KeywordEmbedder.Dimensions), embedder);
 
     /// <summary>Uploads text no other test uploads and waits until it can be searched.</summary>
     private static async Task<Guid> UploadReadyAsync(HttpClient client, string fileName, string text)
