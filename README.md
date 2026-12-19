@@ -14,6 +14,7 @@ Dokumen penting:
 - Rencana lengkap 6 phase: [PRIVATE_AI_PROJECT_PLAN.md](PRIVATE_AI_PROJECT_PLAN.md)
 - **Panduan belajar step-by-step: [steps/README.md](steps/README.md)** ← kalau ingin paham cara kerjanya, mulai dari sini
 - Referensi infrastruktur: [docs/infrastructure.md](docs/infrastructure.md)
+- **Cara kerja AI (pedoman): [docs/cara-kerja-ai.md](docs/cara-kerja-ai.md)**: dari chat, ke permintaan data, ke jawaban; plus kapan perlu menambah kode
 - Catatan keputusan arsitektur (ADR): [docs/adr/](docs/adr/)
 
 ## Status
@@ -345,6 +346,8 @@ Private-AI/
 ├── steps/                          panduan belajar step 01–24 (konsep, hands-on, eksperimen, troubleshooting)
 ├── docs/
 │   ├── adr/                        ADR 0001–0016: catatan keputusan arsitektur
+│   ├── cara-kerja-ai.md            cara kerja AI, versi ringkas (mulai dari sini)
+│   ├── cara-kerja-ai-teknis.md     cara kerja AI, detail teknis
 │   ├── infrastructure.md           referensi service, model, dan perintah
 │   └── phase-N-report.md           laporan akhir tiap phase
 ├── .config/dotnet-tools.json       tool .NET lokal (dotnet-ef)

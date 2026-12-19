@@ -85,13 +85,15 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
         await using var api = new ApiTestHost(
             postgres.ConnectionString,
             models.GetRequiredService<IChatModel>(),
-            qdrant.Settings($"rag_{Guid.NewGuid():N}", new QdrantOptions().VectorSize),
+            new Dictionary<string, string?>(qdrant.Settings($"rag_{Guid.NewGuid():N}", new QdrantOptions().VectorSize)
+                .Concat(QualityTestModel.Settings())),
             models.GetRequiredService<ITextEmbedder>());
         using var client = api.CreateClient();
         client.Timeout = TimeSpan.FromMinutes(5);
         await UploadHandbookAsync(client);
 
-        var report = new StringBuilder();
+        var report = new StringBuilder()
+            .AppendLine(CultureInfo.InvariantCulture, $"Model: {QualityTestModel.Name} ({QualityTestModel.Setup})");
         var failures = new List<string>();
         for (var round = 1; round <= Rounds; round++)
         {

@@ -293,4 +293,4 @@ Sisa ruang untuk riwayat hanya sekitar 100 token, dan system prompt saja sudah m
 | Swagger menampilkan semua event sekaligus | Normal, Swagger menunggu stream selesai. Pakai `curl -N` untuk live |
 | `/swagger` → 404 | Swagger hanya aktif di mode Development. `dotnet run` otomatis memakai Development (lihat `launchSettings.json`) |
 | API menolak start: `Connection string ... is missing` | Jalankan `scripts\set-api-secrets.ps1` (step 12) |
-| API menolak start: `DefaultModel ... must be one of AllowedModels` | Setting `Chat` di `appsettings.json` tidak konsisten. Perbaiki daftar modelnya |
+| API menolak start: `DefaultModel ... must be one of AllowedModels` | Setting `Chat` tidak konsisten. Sejak ADR-0017, daftar model ada di `appsettings.Development.json` (laptop) dan `appsettings.Production.json` (server), bukan di `appsettings.json`. Perbaiki daftar modelnya di sana |

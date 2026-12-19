@@ -15,7 +15,9 @@ var app = builder.Build();
 
 app.UseCallLog();
 
-app.MapGet("/api/employees", () => TypedResults.Ok(DummyHrData.Employees));
+// Filtered like /api/attendance; nik links an employee to their attendance.
+app.MapGet("/api/employees", (string? nik, string? nama, string? dept, string? kota, string? pendidikan) =>
+    TypedResults.Ok(new EmployeeQuery(nik, nama, dept, kota, pendidikan).Apply(DummyHrData.Employees).ToList()));
 
 app.MapGet("/api/attendance", (string? nik, string? nama, string? dept, string? from, string? to, string? status) =>
 {

@@ -174,6 +174,37 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         Assert.Null(model.LastRequest);
     }
 
+    [Fact]
+    public async Task With_useEmployees_only_the_employee_tools_are_offered()
+    {
+        postgres.SkipIfUnavailable();
+        var model = ScriptedChatModel.Replying(Stats, "Halo!");
+        await using var api = CreateApi(model, new FixedAttendanceSource([]));
+        using var client = api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo", useEmployees = true }, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["data_karyawan", "masa_kerja_karyawan", "ulang_tahun_karyawan", "bantuan_karyawan"], model.LastRequest!.Tools!.Select(tool => tool.Name));
+    }
+
+    [Fact]
+    public async Task Attendance_and_employees_together_are_rejected()
+    {
+        postgres.SkipIfUnavailable();
+        var model = ScriptedChatModel.Replying(Stats, "Tidak terpakai.");
+        await using var api = CreateApi(model, new FixedAttendanceSource([]));
+        using var client = api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/chat", new { message = "Karyawan?", useAttendance = true, useEmployees = true }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.True(problem.GetProperty("errors").TryGetProperty("useEmployees", out _));
+        Assert.Null(model.LastRequest);
+    }
+
     private static void AssertPieOfOnePresentAndOneSick(JsonElement chart)
     {
         Assert.Equal("pie", chart.GetProperty("kind").GetString());

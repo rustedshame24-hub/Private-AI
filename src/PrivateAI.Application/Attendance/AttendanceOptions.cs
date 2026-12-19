@@ -24,4 +24,11 @@ public sealed class AttendanceOptions
     /// </summary>
     [Range(1, 500)]
     public int MaxChartCategories { get; set; } = 40;
+
+    /// <summary>
+    /// Most employees listed for the model, with their details (about twice as long as an attendance line); more
+    /// are counted, and the model asks the user to name a department or an employee.
+    /// </summary>
+    [Range(1, 500)]
+    public int MaxEmployeesForModel { get; set; } = 20;
 }

@@ -8,9 +8,10 @@ namespace PrivateAI.API.Contracts;
 /// <param name="Message">What the user typed.</param>
 /// <param name="Model">Model to answer with; omit for the default (see GET /api/models).</param>
 /// <param name="UseKnowledge">Answer from the uploaded documents, citing them as [1], [2]; default false.</param>
-/// <param name="UseAttendance">Let the model look up attendance in the HR system; default false. Not with UseKnowledge.</param>
+/// <param name="UseAttendance">Let the model look up attendance in the HR system; default false.</param>
+/// <param name="UseEmployees">Let the model look up the employees in the HR system; default false. At most one of the three.</param>
 internal sealed record SendMessageRequest(
-    Guid? ConversationId, string? Message, string? Model, bool? UseKnowledge = null, bool? UseAttendance = null);
+    Guid? ConversationId, string? Message, string? Model, bool? UseKnowledge = null, bool? UseAttendance = null, bool? UseEmployees = null);
 
 /// <summary>First event of every reply stream ("conversation").</summary>
 internal sealed record ConversationStartedEvent(Guid ConversationId, string Title, Guid UserMessageId, string Model);

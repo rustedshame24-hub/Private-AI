@@ -47,7 +47,8 @@ internal static partial class ChatEndpoints
     {
         var outcome = await handler.StartAsync(
             new SendChatMessageCommand(
-                request.ConversationId, request.Message, request.Model, request.UseKnowledge ?? false, request.UseAttendance ?? false),
+                request.ConversationId, request.Message, request.Model, request.UseKnowledge ?? false, request.UseAttendance ?? false,
+                request.UseEmployees ?? false),
             cancellationToken);
 
         return outcome switch

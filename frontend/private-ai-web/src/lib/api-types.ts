@@ -87,10 +87,12 @@ export interface SendMessageRequest {
   conversationId?: string;
   message: string;
   model?: string;
-  /** Answer from the uploaded documents. Never together with useAttendance (the API answers 400). */
+  /** Answer from the uploaded documents. At most one of useKnowledge, useAttendance and useEmployees (the API answers 400). */
   useKnowledge?: boolean;
   /** Let the model look up attendance in the HR system. */
   useAttendance?: boolean;
+  /** Let the model look up employees in the HR system: their details and length of service. */
+  useEmployees?: boolean;
 }
 
 /**

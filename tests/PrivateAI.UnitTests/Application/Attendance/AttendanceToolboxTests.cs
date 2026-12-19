@@ -20,8 +20,9 @@ public sealed class AttendanceToolboxTests
     // --- What the model is offered ---
 
     [Fact]
-    public void Three_data_tools_and_a_help_tool_are_offered_the_data_tools_with_employee_department_and_a_date_range()
+    public void Three_attendance_tools_and_a_help_tool_are_offered_the_attendance_tools_with_a_date_range()
     {
+        // Employee data has its own answer source and tools (EmployeeToolbox), so this menu stays short.
         var tools = CreateToolbox().Tools;
 
         Assert.Equal(
@@ -63,6 +64,15 @@ public sealed class AttendanceToolboxTests
     }
 
     // --- cari_absensi ---
+
+    [Fact]
+    public async Task Words_of_the_request_given_as_the_employee_are_dropped_for_attendance_too()
+    {
+        await RunAsync(AttendanceToolbox.SearchToolName, ("karyawan", "data karyawan"), ("dari", "2026-12-01"), ("sampai", "2026-12-01"));
+
+        var lookup = Assert.Single(_hr.Lookups);
+        Assert.Null(lookup.EmployeeName);
+    }
 
     [Fact]
     public async Task Employee_with_digits_is_looked_up_by_employee_number()
@@ -846,8 +856,26 @@ public sealed class AttendanceToolboxTests
         var result = await RunAsync("hapus_absensi", ("dari", "2026-12-01"));
 
         Assert.False(result.Succeeded);
-        Assert.Contains("cari_absensi", result.Content, StringComparison.Ordinal);
+        Assert.Contains("Use cari_absensi, ringkasan_absensi, grafik_absensi or bantuan_absensi.", result.Content, StringComparison.Ordinal);
         Assert.Empty(_hr.Lookups);
+    }
+
+    [Fact]
+    public async Task An_employee_tool_is_unknown_here_so_the_two_answer_sources_do_not_mix()
+    {
+        var result = await RunAsync("data_karyawan");
+
+        Assert.False(result.Succeeded);
+        Assert.Empty(_hr.EmployeeLookups);
+    }
+
+    [Fact]
+    public void The_attendance_instructions_name_no_employee_tool()
+    {
+        var instructions = CreateToolbox().Instructions(December(18));
+
+        Assert.DoesNotContain("data_karyawan", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("masa_kerja_karyawan", instructions, StringComparison.Ordinal);
     }
 
     // --- HR system problems ---
@@ -910,6 +938,10 @@ public sealed class AttendanceToolboxTests
         Assert.Contains("pie chart of days per status (Hadir, Sakit, Cuti)", result.Content, StringComparison.Ordinal);
         Assert.Contains("bar chart per karyawan, per departemen or per tanggal", result.Content, StringComparison.Ordinal);
         Assert.Contains("clock-in and clock-out", result.Content, StringComparison.Ordinal);
+        // Employee data has its own answer source, so the help says where to ask for it instead of listing it.
+        Assert.Contains(
+            "Employee data (NIK, department, education, city, birth date and birthdays, age, join date, length of service, address) is asked with the answer source Karyawan.",
+            result.Content, StringComparison.Ordinal);
         // Measured: "A chart can also count one status only" was listed as "pie chart hari tidak hadir per karyawan".
         Assert.Contains("A pie per departemen and a bar chart can also count one status only", result.Content, StringComparison.Ordinal);
     }

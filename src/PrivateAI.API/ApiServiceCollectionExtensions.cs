@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Employees;
 
 namespace PrivateAI.API;
 
@@ -39,6 +40,7 @@ internal static class ApiServiceCollectionExtensions
 
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<AttendanceOptions>>().Value);
         services.AddScoped<AttendanceToolbox>();
+        services.AddScoped<EmployeeToolbox>();
 
         return services;
     }

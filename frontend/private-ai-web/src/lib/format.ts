@@ -84,14 +84,17 @@ const emptyValues = new Set([
   "employee",
   "semua karyawan",
   "semua departemen",
+  "semua kota",
+  "semua pendidikan",
 ]);
 
-// Lists what can be asked (AttendanceToolbox.HelpToolName); it reads no HR data, so it is not shown as a lookup.
-const HelpTool = "bantuan_absensi";
+// List what can be asked (AttendanceToolbox.HelpToolName, EmployeeToolbox.HelpToolName); they read no HR data, so
+// they are not shown as lookups.
+const HelpTools = new Set(["bantuan_absensi", "bantuan_karyawan"]);
 
 /** The tool calls that read the HR system, in order: what the "Data dari sistem HR" list shows. */
 export function hrLookups(toolCalls: ToolCallDto[]): ToolCallDto[] {
-  return toolCalls.filter((call) => call.name !== HelpTool);
+  return toolCalls.filter((call) => !HelpTools.has(call.name));
 }
 
 /**
@@ -108,12 +111,39 @@ export function describeToolCall(call: ToolCallDto): string {
   const given = value("karyawan");
   // The API ignores an employee that only repeats the department (AttendanceArguments.cs).
   const employee = given && department && given.toLowerCase() === department.toLowerCase() ? null : given;
-  const who = [employee, department && `dept. ${department}`].filter(Boolean).join(", ") || "semua karyawan";
+  const city = value("kota");
+  const level = value("pendidikan");
+  const age = value("umur");
+  const service = value("masa_kerja");
+  const named = [
+    employee,
+    department && `dept. ${department}`,
+    city && `kota ${city}`,
+    level && `pendidikan ${level}`,
+    age && `umur ${age}`,
+    service && `masa kerja ${service}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
   const from = value("dari");
   const to = value("sampai");
   // One date alone means that single day, as in the API.
   const first = from ?? to;
   const when = first === null ? null : formatRange(first, to ?? first);
+
+  if (call.name === "data_karyawan" || call.name === "masa_kerja_karyawan") {
+    // Employees, not attendance: no dates, and the count is of employees, not records.
+    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ditemukan" : `${whole.format(call.recordCount)} orang`;
+    const topic = call.name === "data_karyawan" ? "Data" : "Masa kerja";
+    return `${named ? `${topic} karyawan ${named}` : `${topic} semua karyawan`}: ${found}`;
+  }
+  if (call.name === "ulang_tahun_karyawan") {
+    // Without dates the API looks at today; the count is of birthdays found.
+    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada" : `${whole.format(call.recordCount)} orang`;
+    return `Ulang tahun ${named ? `karyawan ${named}` : "semua karyawan"}, ${when ?? "hari ini"}: ${found}`;
+  }
+
+  const who = named || "semua karyawan";
   const result = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada catatan" : `${whole.format(call.recordCount)} catatan`;
 
   return `${toolLabels[call.name] ?? call.name} ${[who, when].filter(Boolean).join(", ")}: ${result}`;

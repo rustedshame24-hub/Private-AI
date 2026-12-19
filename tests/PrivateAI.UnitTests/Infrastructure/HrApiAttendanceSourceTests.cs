@@ -176,6 +176,84 @@ public sealed class HrApiAttendanceSourceTests
         Assert.Equal(AttendanceSourceError.Failed, error.Error);
     }
 
+    // --- Employees (linked to attendance by nik) ---
+
+    [Fact]
+    public async Task Employees_are_asked_for_with_their_filters_escaped()
+    {
+        var handler = Replying("[]");
+
+        await CreateSource(handler).FindEmployeesAsync(new EmployeeLookup("K-002", "Siti & Co", "Quality Control"), Ct);
+
+        Assert.Equal(new Uri(HrUrl, "api/employees?nik=K-002&nama=Siti%20%26%20Co&dept=Quality%20Control"), Assert.Single(handler.Requests).Uri);
+    }
+
+    [Fact]
+    public async Task City_and_education_level_are_sent_as_kota_and_pendidikan()
+    {
+        var handler = Replying("[]");
+
+        await CreateSource(handler).FindEmployeesAsync(new EmployeeLookup(null, null, null, "Bekasi", "S1"), Ct);
+
+        Assert.Equal(new Uri(HrUrl, "api/employees?kota=Bekasi&pendidikan=S1"), Assert.Single(handler.Requests).Uri);
+    }
+
+    [Fact]
+    public async Task Without_filters_every_employee_is_asked_for()
+    {
+        var handler = Replying("[]");
+
+        await CreateSource(handler).FindEmployeesAsync(new EmployeeLookup(null, null, null), Ct);
+
+        Assert.Equal(new Uri(HrUrl, "api/employees"), Assert.Single(handler.Requests).Uri);
+    }
+
+    [Fact]
+    public async Task Employees_are_read_from_the_hr_json_in_employee_number_order()
+    {
+        var handler = Replying("""
+            [
+              {"nik":"K-005","nama":"Agus Setiawan","dept":"Gudang","pendidikan":"SMK","lulusan":"SMK Teknik Mesin, SMKN 1 Cikarang","kota":"Cikarang","tglLahir":"1972-09-30","tglMasuk":"2015-05-18","alamat":"Jl. Flamboyan Gg. 3 No. 2, Cikarang"},
+              {"nik":"K-002","nama":"Siti Aminah","dept":"Produksi","lulusan":null,"tglMasuk":null,"alamat":null}
+            ]
+            """);
+
+        var employees = await CreateSource(handler).FindEmployeesAsync(new EmployeeLookup(null, null, null), Ct);
+
+        // An HR system without the newer fields (pendidikan, kota, tglLahir) still works: they are simply not recorded.
+        Employee[] expected =
+        [
+            new("K-002", "Siti Aminah", "Produksi", null, null, null),
+            new("K-005", "Agus Setiawan", "Gudang", "SMK Teknik Mesin, SMKN 1 Cikarang", new DateOnly(2015, 5, 18), "Jl. Flamboyan Gg. 3 No. 2, Cikarang",
+                new DateOnly(1972, 9, 30), "Cikarang", "SMK"),
+        ];
+        Assert.Equal(expected, employees);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{}")]
+    [InlineData("[null]")]
+    [InlineData("""[{"nama":"Budi Santoso","dept":"Produksi"}]""")]
+    [InlineData("""[{"nik":"K-001","nama":"Budi Santoso","dept":"Produksi","tglMasuk":"05-03-2018"}]""")]
+    [InlineData("""[{"nik":"K-001","nama":"Budi Santoso","dept":"Produksi","tglLahir":"19-12-1988"}]""")]
+    public async Task An_answer_that_is_not_an_employee_list_is_failed(string body)
+    {
+        var error = await Assert.ThrowsAsync<AttendanceSourceException>(
+            () => CreateSource(Replying(body)).FindEmployeesAsync(new EmployeeLookup(null, null, null), Ct));
+
+        Assert.Equal(AttendanceSourceError.Failed, error.Error);
+    }
+
+    [Fact]
+    public async Task An_unreachable_hr_api_is_unavailable_for_employees_too()
+    {
+        var error = await Assert.ThrowsAsync<AttendanceSourceException>(
+            () => CreateSource(FakeHttpMessageHandler.Throwing(new HttpRequestException("refused"))).FindEmployeesAsync(new EmployeeLookup(null, null, null), Ct));
+
+        Assert.Equal(AttendanceSourceError.Unavailable, error.Error);
+    }
+
     // --- Helpers ---
 
     private const string Empty = """{"total":0,"records":[]}""";

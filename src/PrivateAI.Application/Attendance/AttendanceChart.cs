@@ -140,16 +140,10 @@ internal sealed record ChartRequest(ChartGrouping Grouping, ChartKind Kind, bool
             grouping = known;
         }
 
-        ChartKind? kind = null;
-        if (Read(arguments, KindArgument, prefix: null, suffix: " chart") is { } kindText)
+        var kind = ReadKind(arguments, out error);
+        if (error is not null)
         {
-            if (!Kinds.TryGetValue(kindText, out var known))
-            {
-                error = $"'{KindArgument}' must be one of {KindChoices} (got '{kindText}').";
-                return null;
-            }
-
-            kind = known;
+            return null;
         }
 
         StatusFilter? status = null;
@@ -183,6 +177,27 @@ internal sealed record ChartRequest(ChartGrouping Grouping, ChartKind Kind, bool
         StatusLeadWords.FirstOrDefault(word => status.StartsWith(word, StringComparison.OrdinalIgnoreCase)) is { } word
             ? status[word.Length..].Trim()
             : status;
+
+    /// <summary>
+    /// The chart type in jenis ("pie", "batang", "bar chart", ...), also for charts of other data than attendance;
+    /// null when left out, with <paramref name="error"/> set when it is no chart type.
+    /// </summary>
+    public static ChartKind? ReadKind(IReadOnlyDictionary<string, string> arguments, out string? error)
+    {
+        error = null;
+        if (Read(arguments, KindArgument, prefix: null, suffix: " chart") is not { } kindText)
+        {
+            return null;
+        }
+
+        if (Kinds.TryGetValue(kindText, out var kind))
+        {
+            return kind;
+        }
+
+        error = $"'{KindArgument}' must be one of {KindChoices} (got '{kindText}').";
+        return null;
+    }
 
     /// <summary>The trimmed value without the given prefix or suffix; null when left out or a placeholder.</summary>
     private static string? Read(IReadOnlyDictionary<string, string> arguments, string name, string? prefix, string? suffix)
@@ -223,7 +238,7 @@ internal static class AttendanceChart
     /// apart from their neighbours, also for color blindness, including the sixth next to the first where a pie
     /// closes; the gray of the shared slice only passes after the sixth (chart.ts, validated with the dataviz skill).
     /// </summary>
-    private const int MaxPieSlices = 6;
+    public const int MaxPieSlices = 6;
 
     private static readonly (AttendanceStatus Status, string Label)[] Statuses =
     [

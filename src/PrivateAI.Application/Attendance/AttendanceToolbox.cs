@@ -6,7 +6,9 @@ namespace PrivateAI.Application.Attendance;
 /// <summary>
 /// The attendance tools offered to the model when the user turns on "Data absensi": find records
 /// (<see cref="SearchToolName"/>), count them per employee (<see cref="SummaryToolName"/>) and draw a chart of
-/// them for the user (<see cref="ChartToolName"/>). These ask the HR system through <see cref="IAttendanceSource"/>;
+/// them for the user (<see cref="ChartToolName"/>). Employee data has its own tools and answer source
+/// (<see cref="Employees.EmployeeToolbox"/>), so the model chooses from a short list. These ask the HR system through
+/// <see cref="IAttendanceSource"/>;
 /// the model never writes a query itself, and the code does every count. A fourth, <see cref="HelpToolName"/>, only
 /// lists what can be asked: with tools offered, llama3.1:8b calls one even for "ada pilihan chart apa aja?" (measured),
 /// so that question gets a tool too.
@@ -25,28 +27,14 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
         - Counts per employee over a period: days present, late, without clock-out, sick and on leave.
         - Charts, drawn by the application from the HR data: a pie chart of days per status (Hadir, Sakit, Cuti) or of days per departemen, or a bar chart per karyawan, per departemen or per tanggal. A pie per departemen and a bar chart can also count one status only: hadir, sakit, cuti or tidak hadir (Sakit and Cuti).
         - Questions need a date or a period, for example "buatkan pie chart status absensi bulan ini", "grafik batang absensi per departemen minggu lalu" or "pie hari tidak hadir per departemen bulan lalu".
+        - Employee data (NIK, department, education, city, birth date and birthdays, age, join date, length of service, address) is asked with the answer source Karyawan.
         """;
 
-    // Room per listed record or chart line (about 70 characters) and for the lines around them.
+    // Room per listed record or chart line (about 70 characters).
     private const int TokensPerRecordLine = 30;
-    private const int ResultFrameTokens = 100;
-
-    // JSON schema wrapping the tool definitions when the model server sends them to the model.
-    private const int DefinitionFrameTokens = 120;
 
     private static readonly IReadOnlyList<ChatToolParameter> Parameters =
-    [
-        // No sample values here: a small model copies them into lookups about everyone (measured).
-        new(AttendanceArguments.Employee,
-            "Employee number (nik) or name, exactly as the user wrote it, keeping leading zeros. " +
-            "Leave it out when the user did not name an employee.",
-            Required: false),
-        new(AttendanceArguments.Department,
-            "Department name as the user wrote it. Leave it out when the user did not name a department.",
-            Required: false),
-        new(AttendanceArguments.From, "First day, written as yyyy-MM-dd.", Required: true),
-        new(AttendanceArguments.To, "Last day, written as yyyy-MM-dd. For a single day use the same date as dari.", Required: true),
-    ];
+        [HrToolParts.Employee, HrToolParts.Department, HrToolParts.From, HrToolParts.To];
 
     private static readonly IReadOnlyList<ChatTool> AttendanceTools =
     [
@@ -82,11 +70,9 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
     public IReadOnlyList<ChatTool> Tools => AttendanceTools;
 
     public int ReservedTokens =>
-        ChatContext.EstimateTokens(string.Concat(AttendanceTools.Select(tool =>
-            tool.Name + tool.Description + string.Concat(tool.Parameters.Select(parameter => parameter.Name + parameter.Description)))))
-        + DefinitionFrameTokens
-        + (Math.Max(options.MaxRecordsForModel, options.MaxChartCategories) * TokensPerRecordLine)
-        + ResultFrameTokens;
+        HrToolParts.DefinitionTokens(AttendanceTools)
+        + Math.Max(options.MaxRecordsForModel, options.MaxChartCategories) * TokensPerRecordLine
+        + HrToolParts.ResultFrameTokens;
 
     /// <summary>
     /// The rules, plus examples whose dates are worked out from today: a small model copies examples far more
@@ -125,14 +111,7 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
     {
         ArgumentNullException.ThrowIfNull(results);
 
-        // Said here and not in the chart's data: the model is told to ignore instructions inside the data, and
-        // measured, it then replied "Tidak dapat menampilkan grafik" and worked out its own (wrong) percentages.
-        var chartRule = results.Any(result => result.Chart is not null)
-            ? "\n- A chart of this data was already drawn by the application and is shown to the user with your answer: never say that you cannot show a chart, and do not draw it. " +
-              "Start with a sentence such as \"Grafik di atas menunjukkan ...\" (in the user's language) and describe in one to three sentences what stands out, " +
-              "using only the numbers and percentages in the data; do not calculate other numbers or percentages, " +
-              "and call the counts what the data says they count (days or employees)."
-            : string.Empty;
+        var chartRule = HrToolParts.ChartRule(results);
 
         // Only when it happened: measured, under a pie drawn as asked the model copied the example sentence (2 of 2).
         var splitRule = results.Any(result => result.Content.Contains(AttendanceChart.PieSplitByStatusNote, StringComparison.Ordinal))
@@ -239,7 +218,7 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
         }
     }
 
-    private static ChatToolResult Failed(string message) => new(message, Succeeded: false, RecordCount: 0);
+    private static ChatToolResult Failed(string message) => HrToolParts.Failed(message);
 
     /// <summary>Builds the tool's result from the records found; a chart split per department ignores an unknown dept.</summary>
     private sealed record ToolAnswer(Func<IReadOnlyList<AttendanceRecord>, AttendanceLookup, ChatToolResult> Build, bool SplitsByDepartment = false);

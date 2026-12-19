@@ -1,5 +1,6 @@
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.UnitTests.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
@@ -181,6 +182,34 @@ public sealed class SendChatMessageHandlerTests
         Assert.Equal(4096, model.LastRequest!.ContextWindowTokens);
     }
 
+    [Theory]
+    [InlineData(DefaultModel, false)]
+    [InlineData(FastModel, null)]
+    public async Task Thinking_is_turned_off_for_the_models_the_settings_name(string chosenModel, bool? think)
+    {
+        var model = ScriptedChatModel.Replying(ReplyStats, "Halo!");
+
+        var outcome = await CreateHandler(model, modelsWithThinkingOff: [DefaultModel])
+            .StartAsync(new SendChatMessageCommand(null, "Halo", chosenModel), Ct);
+        await CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply);
+
+        Assert.Equal(think, model.LastRequest!.Think);
+    }
+
+    [Theory]
+    [InlineData(0.2)]
+    [InlineData(null)]
+    public async Task The_temperature_in_the_settings_is_sent_to_the_model(double? temperature)
+    {
+        var model = ScriptedChatModel.Replying(ReplyStats, "Halo!");
+
+        var outcome = await CreateHandler(model, temperature: temperature)
+            .StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+        await CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply);
+
+        Assert.Equal(temperature, model.LastRequest!.Temperature);
+    }
+
     // --- Chat comes first (indexing waits while a reply is written) ---
 
     [Fact]
@@ -228,7 +257,7 @@ public sealed class SendChatMessageHandlerTests
         Assert.True(_chatActivity.IsIdle);
     }
 
-    private SendChatMessageHandler CreateHandler(ScriptedChatModel model) =>
+    private SendChatMessageHandler CreateHandler(ScriptedChatModel model, IList<string>? modelsWithThinkingOff = null, double? temperature = null) =>
         new(
             _repository,
             model,
@@ -236,10 +265,13 @@ public sealed class SendChatMessageHandlerTests
             new SearchKnowledgeHandler(
                 new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
             new AttendanceToolbox(new FakeAttendanceSource(), new AttendanceOptions()),
+            new EmployeeToolbox(new FakeAttendanceSource(), new AttendanceOptions(), _clock),
             new ChatOptions
             {
                 DefaultModel = DefaultModel,
                 AllowedModels = [DefaultModel, FastModel],
+                ModelsWithThinkingOff = modelsWithThinkingOff ?? [],
+                Temperature = temperature,
                 SystemPrompt = SystemPrompt,
                 ContextWindowTokens = 4096,
                 ReplyTokenReserve = 1024,

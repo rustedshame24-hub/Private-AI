@@ -1,5 +1,6 @@
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Conversations;
+using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
 
@@ -15,6 +16,7 @@ public sealed class SendChatMessageHandler(
     ChatActivity chatActivity,
     SearchKnowledgeHandler knowledgeSearch,
     AttendanceToolbox attendanceTools,
+    EmployeeToolbox employeeTools,
     ChatOptions options,
     KnowledgeOptions knowledgeOptions,
     TimeProvider timeProvider)
@@ -61,8 +63,8 @@ public sealed class SendChatMessageHandler(
         // Saved before asking the model, so the question survives even when the model fails.
         await repository.SaveChangesAsync(cancellationToken);
 
-        var tools = command.UseAttendance
-            ? new ToolUse(attendanceTools, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
+        var tools = ToolboxFor(command) is { } toolbox
+            ? new ToolUse(toolbox, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
             : null;
         var systemPrompt = knowledge?.SystemPrompt ?? tools?.ChoosingPrompt ?? options.SystemPrompt;
         var historyBudget = options.HistoryTokenBudget - (tools?.Toolbox.ReservedTokens ?? 0);
@@ -70,7 +72,9 @@ public sealed class SendChatMessageHandler(
             model,
             ChatContext.Build(systemPrompt, conversation.Messages, historyBudget),
             options.ContextWindowTokens,
-            tools?.Toolbox.Tools);
+            tools?.Toolbox.Tools,
+            options.ThinkFor(model),
+            options.Temperature);
         return new ReplyStarted(new PendingReply(
             conversation, request, chatModel, repository, chatActivity, timeProvider, knowledge?.Sources, tools));
     }
@@ -98,6 +102,12 @@ public sealed class SendChatMessageHandler(
         return results.Count > 0 && prompt.Sources.Count == 0 ? null : prompt;
     }
 
+    /// <summary>The tools of the answer source the user picked; <c>null</c> for plain chat and documents.</summary>
+    private IChatToolbox? ToolboxFor(SendChatMessageCommand command) =>
+        command.UseAttendance ? attendanceTools
+        : command.UseEmployees ? employeeTools
+        : null;
+
     private InvalidChatInput? Validate(SendChatMessageCommand command, out string model)
     {
         model = string.IsNullOrWhiteSpace(command.Model) ? options.DefaultModel : command.Model;
@@ -112,10 +122,11 @@ public sealed class SendChatMessageHandler(
             return new InvalidChatInput("message", $"Message must be at most {options.MaxMessageLength} characters.");
         }
 
-        if (command.UseKnowledge && command.UseAttendance)
+        if (new[] { command.UseKnowledge, command.UseAttendance, command.UseEmployees }.Count(used => used) > 1)
         {
             return new InvalidChatInput(
-                "useAttendance", "Choose either useKnowledge (documents) or useAttendance (attendance data), not both.");
+                command.UseEmployees ? "useEmployees" : "useAttendance",
+                "Choose one answer source: useKnowledge (documents), useAttendance (attendance data) or useEmployees (employee data).");
         }
 
         if (!options.AllowedModels.Contains(model, StringComparer.Ordinal))

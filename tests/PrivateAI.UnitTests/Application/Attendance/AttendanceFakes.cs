@@ -9,6 +9,10 @@ internal sealed class FakeAttendanceSource : IAttendanceSource
 
     public List<AttendanceRecord> Records { get; } = [];
 
+    public List<EmployeeLookup> EmployeeLookups { get; } = [];
+
+    public List<Employee> Employees { get; } = [];
+
     public Exception? Failure { get; set; }
 
     public Task<IReadOnlyList<AttendanceRecord>> FindAsync(AttendanceLookup lookup, CancellationToken cancellationToken)
@@ -30,6 +34,43 @@ internal sealed class FakeAttendanceSource : IAttendanceSource
         ];
         return Task.FromResult(found);
     }
+
+    /// <summary>Matched like attendance: number, department, city and education level exactly, part of the name ignoring case.</summary>
+    public Task<IReadOnlyList<Employee>> FindEmployeesAsync(EmployeeLookup lookup, CancellationToken cancellationToken)
+    {
+        EmployeeLookups.Add(lookup);
+        if (Failure is not null)
+        {
+            return Task.FromException<IReadOnlyList<Employee>>(Failure);
+        }
+
+        IReadOnlyList<Employee> found =
+        [
+            .. Employees.Where(employee =>
+                (lookup.EmployeeNumber is null || employee.EmployeeNumber == lookup.EmployeeNumber)
+                && (lookup.EmployeeName is null || employee.Name.Contains(lookup.EmployeeName, StringComparison.OrdinalIgnoreCase))
+                && (lookup.Department is null || employee.Department == lookup.Department)
+                && (lookup.City is null || employee.City == lookup.City)
+                && (lookup.EducationLevel is null || employee.EducationLevel == lookup.EducationLevel)),
+        ];
+        return Task.FromResult(found);
+    }
+}
+
+/// <summary>Fictional employees, as in the dummy HR system.</summary>
+internal static class Employees
+{
+    public static readonly Employee Budi = new(
+        "K-001", "Budi Santoso", "Produksi", "S1 Teknik Industri, Universitas Diponegoro", new DateOnly(2018, 3, 5), "Jl. Kenanga No. 14, Bekasi",
+        new DateOnly(1988, 12, 19), "Bekasi", "S1");
+
+    public static readonly Employee Siti = new(
+        "K-002", "Siti Aminah", "Produksi", "D3 Teknik Kimia, Politeknik Negeri Bandung", new DateOnly(2020, 7, 13), "Jl. Melati Raya No. 8, Cikarang",
+        new DateOnly(1995, 7, 3), "Cikarang", "D3");
+
+    public static readonly Employee Agus = new(
+        "K-005", "Agus Setiawan", "Gudang", "SMK Teknik Mesin, SMKN 1 Cikarang", new DateOnly(2015, 5, 18), "Jl. Flamboyan Gg. 3 No. 2, Cikarang",
+        new DateOnly(1972, 9, 30), "Cikarang", "SMK");
 }
 
 internal static class People

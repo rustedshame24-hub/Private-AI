@@ -27,6 +27,14 @@ internal sealed class ApiTestHost(
     /// <summary>Nothing listens here, so tests that do not set up Qdrant can never reach the real one.</summary>
     public const string NoQdrantUrl = "http://127.0.0.1:1/";
 
+    /// <summary>
+    /// The laptop's models. "Testing" reads appsettings.json only, which names no models: they are listed per
+    /// environment (appsettings.Development.json on the laptop, appsettings.Production.json on the server).
+    /// </summary>
+    public const string DefaultModel = "llama3.1:8b-instruct-q4_K_M";
+
+    public const string FastModel = "llama3.2:3b-instruct-q4_K_M";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // "Testing", not "Development": user-secrets, which hold the real database password and Qdrant key,
@@ -35,6 +43,9 @@ internal sealed class ApiTestHost(
         builder.UseSetting("ConnectionStrings:ChatDb", connectionString);
         builder.UseSetting("Qdrant:Url", NoQdrantUrl);
         builder.UseSetting("Qdrant:ApiKey", "test-key-for-a-qdrant-that-is-not-there");
+        builder.UseSetting("Chat:DefaultModel", DefaultModel);
+        builder.UseSetting("Chat:AllowedModels:0", DefaultModel);
+        builder.UseSetting("Chat:AllowedModels:1", FastModel);
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {
             builder.UseSetting(key, value);

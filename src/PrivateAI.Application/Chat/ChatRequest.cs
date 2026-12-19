@@ -7,7 +7,12 @@ namespace PrivateAI.Application.Chat;
 public sealed record ChatRequest
 {
     public ChatRequest(
-        string model, IReadOnlyList<ChatTurn> messages, int? contextWindowTokens = null, IReadOnlyList<ChatTool>? tools = null)
+        string model,
+        IReadOnlyList<ChatTurn> messages,
+        int? contextWindowTokens = null,
+        IReadOnlyList<ChatTool>? tools = null,
+        bool? think = null,
+        double? temperature = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentNullException.ThrowIfNull(messages);
@@ -21,10 +26,17 @@ public sealed record ChatRequest
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tokens, nameof(contextWindowTokens));
         }
 
+        if (temperature is { } degree)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(degree, nameof(temperature));
+        }
+
         Model = model;
         Messages = messages;
         ContextWindowTokens = contextWindowTokens;
         Tools = tools;
+        Think = think;
+        Temperature = temperature;
     }
 
     /// <summary>Tools the model may ask for in this reply; <c>null</c> when none are offered.</summary>
@@ -32,7 +44,7 @@ public sealed record ChatRequest
 
     /// <summary>The same request with other messages (the answer round after tools ran), offering <paramref name="tools"/>.</summary>
     internal ChatRequest Continue(IReadOnlyList<ChatTurn> messages, IReadOnlyList<ChatTool>? tools) =>
-        new(Model, messages, ContextWindowTokens, tools);
+        new(Model, messages, ContextWindowTokens, tools, Think, Temperature);
 
     /// <summary>Model name as known by the model server, for example "llama3.1:8b-instruct-q4_K_M".</summary>
     public string Model { get; }
@@ -45,4 +57,13 @@ public sealed record ChatRequest
     /// <c>null</c> to use the model server's own setting.
     /// </summary>
     public int? ContextWindowTokens { get; }
+
+    /// <summary>
+    /// Whether a model that can think (Qwen3) thinks before answering; <c>null</c> leaves it to the model server.
+    /// The thinking itself is never part of the reply.
+    /// </summary>
+    public bool? Think { get; }
+
+    /// <summary>How freely the model picks its words (0 = always the likeliest); <c>null</c> keeps the model's own.</summary>
+    public double? Temperature { get; }
 }

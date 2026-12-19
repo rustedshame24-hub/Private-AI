@@ -26,4 +26,11 @@ public sealed class ChatRequestTests
         Assert.Throws<ArgumentOutOfRangeException>(
             () => new ChatRequest("llama3.2:3b-instruct-q4_K_M", [new ChatTurn(ChatRole.User, "Halo")], tokens));
     }
+
+    [Fact]
+    public void Temperature_must_not_be_negative_when_given()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ChatRequest("llama3.2:3b-instruct-q4_K_M", [new ChatTurn(ChatRole.User, "Halo")], temperature: -0.1));
+    }
 }

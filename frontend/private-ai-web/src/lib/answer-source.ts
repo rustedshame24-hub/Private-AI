@@ -1,10 +1,11 @@
 import type { KnowledgeDocumentDto, SendMessageRequest } from "./api-types.ts";
 
 /**
- * Where the reply gets its facts: the model alone, the uploaded documents, or the HR system's attendance data.
- * Exactly one at a time, because the API refuses documents and attendance together.
+ * Where the reply gets its facts: the model alone, the uploaded documents, or the HR system's attendance or employee
+ * data. Exactly one at a time, because the API refuses two together: attendance and employees each have their own
+ * tools, so their questions never mix.
  */
-export type AnswerSource = "chat" | "documents" | "attendance";
+export type AnswerSource = "chat" | "documents" | "attendance" | "employees";
 
 export const AnswerSources: { value: AnswerSource; label: string; description: string }[] = [
   { value: "chat", label: "Biasa", description: "Jawaban dari model saja, tanpa data tambahan." },
@@ -13,12 +14,20 @@ export const AnswerSources: { value: AnswerSource; label: string; description: s
     value: "attendance",
     label: "Absensi",
     description:
-      "Model mengambil data absensi dari sistem HR. Bisa juga grafik: pie per status atau departemen, atau batang per karyawan, departemen, atau tanggal.",
+      "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, atau batang per karyawan, departemen, atau tanggal.",
+  },
+  {
+    value: "employees",
+    label: "Karyawan",
+    description:
+      "Model mengambil data karyawan dari sistem HR: NIK, departemen, pendidikan, kota, umur, masa kerja, alamat, dan siapa yang ulang tahun. Jumlah per masa kerja bisa juga grafik pie atau batang.",
   },
 ];
 
-/** The request flag for the choice: none, useKnowledge or useAttendance (never both). */
-export function requestFlags(source: AnswerSource): Pick<SendMessageRequest, "useKnowledge" | "useAttendance"> {
+/** The request flag for the choice: none, useKnowledge, useAttendance or useEmployees (never two). */
+export function requestFlags(
+  source: AnswerSource,
+): Pick<SendMessageRequest, "useKnowledge" | "useAttendance" | "useEmployees"> {
   switch (source) {
     case "chat":
       return {};
@@ -26,10 +35,12 @@ export function requestFlags(source: AnswerSource): Pick<SendMessageRequest, "us
       return { useKnowledge: true };
     case "attendance":
       return { useAttendance: true };
+    case "employees":
+      return { useEmployees: true };
   }
 }
 
-/** Documents when at least one is ready to search; otherwise plain chat. Attendance is always chosen by hand. */
+/** Documents when at least one is ready to search; otherwise plain chat. HR data is always chosen by hand. */
 export function defaultAnswerSource(documents: KnowledgeDocumentDto[] | null): AnswerSource {
   return documents?.some((document) => document.status === "ready") ? "documents" : "chat";
 }
@@ -43,5 +54,7 @@ export function waitingText(source: AnswerSource): string {
       return "Mencari bagian dokumen yang relevan, lalu menunggu jawaban…";
     case "attendance":
       return "Model menentukan data absensi yang perlu diambil dari sistem HR…";
+    case "employees":
+      return "Model menentukan data karyawan yang perlu diambil dari sistem HR…";
   }
 }

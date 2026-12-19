@@ -17,6 +17,9 @@ public sealed class OllamaChatModelIntegrationTests
     private const string FastModel = "llama3.2:3b-instruct-q4_K_M";
     private const string OllamaUrl = "http://127.0.0.1:11434/";
 
+    // A model that thinks before answering unless told not to (ollama show: capabilities "thinking").
+    private const string Qwen3 = "qwen3:8b";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -73,6 +76,64 @@ public sealed class OllamaChatModelIntegrationTests
 
         TestContext.Current.TestOutputHelper?.WriteLine(error.Message);
         Assert.Equal(ChatModelError.ModelNotFound, error.Error);
+    }
+
+    [Fact]
+    public async Task Real_ollama_accepts_thinking_turned_off_for_a_model_that_cannot_think()
+    {
+        // Only Qwen3 is listed in ModelsWithThinkingOff, but a model that cannot think must not fail on think=false.
+        await SkipUnlessOllamaIsRunningAsync();
+        using var services = BuildServices();
+        var request = new ChatRequest(FastModel, [new ChatTurn(ChatRole.User, "Jawab satu kata: ibu kota Indonesia?")], think: false);
+
+        var (reply, _) = await AskAsync(services.GetRequiredService<IChatModel>(), request);
+
+        Assert.False(string.IsNullOrWhiteSpace(reply));
+    }
+
+    /// <summary>
+    /// Explicit: loads qwen3:8b (6 GB), which pushes the laptop's llama3.1:8b out of the GPU. Run with
+    /// <c>-explicit only</c> after <c>ollama pull qwen3:8b</c>.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public async Task Real_qwen3_answers_straight_away_with_thinking_off()
+    {
+        await SkipUnlessOllamaIsRunningAsync();
+        using var services = BuildServices();
+        var model = services.GetRequiredService<IChatModel>();
+        ChatTurn[] question = [new ChatTurn(ChatRole.User, "Jawab satu kata: ibu kota Indonesia?")];
+
+        var (off, offStats) = await AskAsync(model, new ChatRequest(Qwen3, question, contextWindowTokens: 4096, think: false));
+        var (on, onStats) = await AskAsync(model, new ChatRequest(Qwen3, question, contextWindowTokens: 4096, think: true));
+
+        var output = TestContext.Current.TestOutputHelper;
+        output?.WriteLine($"think=false: {offStats.CompletionTokens} tokens, {offStats.TokensPerSecond:F1} tokens/s: {off}");
+        output?.WriteLine($"think=true:  {onStats.CompletionTokens} tokens, {onStats.TokensPerSecond:F1} tokens/s: {on}");
+        Assert.Contains("Jakarta", off, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Jakarta", on, StringComparison.OrdinalIgnoreCase);
+        // The thinking is never part of the reply, and with it off the model writes only the answer.
+        Assert.DoesNotContain("<think>", off, StringComparison.Ordinal);
+        Assert.DoesNotContain("<think>", on, StringComparison.Ordinal);
+        Assert.True(offStats.CompletionTokens < onStats.CompletionTokens, "Thinking off should write fewer tokens than thinking on.");
+    }
+
+    private static async Task<(string Reply, GenerationStats Stats)> AskAsync(IChatModel model, ChatRequest request)
+    {
+        var reply = new StringBuilder();
+        GenerationStats? stats = null;
+        await foreach (var update in model.StreamReplyAsync(request, Ct))
+        {
+            if (update is ChatTextDelta delta)
+            {
+                reply.Append(delta.Text);
+            }
+            else if (update is ChatCompleted completed)
+            {
+                stats = completed.Stats;
+            }
+        }
+
+        return (reply.ToString(), stats ?? throw new InvalidOperationException("The reply ended without stats."));
     }
 
     private static ServiceProvider BuildServices()

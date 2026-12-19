@@ -1,8 +1,10 @@
 namespace MockHrApi;
 
 /// <summary>
-/// Fictional HR data kept in memory: six employees in three departments over the working days of
-/// 1-18 December 2026. Most days are ordinary (in 07:40-07:59, out 17:00-17:15); the exceptions below
+/// Fictional HR data kept in memory: six employees in three departments (with their education, city, birth date,
+/// join date and address, all made up) over the working days of 1-18 December 2026. Three birthdays fall in December
+/// (Dewi on the 18th, Budi on the 19th, Rina on the 27th), so "who has a birthday today?" has an answer, and Agus is
+/// the one employee over 50. Most days are ordinary (in 07:40-07:59, out 17:00-17:15); the exceptions below
 /// give the AI something to find. Any resemblance to real people is accidental.
 /// </summary>
 internal static class DummyHrData
@@ -16,12 +18,12 @@ internal static class DummyHrData
 
     public static IReadOnlyList<Employee> Employees { get; } =
     [
-        new("K-001", "Budi Santoso", "Produksi"),
-        new("K-002", "Siti Aminah", "Produksi"),
-        new("K-003", "Andi Wijaya", "Quality Control"),
-        new("K-004", "Dewi Kartika", "Quality Control"),
-        new("K-005", "Agus Setiawan", "Gudang"),
-        new("K-006", "Rina Marlina", "Gudang"),
+        new("K-001", "Budi Santoso", "Produksi", "S1", "S1 Teknik Industri, Universitas Diponegoro", "Bekasi", new(1988, 12, 19), new(2018, 3, 5), "Jl. Kenanga No. 14, Bekasi"),
+        new("K-002", "Siti Aminah", "Produksi", "D3", "D3 Teknik Kimia, Politeknik Negeri Bandung", "Cikarang", new(1995, 7, 3), new(2020, 7, 13), "Jl. Melati Raya No. 8, Cikarang"),
+        new("K-003", "Andi Wijaya", "Quality Control", "S1", "S1 Kimia, Institut Teknologi Bandung", "Bekasi", new(1979, 1, 25), new(2016, 1, 11), "Perum Griya Asri Blok C2 No. 5, Bekasi"),
+        new("K-004", "Dewi Kartika", "Quality Control", "S1", "S1 Teknologi Pangan, Institut Pertanian Bogor", "Karawang", new(1996, 12, 18), new(2021, 9, 1), "Jl. Anggrek No. 21, Karawang"),
+        new("K-005", "Agus Setiawan", "Gudang", "SMK", "SMK Teknik Mesin, SMKN 1 Cikarang", "Cikarang", new(1972, 9, 30), new(2015, 5, 18), "Jl. Flamboyan Gg. 3 No. 2, Cikarang"),
+        new("K-006", "Rina Marlina", "Gudang", "D3", "D3 Manajemen Logistik, Universitas Gadjah Mada", "Bekasi", new(1998, 12, 27), new(2022, 2, 14), "Jl. Cempaka No. 30, Bekasi"),
     ];
 
     /// <summary>Days that are not ordinary, by employee number and day of December.</summary>

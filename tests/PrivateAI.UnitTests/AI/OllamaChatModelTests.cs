@@ -105,6 +105,45 @@ public sealed class OllamaChatModelTests
     }
 
     [Fact]
+    public async Task A_temperature_is_sent_in_the_options_next_to_the_context_window()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+        var request = new ChatRequest(Model, [new ChatTurn(ChatRole.User, "Halo")], contextWindowTokens: 4096, temperature: 0.2);
+
+        await CollectAsync(CreateModel(handler), request);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        var options = body.RootElement.GetProperty("options");
+        Assert.Equal(0.2, options.GetProperty("temperature").GetDouble());
+        Assert.Equal(4096, options.GetProperty("num_ctx").GetInt32());
+    }
+
+    [Fact]
+    public async Task Without_a_temperature_the_model_keeps_its_own()
+    {
+        // Its Modelfile's (qwen3: 0.6), or Ollama's 0.8 when the Modelfile sets none (llama3.1).
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+        var request = new ChatRequest(Model, [new ChatTurn(ChatRole.User, "Halo")], contextWindowTokens: 4096);
+
+        await CollectAsync(CreateModel(handler), request);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.False(body.RootElement.GetProperty("options").TryGetProperty("temperature", out _), "No temperature should be sent.");
+    }
+
+    [Fact]
+    public async Task Only_a_temperature_is_sent_without_a_context_window()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+        var request = new ChatRequest(Model, [new ChatTurn(ChatRole.User, "Halo")], temperature: 0.2);
+
+        await CollectAsync(CreateModel(handler), request);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.False(body.RootElement.GetProperty("options").TryGetProperty("num_ctx", out _), "No num_ctx should be sent.");
+    }
+
+    [Fact]
     public async Task Without_a_context_window_ollama_uses_its_own_setting()
     {
         var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
@@ -113,6 +152,44 @@ public sealed class OllamaChatModelTests
 
         using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
         Assert.False(body.RootElement.TryGetProperty("options", out _), "No options should be sent.");
+    }
+
+    [Fact]
+    public async Task Thinking_turned_off_is_sent_as_think_false()
+    {
+        // Qwen3 thinks before every answer unless told not to: hundreds of extra tokens per round.
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+        var request = new ChatRequest(Model, [new ChatTurn(ChatRole.User, "Halo")], think: false);
+
+        await CollectAsync(CreateModel(handler), request);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.False(body.RootElement.GetProperty("think").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Without_a_thinking_setting_no_think_field_is_sent()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+
+        await CollectAsync(CreateModel(handler), SimpleRequest);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.False(body.RootElement.TryGetProperty("think", out _), "No think field should be sent.");
+    }
+
+    [Fact]
+    public async Task Thinking_text_is_never_shown_as_part_of_the_answer()
+    {
+        // With thinking on, Ollama streams it in message.thinking, apart from the answer in message.content.
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(
+            """{"message":{"role":"assistant","content":"","thinking":"Pengguna menyapa."},"done":false}""",
+            """{"message":{"role":"assistant","content":"Halo!"},"done":false}""",
+            DoneLine));
+
+        var updates = await CollectAsync(CreateModel(handler), SimpleRequest);
+
+        Assert.Equal(new ChatTextDelta("Halo!"), Assert.Single(updates.OfType<ChatTextDelta>()));
     }
 
     // --- Tool calling ---

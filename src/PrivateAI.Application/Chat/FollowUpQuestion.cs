@@ -35,9 +35,9 @@ internal static partial class FollowUpQuestion
     // examples, and a copied value then shows in the quality test instead of passing unnoticed.
     private const string Instructions = """
         You rewrite the user's last message in a chat about employee attendance so that it can be understood without the conversation.
-        - Who (an employee, an employee number or a department) and when (dates or a period) are separate. If the last message does not say who, add who from the earlier messages. If it does not say when, add when from the earlier messages.
+        - A question that asks who (siapa) or is about everyone (semua karyawan) stays about everyone: never add an employee or an employee number to it.
+        - Otherwise, who (an employee, an employee number or a department) and when (dates or a period) are separate. If the last message does not say who, add who from the earlier messages. If it does not say when, add when from the earlier messages.
         - What the last message says itself is kept: a new name, department, month or date replaces the earlier one, and what it asks to count (tidak hadir, sakit, cuti, terlambat) stays in.
-        - A question about everyone (siapa, semua karyawan) stays about everyone: never add an employee to it.
         - If it is not about attendance, for example thanks or a greeting, return it unchanged.
         - Keep the user's language and words. Do not answer it, and add nothing else.
         Reply with the rewritten message only.
@@ -91,7 +91,12 @@ internal static partial class FollowUpQuestion
         }
 
         question = question.Trim(Quotes).Trim();
-        return question.Length == 0 || reply.Trim().Length > MaxLength || !KeepsWhatTheUserWrote(message, question) ? message : question;
+        return question.Length == 0
+            || reply.Trim().Length > MaxLength
+            || !KeepsWhatTheUserWrote(message, question)
+            || AddsAnEmployeeToAQuestionAboutWho(message, question)
+                ? message
+                : question;
     }
 
     /// <summary>
@@ -104,6 +109,29 @@ internal static partial class FollowUpQuestion
         var kept = KeyWord().Matches(question).Select(match => match.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return KeyWord().Matches(message).All(match => kept.Contains(match.Value));
     }
+
+    /// <summary>
+    /// "siapa" asks about everyone, so an employee number from an earlier message must not be added. Measured with
+    /// qwen3:8b (2 of 2): "siapa yang cuti tanggal 10 sampai 11 Desember" got K-002, and Dewi, who was on leave,
+    /// was missed. A department or dates may still be added.
+    /// </summary>
+    private static bool AddsAnEmployeeToAQuestionAboutWho(string message, string question)
+    {
+        if (!Who().IsMatch(message))
+        {
+            return false;
+        }
+
+        var written = EmployeeNumber().Matches(message).Select(match => match.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return EmployeeNumber().Matches(question).Any(match => !written.Contains(match.Value));
+    }
+
+    [GeneratedRegex(@"\b(siapa|who)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Who();
+
+    // Letters and digits (K-002) or five digits or more (0098383); dates have at most four digits in a row.
+    [GeneratedRegex(@"\b[a-z]+-?\d+\b|\b\d{5,}\b", RegexOptions.IgnoreCase)]
+    private static partial Regex EmployeeNumber();
 
     // Numbers (days, years, employee numbers), month names (Indonesian and English) and the statuses asked about;
     // "tidak hadir" before "hadir", so that it is read as one.

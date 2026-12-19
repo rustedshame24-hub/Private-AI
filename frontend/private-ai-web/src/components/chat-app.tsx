@@ -192,11 +192,16 @@ export function ChatApp() {
 /** Short status for screen readers; the reply text itself is not read out piece by piece. */
 function announce(chat: ChatState): string {
   if (chat.phase === "waiting") {
-    return chat.answerSource === "attendance"
-      ? "Pesan terkirim. Mengambil data absensi."
-      : chat.answerSource === "documents"
-        ? "Pesan terkirim. Mencari di dokumen."
-        : "Pesan terkirim. Menunggu jawaban.";
+    switch (chat.answerSource) {
+      case "attendance":
+        return "Pesan terkirim. Mengambil data absensi.";
+      case "employees":
+        return "Pesan terkirim. Mengambil data karyawan.";
+      case "documents":
+        return "Pesan terkirim. Mencari di dokumen.";
+      default:
+        return "Pesan terkirim. Menunggu jawaban.";
+    }
   }
   if (chat.phase === "streaming") {
     return "Model sedang menjawab.";

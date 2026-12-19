@@ -1,5 +1,6 @@
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.UnitTests.Application.Attendance;
@@ -56,6 +57,45 @@ public sealed class ChatWithAttendanceTests
         Assert.Contains("Today is 2026-12-18", system, StringComparison.Ordinal);
         Assert.Contains(AttendanceToolbox.SearchToolName, system, StringComparison.Ordinal);
         Assert.Contains("Examples:", system, StringComparison.Ordinal);
+        Assert.DoesNotContain(EmployeeToolbox.EmployeesToolName, system, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task With_employees_only_the_employee_tools_and_how_to_use_them_are_given_to_the_model()
+    {
+        var model = ScriptedChatModel.Replying(RoundStats, "Halo!");
+
+        await CollectAsync(await StartAsync(model, "Halo", useAttendance: false, useEmployees: true));
+
+        var request = model.LastRequest!;
+        Assert.Equal(
+            [EmployeeToolbox.EmployeesToolName, EmployeeToolbox.ServiceYearsToolName, EmployeeToolbox.BirthdaysToolName, EmployeeToolbox.HelpToolName],
+            request.Tools!.Select(tool => tool.Name));
+        var system = request.Messages[0].Content;
+        Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
+        Assert.Contains(EmployeeToolbox.EmployeesToolName, system, StringComparison.Ordinal);
+        Assert.DoesNotContain(AttendanceToolbox.SearchToolName, system, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_employee_question_is_answered_from_employee_data()
+    {
+        _hr.Employees.AddRange([Attendance.Employees.Budi, Attendance.Employees.Siti]);
+        var call = new ChatToolCall(EmployeeToolbox.EmployeesToolName, new Dictionary<string, string> { ["karyawan"] = "K-002" });
+        var model = ScriptedChatModel.Rounds(
+            [new ChatToolCallRequested(call), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Siti Aminah, Produksi."), new ChatCompleted(RoundStats)]);
+
+        var updates = await CollectAsync(await StartAsync(model, "data karyawan K-002", useAttendance: false, useEmployees: true));
+
+        Assert.Equal(new EmployeeLookup("K-002", null, null), Assert.Single(_hr.EmployeeLookups));
+        Assert.Empty(_hr.Lookups);
+        var system = model.Requests[1].Messages[0].Content;
+        Assert.Contains("<employee_data>", system, StringComparison.Ordinal);
+        Assert.Contains("Siti Aminah (NIK K-002), Produksi", system, StringComparison.Ordinal);
+        Assert.DoesNotContain("<attendance_data>", system, StringComparison.Ordinal);
+        var used = Assert.IsType<ReplyToolCalled>(updates[0]).ToolCall;
+        Assert.Equal((EmployeeToolbox.EmployeesToolName, true, 1), (used.Name, used.Succeeded, used.RecordCount));
     }
 
     [Fact]
@@ -294,6 +334,24 @@ public sealed class ChatWithAttendanceTests
         Assert.Equal(["Apa itu SOP?", "SOP adalah prosedur standar.", "Contohnya?"], request.Messages.Skip(1).Select(turn => turn.Content));
     }
 
+    [Fact]
+    public async Task Every_round_of_a_reply_keeps_thinking_turned_off_and_the_temperature()
+    {
+        // The rewrite, the round that picks tools and the round that answers: each one would think again, and
+        // each one chooses words the quality tests measured at the configured temperature.
+        var conversation = SeedConversation("absensi K-002 tanggal 1 Desember 2026", "Siti hadir.");
+        _hr.Records.Add(Budi(1));
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("absensi Budi tanggal 1 Desember 2026"), new ChatCompleted(RoundStats)],
+            [new ChatToolCallRequested(SearchCall(("karyawan", "Budi"), ("dari", "2026-12-01"), ("sampai", "2026-12-01"))), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Budi hadir."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "kalau Budi?", conversationId: conversation.Id, thinkingOff: true, temperature: 0.2));
+
+        Assert.Equal([false, false, false], model.Requests.Select(request => request.Think));
+        Assert.Equal([0.2, 0.2, 0.2], model.Requests.Select(request => request.Temperature));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -344,6 +402,52 @@ public sealed class ChatWithAttendanceTests
         await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
 
         Assert.Equal(message, model.Requests[1].Messages[^1].Content);
+    }
+
+    [Theory]
+    [InlineData("siapa yang cuti tanggal 10 sampai 11 Desember 2026?", "siapa yang cuti absensi karyawan K-002 tanggal 10 sampai 11 Desember 2026?")]
+    [InlineData("siapa yang sakit?", "siapa yang sakit, karyawan 0098383, Desember 2026?")]
+    [InlineData("Who was on leave on 10 December 2026?", "Who was on leave, employee K-002, on 10 December 2026?")]
+    public async Task A_rewrite_that_adds_an_employee_to_a_question_about_who_is_not_used(string message, string rewrite)
+    {
+        // Measured with qwen3:8b (2 of 2): K-002 was added to "siapa yang cuti ...", so Dewi, who was on leave, was missed.
+        var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
+
+        Assert.Equal(message, model.Requests[1].Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task A_question_about_who_may_still_get_a_department_and_dates()
+    {
+        var conversation = SeedConversation("absensi departemen Gudang 7 Desember 2026", "Agus dan Rina hadir.");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("siapa yang terlambat di departemen Gudang tanggal 7 Desember 2026?"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "siapa yang terlambat?", conversationId: conversation.Id));
+
+        Assert.Equal("siapa yang terlambat di departemen Gudang tanggal 7 Desember 2026?", model.Requests[1].Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task The_rewrite_is_told_first_that_a_question_about_who_never_gets_an_employee()
+    {
+        var conversation = SeedConversation("absensi K-002 Desember 2026", "Siti hadir.");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("oke"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "oke", conversationId: conversation.Id));
+
+        var instructions = model.Requests[0].Messages[0].Content;
+        var everyone = instructions.IndexOf("never add an employee", StringComparison.Ordinal);
+        var addWho = instructions.IndexOf("add who from the earlier messages", StringComparison.Ordinal);
+        Assert.True(everyone >= 0 && everyone < addWho, "The rule for questions about who comes before the rule that adds who.");
     }
 
     [Fact]
@@ -424,18 +528,42 @@ public sealed class ChatWithAttendanceTests
         Assert.Equal(0, _conversations.SaveCount);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Employees_cannot_be_used_together_with_another_answer_source(bool useKnowledge, bool useAttendance)
+    {
+        // Attendance and employees are separate answer sources, so their tools never mix in one menu.
+        var model = ScriptedChatModel.Replying(RoundStats, "x");
+
+        var outcome = await CreateHandler(model).StartAsync(
+            new SendChatMessageCommand(null, "Halo", null, UseKnowledge: useKnowledge, UseAttendance: useAttendance, UseEmployees: true), Ct);
+
+        var invalid = Assert.IsType<InvalidChatInput>(outcome);
+        Assert.Equal("useEmployees", invalid.Field);
+        Assert.StartsWith("Choose one answer source", invalid.Error, StringComparison.Ordinal);
+        Assert.Null(model.LastRequest);
+        Assert.Equal(0, _conversations.SaveCount);
+    }
+
     private static ChatToolCall SearchCall(params (string Name, string Value)[] arguments) =>
         new(AttendanceToolbox.SearchToolName, arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
 
     private async Task<PendingReply> StartAsync(
-        ScriptedChatModel model, string message, bool useAttendance = true, Guid? conversationId = null)
+        ScriptedChatModel model,
+        string message,
+        bool useAttendance = true,
+        Guid? conversationId = null,
+        bool thinkingOff = false,
+        double? temperature = null,
+        bool useEmployees = false)
     {
-        var outcome = await CreateHandler(model).StartAsync(
-            new SendChatMessageCommand(conversationId, message, null, UseAttendance: useAttendance), Ct);
+        var outcome = await CreateHandler(model, thinkingOff, temperature).StartAsync(
+            new SendChatMessageCommand(conversationId, message, null, UseAttendance: useAttendance, UseEmployees: useEmployees), Ct);
         return Assert.IsType<ReplyStarted>(outcome).Reply;
     }
 
-    private SendChatMessageHandler CreateHandler(ScriptedChatModel model) =>
+    private SendChatMessageHandler CreateHandler(ScriptedChatModel model, bool thinkingOff = false, double? temperature = null) =>
         new(
             _conversations,
             model,
@@ -443,10 +571,13 @@ public sealed class ChatWithAttendanceTests
             new SearchKnowledgeHandler(
                 new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
             new AttendanceToolbox(_hr, new AttendanceOptions()),
+            new EmployeeToolbox(_hr, new AttendanceOptions(), _clock),
             new ChatOptions
             {
                 DefaultModel = DefaultModel,
                 AllowedModels = [DefaultModel],
+                ModelsWithThinkingOff = thinkingOff ? [DefaultModel] : [],
+                Temperature = temperature,
                 SystemPrompt = SystemPrompt,
                 ContextWindowTokens = 4096,
                 ReplyTokenReserve = 1024,

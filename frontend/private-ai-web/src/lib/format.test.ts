@@ -92,6 +92,14 @@ describe("hrLookups", () => {
 
   it("is empty for a reply that only asked for help", () => {
     assert.deepEqual(hrLookups([call("bantuan_absensi")]), []);
+    assert.deepEqual(hrLookups([call("bantuan_karyawan")]), []);
+  });
+
+  it("keeps the employee lookups", () => {
+    assert.deepEqual(
+      hrLookups([call("bantuan_karyawan"), call("data_karyawan"), call("masa_kerja_karyawan")]).map((lookup) => lookup.name),
+      ["data_karyawan", "masa_kerja_karyawan"],
+    );
   });
 });
 
@@ -122,6 +130,37 @@ describe("describeToolCall", () => {
       describeToolCall(call("grafik_absensi", { dari: "2026-12-01", sampai: "2026-12-31", per: "status", jenis: "pie" }, 84)),
       "Grafik absensi semua karyawan, 1–31 Des 2026: 84 catatan",
     );
+  });
+
+  it("describes an employee lookup by how many employees it found, without dates", () => {
+    assert.equal(describeToolCall(call("data_karyawan", {}, 6)), "Data semua karyawan: 6 orang");
+    assert.equal(describeToolCall(call("data_karyawan", { dept: "Gudang", karyawan: "None" }, 2)), "Data karyawan dept. Gudang: 2 orang");
+    assert.equal(describeToolCall(call("data_karyawan", { karyawan: "K-099" }, 0)), "Data karyawan K-099: tidak ditemukan");
+    assert.equal(describeToolCall(call("data_karyawan", {}, 0, false)), "Data semua karyawan: gagal diambil");
+  });
+
+  it("names the city, education level, age and length of service an employee lookup filtered on", () => {
+    assert.equal(describeToolCall(call("data_karyawan", { kota: "Bekasi", pendidikan: "S1" }, 2)), "Data karyawan kota Bekasi, pendidikan S1: 2 orang");
+    assert.equal(describeToolCall(call("data_karyawan", { umur: ">50" }, 1)), "Data karyawan umur >50: 1 orang");
+    assert.equal(describeToolCall(call("data_karyawan", { masa_kerja: ">2", kota: "semua kota" }, 6)), "Data karyawan masa kerja >2: 6 orang");
+  });
+
+  it("describes a birthday lookup by its period, today when no date was given", () => {
+    assert.equal(describeToolCall(call("ulang_tahun_karyawan", {}, 1)), "Ulang tahun semua karyawan, hari ini: 1 orang");
+    assert.equal(
+      describeToolCall(call("ulang_tahun_karyawan", { dari: "2026-12-01", sampai: "2026-12-31" }, 3)),
+      "Ulang tahun semua karyawan, 1–31 Des 2026: 3 orang",
+    );
+    assert.equal(
+      describeToolCall(call("ulang_tahun_karyawan", { dept: "Gudang", dari: "2026-12-25", sampai: "2026-12-25" }, 0)),
+      "Ulang tahun karyawan dept. Gudang, 25 Des 2026: tidak ada",
+    );
+  });
+
+  it("describes a count per length of service by how many employees it counted", () => {
+    assert.equal(describeToolCall(call("masa_kerja_karyawan", {}, 6)), "Masa kerja semua karyawan: 6 orang");
+    assert.equal(describeToolCall(call("masa_kerja_karyawan", { dept: "Gudang", jenis: "bar" }, 2)), "Masa kerja karyawan dept. Gudang: 2 orang");
+    assert.equal(describeToolCall(call("masa_kerja_karyawan", {}, 0, false)), "Masa kerja semua karyawan: gagal diambil");
   });
 
   it("names the department, and says 'semua karyawan' when neither employee nor department was given", () => {

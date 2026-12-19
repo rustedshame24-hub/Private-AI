@@ -12,8 +12,28 @@ public sealed class ChatOptions : IValidatableObject
     public string DefaultModel { get; set; } = string.Empty;
 
     /// <summary>Models the user may pick. Every one must be installed in Ollama (ollama pull).</summary>
+    /// <remarks>
+    /// Set per environment (appsettings.Development.json, appsettings.Production.json), never in appsettings.json:
+    /// .NET merges lists from two files by position, so the server would also offer the laptop's later models.
+    /// </remarks>
     [MinLength(1)]
     public IList<string> AllowedModels { get; set; } = [];
+
+    /// <summary>
+    /// Models that think before answering (Qwen3) but should answer straight away: Ollama gets think=false. Each
+    /// round of a reply would otherwise first write hundreds of thinking tokens. A list, not settings per model:
+    /// model names hold ':', which configuration reads as a section separator.
+    /// </summary>
+    public IList<string> ModelsWithThinkingOff { get; set; } = [];
+
+    /// <summary>
+    /// How freely the model picks its words, from 0 (always the likeliest) to 2; sent to Ollama with every round of a
+    /// reply. Lower answers the same question the same way more often, but is no guarantee of a right answer.
+    /// <c>null</c> keeps each model's own: its Modelfile's (qwen3: 0.6), or Ollama's 0.8 when it sets none (llama3.1).
+    /// </summary>
+    /// <remarks>Set per environment from the explicit quality tests (docs/cara-kerja-ai.md, section 10), not guessed.</remarks>
+    [Range(0.0, 2.0)]
+    public double? Temperature { get; set; }
 
     /// <summary>Instructions sent to the model before every conversation; never stored as chat history.</summary>
     [Required]
@@ -38,12 +58,21 @@ public sealed class ChatOptions : IValidatableObject
     /// <summary>Tokens available for system prompt plus history.</summary>
     public int HistoryTokenBudget => ContextWindowTokens - ReplyTokenReserve;
 
+    /// <summary>False for a model in <see cref="ModelsWithThinkingOff"/>; otherwise null, so the model server decides.</summary>
+    public bool? ThinkFor(string model) => ModelsWithThinkingOff.Contains(model, StringComparer.Ordinal) ? false : null;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (!AllowedModels.Contains(DefaultModel, StringComparer.Ordinal))
         {
             yield return new ValidationResult(
                 $"DefaultModel '{DefaultModel}' must be one of AllowedModels.", [nameof(DefaultModel)]);
+        }
+
+        foreach (var model in ModelsWithThinkingOff.Where(model => !AllowedModels.Contains(model, StringComparer.Ordinal)))
+        {
+            yield return new ValidationResult(
+                $"ModelsWithThinkingOff names '{model}', which is not one of AllowedModels.", [nameof(ModelsWithThinkingOff)]);
         }
 
         if (ReplyTokenReserve >= ContextWindowTokens)

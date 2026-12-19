@@ -194,6 +194,14 @@ describe("createChatApi sendMessage with documents or attendance", () => {
 
     assert.deepEqual(JSON.parse(calls[0].body!), { message: "Absensi K-001?", useAttendance: true });
   });
+
+  it("sends the employee answer source", async () => {
+    const { calls, fetchImpl } = fakeFetch(() => eventStream(fullStream));
+
+    await createChatApi(BaseUrl, fetchImpl).sendMessage({ message: "Data karyawan K-001?", useEmployees: true }, () => {});
+
+    assert.deepEqual(JSON.parse(calls[0].body!), { message: "Data karyawan K-001?", useEmployees: true });
+  });
 });
 
 describe("createChatApi sendMessage", () => {

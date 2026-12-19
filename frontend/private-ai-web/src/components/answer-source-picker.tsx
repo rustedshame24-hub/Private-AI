@@ -10,37 +10,32 @@ interface AnswerSourcePickerProps {
 }
 
 /**
- * Where the next reply gets its facts: plain chat, documents or attendance. Radio buttons, so exactly one is
- * always chosen and the arrow keys move between them.
+ * Where the next reply gets its facts: plain chat, documents, attendance or employees. A native dropdown, so exactly
+ * one is always chosen, it works with the keyboard and screen readers, and more sources fit without crowding the
+ * composer. The hint below says what the chosen source can do.
  */
 export function AnswerSourcePicker({ value, onChange, disabled, readyDocuments }: AnswerSourcePickerProps) {
   const chosen = AnswerSources.find((source) => source.value === value) ?? AnswerSources[0];
 
   return (
-    <fieldset disabled={disabled} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 disabled:opacity-60">
-      <legend className="sr-only">Sumber jawaban</legend>
-      <span aria-hidden="true" className="text-[0.8125rem] text-muted">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <label htmlFor="answer-source" className="text-[0.8125rem] text-muted">
         Sumber jawaban
-      </span>
-      <div className="inline-flex rounded-md border border-rule bg-shelf p-0.5">
+      </label>
+      <select
+        id="answer-source"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value as AnswerSource)}
+        aria-describedby="answer-source-hint"
+        className="rounded-md border border-rule bg-paper px-2 py-1.5 text-[0.875rem] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
+      >
         {AnswerSources.map((source) => (
-          <label
-            key={source.value}
-            className="cursor-pointer rounded-[5px] px-3 py-1 text-[0.875rem] text-muted hover:text-ink has-[:checked]:bg-paper has-[:checked]:font-semibold has-[:checked]:text-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-accent"
-          >
-            <input
-              type="radio"
-              name="answer-source"
-              value={source.value}
-              checked={value === source.value}
-              onChange={() => onChange(source.value)}
-              aria-describedby="answer-source-hint"
-              className="sr-only"
-            />
+          <option key={source.value} value={source.value}>
             {source.label}
-          </label>
+          </option>
         ))}
-      </div>
+      </select>
       <p id="answer-source-hint" className="min-w-0 basis-full text-[0.8125rem] text-muted">
         {value === "documents" && readyDocuments === 0 ? (
           <>
@@ -53,6 +48,6 @@ export function AnswerSourcePicker({ value, onChange, disabled, readyDocuments }
           chosen.description
         )}
       </p>
-    </fieldset>
+    </div>
   );
 }

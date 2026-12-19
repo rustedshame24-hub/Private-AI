@@ -72,14 +72,51 @@ public sealed class HrAdapterContractTests(WebApplicationFactory<Program> factor
         Assert.Equal(3, records.Count(record => record.Status == AttendanceStatus.Leave));
     }
 
+    [Fact]
+    public async Task An_employee_is_read_with_every_detail()
+    {
+        var employee = Assert.Single(await FindEmployeesAsync(new EmployeeLookup("K-002", null, null)));
+
+        Assert.Equal(
+            new Employee(
+                "K-002", "Siti Aminah", "Produksi", "D3 Teknik Kimia, Politeknik Negeri Bandung", new DateOnly(2020, 7, 13), "Jl. Melati Raya No. 8, Cikarang",
+                new DateOnly(1995, 7, 3), "Cikarang", "D3"),
+            employee);
+    }
+
+    [Fact]
+    public async Task Employees_of_a_department_come_through_and_every_one_can_be_read()
+    {
+        Assert.Equal(["K-005", "K-006"], (await FindEmployeesAsync(new EmployeeLookup(null, null, "Gudang"))).Select(employee => employee.EmployeeNumber));
+        Assert.Equal(6, (await FindEmployeesAsync(new EmployeeLookup(null, null, null))).Count);
+    }
+
+    [Fact]
+    public async Task City_and_education_level_are_passed_on_to_the_HR_system()
+    {
+        var employees = await FindEmployeesAsync(new EmployeeLookup(null, null, null, City: "Bekasi", EducationLevel: "D3"));
+
+        Assert.Equal(["K-006"], employees.Select(employee => employee.EmployeeNumber));
+    }
+
     private async Task<IReadOnlyList<AttendanceRecord>> FindAsync(AttendanceLookup lookup)
+    {
+        await using var provider = BuildServices();
+        return await provider.GetRequiredService<IAttendanceSource>().FindAsync(lookup, Ct);
+    }
+
+    private async Task<IReadOnlyList<Employee>> FindEmployeesAsync(EmployeeLookup lookup)
+    {
+        await using var provider = BuildServices();
+        return await provider.GetRequiredService<IAttendanceSource>().FindEmployeesAsync(lookup, Ct);
+    }
+
+    private ServiceProvider BuildServices()
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddHrAttendanceApi(new ConfigurationBuilder().Build());
         services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(factory.Server.CreateHandler));
-        await using var provider = services.BuildServiceProvider();
-
-        return await provider.GetRequiredService<IAttendanceSource>().FindAsync(lookup, Ct);
+        return services.BuildServiceProvider();
     }
 }

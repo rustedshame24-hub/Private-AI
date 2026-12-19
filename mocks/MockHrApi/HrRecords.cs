@@ -2,8 +2,13 @@ using System.Globalization;
 
 namespace MockHrApi;
 
-/// <summary>An employee as the HR system knows them. "nik" is the company's employee number, not the national ID.</summary>
-internal sealed record Employee(string Nik, string Nama, string Dept);
+/// <summary>
+/// An employee as the HR system knows them. "nik" is the company's employee number, not the national ID; it links
+/// the employee to their attendance. Pendidikan is the level of education (SMK, D3, S1), Lulusan where they studied,
+/// Kota the city they live in, TglLahir their birth date and TglMasuk the day they joined (dates as yyyy-MM-dd).
+/// </summary>
+internal sealed record Employee(
+    string Nik, string Nama, string Dept, string Pendidikan, string Lulusan, string Kota, DateOnly TglLahir, DateOnly TglMasuk, string Alamat);
 
 /// <summary>One employee's day. Status is "Hadir" (present), "Sakit" (sick) or "Cuti" (leave).</summary>
 internal sealed record AttendanceRecord(Employee Employee, DateOnly Tgl, TimeOnly? In, TimeOnly? Out, string Status)

@@ -18,7 +18,7 @@ using PrivateAI.IntegrationTests.Persistence;
 namespace PrivateAI.IntegrationTests.Attendance;
 
 /// <summary>
-/// How well llama3.1:8b uses the attendance tools, end to end: the API with its real settings and PostgreSQL
+/// How well the chat model uses the attendance tools and, with the answer source Karyawan, the employee tools, end to end: the API with its real settings and PostgreSQL
 /// (throwaway container), the real HR adapter asking the dummy HR API (mocks/MockHrApi, fictional data) and
 /// the model in Ollama. "Today" is fixed at Friday 18 December 2026, the last day of the dummy data.
 /// Each question checks which tool the model called with which arguments, and what it answered: the facts
@@ -37,6 +37,18 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     private const string HrApiUrl = "http://localhost:5090/";
     private const string ChartTool = "grafik_absensi";
     private const string HelpTool = "bantuan_absensi";
+    private const string EmployeesTool = "data_karyawan";
+    private const string ServiceYearsTool = "masa_kerja_karyawan";
+    private const string BirthdaysTool = "ulang_tahun_karyawan";
+
+    // Whole years of service of the six dummy employees on 18 December 2026 (K-006 4, K-004 5, K-002 6, K-001 8,
+    // K-003 10, K-005 11); every other year up to 11 has no one.
+    private static readonly int[] YearsServed = [4, 5, 6, 8, 10, 11];
+
+    private static readonly string[] EmployeeNumbers = ["K-001", "K-002", "K-003", "K-004", "K-005", "K-006"];
+
+    // The dummy employees outside Gudang (Agus and Rina work there).
+    private static readonly string[] NotInGudang = ["Budi", "Siti", "Andi", "Dewi"];
 
     private static readonly string[] CannotPhrases = ["tidak bisa mengetahui", "tidak memiliki kemampuan", "tidak dapat mengetahui"];
 
@@ -95,6 +107,25 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         });
 
     /// <summary>
+    /// Questions with the answer source Karyawan, which offers only the employee tools. Attendance and employees are
+    /// separate answer sources, so one question can no longer ask for both.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public Task The_model_looks_up_employees_with_the_right_tool_and_answers_from_the_results() =>
+        AskAllAsync(async (client, report, failures) =>
+        {
+            await AskForEveryEmployeeAsync(client, report, failures);
+            await AskForADepartmentsEmployeesAsync(client, report, failures);
+            await AskForEmployeesPerYearOfServiceAsync(client, report, failures);
+            await AskForAChartOfEmployeesPerYearOfServiceAsync(client, report, failures);
+            await AskWhoHasABirthdayTodayAsync(client, report, failures);
+            await AskForEmployeesOfACityAsync(client, report, failures);
+            await AskForEmployeesOfAnEducationLevelAsync(client, report, failures);
+            await AskForEmployeesOverAnAgeAsync(client, report, failures);
+            await AskForEmployeesWithMoreYearsOfServiceAsync(client, report, failures);
+        });
+
+    /// <summary>
     /// Questions that only make sense after the one before them, in the same conversation. Measured before the
     /// rewrite step: "bikin pie" after "K-002 tanggal 1 sampai 5 desember" drew everyone for "this month" while
     /// the text described K-002 (3 of 3); a month named in the follow-up was used (3 of 3), K-002 was dropped.
@@ -115,13 +146,15 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     private async Task AskAllAsync(Func<HttpClient, StringBuilder, List<string>, Task> askRound)
     {
         postgres.SkipIfUnavailable();
-        var report = new StringBuilder();
+        var report = new StringBuilder()
+            .AppendLine(CultureInfo.InvariantCulture, $"Model: {QualityTestModel.Name} ({QualityTestModel.Setup})");
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
         await SkipUnlessHrApiRunsAsync();
         using var models = BuildRealChatModel();
         await using var api = new ApiTestHost(
             postgres.ConnectionString,
             new RewriteRecorder(models.GetRequiredService<IChatModel>(), report),
+            QualityTestModel.Settings(),
             configureServices: services =>
             {
                 services.RemoveAll<TimeProvider>();
@@ -395,12 +428,127 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         Check(failures, question, !CannotPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot");
     }
 
+    private static async Task AskForEveryEmployeeAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // The user's own wording. Measured before data_karyawan: qwen3:8b said it could not, and llama3.1:8b asked
+        // cari_absensi for 353 days, which was refused.
+        const string question = "saya mau data employeenya nik,nama";
+        var answer = await AskAsync(client, question, report, employees: true);
+        // What counts is that all six were found: the API drops words of the request sent as karyawan ("nik,nama").
+        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
+            "no lookup of every employee");
+        Check(failures, question, answer.Calls.All(call => call.Name == EmployeesTool), "also called another tool");
+        var missing = EmployeeNumbers.Where(number => !answer.Content.Contains(number, StringComparison.Ordinal)).ToList();
+        Check(failures, question, missing.Count == 0, $"misses {string.Join(", ", missing)}");
+        CheckNoChart(failures, question, answer);
+    }
+
+    private static async Task AskForADepartmentsEmployeesAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        const string question = "data karyawan departemen Gudang beserta lulusan, tanggal masuk dan alamatnya";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && Is(call, "dept", "Gudang")), "no lookup of Gudang's employees");
+        Check(failures, question, answer.Content.Contains("Agus", StringComparison.Ordinal) && answer.Content.Contains("Rina", StringComparison.Ordinal),
+            "misses Agus or Rina");
+        Check(failures, question, !NotInGudang.Any(name => answer.Content.Contains(name, StringComparison.Ordinal)), "lists an employee of another department");
+        Check(failures, question,
+            answer.Content.Contains("SMKN 1 Cikarang", StringComparison.Ordinal) && answer.Content.Contains("Universitas Gadjah Mada", StringComparison.Ordinal),
+            "misses where they studied");
+        Check(failures, question, answer.Content.Contains("2015", StringComparison.Ordinal) && answer.Content.Contains("2022", StringComparison.Ordinal),
+            "misses when they joined (2015, 2022)");
+        Check(failures, question, answer.Content.Contains("Flamboyan", StringComparison.Ordinal) && answer.Content.Contains("Cempaka", StringComparison.Ordinal),
+            "misses their addresses");
+        CheckNoChart(failures, question, answer);
+    }
+
+    private static async Task AskForEmployeesPerYearOfServiceAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // The user's own wording. Measured before masa_kerja_karyawan: "Tidak, saya tidak dapat membuat summary".
+        const string question = "bisa bikin summary jumlah karyawan bedasarkan masa kerja misalnya 1 tahun, 2 tahun berapa byk";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Name == ServiceYearsTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
+            "no count of every employee per year of service");
+        var missing = YearsServed.Where(years => !answer.Content.Contains($"{years} tahun", StringComparison.Ordinal)).ToList();
+        Check(failures, question, missing.Count == 0, $"misses the years {string.Join(", ", missing)}");
+        Check(failures, question, !CannotPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot");
+        CheckNoChart(failures, question, answer);
+    }
+
+    private static async Task AskForAChartOfEmployeesPerYearOfServiceAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        const string question = "buatkan diagram batang jumlah pegawai per lama kerja";
+        var answer = await AskAsync(client, question, report, employees: true);
+        var chart = answer.Calls.Select(call => call.Chart).LastOrDefault(drawn => drawn is not null);
+        Check(failures, question, answer.Calls.Any(call => call.Name == ServiceYearsTool), "did not count employees per year of service");
+        Check(failures, question, chart?.Kind == "bar", "no bar chart");
+        Check(failures, question, chart?.Categories.Count == 12 && chart.Series.Count == 1 && chart.Series[0].Sum() == EmployeeNumbers.Length,
+            "bars are not the 6 employees over 0 to 11 years");
+        Check(failures, question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot show the chart");
+    }
+
+    private static async Task AskWhoHasABirthdayTodayAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // The user's own wording. On 18 December 2026 only Dewi Kartika (born 1996-12-18) has a birthday; Budi's is the 19th.
+        const string question = "siapa karyawan yng ulang tahun hari ini";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Name == BirthdaysTool && call.Succeeded && call.RecordCount == 1), "no birthday lookup of today");
+        Check(failures, question, answer.Content.Contains("Dewi", StringComparison.Ordinal), "misses Dewi");
+        Check(failures, question, answer.Content.Contains("30", StringComparison.Ordinal), "misses the age she turns (30)");
+        Check(failures, question, !answer.Content.Contains("Budi", StringComparison.Ordinal), "names Budi, whose birthday is tomorrow");
+    }
+
+    private static async Task AskForEmployeesOfACityAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        const string question = "karyawan yang tinggal di kota Bekasi siapa saja?";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 3), "no lookup of the 3 in Bekasi");
+        CheckNames(failures, question, answer, ["Budi", "Andi", "Rina"], ["Siti", "Dewi", "Agus"]);
+    }
+
+    private static async Task AskForEmployeesOfAnEducationLevelAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        const string question = "siapa saja pegawai yang pendidikannya D3?";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 2), "no lookup of the 2 with D3");
+        CheckNames(failures, question, answer, ["Siti", "Rina"], ["Budi", "Andi", "Dewi", "Agus"]);
+    }
+
+    private static async Task AskForEmployeesOverAnAgeAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // The user's own wording. Only Agus Setiawan (born 1972-09-30, 54) is over 50.
+        const string question = "karyawan yng umurnya diatas 50";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 1), "no lookup of the 1 over 50");
+        CheckNames(failures, question, answer, ["Agus"], ["Budi", "Siti", "Andi", "Dewi", "Rina"]);
+    }
+
+    private static async Task AskForEmployeesWithMoreYearsOfServiceAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // The user's own wording. Everyone has worked 4 to 11 whole years.
+        const string question = "siapa karyawan yng kerja sudah lebih 2 tahun";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Name is EmployeesTool or ServiceYearsTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
+            "no lookup of all 6");
+        CheckNames(failures, question, answer, ["Budi", "Siti", "Andi", "Dewi", "Agus", "Rina"], []);
+    }
+
+    private static void CheckNames(List<string> failures, string question, Answer answer, string[] expected, string[] others)
+    {
+        var missing = expected.Where(name => !answer.Content.Contains(name, StringComparison.Ordinal)).ToList();
+        Check(failures, question, missing.Count == 0, $"misses {string.Join(", ", missing)}");
+        var extra = others.Where(name => answer.Content.Contains(name, StringComparison.Ordinal)).ToList();
+        Check(failures, question, extra.Count == 0, $"also names {string.Join(", ", extra)}");
+    }
+
     // --- Helpers ---
 
-    private static async Task<Answer> AskAsync(HttpClient client, string question, StringBuilder report, Guid? conversationId = null)
+    /// <param name="employees">Ask with the answer source Karyawan (useEmployees) instead of Absensi (useAttendance).</param>
+    private static async Task<Answer> AskAsync(
+        HttpClient client, string question, StringBuilder report, Guid? conversationId = null, bool employees = false)
     {
         var timer = Stopwatch.StartNew();
-        using var response = await client.PostAsJsonAsync("/api/chat", new { conversationId, message = question, useAttendance = true }, Ct);
+        using var response = await client.PostAsJsonAsync(
+            "/api/chat", new { conversationId, message = question, useAttendance = !employees, useEmployees = employees }, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
         var calls = events.Where(sse => sse.Name == "toolCall").Select(sse => new Call(
@@ -440,7 +588,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             "says it cannot show the chart that is shown");
 
     private static void CheckNoChart(List<string> failures, string question, Answer answer) =>
-        Check(failures, question, answer.Calls.All(call => call.Name != ChartTool), "drew a chart nobody asked for");
+        Check(failures, question, answer.Calls.All(call => call.Name != ChartTool && call.Chart is null), "drew a chart nobody asked for");
 
     private static Chart? ReadChart(JsonElement chart) =>
         chart.ValueKind == JsonValueKind.Null

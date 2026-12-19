@@ -7,8 +7,8 @@ using PrivateAI.Application.Attendance;
 namespace PrivateAI.Infrastructure.HrApi;
 
 /// <summary>
-/// <see cref="IAttendanceSource"/> backed by the HR system's GET api/attendance (today the dummy in
-/// mocks/MockHrApi). The HR field names, formats and status words are known only here.
+/// <see cref="IAttendanceSource"/> backed by the HR system's GET api/attendance and GET api/employees (today the
+/// dummy in mocks/MockHrApi). The HR field names, formats and status words are known only here.
 /// </summary>
 /// <remarks>
 /// Nothing that identifies an employee is logged or put in an error message: the lookup and the records are
@@ -18,6 +18,7 @@ internal sealed partial class HrApiAttendanceSource(HttpClient httpClient, ILogg
     : IAttendanceSource
 {
     private const string AttendancePath = "api/attendance";
+    private const string EmployeesPath = "api/employees";
     private const string DateFormat = "yyyy-MM-dd";
     private const string TimeFormat = "HH:mm";
 
@@ -32,7 +33,7 @@ internal sealed partial class HrApiAttendanceSource(HttpClient httpClient, ILogg
     {
         ArgumentNullException.ThrowIfNull(lookup);
 
-        var body = await GetAsync(ToQuery(lookup), cancellationToken);
+        var body = await GetAsync<HrAttendanceList>(ToQuery(lookup), cancellationToken);
         var records = body.Records ?? throw Unreadable("it has no \"records\" list");
         IReadOnlyList<AttendanceRecord> result =
         [
@@ -43,7 +44,26 @@ internal sealed partial class HrApiAttendanceSource(HttpClient httpClient, ILogg
         return result;
     }
 
-    private async Task<HrAttendanceList> GetAsync(string pathAndQuery, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Employee>> FindEmployeesAsync(EmployeeLookup lookup, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(lookup);
+
+        var employees = await GetAsync<List<HrEmployee?>>(
+            Query(
+                EmployeesPath,
+                ("nik", lookup.EmployeeNumber),
+                ("nama", lookup.EmployeeName),
+                ("dept", lookup.Department),
+                ("kota", lookup.City),
+                ("pendidikan", lookup.EducationLevel)),
+            cancellationToken);
+        IReadOnlyList<Employee> result = [.. employees.Select(FromHr).OrderBy(employee => employee.EmployeeNumber, StringComparer.Ordinal)];
+
+        LogEmployeesFetched(logger, result.Count);
+        return result;
+    }
+
+    private async Task<T> GetAsync<T>(string pathAndQuery, CancellationToken cancellationToken)
     {
         HttpResponseMessage response;
         try
@@ -74,7 +94,7 @@ internal sealed partial class HrApiAttendanceSource(HttpClient httpClient, ILogg
 
             try
             {
-                return await response.Content.ReadFromJsonAsync<HrAttendanceList>(cancellationToken)
+                return await response.Content.ReadFromJsonAsync<T>(cancellationToken)
                     ?? throw Unreadable("it is empty");
             }
             catch (JsonException exception)
@@ -85,24 +105,49 @@ internal sealed partial class HrApiAttendanceSource(HttpClient httpClient, ILogg
         }
     }
 
-    private static string ToQuery(AttendanceLookup lookup)
-    {
-        var parameters = new List<string>();
-        Add("nik", lookup.EmployeeNumber);
-        Add("nama", lookup.EmployeeName);
-        Add("dept", lookup.Department);
-        Add("from", lookup.From.ToString(DateFormat, CultureInfo.InvariantCulture));
-        Add("to", lookup.To.ToString(DateFormat, CultureInfo.InvariantCulture));
-        return $"{AttendancePath}?{string.Join('&', parameters)}";
+    private static string ToQuery(AttendanceLookup lookup) =>
+        Query(
+            AttendancePath,
+            ("nik", lookup.EmployeeNumber),
+            ("nama", lookup.EmployeeName),
+            ("dept", lookup.Department),
+            ("from", lookup.From.ToString(DateFormat, CultureInfo.InvariantCulture)),
+            ("to", lookup.To.ToString(DateFormat, CultureInfo.InvariantCulture)));
 
-        void Add(string name, string? value)
-        {
-            if (value is not null)
-            {
-                parameters.Add($"{name}={Uri.EscapeDataString(value)}");
-            }
-        }
+    /// <summary>The path with the given parameters, escaped; those without a value are left out.</summary>
+    private static string Query(string path, params (string Name, string? Value)[] parameters)
+    {
+        var given = parameters.Where(parameter => parameter.Value is not null)
+            .Select(parameter => $"{parameter.Name}={Uri.EscapeDataString(parameter.Value!)}")
+            .ToList();
+        return given.Count == 0 ? path : $"{path}?{string.Join('&', given)}";
     }
+
+    private static Employee FromHr(HrEmployee? employee)
+    {
+        if (employee is not { Nik: { } nik, Nama: { } name, Dept: { } department })
+        {
+            throw new AttendanceSourceException(
+                AttendanceSourceError.Failed, "The HR API answered with an employee that cannot be read: it misses nik, nama or dept.");
+        }
+
+        return new Employee(
+            nik,
+            name,
+            department,
+            employee.Lulusan,
+            ParseEmployeeDate(employee.TglMasuk, "join date"),
+            employee.Alamat,
+            ParseEmployeeDate(employee.TglLahir, "birth date"),
+            employee.Kota,
+            employee.Pendidikan);
+    }
+
+    private static DateOnly? ParseEmployeeDate(string? date, string what) =>
+        date is null ? null
+        : DateOnly.TryParseExact(date, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day
+        : throw new AttendanceSourceException(
+            AttendanceSourceError.Failed, $"The HR API answered with an employee that cannot be read: a {what} is not {DateFormat}.");
 
     private static AttendanceRecord FromHr(HrAttendanceRecord? record)
     {
@@ -135,4 +180,7 @@ internal sealed partial class HrApiAttendanceSource(HttpClient httpClient, ILogg
 
     [LoggerMessage(Level = LogLevel.Information, Message = "HR API returned {RecordCount} attendance records")]
     private static partial void LogAttendanceFetched(ILogger logger, int recordCount);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "HR API returned {EmployeeCount} employees")]
+    private static partial void LogEmployeesFetched(ILogger logger, int employeeCount);
 }

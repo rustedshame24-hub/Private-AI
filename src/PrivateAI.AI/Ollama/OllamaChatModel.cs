@@ -153,8 +153,9 @@ internal sealed partial class OllamaChatModel(HttpClient httpClient, ILogger<Oll
             Stream: true,
             // Ollama cuts the oldest tokens without warning when a prompt exceeds its window (the system
             // prompt first). Sending the window the history was trimmed for keeps both sides in step.
-            request.ContextWindowTokens is { } tokens ? new OllamaChatOptions(tokens) : null,
-            request.Tools is { } tools ? [.. tools.Select(ToOllama)] : null);
+            request is { ContextWindowTokens: null, Temperature: null } ? null : new OllamaChatOptions(request.ContextWindowTokens, request.Temperature),
+            request.Tools is { } tools ? [.. tools.Select(ToOllama)] : null,
+            request.Think);
 
     private static OllamaMessage ToOllama(ChatTurn turn) => new(ToOllamaRole(turn.Role), turn.Content);
 

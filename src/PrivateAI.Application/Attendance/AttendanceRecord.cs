@@ -39,14 +39,43 @@ public sealed record AttendanceLookup(
     DateOnly To);
 
 /// <summary>
-/// The HR system that holds attendance. Implemented in Infrastructure by an HTTP client for the HR API
-/// (today the dummy in mocks/MockHrApi).
+/// An employee as the HR system knows them. <see cref="EmployeeNumber"/> (NIK) links them to their attendance.
+/// Every detail after the department may be missing in the HR system.
+/// </summary>
+/// <param name="Education">Where they studied (lulusan), for example "S1 Kimia, Institut Teknologi Bandung".</param>
+/// <param name="EducationLevel">The level of education (pendidikan), for example "S1", "D3" or "SMK".</param>
+/// <param name="City">The city they live in (kota).</param>
+public sealed record Employee(
+    string EmployeeNumber,
+    string Name,
+    string Department,
+    string? Education,
+    DateOnly? JoinDate,
+    string? Address,
+    DateOnly? BirthDate = null,
+    string? City = null,
+    string? EducationLevel = null);
+
+/// <summary>
+/// Which employees to fetch from the HR system; every filter is optional. <paramref name="EmployeeName"/> may be part
+/// of a name; the others match whole values.
+/// </summary>
+public sealed record EmployeeLookup(
+    string? EmployeeNumber, string? EmployeeName, string? Department, string? City = null, string? EducationLevel = null);
+
+/// <summary>
+/// The HR system: attendance and the employees it belongs to, linked by employee number. Implemented in
+/// Infrastructure by an HTTP client for the HR API (today the dummy in mocks/MockHrApi).
 /// </summary>
 public interface IAttendanceSource
 {
     /// <summary>Attendance matching the lookup, ordered by date then employee number.</summary>
     /// <exception cref="AttendanceSourceException">The HR system is unreachable or answered something unusable.</exception>
     Task<IReadOnlyList<AttendanceRecord>> FindAsync(AttendanceLookup lookup, CancellationToken cancellationToken);
+
+    /// <summary>Employees matching the lookup, ordered by employee number.</summary>
+    /// <exception cref="AttendanceSourceException">The HR system is unreachable or answered something unusable.</exception>
+    Task<IReadOnlyList<Employee>> FindEmployeesAsync(EmployeeLookup lookup, CancellationToken cancellationToken);
 }
 
 public enum AttendanceSourceError

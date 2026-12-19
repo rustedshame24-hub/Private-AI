@@ -17,15 +17,21 @@ internal sealed record OllamaChatRequest(
     [property: JsonPropertyName("options"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     OllamaChatOptions? Options = null,
     [property: JsonPropertyName("tools"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<OllamaTool>? Tools = null);
+    IReadOnlyList<OllamaTool>? Tools = null,
+    [property: JsonPropertyName("think"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    bool? Think = null);
 
-/// <summary>Model settings for one request. num_ctx is the context window in tokens.</summary>
+/// <summary>
+/// Model settings for one request: num_ctx is the context window in tokens, temperature how freely the model picks
+/// its words. Each is left out when null, so Ollama uses the model's own.
+/// </summary>
 internal sealed record OllamaChatOptions(
-    [property: JsonPropertyName("num_ctx")] int ContextWindowTokens);
+    [property: JsonPropertyName("num_ctx"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ContextWindowTokens,
+    [property: JsonPropertyName("temperature"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Temperature);
 
 /// <summary>
 /// One chat message, sent and received. A received assistant message may carry the tool calls the model
-/// asked for instead of text.
+/// asked for instead of text. Its "thinking" (with think on) is not read, so it never reaches the user.
 /// </summary>
 internal sealed record OllamaMessage(
     [property: JsonPropertyName("role")] string Role,
