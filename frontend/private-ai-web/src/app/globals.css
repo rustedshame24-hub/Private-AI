@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+/*
+ * Private AI palette: cool grey-green "paper" with a verdigris (copper patina) accent.
+ * Fonts are system fonts only (Bahnschrift and Segoe UI ship with Windows), so nothing
+ * is downloaded at build or run time: the UI works offline and calls no outside server.
+ */
+:root {
+  --paper: #ecefea;
+  --shelf: #e1e6e0;
+  --ink: #1e2925;
+  --muted: #56655e;
+  --rule: #c6d0c9;
+  --accent: #256b5d;
+  --accent-ink: #ffffff;
+  --accent-wash: #d6e5df;
+  --alert: #a3292b;
+  --alert-wash: #f4dfdc;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #121816;
+    --shelf: #19211e;
+    --ink: #e2e9e5;
+    --muted: #93a39b;
+    --rule: #2a3531;
+    --accent: #6cc2ae;
+    --accent-ink: #0f1a17;
+    --accent-wash: #1d2e29;
+    --alert: #ee8a84;
+    --alert-wash: #3a1f1e;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-shelf: var(--shelf);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-wash: var(--accent-wash);
+  --color-alert: var(--alert);
+  --color-alert-wash: var(--alert-wash);
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: Bahnschrift, "DIN Alternate", "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+}
+
+/* In the base layer, so Tailwind utilities (e.g. outline-none) can still override these defaults. */
+@layer base {
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Blinking caret at the end of a reply that is still arriving. */
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.reply-caret::after {
+  content: "\258D";
+  margin-left: 1px;
+  color: var(--accent);
+  animation: caret-blink 1s steps(1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reply-caret::after {
+    animation: none;
+  }
+}

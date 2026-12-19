@@ -1,0 +1,66 @@
+namespace PrivateAI.Domain.Conversations;
+
+/// <summary>One turn in a conversation, written by the user or by the model.</summary>
+/// <remarks>Created only through <see cref="Conversation"/>, which enforces the turn rules.</remarks>
+public sealed class Message
+{
+    // Used only by EF Core to rebuild messages read from the database.
+    private Message()
+    {
+        Content = string.Empty;
+    }
+
+    internal Message(
+        Guid conversationId,
+        int sequence,
+        MessageRole role,
+        string content,
+        string? model,
+        GenerationStats? stats,
+        DateTimeOffset createdAt,
+        IReadOnlyList<MessageSource>? sources,
+        IReadOnlyList<MessageToolCall>? toolCalls)
+    {
+        Id = Guid.CreateVersion7(createdAt);
+        ConversationId = conversationId;
+        Sequence = sequence;
+        Role = role;
+        Content = content;
+        Model = model;
+        Stats = stats;
+        CreatedAt = createdAt;
+        Sources = sources;
+        ToolCalls = toolCalls;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid ConversationId { get; private set; }
+
+    /// <summary>Position in the conversation, starting at 0. Keeps the order exact even when timestamps tie.</summary>
+    public int Sequence { get; private set; }
+
+    public MessageRole Role { get; private set; }
+
+    public string Content { get; private set; }
+
+    /// <summary>Model that generated the reply; <c>null</c> for user messages.</summary>
+    public string? Model { get; private set; }
+
+    /// <summary>Speed and token counts of the reply; <c>null</c> for user messages.</summary>
+    public GenerationStats? Stats { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    /// <summary>
+    /// Knowledge base passages a reply was based on, numbered like its citations; empty when the search found
+    /// nothing; <c>null</c> for user messages and replies written without the knowledge base.
+    /// </summary>
+    public IReadOnlyList<MessageSource>? Sources { get; private set; }
+
+    /// <summary>
+    /// Tools the model used for a reply, in the order it called them; empty when tools were offered but not
+    /// used; <c>null</c> for user messages and replies written without tools.
+    /// </summary>
+    public IReadOnlyList<MessageToolCall>? ToolCalls { get; private set; }
+}

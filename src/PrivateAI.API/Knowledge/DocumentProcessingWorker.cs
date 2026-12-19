@@ -1,0 +1,101 @@
+using System.Diagnostics;
+using PrivateAI.Application.Knowledge;
+
+namespace PrivateAI.API.Knowledge;
+
+/// <summary>
+/// Makes uploaded documents searchable in the background, one at a time (the embedding model runs on the
+/// CPU; several at once would only compete for it). On start it first queues documents an earlier run left
+/// unfinished. A failing document is logged and never stops the worker or the API.
+/// </summary>
+internal sealed partial class DocumentProcessingWorker(
+    DocumentProcessingChannel channel,
+    IServiceScopeFactory scopeFactory,
+    ILogger<DocumentProcessingWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await ResumeUnfinishedAsync(stoppingToken);
+        await foreach (var documentId in channel.ReadAllAsync(stoppingToken))
+        {
+            await ProcessAsync(documentId, stoppingToken);
+        }
+    }
+
+    private async Task ResumeUnfinishedAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var ids = await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().ListProcessingIdsAsync(stoppingToken);
+            foreach (var id in ids)
+            {
+                channel.Schedule(id);
+            }
+
+            if (ids.Count > 0)
+            {
+                LogResuming(logger, ids.Count);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Usually the database is down. New uploads still work once it is back; the unfinished ones
+            // are picked up at the next start.
+            LogResumeFailed(logger, exception);
+        }
+    }
+
+    private async Task ProcessAsync(Guid documentId, CancellationToken stoppingToken)
+    {
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var outcome = await scope.ServiceProvider.GetRequiredService<ProcessDocumentHandler>().ProcessAsync(documentId, stoppingToken);
+            var elapsedMs = timer.ElapsedMilliseconds;
+            switch (outcome)
+            {
+                case DocumentIndexed indexed:
+                    LogIndexed(logger, documentId, indexed.ChunkCount, elapsedMs);
+                    break;
+                case DocumentProcessingFailed failed:
+                    LogFailed(logger, failed.Cause, documentId, failed.Reason);
+                    break;
+                case DocumentProcessingSkipped skipped:
+                    LogSkipped(logger, documentId, skipped.Reason);
+                    break;
+                default:
+                    throw new UnreachableException($"Unhandled outcome {outcome.GetType().Name}.");
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // The API is stopping: the document stays processing and is resumed at the next start.
+            throw;
+        }
+        catch (Exception exception)
+        {
+            // E.g. the database went down mid-way. The document stays processing; the next start retries it.
+            LogCrashed(logger, exception, documentId);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Resuming {Count} documents left processing by an earlier run")]
+    private static partial void LogResuming(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not look up documents left processing; they are retried at the next start")]
+    private static partial void LogResumeFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Document {DocumentId} is ready: {ChunkCount} chunks in {ElapsedMs} ms")]
+    private static partial void LogIndexed(ILogger logger, Guid documentId, int chunkCount, long elapsedMs);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Document {DocumentId} failed: {Reason}")]
+    private static partial void LogFailed(ILogger logger, Exception? exception, Guid documentId, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Document {DocumentId} skipped: {Reason}")]
+    private static partial void LogSkipped(ILogger logger, Guid documentId, string reason);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Processing document {DocumentId} crashed; it stays processing and is retried at the next start")]
+    private static partial void LogCrashed(ILogger logger, Exception exception, Guid documentId);
+}

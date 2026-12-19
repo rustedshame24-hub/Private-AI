@@ -1,0 +1,149 @@
+import type { GenerationStats, MessageSourceDto, ToolCallDto } from "./api-types.ts";
+
+const Locale = "id-ID";
+const oneDecimal = new Intl.NumberFormat(Locale, { maximumFractionDigits: 1 });
+const whole = new Intl.NumberFormat(Locale, { maximumFractionDigits: 0 });
+
+/** How fast the model wrote, e.g. "19,8 token/detik". */
+export function formatSpeed(stats: GenerationStats): string {
+  return `${oneDecimal.format(stats.tokensPerSecond)} token/detik`;
+}
+
+/** e.g. "32 token dalam 1,6 detik, dari 86 token konteks" (context = system prompt + history + question). */
+export function describeStats(stats: GenerationStats): string {
+  return (
+    `${whole.format(stats.completionTokens)} token dalam ${oneDecimal.format(stats.durationSeconds)} detik, ` +
+    `dari ${whole.format(stats.promptTokens)} token konteks`
+  );
+}
+
+/** "llama3.1:8b-instruct-q4_K_M" becomes "llama3.1:8b"; the full name stays in tooltips and the API. */
+export function shortModelName(model: string): string {
+  const [name, tag] = model.split(":", 2);
+  return tag === undefined ? name : `${name}:${tag.split("-", 1)[0]}`;
+}
+
+export interface DayGroup<T> {
+  label: string;
+  items: T[];
+}
+
+const LastWeekDays = 6; // today plus the 6 days before it
+
+/** Groups items (already newest first) by when they were last updated, in the user's local time. */
+export function groupByDay<T extends { updatedAt: string }>(items: T[], now: Date): DayGroup<T>[] {
+  const today = startOfDay(now, 0);
+  const bounds: [string, Date][] = [
+    ["Hari ini", today],
+    ["Kemarin", startOfDay(now, 1)],
+    ["7 hari terakhir", startOfDay(now, LastWeekDays)],
+    ["Lebih lama", new Date(0)],
+  ];
+
+  const groups = bounds.map(([label]) => ({ label, items: [] as T[] }));
+  for (const item of items) {
+    const updated = new Date(item.updatedAt);
+    const index = bounds.findIndex(([, start]) => updated >= start);
+    groups[index === -1 ? groups.length - 1 : index].items.push(item);
+  }
+
+  return groups.filter((group) => group.items.length > 0);
+}
+
+function startOfDay(now: Date, daysAgo: number): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+}
+
+const day = new Intl.DateTimeFormat(Locale, { day: "numeric" });
+const dayMonth = new Intl.DateTimeFormat(Locale, { day: "numeric", month: "short" });
+const fullDate = new Intl.DateTimeFormat(Locale, { day: "numeric", month: "short", year: "numeric" });
+
+/** Where a cited passage comes from, e.g. "kebijakan-cuti.pdf, hlm. 3". */
+export function describeSource(source: Pick<MessageSourceDto, "fileName" | "pageNumber">): string {
+  return source.pageNumber === null ? source.fileName : `${source.fileName}, hlm. ${source.pageNumber}`;
+}
+
+const toolLabels: Record<string, string> = {
+  cari_absensi: "Absensi harian",
+  ringkasan_absensi: "Ringkasan absensi",
+};
+
+// Values the model writes when it means "not given"; the API ignores them too (AttendanceArguments.cs).
+const emptyValues = new Set(["", "-", "none", "null", "unknown", "semua", "all"]);
+
+/**
+ * One HR lookup in a sentence, e.g. "Absensi harian K-001, 2 Des 2026: 1 catatan" or
+ * "Absensi harian semua karyawan, 30 Nov – 4 Des 2026: gagal diambil".
+ */
+export function describeToolCall(call: ToolCallDto): string {
+  const value = (key: string) => {
+    const given = call.arguments[key]?.trim() ?? "";
+    return emptyValues.has(given.toLowerCase()) || given.toLowerCase() === key ? null : given;
+  };
+
+  const department = value("dept");
+  const given = value("karyawan");
+  // The API ignores an employee that only repeats the department (AttendanceArguments.cs).
+  const employee = given && department && given.toLowerCase() === department.toLowerCase() ? null : given;
+  const who = [employee, department && `dept. ${department}`].filter(Boolean).join(", ") || "semua karyawan";
+  const from = value("dari");
+  const to = value("sampai");
+  // One date alone means that single day, as in the API.
+  const first = from ?? to;
+  const when = first === null ? null : formatRange(first, to ?? first);
+  const result = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada catatan" : `${whole.format(call.recordCount)} catatan`;
+
+  return `${toolLabels[call.name] ?? call.name} ${[who, when].filter(Boolean).join(", ")}: ${result}`;
+}
+
+/** "2 Des 2026", "1–18 Des 2026", "30 Nov – 4 Des 2026" or "30 Des 2026 – 2 Jan 2027"; other text is shown as written. */
+function formatRange(from: string, to: string): string {
+  const start = parseDay(from);
+  const end = parseDay(to);
+  if (!start || !end) {
+    return from === to ? from : `${from} – ${to}`;
+  }
+  if (start.getTime() === end.getTime()) {
+    return fullDate.format(start);
+  }
+  if (start.getFullYear() !== end.getFullYear()) {
+    return `${fullDate.format(start)} – ${fullDate.format(end)}`;
+  }
+  if (start.getMonth() !== end.getMonth()) {
+    return `${dayMonth.format(start)} – ${fullDate.format(end)}`;
+  }
+  return `${day.format(start)}–${fullDate.format(end)}`;
+}
+
+/** A yyyy-MM-dd date as a local day, or null for anything else. */
+function parseDay(text: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+}
+
+const BytesPerKilobyte = 1024;
+
+/** "512 B", "47 KB", "3,4 MB". */
+export function formatFileSize(bytes: number): string {
+  if (bytes < BytesPerKilobyte) {
+    return `${bytes} B`;
+  }
+  const kilobytes = bytes / BytesPerKilobyte;
+  if (kilobytes < BytesPerKilobyte) {
+    return `${whole.format(kilobytes)} KB`;
+  }
+  return `${oneDecimal.format(kilobytes / BytesPerKilobyte)} MB`;
+}
+
+const dateTime = new Intl.DateTimeFormat(Locale, {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** e.g. "18 Des 2026 09.05", in the user's time zone. */
+export function formatDateTime(iso: string): string {
+  return dateTime.format(new Date(iso)).replace(",", "");
+}

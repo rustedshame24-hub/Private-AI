@@ -1,0 +1,12 @@
+# Normalise line endings in the repository.
+* text=auto
+
+# Files executed inside Linux containers must use LF, otherwise bash fails
+# with "/bin/bash^M: bad interpreter".
+*.sh   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+.env*  text eol=lf
+
+# Windows-native scripts.
+*.ps1  text eol=crlf

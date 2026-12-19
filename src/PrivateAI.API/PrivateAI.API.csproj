@@ -1,0 +1,27 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- HTTP entry point and composition root: the only project that knows every layer. -->
+
+  <PropertyGroup>
+    <!-- Folder name of this project's secrets under %APPDATA%\Microsoft\UserSecrets.
+         Not a secret itself; the values are written by scripts/set-api-secrets.ps1. -->
+    <UserSecretsId>3f44b751-d835-4f18-b382-bf38d9582dfd</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrivateAI.Application\PrivateAI.Application.csproj" />
+    <ProjectReference Include="..\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
+    <ProjectReference Include="..\PrivateAI.AI\PrivateAI.AI.csproj" />
+    <ProjectReference Include="..\PrivateAI.RAG\PrivateAI.RAG.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PrivateAI.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
+  </ItemGroup>
+
+</Project>

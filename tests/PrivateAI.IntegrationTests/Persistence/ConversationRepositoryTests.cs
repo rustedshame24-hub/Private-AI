@@ -1,0 +1,247 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using PrivateAI.Application.Conversations;
+using PrivateAI.Domain.Conversations;
+using PrivateAI.Infrastructure.Persistence;
+
+namespace PrivateAI.IntegrationTests.Persistence;
+
+/// <summary>
+/// Each "request" uses its own DI scope, and therefore its own DbContext, exactly like the API.
+/// What one scope saved can only be seen by another scope if it really reached PostgreSQL.
+/// </summary>
+[Collection(PostgresCollectionDefinition.Name)]
+public sealed class ConversationRepositoryTests(PostgresFixture postgres)
+{
+    private const string ChatModel = "llama3.1:8b-instruct-q4_K_M";
+
+    private static readonly DateTimeOffset T0 = new(2026, 12, 16, 9, 0, 0, TimeSpan.Zero);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Saved_conversation_is_loaded_back_with_every_message_in_order()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Nama saya Budi.", T0);
+        conversation.AddAssistantMessage("Halo Budi!", ChatModel, Stats(), T0.AddSeconds(2));
+        conversation.AddUserMessage("Siapa nama saya?", T0.AddSeconds(10));
+
+        await SaveNewAsync(conversation);
+        var loaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+
+        Assert.NotNull(loaded);
+        Assert.Equal(conversation.Title, loaded.Title);
+        Assert.Equal(T0, loaded.CreatedAt);
+        Assert.Equal(T0.AddSeconds(10), loaded.UpdatedAt);
+        Assert.Equal(Snapshot(conversation), Snapshot(loaded));
+    }
+
+    [Fact]
+    public async Task Reply_added_to_a_loaded_conversation_is_saved()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Halo", T0);
+        await SaveNewAsync(conversation);
+
+        await InNewScopeAsync(async repository =>
+        {
+            var loaded = await repository.GetAsync(conversation.Id, Ct);
+            loaded!.AddAssistantMessage("Halo juga!", ChatModel, Stats(), T0.AddSeconds(3));
+            await repository.SaveChangesAsync(Ct);
+        });
+        var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+
+        Assert.Equal(2, reloaded!.Messages.Count);
+        Assert.Equal("Halo juga!", reloaded.Messages[1].Content);
+        Assert.Equal(T0.AddSeconds(3), reloaded.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task Sources_of_a_reply_survive_the_round_trip()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Berapa hari cuti tahunan?", T0);
+        MessageSource[] sources =
+        [
+            new(1, Guid.CreateVersion7(), "kebijakan-cuti.pdf", 2, 4, "Karyawan tetap mendapat 12 hari cuti.", 0.648),
+            new(2, Guid.CreateVersion7(), "faq.md", null, 0, "Cuti diajukan lewat atasan.", 0.552),
+        ];
+        conversation.AddAssistantMessage("12 hari [1].", ChatModel, Stats(), T0.AddSeconds(3), sources);
+        await SaveNewAsync(conversation);
+
+        var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+
+        Assert.Equal(sources, reloaded!.Messages[1].Sources);
+    }
+
+    [Fact]
+    public async Task Tool_calls_of_a_reply_survive_the_round_trip()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Absensi nik 0098383 tanggal 12 Januari 2026?", T0);
+        MessageToolCall[] used =
+        [
+            new("cari_absensi", new Dictionary<string, string> { ["karyawan"] = "0098383", ["dari"] = "2026-01-12", ["sampai"] = "2026-01-12" }, true, 0),
+            new("ringkasan_absensi", new Dictionary<string, string> { ["dari"] = "kemarin" }, false, 0),
+        ];
+        conversation.AddAssistantMessage("Tidak ada data absensi.", ChatModel, Stats(), T0.AddSeconds(3), toolCalls: used);
+        await SaveNewAsync(conversation);
+
+        var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages[1].ToolCalls!;
+
+        Assert.Equal(used.Select(call => (call.Name, call.Succeeded, call.RecordCount)), reloaded.Select(call => (call.Name, call.Succeeded, call.RecordCount)));
+        Assert.Equal(used[0].Arguments, reloaded[0].Arguments);
+        Assert.Equal("0098383", reloaded[0].Arguments["karyawan"]);
+    }
+
+    [Fact]
+    public async Task No_tools_and_unused_tools_stay_different()
+    {
+        postgres.SkipIfUnavailable();
+        var withoutTools = Conversation.Start("Halo", T0);
+        withoutTools.AddAssistantMessage("Halo!", ChatModel, Stats(), T0);
+        var unused = Conversation.Start("Halo lagi", T0);
+        unused.AddAssistantMessage("Halo!", ChatModel, Stats(), T0, toolCalls: []);
+        await SaveNewAsync(withoutTools);
+        await SaveNewAsync(unused);
+
+        var first = await InNewScopeAsync(repository => repository.GetAsync(withoutTools.Id, Ct));
+        var second = await InNewScopeAsync(repository => repository.GetAsync(unused.Id, Ct));
+
+        Assert.Null(first!.Messages[1].ToolCalls);
+        Assert.Empty(second!.Messages[1].ToolCalls!);
+    }
+
+    [Fact]
+    public async Task No_sources_and_an_empty_search_stay_different()
+    {
+        postgres.SkipIfUnavailable();
+        var withoutKnowledge = Conversation.Start("Halo", T0);
+        withoutKnowledge.AddAssistantMessage("Halo!", ChatModel, Stats(), T0);
+        var nothingFound = Conversation.Start("Resep rendang?", T0);
+        nothingFound.AddAssistantMessage("Tidak ditemukan di dokumen.", ChatModel, Stats(), T0, []);
+        await SaveNewAsync(withoutKnowledge);
+        await SaveNewAsync(nothingFound);
+
+        var first = await InNewScopeAsync(repository => repository.GetAsync(withoutKnowledge.Id, Ct));
+        var second = await InNewScopeAsync(repository => repository.GetAsync(nothingFound.Id, Ct));
+
+        Assert.Null(first!.Messages[1].Sources);
+        Assert.NotNull(second!.Messages[1].Sources);
+        Assert.Empty(second.Messages[1].Sources!);
+    }
+
+    [Fact]
+    public async Task Unknown_conversation_is_not_found()
+    {
+        postgres.SkipIfUnavailable();
+
+        var loaded = await InNewScopeAsync(repository => repository.GetAsync(Guid.CreateVersion7(), Ct));
+
+        Assert.Null(loaded);
+    }
+
+    [Fact]
+    public async Task List_shows_the_most_recently_updated_conversations_first_up_to_the_limit()
+    {
+        postgres.SkipIfUnavailable();
+        // Later than every other test's data, so these three are the newest in the shared database.
+        var baseTime = new DateTimeOffset(2030, 1, 1, 8, 0, 0, TimeSpan.Zero);
+        var oldest = Conversation.Start("Percakapan paling lama", baseTime);
+        var older = Conversation.Start("Percakapan lama", baseTime.AddHours(1));
+        var newer = Conversation.Start("Percakapan baru", baseTime.AddHours(2));
+        older.AddUserMessage("Masih lanjut", baseTime.AddHours(3)); // most recent activity
+        foreach (var conversation in new[] { oldest, older, newer })
+        {
+            await SaveNewAsync(conversation);
+        }
+
+        var list = await InNewScopeAsync(repository => repository.ListAsync(limit: 2, Ct));
+
+        ConversationSummary[] expected =
+        [
+            new(older.Id, "Percakapan lama", baseTime.AddHours(1), baseTime.AddHours(3), MessageCount: 2),
+            new(newer.Id, "Percakapan baru", baseTime.AddHours(2), baseTime.AddHours(2), MessageCount: 1),
+        ];
+        Assert.Equal(expected, list);
+    }
+
+    [Fact]
+    public async Task Deleting_a_conversation_also_deletes_its_messages()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Hapus saya", T0);
+        conversation.AddAssistantMessage("Baik.", ChatModel, Stats(), T0.AddSeconds(1));
+        await SaveNewAsync(conversation);
+
+        var deleted = await InNewScopeAsync(repository => repository.DeleteAsync(conversation.Id, Ct));
+        var deletedAgain = await InNewScopeAsync(repository => repository.DeleteAsync(conversation.Id, Ct));
+
+        Assert.True(deleted);
+        Assert.False(deletedAgain);
+        Assert.Null(await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)));
+        Assert.Equal(0, await CountMessagesAsync(conversation.Id));
+    }
+
+    [Fact]
+    public async Task Two_requests_adding_to_the_same_conversation_at_once_conflict_and_the_first_wins()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Dibuka di dua tab", T0);
+        await SaveNewAsync(conversation);
+
+        // Both "tabs" load the conversation before either one saves.
+        await using var tab1 = postgres.Services.CreateAsyncScope();
+        await using var tab2 = postgres.Services.CreateAsyncScope();
+        var repository1 = tab1.ServiceProvider.GetRequiredService<IConversationRepository>();
+        var repository2 = tab2.ServiceProvider.GetRequiredService<IConversationRepository>();
+        var copy1 = await repository1.GetAsync(conversation.Id, Ct);
+        var copy2 = await repository2.GetAsync(conversation.Id, Ct);
+        copy1!.AddUserMessage("Dari tab 1", T0.AddSeconds(5));
+        copy2!.AddUserMessage("Dari tab 2", T0.AddSeconds(6));
+
+        await repository1.SaveChangesAsync(Ct);
+        var conflict = await Assert.ThrowsAsync<ConversationConflictException>(() => repository2.SaveChangesAsync(Ct));
+
+        Assert.Equal(conversation.Id, conflict.ConversationId);
+        var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+        Assert.Equal(["Dibuka di dua tab", "Dari tab 1"], reloaded!.Messages.Select(message => message.Content));
+    }
+
+    // --- Helpers ---
+
+    private static GenerationStats Stats() =>
+        new(promptTokens: 12, completionTokens: 3, duration: TimeSpan.FromSeconds(1.5));
+
+    private static object[] Snapshot(Conversation conversation) =>
+        [.. conversation.Messages.Select(message =>
+            (object)(message.Id, message.Sequence, message.Role, message.Content, message.Model, message.Stats, message.CreatedAt))];
+
+    private Task SaveNewAsync(Conversation conversation) =>
+        InNewScopeAsync(async repository =>
+        {
+            repository.Add(conversation);
+            await repository.SaveChangesAsync(Ct);
+        });
+
+    private async Task<T> InNewScopeAsync<T>(Func<IConversationRepository, Task<T>> action)
+    {
+        await using var scope = postgres.Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider.GetRequiredService<IConversationRepository>());
+    }
+
+    private Task InNewScopeAsync(Func<IConversationRepository, Task> action) =>
+        InNewScopeAsync(async repository =>
+        {
+            await action(repository);
+            return true;
+        });
+
+    private async Task<int> CountMessagesAsync(Guid conversationId)
+    {
+        await using var scope = postgres.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
+        return await db.Set<Message>().CountAsync(message => message.ConversationId == conversationId, Ct);
+    }
+}

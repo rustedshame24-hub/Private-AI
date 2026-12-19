@@ -1,0 +1,27 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- xUnit v3 test projects are standalone executables. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PrivateAI.Domain\PrivateAI.Domain.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.Application\PrivateAI.Application.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.AI\PrivateAI.AI.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.RAG\PrivateAI.RAG.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.API\PrivateAI.API.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+</Project>

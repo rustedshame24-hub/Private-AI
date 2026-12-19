@@ -1,0 +1,52 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using PrivateAI.Application.Chat;
+using PrivateAI.Application.Knowledge;
+
+namespace PrivateAI.IntegrationTests.Api;
+
+/// <summary>
+/// Runs the real API in memory (same Program.cs, endpoints, validation and error handling)
+/// against the throwaway PostgreSQL, with a scripted chat model and a keyword embedder in place of Ollama.
+/// </summary>
+/// <param name="connectionString">The throwaway PostgreSQL.</param>
+/// <param name="chatModel">Replaces Ollama for chat.</param>
+/// <param name="settings">Extra or overriding configuration, e.g. a test Qdrant.</param>
+/// <param name="embedder">Replaces Ollama for embeddings; a <see cref="KeywordEmbedder"/> when null.</param>
+/// <param name="configureServices">Last-minute service changes for one test.</param>
+internal sealed class ApiTestHost(
+    string connectionString,
+    IChatModel chatModel,
+    IReadOnlyDictionary<string, string?>? settings = null,
+    ITextEmbedder? embedder = null,
+    Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
+{
+    /// <summary>Nothing listens here, so tests that do not set up Qdrant can never reach the real one.</summary>
+    public const string NoQdrantUrl = "http://127.0.0.1:1/";
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        // "Testing", not "Development": user-secrets, which hold the real database password and Qdrant key,
+        // are only loaded in Development. This guarantees the tests cannot reach the real chat history or documents.
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("ConnectionStrings:ChatDb", connectionString);
+        builder.UseSetting("Qdrant:Url", NoQdrantUrl);
+        builder.UseSetting("Qdrant:ApiKey", "test-key-for-a-qdrant-that-is-not-there");
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+        {
+            builder.UseSetting(key, value);
+        }
+
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IChatModel>();
+            services.AddSingleton(chatModel);
+            services.RemoveAll<ITextEmbedder>();
+            services.AddSingleton(embedder ?? new KeywordEmbedder());
+            configureServices?.Invoke(services);
+        });
+    }
+}

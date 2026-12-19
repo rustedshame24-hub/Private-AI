@@ -1,0 +1,187 @@
+using PrivateAI.Domain.Conversations;
+
+namespace PrivateAI.UnitTests.Domain;
+
+public sealed class ConversationTests
+{
+    private const string ChatModel = "llama3.1:8b-instruct-q4_K_M";
+
+    private static readonly DateTimeOffset StartTime = new(2026, 12, 16, 9, 0, 0, TimeSpan.Zero);
+
+    private static readonly GenerationStats SomeStats =
+        new(promptTokens: 20, completionTokens: 40, duration: TimeSpan.FromSeconds(2));
+
+    // --- Starting a conversation ---
+
+    [Fact]
+    public void Start_creates_conversation_whose_first_message_is_from_the_user()
+    {
+        var conversation = Conversation.Start("Apa itu RAG?", StartTime);
+
+        var message = Assert.Single(conversation.Messages);
+        Assert.Equal(MessageRole.User, message.Role);
+        Assert.Equal("Apa itu RAG?", message.Content);
+        Assert.Equal(conversation.Id, message.ConversationId);
+        Assert.Null(message.Model);
+        Assert.Null(message.Stats);
+    }
+
+    [Fact]
+    public void Start_records_creation_time()
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+
+        Assert.Equal(StartTime, conversation.CreatedAt);
+        Assert.Equal(StartTime, conversation.UpdatedAt);
+        Assert.Equal(StartTime, conversation.Messages[0].CreatedAt);
+    }
+
+    [Fact]
+    public void Start_assigns_time_ordered_ids()
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+
+        Assert.Equal(7, conversation.Id.Version);
+        Assert.Equal(7, conversation.Messages[0].Id.Version);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\n\t ")]
+    public void Start_rejects_a_blank_message(string content)
+    {
+        Assert.Throws<ArgumentException>(() => Conversation.Start(content, StartTime));
+    }
+
+    // --- Title ---
+
+    [Fact]
+    public void Title_is_the_first_message_when_it_is_short()
+    {
+        var conversation = Conversation.Start("Cara ganti mold di line 2?", StartTime);
+
+        Assert.Equal("Cara ganti mold di line 2?", conversation.Title);
+    }
+
+    [Fact]
+    public void Title_joins_lines_and_collapses_repeated_spaces()
+    {
+        var conversation = Conversation.Start("  Ringkas   laporan\nshift\r\n\tkemarin  ", StartTime);
+
+        Assert.Equal("Ringkas laporan shift kemarin", conversation.Title);
+    }
+
+    [Fact]
+    public void Long_title_is_cut_at_a_word_boundary_and_ends_with_an_ellipsis()
+    {
+        var conversation = Conversation.Start(
+            "Mesin injection nomor empat muncul alarm E-217 setelah ganti mold, dulu diperbaiki bagaimana?",
+            StartTime);
+
+        Assert.Equal("Mesin injection nomor empat muncul alarm E-217 setelah…", conversation.Title);
+    }
+
+    [Fact]
+    public void Title_never_exceeds_the_maximum_length_even_without_spaces()
+    {
+        var conversation = Conversation.Start(new string('x', 500), StartTime);
+
+        Assert.Equal(Conversation.MaxTitleLength, conversation.Title.Length);
+        Assert.EndsWith("…", conversation.Title, StringComparison.Ordinal);
+    }
+
+    // --- Adding messages ---
+
+    [Fact]
+    public void Assistant_reply_records_model_and_generation_stats()
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+        var replyTime = StartTime.AddSeconds(3);
+
+        var reply = conversation.AddAssistantMessage("Halo juga!", ChatModel, SomeStats, replyTime);
+
+        Assert.Equal(MessageRole.Assistant, reply.Role);
+        Assert.Equal("Halo juga!", reply.Content);
+        Assert.Equal(ChatModel, reply.Model);
+        Assert.Equal(SomeStats, reply.Stats);
+        Assert.Equal(replyTime, reply.CreatedAt);
+        Assert.Equal(2, conversation.Messages.Count);
+    }
+
+    [Fact]
+    public void Adding_a_message_moves_UpdatedAt_but_not_CreatedAt()
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+        var later = StartTime.AddMinutes(5);
+
+        conversation.AddUserMessage("Masih di sana?", later);
+
+        Assert.Equal(StartTime, conversation.CreatedAt);
+        Assert.Equal(later, conversation.UpdatedAt);
+    }
+
+    [Fact]
+    public void Messages_are_numbered_in_the_order_they_were_added()
+    {
+        var conversation = Conversation.Start("Satu", StartTime);
+        conversation.AddAssistantMessage("Dua", ChatModel, SomeStats, StartTime.AddSeconds(1));
+        conversation.AddUserMessage("Tiga", StartTime.AddSeconds(2));
+
+        int[] expected = [0, 1, 2];
+        Assert.Equal(expected, conversation.Messages.Select(message => message.Sequence));
+    }
+
+    [Fact]
+    public void Model_cannot_reply_twice_in_a_row()
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+        conversation.AddAssistantMessage("Halo juga!", ChatModel, SomeStats, StartTime.AddSeconds(1));
+
+        Assert.Throws<InvalidOperationException>(
+            () => conversation.AddAssistantMessage("Halo lagi!", ChatModel, SomeStats, StartTime.AddSeconds(2)));
+    }
+
+    [Fact]
+    public void User_can_send_again_when_the_previous_message_got_no_reply()
+    {
+        // Happens when the model failed to answer and the user simply retries.
+        var conversation = Conversation.Start("Halo", StartTime);
+
+        conversation.AddUserMessage("Halo? Ada orang?", StartTime.AddSeconds(30));
+
+        Assert.Equal(2, conversation.Messages.Count);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void Blank_user_message_is_rejected(string content)
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+
+        Assert.Throws<ArgumentException>(() => conversation.AddUserMessage(content, StartTime));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void Blank_assistant_reply_is_rejected(string content)
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+
+        Assert.Throws<ArgumentException>(
+            () => conversation.AddAssistantMessage(content, ChatModel, SomeStats, StartTime));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void Assistant_reply_requires_a_model_name(string model)
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+
+        Assert.Throws<ArgumentException>(
+            () => conversation.AddAssistantMessage("Halo juga!", model, SomeStats, StartTime));
+    }
+}

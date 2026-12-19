@@ -1,0 +1,56 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace PrivateAI.IntegrationTests.Api;
+
+/// <summary>Uploading a document through the API and waiting for the background worker; shared by the API tests.</summary>
+internal static class KnowledgeApiCalls
+{
+    public const string DocumentsPath = "/api/knowledge/documents";
+
+    private static readonly TimeSpan ProcessingTimeout = TimeSpan.FromSeconds(30);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public static async Task<HttpResponseMessage> UploadAsync(HttpClient client, string fileName, byte[] content, string? origin = null)
+    {
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(content), "file", fileName } };
+        using var request = new HttpRequestMessage(HttpMethod.Post, DocumentsPath) { Content = form };
+        if (origin is not null)
+        {
+            request.Headers.Add("Origin", origin);
+        }
+
+        return await client.SendAsync(request, Ct);
+    }
+
+    /// <summary>Uploads and returns the new document's id, whatever happens to it afterwards.</summary>
+    public static async Task<Guid> UploadReadyOrNotAsync(HttpClient client, string fileName, byte[] content)
+    {
+        using var response = await UploadAsync(client, fileName, content);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+    }
+
+    /// <summary>Polls the list until the background worker has moved the document to <paramref name="status"/>.</summary>
+    public static async Task<JsonElement> WaitForStatusAsync(HttpClient client, Guid id, string status)
+    {
+        var deadline = DateTimeOffset.UtcNow + ProcessingTimeout;
+        JsonElement? last = null;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            var list = await client.GetFromJsonAsync<JsonElement>($"{DocumentsPath}?limit=200", Ct);
+            last = list.EnumerateArray().Where(document => document.GetProperty("id").GetGuid() == id).Cast<JsonElement?>().FirstOrDefault();
+            if (last?.GetProperty("status").GetString() == status)
+            {
+                return last.Value;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
+        }
+
+        Assert.Fail($"Document {id} did not become '{status}' within {ProcessingTimeout}. Last seen: {last}");
+        return default;
+    }
+}
