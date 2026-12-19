@@ -101,6 +101,13 @@ describe("describeToolCall", () => {
     );
   });
 
+  it("describes a chart over a month by the records it counted", () => {
+    assert.equal(
+      describeToolCall(call("grafik_absensi", { dari: "2026-12-01", sampai: "2026-12-31", per: "status", jenis: "pie" }, 84)),
+      "Grafik absensi semua karyawan, 1–31 Des 2026: 84 catatan",
+    );
+  });
+
   it("names the department, and says 'semua karyawan' when neither employee nor department was given", () => {
     assert.equal(
       describeToolCall(call("cari_absensi", { karyawan: "", dept: "Gudang", dari: "2026-12-07", sampai: "2026-12-07" }, 2)),
@@ -109,6 +116,13 @@ describe("describeToolCall", () => {
     assert.equal(
       describeToolCall(call("cari_absensi", { karyawan: "None", dept: "null", dari: "2026-11-30", sampai: "2026-12-04" }, 24)),
       "Absensi harian semua karyawan, 30 Nov – 4 Des 2026: 24 catatan",
+    );
+  });
+
+  it("ignores the generic words the API also ignores, such as dept 'departemen'", () => {
+    assert.equal(
+      describeToolCall(call("grafik_absensi", { dept: "Departemen", karyawan: "pegawai", dari: "2026-12-01", sampai: "2026-12-31", per: "dept" }, 84)),
+      "Grafik absensi semua karyawan, 1–31 Des 2026: 84 catatan",
     );
   });
 

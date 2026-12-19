@@ -16,6 +16,13 @@
   --accent-wash: #d6e5df;
   --alert: #a3292b;
   --alert-wash: #f4dfdc;
+  /* Chart colors: the first three slots of the dataviz skill's categorical palette, in its fixed order
+     (blue, orange, aqua), checked with its validator on this page color (colorblind-safe, all pairs).
+     Orange and aqua are below 3:1 here, so every chart also shows its numbers (legend and table). */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-other: #9aa5a0;
   color-scheme: light;
 }
 
@@ -31,6 +38,10 @@
     --accent-wash: #1d2e29;
     --alert: #ee8a84;
     --alert-wash: #3a1f1e;
+    --chart-1: #338ced;
+    --chart-2: #e76624;
+    --chart-3: #00a888;
+    --chart-other: #5b6762;
     color-scheme: dark;
   }
 }

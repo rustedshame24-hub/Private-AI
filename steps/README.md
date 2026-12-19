@@ -72,6 +72,7 @@ Upload dokumen (PDF, TXT, Markdown, DOCX), lalu AI menjawab berdasarkan isinya d
 | 22 | [Tanya absensi lewat chat (*tool calling*)](step22-attendance-tool-calling/README.md) | Setup ✅ · Uji kualitas ✅ · Verifikasi langsung ✅ · Hands-on ⬜👤 | `useAttendance`: alat tetap `cari_absensi` / `ringkasan_absensi` memanggil HR API (`HrApi:BaseUrl`), argumen dibersihkan server, event `toolCall` + `toolCalls` tersimpan; dua putaran (pilih alat → jawab dari `<attendance_data>`) karena hasil sebagai pesan `tool` hanya ±50% benar (ADR-0012); uji kualitas model asli 0 gagal; 95 test baru, tanpa library baru |
 | 23 | [UI Pengetahuan + Absensi](step23-knowledge-attendance-ui/README.md) | Setup ✅ · Verifikasi di browser ✅ · Hands-on ⬜👤 | Pilihan sumber jawaban Biasa/Dokumen/Absensi (Dokumen otomatis kalau ada dokumen siap), sumber `[n]` yang bisa diklik di bawah jawaban, baris "Data dari sistem HR" per panggilan alat, halaman `/pengetahuan` (unggah drag-and-drop, status otomatis, hapus); 45 test UI baru, tanpa library baru |
 | 24 | [Verifikasi + laporan Phase 3](step24-verify-phase3/README.md) | Verifikasi ✅ · Hands-on ⬜👤 | `scripts/verify-knowledge.ps1`: 17 pemeriksaan terhadap sistem asli (upload, kembar, CSRF, pencarian, jawaban + sumber, "tidak ditemukan", absensi, UI, pembersihan), 17/17 empat kali dan terbukti GAGAL saat HR API mati; uji kualitas model asli diulang (0 gagal); ADR 0013–0014; [laporan Phase 3](../docs/phase-3-report.md) |
+| 25 | [Grafik absensi di chat](step25-attendance-chart/README.md) | Setup ✅ · Uji kualitas ✅ · Verifikasi di browser ✅ · Hands-on ⬜👤 | Alat ketiga `grafik_absensi`: pie per status atau batang per karyawan/departemen/tanggal; angka dan persen dihitung kode (bukan model), ikut event `toolCall` sebagai `chart` dan tersimpan bersama jawaban (tanpa migration); UI pie (SVG) + batang bertumpuk (HTML) dengan palet tervalidasi + tabel angka; uji kualitas model asli 0 gagal dua kali (ADR-0015); 53 test .NET + 16 test UI baru, tanpa library baru |
 
 > **Untuk uji coba, pakai dokumen dan data absensi dummy.** Sebelum memakai dokumen kantor atau data absensi asli (data pribadi; status "Sakit" termasuk data kesehatan), kabari tim AIX dulu di aix@bizcover.com.au. API belum punya login sampai Phase 6.
 
@@ -86,14 +87,14 @@ Keputusan (2026-12-18):
 
 | No | Step | Status | Ringkasan |
 |---|---|---|---|
-| 25 | Domain & use case repository kode | ⬜ | Repo terdaftar, daftar file + hash, rencana indexing bertahap (tambah/ubah/hapus), use case daftar/index/cari/hapus |
-| 26 | Pemindai + penyaring secret | ⬜ | `.gitignore` + aturan pengecualian, lewati file biner/build, file rahasia tidak dibaca, nilai rahasia disensor |
-| 27 | Pemotongan kode + metadata | ⬜ | C# per class/method (namespace, nama, baris), JSON/XML/YAML/SQL/Markdown per bagian |
-| 28 | Embedding + Qdrant + ukur kualitas | ⬜ | Collection `code_chunks`, tabel PostgreSQL, uji kualitas bge-m3 untuk pertanyaan tentang kode |
-| 29 | Endpoint + indexing di background | ⬜ | Daftarkan/index ulang/hapus/cari repo, hanya folder yang diizinkan setelan |
-| 30 | Kode di chat | ⬜ | Sumber jawaban "Kode": kutipan `[n]` dengan path:baris; uji kualitas dengan pertanyaan kriteria penerimaan |
-| 31 | UI Repositori | ⬜ | Pilihan sumber "Kode", halaman repositori (daftar, status, index ulang, hapus) |
-| 32 | Verifikasi + laporan Phase 4 | ⬜ | Verifikasi live, ADR, laporan akhir |
+| 26 | Domain & use case repository kode | ⬜ | Repo terdaftar, daftar file + hash, rencana indexing bertahap (tambah/ubah/hapus), use case daftar/index/cari/hapus |
+| 27 | Pemindai + penyaring secret | ⬜ | `.gitignore` + aturan pengecualian, lewati file biner/build, file rahasia tidak dibaca, nilai rahasia disensor |
+| 28 | Pemotongan kode + metadata | ⬜ | C# per class/method (namespace, nama, baris), JSON/XML/YAML/SQL/Markdown per bagian |
+| 29 | Embedding + Qdrant + ukur kualitas | ⬜ | Collection `code_chunks`, tabel PostgreSQL, uji kualitas bge-m3 untuk pertanyaan tentang kode |
+| 30 | Endpoint + indexing di background | ⬜ | Daftarkan/index ulang/hapus/cari repo, hanya folder yang diizinkan setelan |
+| 31 | Kode di chat | ⬜ | Sumber jawaban "Kode": kutipan `[n]` dengan path:baris; uji kualitas dengan pertanyaan kriteria penerimaan |
+| 32 | UI Repositori | ⬜ | Pilihan sumber "Kode", halaman repositori (daftar, status, index ulang, hapus) |
+| 33 | Verifikasi + laporan Phase 4 | ⬜ | Verifikasi live, ADR, laporan akhir |
 
 > Kode perusahaan belum dipakai. Sebelum meng-index repository kantor, kabari tim AIX dulu di aix@bizcover.com.au.
 

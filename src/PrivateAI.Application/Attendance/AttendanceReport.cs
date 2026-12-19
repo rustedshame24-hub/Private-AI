@@ -62,10 +62,11 @@ internal static class AttendanceReport
         return text.Append(Legend(options)).ToString();
     }
 
-    private static string NothingFound(AttendanceLookup lookup) =>
+    public static string NothingFound(AttendanceLookup lookup) =>
         $"No attendance records {Describe(lookup)}. Tell the user that no attendance data was found; do not guess.";
 
-    private static string Describe(AttendanceLookup lookup)
+    /// <summary>"for employee number "K-001" in department "Gudang" from 2026-12-01 to 2026-12-18".</summary>
+    public static string Describe(AttendanceLookup lookup)
     {
         var who = (lookup.EmployeeNumber, lookup.EmployeeName) switch
         {
@@ -113,7 +114,7 @@ internal static class AttendanceReport
     private static string Legend(AttendanceOptions options) =>
         $"Late (terlambat) means clocking in after {Time(options.LateAfter)}.";
 
-    private static string Day(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    public static string Day(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string Time(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
 }

@@ -9,7 +9,9 @@ namespace PrivateAI.Domain.Conversations;
 /// <param name="Arguments">What the model asked for, as text (for example karyawan = "K-001").</param>
 /// <param name="Succeeded">False when the arguments were wrong or the data source failed.</param>
 /// <param name="RecordCount">How many records the tool found.</param>
-public sealed record MessageToolCall(string Name, IReadOnlyDictionary<string, string> Arguments, bool Succeeded, int RecordCount)
+/// <param name="Chart">The chart the tool drew from its data (counts only), or <c>null</c> when it drew none.</param>
+public sealed record MessageToolCall(
+    string Name, IReadOnlyDictionary<string, string> Arguments, bool Succeeded, int RecordCount, MessageChart? Chart = null)
 {
     public string Name { get; } = !string.IsNullOrWhiteSpace(Name)
         ? Name

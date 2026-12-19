@@ -66,10 +66,25 @@ export function describeSource(source: Pick<MessageSourceDto, "fileName" | "page
 const toolLabels: Record<string, string> = {
   cari_absensi: "Absensi harian",
   ringkasan_absensi: "Ringkasan absensi",
+  grafik_absensi: "Grafik absensi",
 };
 
 // Values the model writes when it means "not given"; the API ignores them too (AttendanceArguments.cs).
-const emptyValues = new Set(["", "-", "none", "null", "unknown", "semua", "all"]);
+const emptyValues = new Set([
+  "",
+  "-",
+  "none",
+  "null",
+  "unknown",
+  "semua",
+  "all",
+  "departemen",
+  "department",
+  "pegawai",
+  "employee",
+  "semua karyawan",
+  "semua departemen",
+]);
 
 /**
  * One HR lookup in a sentence, e.g. "Absensi harian K-001, 2 Des 2026: 1 catatan" or

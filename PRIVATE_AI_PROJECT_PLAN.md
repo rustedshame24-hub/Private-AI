@@ -162,6 +162,8 @@ Acceptance Criteria:
 - Responses include document references.
 - AI should acknowledge when relevant information is unavailable.
 
+> **Tambahan (2026-12-19): grafik absensi di chat** (step 25, [ADR-0015](docs/adr/0015-attendance-charts-counted-by-code.md)). Dengan sumber Absensi, pengguna bisa meminta pie per status atau grafik batang per karyawan/departemen/tanggal. Angkanya dihitung kode dari data HR; model hanya memilih alat dan menjelaskan.
+
 > **Catatan PoC (2026-12-18): sumber knowledge dari Notion, disinkronkan secara batch.** Belum dikerjakan; direncanakan **setelah Phase 4**, karena memakai ulang pola indexing bertahap berbasis hash dari Phase 4.
 >
 > - **Tujuan:** selain unggah manual, halaman Notion ditarik otomatis ke knowledge base, lalu melewati pipeline yang sama (simpan teks di PostgreSQL → potong → embedding bge-m3 → Qdrant).

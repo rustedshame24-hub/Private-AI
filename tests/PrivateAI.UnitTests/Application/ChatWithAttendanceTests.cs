@@ -48,7 +48,9 @@ public sealed class ChatWithAttendanceTests
         await CollectAsync(await StartAsync(model, "Halo"));
 
         var request = model.LastRequest!;
-        Assert.Equal([AttendanceToolbox.SearchToolName, AttendanceToolbox.SummaryToolName], request.Tools!.Select(tool => tool.Name));
+        Assert.Equal(
+            [AttendanceToolbox.SearchToolName, AttendanceToolbox.SummaryToolName, AttendanceToolbox.ChartToolName],
+            request.Tools!.Select(tool => tool.Name));
         var system = request.Messages[0].Content;
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
         Assert.Contains("Today is 2026-12-18", system, StringComparison.Ordinal);
@@ -90,6 +92,25 @@ public sealed class ChatWithAttendanceTests
         Assert.Equal((AttendanceToolbox.SearchToolName, true, 1), (used.Name, used.Succeeded, used.RecordCount));
         Assert.Equal("K-001", used.Arguments["karyawan"]);
         Assert.Equal(["Budi masuk 08:25, ", "terlambat."], updates.OfType<ReplyText>().Select(text => text.Text));
+    }
+
+    [Fact]
+    public async Task A_chart_drawn_by_a_tool_is_reported_with_the_tool_call_and_saved_with_the_reply()
+    {
+        _hr.Records.AddRange([Budi(1), Siti(1, AttendanceStatus.Sick)]);
+        var call = new ChatToolCall(
+            AttendanceToolbox.ChartToolName,
+            new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-31", ["jenis"] = "pie" });
+        var model = ScriptedChatModel.Rounds(
+            [new ChatToolCallRequested(call), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Satu hadir, satu sakit."), new ChatCompleted(RoundStats)]);
+
+        var updates = await CollectAsync(await StartAsync(model, "Buat pie chart status absensi Desember 2026"));
+
+        var reported = Assert.IsType<ReplyToolCalled>(updates[0]).ToolCall.Chart;
+        Assert.Equal([1, 1, 0], Assert.Single(reported!.Series).Values);
+        Assert.Same(reported, Assert.Single(SavedReply().ToolCalls!).Chart);
+        Assert.Contains("- Sakit: 1", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
     }
 
     [Fact]

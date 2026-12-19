@@ -94,6 +94,16 @@ Content-Type: application/json
   "useAttendance": true
 }
 
+### Attendance chart: the "toolCall" event of grafik_absensi carries a "chart" (kind pie/bar, categories, series).
+### The counts come from the code, not the model; the model only describes them.
+POST {{baseUrl}}/api/chat
+Content-Type: application/json
+
+{
+  "message": "Buatkan pie chart status absensi karyawan bulan Desember 2026",
+  "useAttendance": true
+}
+
 ### Delete a document: paste its id from the list above
 @documentId = 00000000-0000-0000-0000-000000000000
 

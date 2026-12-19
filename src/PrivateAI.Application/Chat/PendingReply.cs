@@ -86,7 +86,7 @@ public sealed class PendingReply
             {
                 var result = await _tools!.Toolbox.RunAsync(toolCall, cancellationToken);
                 results.Add(result);
-                var record = new MessageToolCall(toolCall.Name, toolCall.Arguments, result.Succeeded, result.RecordCount);
+                var record = new MessageToolCall(toolCall.Name, toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart);
                 used!.Add(record);
                 yield return new ReplyToolCalled(record);
             }

@@ -4,6 +4,7 @@ import type { MessageSourceDto, ToolCallDto } from "@/lib/api-types";
 import { waitingText, type AnswerSource } from "@/lib/answer-source";
 import { splitCitations } from "@/lib/citations";
 import { describeSource, describeStats, describeToolCall, formatSpeed, shortModelName } from "@/lib/format";
+import { ChartView } from "./chart-view";
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -94,6 +95,7 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
         {message.model ? shortModelName(message.model) : "Asisten"}
       </p>
       {message.toolCalls && message.toolCalls.length > 0 && <ToolCallList toolCalls={message.toolCalls} />}
+      {message.toolCalls?.map((call, index) => (call.chart ? <ChartView key={index} chart={call.chart} /> : null))}
       <p className={`mt-1 text-base leading-relaxed break-words whitespace-pre-wrap ${streaming ? "reply-caret" : ""}`}>
         {splitCitations(message.content, sources.length).map((part, index) =>
           part.citation === undefined ? (
