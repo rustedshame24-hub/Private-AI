@@ -161,7 +161,7 @@ Coverage juga menemukan **kode mati**: cabang 415 buatan sendiri tidak pernah ja
 ### 1. Siapkan secret dan jalankan API
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
 dotnet run --project src/PrivateAI.API
 ```
@@ -200,7 +200,7 @@ Jawabannya 403 `OriginNotAllowed`. Ulangi dengan `-H "Origin: http://localhost:3
 ### 5. Matikan Qdrant sebentar
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 docker compose stop qdrant
 curl.exe http://localhost:5080/health      # Unhealthy
 docker compose start qdrant
@@ -215,7 +215,7 @@ Upload dokumen yang agak panjang (puluhan halaman), lalu tekan **Ctrl+C** sebelu
 ## Jalan pintas
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
 dotnet test --project tests/PrivateAI.IntegrationTests --filter-class "*KnowledgeApiTests"
 dotnet run --project src/PrivateAI.API

@@ -31,7 +31,7 @@ Menjalankan satu script yang mengecek seluruh infrastruktur, lalu **membuktikan 
 ### A. Jalankan verifikasi
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\verify-infra.ps1
 ```
 
@@ -41,7 +41,7 @@ Hasil yang diharapkan: semua baris **LULUS**, diakhiri dengan `Semua 12 pemeriks
 
 1. Pastikan semua service berjalan:
    ```powershell
-   docker compose -f D:\PrivateAi\infrastructure\docker-compose.yml ps
+   docker compose -f D:\Development\Private-AI\infrastructure\docker-compose.yml ps
    ```
 2. **Putuskan internet:** matikan Wi-Fi, cabut kabel LAN, dan putuskan Cloudflare WARP / VPN.
 3. Pastikan benar-benar offline:
@@ -50,11 +50,11 @@ Hasil yang diharapkan: semua baris **LULUS**, diakhiri dengan `Semua 12 pemeriks
    ```
 4. Jalankan verifikasi lagi:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File D:\PrivateAi\scripts\verify-infra.ps1
+   powershell -ExecutionPolicy Bypass -File D:\Development\Private-AI\scripts\verify-infra.ps1
    ```
 5. Ngobrol dengan AI dalam keadaan offline:
    ```powershell
-   docker compose -f D:\PrivateAi\infrastructure\docker-compose.yml exec ollama ollama run llama3.2:3b-instruct-q4_K_M "Apakah kamu butuh internet untuk menjawab ini?"
+   docker compose -f D:\Development\Private-AI\infrastructure\docker-compose.yml exec ollama ollama run llama3.2:3b-instruct-q4_K_M "Apakah kamu butuh internet untuk menjawab ini?"
    ```
 6. Nyalakan internet lagi.
 

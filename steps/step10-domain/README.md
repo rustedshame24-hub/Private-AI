@@ -80,7 +80,7 @@ Buka `tests/PrivateAI.UnitTests/Domain/ConversationTests.cs`. Nama-nama test-nya
 ### 2. Jalankan test
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet test                                                    # total 30
 dotnet test --filter-namespace PrivateAI.UnitTests.Domain      # hanya test domain (26)
 dotnet test --filter-class PrivateAI.UnitTests.Domain.GenerationStatsTests   # 5 test

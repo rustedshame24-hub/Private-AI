@@ -164,15 +164,15 @@ Docker (Ollama, PostgreSQL, Qdrant) harus menyala. Lalu buka tiga terminal:
 
 ```powershell
 # Terminal 1: HR API tiruan
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run --project mocks/MockHrApi
 
 # Terminal 2: Private AI API
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run --project src/PrivateAI.API
 
 # Terminal 3: UI
-cd D:\PrivateAi\frontend\private-ai-web
+cd D:\Development\Private-AI\frontend\private-ai-web
 npm ci      # hanya pertama kali, atau setelah package-lock.json berubah
 npm run dev
 ```
@@ -234,13 +234,13 @@ Tekan Tab sampai fokus di pilihan sumber jawaban, lalu panah kanan dan kiri. Di 
 ## Jalan pintas
 
 ```powershell
-cd D:\PrivateAi\frontend\private-ai-web
+cd D:\Development\Private-AI\frontend\private-ai-web
 npm test
 npm run typecheck
 npm run lint
 npm run build
 
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet test --project tests/PrivateAI.UnitTests -- --filter-class "*AttendanceToolboxTests"
 ```
 

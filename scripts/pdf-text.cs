@@ -4,7 +4,7 @@
 //   dotnet run scripts/pdf-text.cs -- "D:\Dokumen\sop.pdf"
 //   dotnet run scripts/pdf-text.cs                      (no file: creates and reads a sample PDF)
 //
-// Run it from inside D:\PrivateAi so the package versions and the D: NuGet cache of the repo apply.
+// Run it from inside D:\Development\Private-AI so the package versions and the D: NuGet cache of the repo apply.
 #:package PdfPig
 // File-based apps default to Native AOT, which pulls the ILCompiler package; this tool does not need it.
 #:property PublishAot=false

@@ -2,8 +2,18 @@
 
 Asisten AI pribadi yang berjalan **sepenuhnya di komputer sendiri**. Model AI, database, dan vector database semuanya jalan lokal lewat Docker, sehingga tidak ada data yang dikirim ke layanan AI publik.
 
-- Rencana lengkap: [PRIVATE_AI_PROJECT_PLAN.md](PRIVATE_AI_PROJECT_PLAN.md)
-- **Progres & panduan step-by-step: [steps/README.md](steps/README.md)** ← mulai dari sini
+Yang sudah bisa dilakukan:
+
+- **Chat dengan AI lokal** (Llama 3.1 8B). Jawabannya mengalir kata demi kata, dan riwayat percakapan tersimpan.
+- **Tanya isi dokumen (RAG).** Unggah PDF, DOCX, TXT, atau Markdown, lalu AI menjawab dari isinya dan menyebut sumbernya (`[1]`, `[2]`). Kalau jawabannya tidak ada di dokumen, AI bilang tidak ditemukan.
+- **Tanya data absensi (*tool calling*).** AI memanggil API sistem HR (sekarang API tiruan berisi data fiktif), lalu menjawab dari data itu.
+
+Dokumen penting:
+
+- Rencana lengkap 6 phase: [PRIVATE_AI_PROJECT_PLAN.md](PRIVATE_AI_PROJECT_PLAN.md)
+- **Panduan belajar step-by-step: [steps/README.md](steps/README.md)** ← kalau ingin paham cara kerjanya, mulai dari sini
+- Referensi infrastruktur: [docs/infrastructure.md](docs/infrastructure.md)
+- Catatan keputusan arsitektur (ADR): [docs/adr/](docs/adr/)
 
 ## Status
 
@@ -11,64 +21,368 @@ Asisten AI pribadi yang berjalan **sepenuhnya di komputer sendiri**. Model AI, d
 |---|---|
 | 1. Fondasi infrastruktur | ✅ Selesai ([laporan](docs/phase-1-report.md)) |
 | 2. Aplikasi chat AI (MVP) | ✅ Selesai dan terverifikasi, disetujui 2026-12-17 ([laporan](docs/phase-2-report.md)) |
-| 3. Knowledge base & RAG | ✅ Selesai dan terverifikasi di branch `phase-3-rag`, menunggu persetujuan ([laporan](docs/phase-3-report.md)) |
-| 4–6. Source code, developer assistant, keamanan | ⬜ Belum dimulai |
+| 3. Knowledge base & RAG | ✅ Selesai dan terverifikasi, disetujui 2026-12-18 ([laporan](docs/phase-3-report.md)) |
+| 4. Source code intelligence | 🔄 Sedang dikerjakan (step 25–32), belum masuk `main` |
+| 5–6. Developer assistant, keamanan | ⬜ Belum dimulai |
 
-## Komponen
+---
+
+## Gambaran arsitektur
+
+### Komponen yang berjalan
+
+```mermaid
+flowchart LR
+    user([Pengguna di browser]) --> ui["UI Next.js<br/>localhost:3000"]
+    ui -- "HTTP + streaming SSE" --> api["API .NET 10<br/>localhost:5080"]
+    api -- "chat, tool calling, embedding" --> ollama
+    api -- "EF Core" --> pg
+    api -- "gRPC" --> qdrant
+    api -- "HTTP JSON" --> hr["HR API tiruan<br/>localhost:5090"]
+
+    subgraph docker ["Docker (port hanya di 127.0.0.1)"]
+        ollama[("Ollama :11434<br/>Llama 3.1 8B di GPU<br/>bge-m3 di CPU")]
+        pg[("PostgreSQL :5432<br/>percakapan, teks dokumen")]
+        qdrant[("Qdrant :6333/6334<br/>vector potongan dokumen")]
+    end
+```
 
 | Komponen | Fungsi | Port (hanya localhost) |
 |---|---|---|
-| Ollama | Menjalankan model AI (LLM + embedding) di GPU | 11434 |
-| PostgreSQL 18 | Menyimpan riwayat chat, user, metadata dokumen | 5432 |
-| Qdrant | Vector database untuk pencarian berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
-| API .NET 10 (`src/`) | Endpoint chat (streaming, bisa menjawab dari dokumen dengan sumber, atau dari data absensi HR lewat *tool calling*), riwayat percakapan, knowledge base (upload, daftar, cari, hapus dokumen), Swagger di `/swagger` | 5080 |
+| Ollama | Menjalankan model AI: LLM untuk menjawab (GPU) dan model embedding `bge-m3` (CPU) | 11434 |
+| PostgreSQL 18 | Riwayat chat, teks dan metadata dokumen | 5432 |
+| Qdrant | Vector database untuk mencari potongan dokumen berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
+| API .NET 10 (`src/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
 | UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban Biasa / Dokumen / Absensi) dan halaman Pengetahuan untuk unggah dokumen | 3000 |
-| HR API tiruan (`mocks/MockHrApi`) | Data absensi dummy untuk dicoba lewat chat (meniru sistem HR internal) | 5090 |
+| HR API tiruan (`mocks/MockHrApi`) | Data absensi fiktif, meniru sistem HR internal | 5090 |
 
-## Quick start (kalau sudah paham)
+### Lapisan backend (Clean Architecture)
 
-Prasyarat: Docker Desktop dengan GPU NVIDIA, dan disk Docker sudah dipindah ke D: ([step 02](steps/step02-docker-disk-to-d/README.md)).
+Ketergantungan hanya boleh mengarah **ke dalam**: Domain tidak tahu apa-apa tentang database atau Ollama. Aturan ini dicek otomatis oleh test di `tests/PrivateAI.UnitTests/Architecture`.
 
-```powershell
-cd D:\PrivateAi
-powershell -ExecutionPolicy Bypass -File scripts\init-env.ps1      # buat .env + secret acak
-docker compose -f infrastructure\docker-compose.yml up -d           # nyalakan semua service
-powershell -ExecutionPolicy Bypass -File scripts\pull-models.ps1    # unduh model AI (sekali, butuh internet)
-powershell -ExecutionPolicy Bypass -File scripts\verify-infra.ps1   # cek semuanya
-powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1 # password database untuk API (sekali)
+```mermaid
+flowchart TD
+    API["PrivateAI.API<br/>endpoint, SSE, Swagger, CORS/CSRF, background worker"]
+    Infra["PrivateAI.Infrastructure<br/>EF Core + PostgreSQL, adapter HR API"]
+    AI["PrivateAI.AI<br/>adapter Ollama: chat, tool calling, embedding"]
+    RAG["PrivateAI.RAG<br/>baca PDF/DOCX/TXT/MD, chunking, adapter Qdrant"]
+    App["PrivateAI.Application<br/>use case + port (interface)"]
+    Domain["PrivateAI.Domain<br/>entity dan aturan bisnis, tanpa library luar"]
+
+    API --> Infra & AI & RAG & App
+    Infra --> App
+    AI --> App
+    RAG --> App
+    App --> Domain
 ```
 
-Menjalankan aplikasi chat (tiga terminal, lalu buka http://localhost:3000):
+- **Port dan adapter:** Application mendefinisikan interface (misalnya `ITextEmbedder`, `IKnowledgeIndex`); project luar mengisinya dengan teknologi nyata. Untuk mengganti Ollama atau Qdrant, cukup tulis adapter baru.
+- **API** hanya merangkai semuanya (dependency injection) dan menerjemahkan HTTP ke use case.
+
+### Alur jawaban
+
+1. **Chat biasa:** UI → `POST /api/chat` → riwayat percakapan diambil dari PostgreSQL → Llama menjawab → potongan jawaban dikirim ke browser lewat SSE → jawaban lengkap disimpan.
+2. **Dari dokumen (RAG):**
+   - *Saat unggah:* teks diekstrak dan disimpan di PostgreSQL, lalu background worker memotongnya (±375 token per potongan), mengubah tiap potongan menjadi vector dengan `bge-m3`, dan menyimpannya di Qdrant.
+   - *Saat bertanya:* pertanyaan diubah menjadi vector → Qdrant mencari potongan paling mirip (skor ≥ 0,5) → potongan diberi nomor dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
+3. **Dari data absensi (*tool calling*):** putaran 1, Llama memilih alat `cari_absensi` atau `ringkasan_absensi` beserta argumennya → API memanggil HR API → putaran 2, Llama menjawab dari data yang dimasukkan ke prompt. Alasan memakai dua putaran ada di [ADR-0012](docs/adr/0012-attendance-via-tool-calling.md).
+
+Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0014).
+
+---
+
+## Prasyarat
+
+### Hardware
+
+| | Minimal | Disarankan | Laptop pengembangan |
+|---|---|---|---|
+| GPU | Tanpa GPU tetap bisa (pakai `llama3.2:3b` di CPU, lambat) | NVIDIA dengan **≥ 8 GB VRAM** | RTX 4050 Laptop, 6 GB VRAM |
+| RAM | 16 GB | 32 GB | 32 GB |
+| Disk kosong | ±20 GB (image Docker ±9,6 GB, model AI ±8 GB, paket NuGet/npm ±2 GB) | 50 GB+ | Data di D: |
+
+VRAM adalah batas utama, karena menentukan model mana yang muat di GPU. Tabel pemilihan model per ukuran VRAM ada di [step 01](steps/step01-environment-check/README.md).
+
+### Software
+
+| Software | Versi | Cara install (PowerShell) |
+|---|---|---|
+| Windows | 10/11 64-bit dengan WSL2 | — |
+| Driver NVIDIA | Terbaru (kalau punya GPU NVIDIA) | https://www.nvidia.com/drivers |
+| Docker Desktop | Backend WSL2, dukungan GPU aktif | `winget install Docker.DockerDesktop` |
+| .NET SDK | 10.0.101 atau lebih baru (lihat `global.json`) | `winget install Microsoft.DotNet.SDK.10` |
+| Node.js | ≥ 22.18 (test menjalankan file `.ts` langsung) | `winget install OpenJS.NodeJS.LTS` |
+| Git | Versi terbaru | `winget install Git.Git` |
+
+Restart komputer setelah menginstall Docker Desktop. Lalu cek semuanya:
 
 ```powershell
-dotnet run --project src/PrivateAI.API                                # Terminal 1: API
-cd frontend\private-ai-web; $env:npm_config_cache = "D:\PrivateAi\.cache\npm"; npm ci; npm run dev   # Terminal 2: UI
-dotnet run --project mocks/MockHrApi                                  # Terminal 3: HR API tiruan (untuk sumber jawaban Absensi)
-powershell -ExecutionPolicy Bypass -File scripts\verify-chat.ps1     # opsional: cek kriteria Phase 2
-powershell -ExecutionPolicy Bypass -File scripts\verify-knowledge.ps1   # opsional: cek kriteria Phase 3
+nvidia-smi                                  # GPU + VRAM (lewati kalau tanpa GPU NVIDIA)
+docker version; docker compose version
+docker info --format "{{json .Runtimes}}"   # harus ada "nvidia" supaya Ollama bisa pakai GPU
+dotnet --list-sdks                          # harus ada 10.0.x
+node --version                              # >= v22.18
+git --version
 ```
 
-Kalau baru pertama kali, ikuti **[steps/README.md](steps/README.md)** step demi step.
+**Internet** hanya dibutuhkan sekali, untuk mengunduh image Docker, model AI, dan paket NuGet/npm. Setelah itu semuanya jalan offline.
+
+---
+
+## Setup step by step (clone dan jalankan di komputer lain)
+
+Ikuti langkah berikut **berurutan** di komputer yang baru. Pertama kali butuh ±30–60 menit, sebagian besar untuk mengunduh ±20 GB.
+
+- **Folder project boleh di mana saja.** Semua script mencari file relatif terhadap folder repo, jadi tidak ada path yang ditulis mati. Contoh di bawah memakai `D:\Development\Private-AI`.
+- Semua perintah dijalankan di **PowerShell** dari **folder root repo**, kecuali disebut lain. Setiap kali membuka terminal baru, `cd` dulu ke folder repo.
+- Yang **tidak ikut** di-clone dan dibuat ulang oleh langkah di bawah: `infrastructure/.env` (langkah 3), model AI (langkah 6), paket NuGet/npm (langkah 8 dan 10), user-secrets API (langkah 9).
+
+### 0. Pastikan prasyarat siap
+
+- Semua software di bagian [Prasyarat](#prasyarat) sudah terinstall, dan hasil cek versinya sesuai.
+- **Docker Desktop sedang jalan**: ada ikon 🐳 di taskbar dengan status *Engine running*.
+
+### 1. Clone repository
+
+```powershell
+git clone https://github.com/rustedshame24-hub/Private-AI.git D:\Development\Private-AI
+cd D:\Development\Private-AI
+```
+
+### 2. (Disarankan) Pindahkan disk Docker ke drive data
+
+Image, model AI, dan database bisa memakan ±20 GB. Supaya C: tidak penuh, pindahkan disk Docker Desktop ke D: lewat **Docker Desktop → Settings → Resources → Advanced → Disk image location**. Langkah lengkapnya ada di [step 02](steps/step02-docker-disk-to-d/README.md).
+
+### 3. Buat file `.env` berisi secret acak
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\init-env.ps1
+```
+
+Script ini membuat `infrastructure/.env` dari `infrastructure/env.template`: versi image, nama model, port, serta password dan API key acak. File ini **tidak pernah di-commit**. Kalau `.env` sudah ada, script tidak menimpanya.
+
+### 4. (Hanya di jaringan kantor yang menyadap HTTPS) Ekspor sertifikat kantor
+
+Lakukan ini kalau unduhan model gagal dengan error sertifikat/TLS. Defaultnya mencari sertifikat Cloudflare WARP; untuk vendor lain, tambahkan `-SubjectPattern '<nama vendor>'`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\export-corporate-ca.ps1
+```
+
+Sertifikat publiknya disimpan di `infrastructure/certs/` (tidak di-commit). Penjelasannya ada di [step 05](steps/step05-create-llm/README.md).
+
+### 5. Nyalakan Ollama, PostgreSQL, dan Qdrant
+
+**Hanya kalau komputer tidak punya GPU NVIDIA:** `docker-compose.yml` meminta GPU NVIDIA untuk Ollama, jadi tanpa GPU NVIDIA container-nya gagal start. Buat dulu file override lokal (sudah di-ignore git) yang menghapus permintaan itu:
+
+```powershell
+Set-Content infrastructure\docker-compose.override.yml "services:`n  ollama:`n    deploy: !reset {}"
+```
+
+Docker Compose otomatis membaca file ini (butuh Compose v2.24 atau lebih baru). Ollama lalu jalan di CPU: bisa dipakai, tapi lambat.
+
+Lalu, untuk semua komputer:
+
+```powershell
+cd infrastructure
+docker compose up -d
+docker compose ps        # tunggu sampai ollama, postgres, dan qdrant berstatus "healthy"
+cd ..
+```
+
+Unduhan image pertama ±9,6 GB. Saat pertama kali start, PostgreSQL membuat database `privateai` dan user aplikasi secara otomatis.
+
+### 6. Unduh model AI (sekali, ±8 GB)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\pull-models.ps1
+```
+
+Model yang diunduh (diatur di `.env`): `llama3.1:8b-instruct-q4_K_M` (utama), `llama3.2:3b-instruct-q4_K_M` (cepat), dan `bge-m3:567m` (embedding).
+
+### 7. Verifikasi infrastruktur
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-infra.ps1
+```
+
+Hasilnya harus 12/12 lulus. Tanpa GPU NVIDIA, dua pemeriksaan "Model ... memakai GPU" pasti gagal (10/12). Itu wajar, selama sepuluh pemeriksaan lainnya lulus.
+
+### 8. Build backend
+
+```powershell
+dotnet tool restore     # dotnet-ef (untuk migration database)
+dotnet build            # harus 0 warning, 0 error (warning dianggap error)
+```
+
+Paket NuGet diunduh ke `.cache/nuget` di dalam folder project (diatur `nuget.config`), bukan ke C:.
+
+### 9. Simpan password database untuk API
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
+```
+
+Script ini mengambil connection string PostgreSQL dan API key Qdrant dari `.env`, lalu menyimpannya di **user-secrets** .NET (di luar repo). Cukup dijalankan sekali per komputer.
+
+### 10. Jalankan aplikasi (tiga terminal)
+
+Buka tiga jendela PowerShell, lalu `cd` ke folder repo di masing-masing.
+
+**Terminal 1 – API** (port 5080). Saat start, migration database dijalankan otomatis. Tunggu sampai muncul `Now listening on: http://localhost:5080`.
+
+```powershell
+# Hanya kalau tanpa GPU NVIDIA: pakai model kecil sebagai default supaya tidak terlalu lambat
+# $env:Chat__DefaultModel = "llama3.2:3b-instruct-q4_K_M"
+dotnet run --project src/PrivateAI.API
+```
+
+**Terminal 2 – HR API tiruan** (port 5090), untuk sumber jawaban "Absensi":
+
+```powershell
+dotnet run --project mocks/MockHrApi
+```
+
+**Terminal 3 – UI** (port 3000):
+
+```powershell
+$env:npm_config_cache = "$PWD\.cache\npm"   # cache npm di folder repo, bukan di C:
+cd frontend\private-ai-web
+npm ci                                      # sekali, atau setelah package-lock.json berubah
+npm run dev
+```
+
+Lalu buka:
+
+- UI chat: http://localhost:3000
+- Unggah dokumen: http://localhost:3000/pengetahuan
+- Swagger API: http://localhost:5080/swagger
+- Health check: http://localhost:5080/health (harus `Healthy`)
+
+> Kalau port 3000 sudah dipakai aplikasi lain, Next.js pindah ke 3001. Origin itu juga harus diizinkan di API: di Terminal 1, set `$env:Cors__AllowedOrigins__1 = "http://localhost:3001"` sebelum `dotnet run`.
+
+### 11. Coba ketiga fitur
+
+1. **Chat biasa:** dengan sumber jawaban **Biasa**, ketik "Halo, kamu siapa?". Jawaban pertama bisa butuh 10–30 detik karena model sedang dimuat ke GPU; jawaban berikutnya lebih cepat.
+2. **Dokumen:** buka `/pengetahuan`, unggah dokumen dummy (PDF/DOCX/TXT/MD), lalu tunggu statusnya menjadi siap. Kembali ke chat, pilih **Dokumen**, lalu tanyakan sesuatu dari isi dokumen itu. Jawabannya memuat kutipan `[1]` yang bisa diklik.
+3. **Absensi:** pilih **Absensi**, lalu tanyakan misalnya "Siapa saja di departemen Gudang yang terlambat pada Desember 2026?". Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
+
+### 12. Jalankan test dan verifikasi otomatis
+
+```powershell
+dotnet test                                                            # unit + integration test (.NET)
+cd frontend\private-ai-web; npm test; npm run typecheck; npm run lint; cd ..\..
+powershell -ExecutionPolicy Bypass -File scripts\verify-chat.ps1       # kriteria Phase 2 (API harus jalan)
+powershell -ExecutionPolicy Bypass -File scripts\verify-knowledge.ps1  # kriteria Phase 3 (API + HR API tiruan harus jalan)
+```
+
+Integration test memakai Docker (PostgreSQL sementara lewat Testcontainers) serta Ollama dan Qdrant yang sedang jalan. Kalau salah satunya mati, test terkait di-*skip*, bukan gagal.
+
+### Ringkasan perintah (kalau sudah paham)
+
+```powershell
+git clone https://github.com/rustedshame24-hub/Private-AI.git D:\Development\Private-AI
+cd D:\Development\Private-AI
+powershell -ExecutionPolicy Bypass -File scripts\init-env.ps1
+# tanpa GPU NVIDIA: Set-Content infrastructure\docker-compose.override.yml "services:`n  ollama:`n    deploy: !reset {}"
+cd infrastructure; docker compose up -d; cd ..          # dari folder infrastructure, supaya override ikut terbaca
+powershell -ExecutionPolicy Bypass -File scripts\pull-models.ps1
+powershell -ExecutionPolicy Bypass -File scripts\verify-infra.ps1
+dotnet tool restore; dotnet build
+powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
+dotnet run --project src/PrivateAI.API                  # terminal 1
+dotnet run --project mocks/MockHrApi                    # terminal 2
+$env:npm_config_cache = "$PWD\.cache\npm"; cd frontend\private-ai-web; npm ci; npm run dev   # terminal 3
+```
+
+---
+
+## Pemakaian sehari-hari
+
+```powershell
+cd D:\Development\Private-AI\infrastructure
+docker compose stop      # matikan semua service (model dan data tetap tersimpan)
+docker compose start     # nyalakan lagi (cepat, tanpa internet)
+docker compose ps        # cek status
+```
+
+Data tersimpan di volume Docker `privateai_ollama-models`, `privateai_postgres-data`, dan `privateai_qdrant-data`, di luar folder project, sehingga tetap aman walaupun folder project dipindah atau dihapus. ⚠️ `docker compose down -v` menghapus **semua** model dan database.
+
+---
 
 ## Struktur folder
 
 ```text
-PrivateAi/
-├── infrastructure/          docker-compose.yml, env.template, script init PostgreSQL
-├── scripts/                 init-env, pull-models, verify-infra, set-api-secrets, verify-chat, verify-knowledge, coverage-summary, pdf-text
-├── steps/                   panduan + checklist per step (mulai di sini)
-├── docs/                    referensi infrastruktur, ADR (catatan keputusan arsitektur), laporan per phase
-├── src/                     backend .NET 10: Domain, Application, Infrastructure, AI, RAG, API
-├── tests/                   unit test + integration test (.NET)
-├── frontend/private-ai-web/ UI chat Next.js
-└── PRIVATE_AI_PROJECT_PLAN.md
+Private-AI/
+├── infrastructure/
+│   ├── docker-compose.yml          Ollama, PostgreSQL, Qdrant (port hanya 127.0.0.1, versi image dipatok)
+│   ├── env.template                template .env: versi image, nama model, port
+│   ├── certs/                      sertifikat CA kantor (opsional, tidak di-commit)
+│   └── postgres/init/              script pembuat database + user aplikasi (hak terbatas)
+├── src/                            backend .NET 10
+│   ├── PrivateAI.Domain/           entity + aturan bisnis: Conversation, Message, KnowledgeDocument
+│   ├── PrivateAI.Application/      use case + port: Chat, Conversations, Knowledge, Attendance
+│   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository), adapter HR API
+│   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
+│   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
+│   └── PrivateAI.API/              minimal API: endpoint, SSE, Swagger, CORS/CSRF, worker pemrosesan dokumen
+├── mocks/
+│   └── MockHrApi/                  HR API tiruan dengan data absensi fiktif (port 5090)
+├── tests/
+│   ├── PrivateAI.UnitTests/        unit test per lapisan + aturan arsitektur
+│   ├── PrivateAI.IntegrationTests/ test terhadap PostgreSQL (Testcontainers), Ollama, Qdrant asli
+│   └── MockHrApi.Tests/            test HR API tiruan + contract test adapter HR
+├── frontend/
+│   └── private-ai-web/             UI Next.js
+│       └── src/
+│           ├── app/                halaman: chat (/) dan pengetahuan (/pengetahuan)
+│           ├── components/         komponen React (chat, sidebar, pilihan sumber, unggah dokumen)
+│           ├── hooks/              React hooks (status layanan)
+│           └── lib/                logika tanpa UI + test-nya (API client, SSE, kutipan, format)
+├── scripts/                        PowerShell: init-env, pull-models, verify-infra, set-api-secrets,
+│                                   verify-chat, verify-knowledge, export-corporate-ca, coverage-summary
+├── steps/                          panduan belajar step 01–24 (konsep, hands-on, eksperimen, troubleshooting)
+├── docs/
+│   ├── adr/                        ADR 0001–0014: catatan keputusan arsitektur
+│   ├── infrastructure.md           referensi service, model, dan perintah
+│   └── phase-N-report.md           laporan akhir tiap phase
+├── .config/dotnet-tools.json       tool .NET lokal (dotnet-ef)
+├── Directory.Build.props           setelan build bersama (.NET 10, nullable, warning = error, analyzer)
+├── Directory.Packages.props        versi paket NuGet terpusat
+├── global.json                     versi .NET SDK + test runner
+├── nuget.config                    paket NuGet disimpan di .cache/ (bukan di C:)
+├── PrivateAI.sln
+└── PRIVATE_AI_PROJECT_PLAN.md      rencana lengkap 6 phase
 ```
 
-## Keamanan singkat
+Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `Debug/`, `Release/`), `node_modules/`, `.next/`, cache `.cache/`, log, hasil test/coverage, dan semua secret (`.env`, sertifikat, key).
+
+---
+
+## Keamanan dan data
 
 - Semua port hanya terbuka di `127.0.0.1`, jadi tidak bisa diakses dari jaringan.
-- Secret disimpan di `infrastructure/.env`, yang dibuat otomatis dan **tidak pernah di-commit**.
+- Secret disimpan di `infrastructure/.env` (dibuat acak oleh script) dan di .NET user-secrets. Keduanya **tidak pernah di-commit**.
 - Aplikasi memakai user database khusus dengan hak terbatas, bukan admin.
-- Qdrant wajib memakai API key, dan telemetry-nya dimatikan.
-- API dan UI hanya bisa dibuka dari laptop ini. CORS hanya mengizinkan `http://localhost:3000`, dan password database API disimpan di user-secrets, bukan di git.
+- Qdrant wajib memakai API key, dan telemetry-nya dimatikan. Cloud model Ollama juga dimatikan (`OLLAMA_NO_CLOUD=true`).
+- CORS hanya mengizinkan `http://localhost:3000`, dan unggah dokumen dilindungi dari CSRF (header `Origin` dicek).
 - Belum ada login. Itu dibuat di Phase 6.
+
+> **Pakai dokumen dan data dummy.** Semua data di repo ini fiktif. Sebelum memakai dokumen kantor, data absensi asli (data pribadi; status "Sakit" termasuk data kesehatan), atau repository kode kantor, kabari tim AIX dulu di aix@bizcover.com.au.
+
+## Troubleshooting singkat
+
+| Masalah | Solusi |
+|---|---|
+| `failed to connect to the docker API ... dockerDesktopLinuxEngine` | Docker Desktop belum jalan. Buka Docker Desktop, tunggu sampai *Engine running*, lalu ulangi. |
+| `docker compose up` gagal dengan pesan `set OLLAMA_VERSION in .env` | `.env` belum ada. Jalankan langkah 3. |
+| `docker compose up` gagal dengan pesan `could not select device driver "nvidia"` | Komputer tanpa GPU NVIDIA (atau driver/dukungan GPU Docker belum aktif). Buat file override di langkah 5. |
+| `docker compose up` gagal dengan pesan `port is already allocated` | Port dipakai program lain, misalnya PostgreSQL yang terinstall langsung di Windows (5432). Matikan program itu. Khusus PostgreSQL, bisa juga ganti `POSTGRES_PORT` di `.env`, lalu ulangi `docker compose up -d` dan langkah 9. |
+| `npm test` gagal membaca file `.ts` | Versi Node.js di bawah 22.18. Update Node.js. |
+| Ollama tidak memakai GPU (jawaban sangat lambat) | Pastikan `docker info` menampilkan runtime `nvidia`, update driver NVIDIA, lalu restart Docker Desktop. Lihat [step 05](steps/step05-create-llm/README.md). |
+| Unduh model atau `npm ci` gagal dengan error TLS/sertifikat | Jaringan kantor menyadap HTTPS. Jalankan langkah 4. Untuk npm, set juga `$env:NODE_EXTRA_CA_CERTS = "<path file .pem di infrastructure\certs>"`. |
+| API `/health` menjawab 503 | Ada service yang mati. Cek dengan `cd infrastructure; docker compose ps`. |
+| API langsung berhenti saat start karena connection string `ChatDb` kosong | Langkah 9 belum dijalankan di komputer ini. |
+| UI menampilkan "API tidak bisa dihubungi" | Jalankan API (Terminal 1) di port 5080. |
+
+Troubleshooting lengkap ada di bagian akhir README setiap step di [steps/](steps/README.md).

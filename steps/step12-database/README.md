@@ -143,7 +143,7 @@ ID pesan dibuat oleh domain (GUID v7), bukan oleh database. Tanpa `ValueGenerate
 ### 1. Siapkan tool dan password (sekali per laptop)
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet tool restore                      # memasang dotnet-ef versi yang tercatat di repo
 dotnet ef --version                      # 10.0.16
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
@@ -168,7 +168,7 @@ curl.exe http://localhost:5080/health      # Healthy (Ollama + PostgreSQL)
 ### 3. Lihat tabelnya dengan psql
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 docker compose exec postgres sh -c 'PGPASSWORD=$APP_DB_PASSWORD psql -h 127.0.0.1 -U $APP_DB_USER -d $APP_DB_NAME'
 ```
 
@@ -184,7 +184,7 @@ SELECT * FROM "__EFMigrationsHistory";
 ### 4. Lihat SQL yang dibuat migration
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet ef migrations script --project src/PrivateAI.Infrastructure
 ```
 
@@ -211,7 +211,7 @@ Puluhan percakapan dibuat oleh test, tapi database asli tetap kosong. Semuanya t
 ### Eksperimen 2: database mati
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 docker compose stop postgres
 curl.exe -i http://localhost:5080/health    # 503 Unhealthy (API harus sedang jalan)
 docker compose start postgres
@@ -220,7 +220,7 @@ docker compose start postgres
 ### Eksperimen 3: lupa password → API menolak start
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet user-secrets remove "ConnectionStrings:ChatDb" --project src/PrivateAI.API
 dotnet run --project src/PrivateAI.API
 # InvalidOperationException: Connection string 'ConnectionStrings:ChatDb' is missing ... run scripts/set-api-secrets.ps1
@@ -248,7 +248,7 @@ Buka `tests/PrivateAI.IntegrationTests/Persistence/ConversationRepositoryTests.c
 |---|---|
 | `Connection string 'ConnectionStrings:ChatDb' is missing` | Jalankan `scripts\set-api-secrets.ps1` |
 | `password authentication failed for user "privateai_app"` | Password di `.env` berbeda dengan yang dipakai saat database pertama dibuat. Jalankan ulang script. Kalau `.env` sempat dibuat ulang, password lama di database tidak ikut berubah (lihat step 06) |
-| `dotnet ef: command not found` / `Could not execute because the specified command or file was not found` | Jalankan `dotnet tool restore` dari `D:\PrivateAi` |
+| `dotnet ef: command not found` / `Could not execute because the specified command or file was not found` | Jalankan `dotnet tool restore` dari `D:\Development\Private-AI` |
 | `dotnet ef migrations script --no-build` tidak berisi tabel | DLL lama belum berisi migration terbaru. Jalankan tanpa `--no-build`, atau `dotnet build` dulu |
 | Baris `fail: ... __EFMigrationsHistory` saat start pertama | Normal, lihat bagian Migration |
 | Test database **Skipped** | Docker Desktop tidak jalan |

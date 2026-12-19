@@ -24,7 +24,7 @@ Alasan pemilihannya: [ADR-0002](adr/0002-model-selection.md).
 
 ## Perintah sehari-hari
 
-Jalankan dari folder `D:\PrivateAi\infrastructure`, supaya `.env` terbaca otomatis:
+Jalankan dari folder `D:\Development\Private-AI\infrastructure`, supaya `.env` terbaca otomatis:
 
 | Tujuan | Perintah |
 |---|---|

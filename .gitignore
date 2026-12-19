@@ -1,26 +1,61 @@
+# =====================================================================
+# Private AI - files that must never reach git (this repo is PUBLIC).
+# The frontend has its own extra rules in frontend/private-ai-web/.gitignore.
+# =====================================================================
+
 # --- Secrets: never commit ---
 .env
 .env.*
 *.pfx
+*.p12
 *.key
+*.snk
+secrets.json
+appsettings.*.local.json
 
 # --- Corporate TLS-inspection CA certificates: org specific, exported per machine ---
 infrastructure/certs/*.pem
+infrastructure/certs/*.crt
+infrastructure/certs/*.cer
 
-# --- Local package caches kept on D: ---
+# --- Per-machine Docker Compose tweaks (e.g. running Ollama without an NVIDIA GPU) ---
+infrastructure/docker-compose.override.yml
+
+# --- Local package caches and scratch files kept on D: ---
 /.cache/
 
-# --- .NET ---
-bin/
-obj/
+# --- .NET build output (compile results) ---
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Pp]ublish/
+artifacts/
 *.user
+*.suo
+*.userprefs
 .vs/
+
+# --- .NET tests and coverage ---
 TestResults/
+*.trx
+*.coverage
+*.coveragexml
+*.cobertura.xml
+coverage/
+coverage-report/
 
 # --- Node / Next.js ---
 node_modules/
 .next/
 out/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- Logs ---
+*.log
 
 # --- Claude Code: per-machine settings and tool data ---
 .claude/settings.local.json
@@ -28,7 +63,9 @@ out/
 
 # --- OS / editors ---
 Thumbs.db
+Desktop.ini
 .DS_Store
 .idea/
+*.swp
 .vscode/*
 !.vscode/extensions.json

@@ -163,7 +163,7 @@ Baris yang belum teruji: satu pengaman `?? throw` untuk paket Word tanpa isi dok
 ### 1. Jalankan test
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet test --project tests/PrivateAI.UnitTests                                         # 217
 dotnet test --project tests/PrivateAI.UnitTests --filter-namespace PrivateAI.UnitTests.RAG   # 54
 dotnet test --project tests/PrivateAI.UnitTests --filter-class "*TextChunkerTests"      # 23
@@ -181,7 +181,7 @@ Keduanya tidak mengecek satu contoh tertentu, tetapi **sifat** yang harus selalu
 ### 3. Cek PDF milikmu: bisa dibaca atau hasil scan?
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run scripts/pdf-text.cs                              # tanpa file: membuat dan membaca contoh
 dotnet run scripts/pdf-text.cs -- "D:\Dokumen\contoh.pdf"   # PDF milikmu
 ```
@@ -189,7 +189,7 @@ dotnet run scripts/pdf-text.cs -- "D:\Dokumen\contoh.pdf"   # PDF milikmu
 Outputnya per halaman: jumlah karakter dan 300 karakter pertama. `EMPTY: probably a scanned image` berarti halaman itu gambar, dan Private AI tidak bisa membacanya (belum ada OCR).
 
 - Ini fitur .NET 10: **file `.cs` tunggal bisa langsung dijalankan**. Paketnya ditulis di baris `#:package PdfPig`.
-- Jalankan dari dalam `D:\PrivateAi`, supaya versi paket dan cache NuGet di D: ikut berlaku.
+- Jalankan dari dalam `D:\Development\Private-AI`, supaya versi paket dan cache NuGet di D: ikut berlaku.
 - Hasil build-nya disimpan .NET di folder sementara (`%TEMP%\dotnet\runfile`, beberapa MB).
 - Pakai PDF publik atau dummy. Untuk dokumen kantor yang mungkin berisi data pribadi, kabari tim AIX dulu (aix@bizcover.com.au), walaupun skrip ini hanya membaca di laptopmu.
 
@@ -227,9 +227,9 @@ Di Word: sisipkan sebuah **gambar** berisi teks (misalnya screenshot), lalu **Sa
 1. Di `WordExtractionTests.cs`, test `Document_that_unpacks_to_too_much_data_is_rejected_as_a_possible_zip_bomb`, ubah `new string('a', 200_000)` menjadi `new string('a', 20_000_000)`.
 2. Tambahkan baris ini tepat setelah `var docx = ...;`:
    ```csharp
-   File.WriteAllBytes(@"D:\PrivateAi\.cache\bom.docx", docx);
+   File.WriteAllBytes(@"D:\Development\Private-AI\.cache\bom.docx", docx);
    ```
-3. Jalankan test itu saja (`--filter-method "*zip_bomb*"`). Test tetap lulus. Lihat ukuran `D:\PrivateAi\.cache\bom.docx` di Explorer.
+3. Jalankan test itu saja (`--filter-method "*zip_bomb*"`). Test tetap lulus. Lihat ukuran `D:\Development\Private-AI\.cache\bom.docx` di Explorer.
 4. **Pelajaran:** 20 juta karakter (± 20 MB XML) menjadi file hanya puluhan KB. Karena itu batasnya dicek dari ukuran **setelah dibuka**, bukan dari ukuran file. Kembalikan test-nya dan hapus `bom.docx`.
 
 ## Checklist

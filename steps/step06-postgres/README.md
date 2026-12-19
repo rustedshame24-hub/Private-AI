@@ -32,7 +32,7 @@ LLM tidak punya ingatan (lihat step 05). PostgreSQL adalah **ingatan jangka panj
 ## Hands-on
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 
 # 1. Nyalakan PostgreSQL (pertama kali: unduh image ±150 MB)
 docker compose up -d postgres

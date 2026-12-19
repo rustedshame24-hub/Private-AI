@@ -93,7 +93,7 @@ Ollama (model di GPU + RAM), API, dev server, build .NET, dan aplikasi lain bisa
 ### 0. Pastikan infrastruktur menyala
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 docker compose ps        # ollama, postgres, qdrant: healthy
 ```
 
@@ -101,21 +101,21 @@ docker compose ps        # ollama, postgres, qdrant: healthy
 
 ```powershell
 # Terminal 1 – API
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run --project src/PrivateAI.API
 ```
 
 ```powershell
 # Terminal 2 – UI
-cd D:\PrivateAi\frontend\private-ai-web
-$env:npm_config_cache = "D:\PrivateAi\.cache\npm"
+cd D:\Development\Private-AI\frontend\private-ai-web
+$env:npm_config_cache = "D:\Development\Private-AI\.cache\npm"
 npm run dev              # perhatikan: Network = http://localhost:3000
 ```
 
 ### 2. Jalankan verifikasi (terminal ketiga)
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\verify-chat.ps1 -Model llama3.2:3b-instruct-q4_K_M -Keep
 ```
 
@@ -137,21 +137,21 @@ Tanpa `-Model`, script memakai model default API (8B): lebih lambat, tapi itulah
 Matikan API dulu (Ctrl+C di Terminal 1), karena build test ikut membangun project API dan file DLL-nya sedang dipakai.
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet build
 dotnet test --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
 node scripts\coverage-summary.mjs
 ```
 
 ```powershell
-cd D:\PrivateAi\frontend\private-ai-web
+cd D:\Development\Private-AI\frontend\private-ai-web
 npm test; npm run typecheck; npm run lint; npm run build
 ```
 
 ### 5. Cek paket rentan
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet list package --vulnerable --include-transitive
 cd frontend\private-ai-web; npm audit
 ```
@@ -164,7 +164,7 @@ Buka [docs/phase-2-report.md](../../docs/phase-2-report.md), lalu pilih satu ADR
 
 ```powershell
 # API + UI sudah jalan di dua terminal, lalu:
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\verify-chat.ps1 -Model llama3.2:3b-instruct-q4_K_M
 ```
 
@@ -223,7 +223,7 @@ Pilih satu keputusan kecil yang kamu buat sendiri, misalnya "model default 8B, b
 | Gejala | Penyebab / solusi |
 |---|---|
 | `tidak bisa menghubungi http://localhost:5080` | API belum jalan. Jalankan Terminal 1 dan tunggu sampai muncul `Now listening on: http://localhost:5080`. |
-| `HTTP 503 'Unhealthy'` di pemeriksaan 1 | Ollama atau PostgreSQL mati: `cd D:\PrivateAi\infrastructure; docker compose ps`. |
+| `HTTP 503 'Unhealthy'` di pemeriksaan 1 | Ollama atau PostgreSQL mati: `cd D:\Development\Private-AI\infrastructure; docker compose ps`. |
 | `model '…' tidak ada di daftar` | Nama di `-Model` harus persis sama dengan salah satu nama di `GET /api/models`, termasuk tag-nya (`:3b-instruct-q4_K_M`). |
 | `model tidak menyebut 'Belang'` | Model kecil sesekali tidak patuh. Jalankan ulang, atau pakai 8B. Kalau pemeriksaan 6 lulus, riwayatnya tersimpan; ini soal kemampuan model, bukan bug aplikasi. |
 | `tidak bisa menghubungi http://localhost:3000` | UI belum jalan (Terminal 2). Ingat: alamatnya `localhost`, bukan `127.0.0.1`. |

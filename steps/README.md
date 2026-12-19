@@ -75,13 +75,34 @@ Upload dokumen (PDF, TXT, Markdown, DOCX), lalu AI menjawab berdasarkan isinya d
 
 > **Untuk uji coba, pakai dokumen dan data absensi dummy.** Sebelum memakai dokumen kantor atau data absensi asli (data pribadi; status "Sakit" termasuk data kesehatan), kabari tim AIX dulu di aix@bizcover.com.au. API belum punya login sampai Phase 6.
 
-## Phase 4 – 6
+## Phase 4 – Source Code Intelligence
+
+AI memahami repository .NET: daftarkan folder repo, lalu tanyakan "di mana logika refund?" atau "test mana yang menguji fitur ini?". Jawabannya menyebut path file dan baris. Kode hanya dibaca: tidak pernah dijalankan atau diubah. File rahasia tidak dibaca, dan nilai yang mirip password atau key disensor sebelum di-index. Dikerjakan di branch git `phase-4-code`.
+
+Keputusan (2026-12-18):
+- Repo uji: repo .NET kecil fiktif (alur pembayaran, refund, payment provider, unit test) dan repo Private AI ini sendiri.
+- Model embedding: `bge-m3` diukur dulu untuk kode; model khusus kode hanya kalau hasilnya kurang.
+- Indexing: manual ("Index ulang"), hanya file yang berubah.
+
+| No | Step | Status | Ringkasan |
+|---|---|---|---|
+| 25 | Domain & use case repository kode | ⬜ | Repo terdaftar, daftar file + hash, rencana indexing bertahap (tambah/ubah/hapus), use case daftar/index/cari/hapus |
+| 26 | Pemindai + penyaring secret | ⬜ | `.gitignore` + aturan pengecualian, lewati file biner/build, file rahasia tidak dibaca, nilai rahasia disensor |
+| 27 | Pemotongan kode + metadata | ⬜ | C# per class/method (namespace, nama, baris), JSON/XML/YAML/SQL/Markdown per bagian |
+| 28 | Embedding + Qdrant + ukur kualitas | ⬜ | Collection `code_chunks`, tabel PostgreSQL, uji kualitas bge-m3 untuk pertanyaan tentang kode |
+| 29 | Endpoint + indexing di background | ⬜ | Daftarkan/index ulang/hapus/cari repo, hanya folder yang diizinkan setelan |
+| 30 | Kode di chat | ⬜ | Sumber jawaban "Kode": kutipan `[n]` dengan path:baris; uji kualitas dengan pertanyaan kriteria penerimaan |
+| 31 | UI Repositori | ⬜ | Pilihan sumber "Kode", halaman repositori (daftar, status, index ulang, hapus) |
+| 32 | Verifikasi + laporan Phase 4 | ⬜ | Verifikasi live, ADR, laporan akhir |
+
+> Kode perusahaan belum dipakai. Sebelum meng-index repository kantor, kabari tim AIX dulu di aix@bizcover.com.au.
+
+## Phase 5 – 6
 
 Belum dimulai.
 
 | Phase | Isi |
 |---|---|
-| 4 | Source code intelligence: AI memahami repository .NET |
 | 5 | Developer assistant: debugging, unit test, code review |
 | 6 | Keamanan & production readiness |
 
@@ -90,7 +111,7 @@ Belum dimulai.
 ### Bagaimana cara mematikan dan menyalakan semua service?
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 docker compose stop      # matikan semua (model & database tetap tersimpan)
 docker compose start     # nyalakan lagi (cepat, tidak butuh internet)
 docker compose ps        # cek status

@@ -76,7 +76,7 @@ Sesudah:  D:\Docker\...\DockerDesktopWSL\disk\docker_data.vhdx              (C: 
 | Aplikasi Docker Desktop | `C:\Program Files\Docker` | Sudah terinstall, tidak bertambah |
 | .NET SDK, Node.js, Git | `C:\Program Files` | Sudah terinstall |
 | Image, container, volume, model AI, database | **`D:\Docker`** | Akan bertambah |
-| Paket NuGet & npm (Phase 2) | **`D:\PrivateAi\.cache`** (diatur lewat config project) | Bertambah saat build |
+| Paket NuGet & npm (Phase 2) | **`D:\Development\Private-AI\.cache`** (diatur lewat config project) | Bertambah saat build |
 
 ## Checklist
 

@@ -189,7 +189,7 @@ Coba jelaskan dengan kata-katamu sendiri kenapa setiap aturan itu perlu.
 ### 2. Jalankan test
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet test --project tests/PrivateAI.UnitTests                                                   # 162
 dotnet test --project tests/PrivateAI.UnitTests --filter-namespace PrivateAI.UnitTests.Application.Knowledge   # 66
 dotnet test --project tests/PrivateAI.UnitTests --filter-class "*KnowledgeDocumentTests"          # 28

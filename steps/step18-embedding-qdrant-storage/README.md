@@ -235,7 +235,7 @@ Baris yang belum teruji di adapter Qdrant hanya cabang pengaman: `QdrantExceptio
 ### 1. Jalankan uji kualitas dan baca angkanya sendiri
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet test --project tests/PrivateAI.IntegrationTests --filter-class "*IndonesianRetrievalQualityTests" --output Detailed
 ```
 

@@ -2,7 +2,7 @@
 
 - **Tanggal:** 2026-12-18
 - **Branch:** `phase-3-rag` (dari `phase-2-chat`; belum di-push)
-- **Status:** Selesai dan terverifikasi; **menunggu persetujuan pemilik project**. Keempat kriteria penerimaan dan alur absensi terbukti terhadap API, PostgreSQL, Qdrant, bge-m3, Llama, dan HR API tiruan yang **asli** (`scripts/verify-knowledge.ps1`: 17/17 LULUS empat kali, dan terbukti GAGAL saat HR API dimatikan).
+- **Status:** Selesai, terverifikasi, dan **disetujui pemilik project (2026-12-18)**. Keempat kriteria penerimaan dan alur absensi terbukti terhadap API, PostgreSQL, Qdrant, bge-m3, Llama, dan HR API tiruan yang **asli** (`scripts/verify-knowledge.ps1`: 17/17 LULUS empat kali, dan terbukti GAGAL saat HR API dimatikan).
 
 ## Yang diimplementasikan
 

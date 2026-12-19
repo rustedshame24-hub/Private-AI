@@ -148,7 +148,7 @@ Cara memulihkan:
 1. Tutup program lain yang memakai GPU (cek kolom *Processes* di `nvidia-smi`, cari Type **C** = compute).
 2. Keluarkan model dari memori supaya dimuat ulang ke GPU:
    ```powershell
-   cd D:\PrivateAi\infrastructure
+   cd D:\Development\Private-AI\infrastructure
    docker compose exec ollama ollama stop llama3.1:8b-instruct-q4_K_M
    ```
 3. Kirim pesan lagi, lalu cek `ollama ps`. Pembagiannya seharusnya kembali ke sekitar 25%/75% CPU/GPU.
@@ -196,7 +196,7 @@ Hasil ukur ulang setelah GPU kembali bebas: **8B 19,8 token/detik** (96 token, 2
 ### 1. Jalankan API
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run --project src/PrivateAI.API
 ```
 
@@ -224,7 +224,7 @@ Event `delta` akan muncul satu per satu, seperti orang mengetik.
 ### 4. Lihat datanya di PostgreSQL
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 docker compose exec postgres sh -c 'PGPASSWORD=$APP_DB_PASSWORD psql -h 127.0.0.1 -U $APP_DB_USER -d $APP_DB_NAME'
 ```
 

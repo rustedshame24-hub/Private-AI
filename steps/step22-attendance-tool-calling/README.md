@@ -215,11 +215,11 @@ Docker (Ollama, PostgreSQL, Qdrant) harus menyala. Lalu buka dua terminal:
 
 ```powershell
 # Terminal 1: HR API tiruan (biarkan terbuka, setiap panggilan tercatat di sini)
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run --project mocks/MockHrApi
 
 # Terminal 2: Private AI API
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run --project src/PrivateAI.API
 ```
 
@@ -230,7 +230,7 @@ Cara paling mudah: buka `src/PrivateAI.API/PrivateAI.API.http` di VS Code (REST 
 Atau lewat PowerShell (terminal 3). Pakai file JSON supaya tanda kutip aman:
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 '{"message":"Minta data absensi nik K-001 tanggal 2 Desember 2026","useAttendance":true}' | Out-File -Encoding ascii .cache\q.json
 curl.exe -N -H "Content-Type: application/json" --data-binary "@.cache\q.json" http://localhost:5080/api/chat
 ```
@@ -269,7 +269,7 @@ Laporannya menampilkan setiap pertanyaan, alat dan argumen yang dipilih model, j
 ## Jalan pintas
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet test --project tests/PrivateAI.UnitTests -- --filter-class "*Attendance*"
 dotnet test --project tests/MockHrApi.Tests
 dotnet test --project tests/PrivateAI.IntegrationTests -- --filter-class "*ChatWithAttendanceApiTests"

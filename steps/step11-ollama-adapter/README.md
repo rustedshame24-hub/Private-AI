@@ -140,7 +140,7 @@ Cari kata yang terpotong menjadi beberapa token, dan baris terakhir yang berisi 
 ### 2. Unit test (Ollama palsu, sangat cepat)
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet test --project tests/PrivateAI.UnitTests --filter-namespace PrivateAI.UnitTests.AI
 ```
 
@@ -170,7 +170,7 @@ Di `tests/PrivateAI.IntegrationTests/Ollama/OllamaChatModelIntegrationTests.cs`,
 ### Eksperimen 2: matikan Ollama
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 docker compose stop ollama
 ```
 
@@ -214,7 +214,7 @@ Lihat log di terminal pertama: *"Ollama is not reachable at http://127.0.0.1:119
 
 | Masalah | Penyebab dan solusi |
 |---|---|
-| Integration test **Skipped** | Ollama tidak jalan: `cd D:\PrivateAi\infrastructure` lalu `docker compose start ollama` |
+| Integration test **Skipped** | Ollama tidak jalan: `cd D:\Development\Private-AI\infrastructure` lalu `docker compose start ollama` |
 | Integration test gagal dengan `ModelNotFound` | Model belum diunduh. Jalankan `scripts/pull-models.ps1` (step 05) |
 | Integration test pertama lambat | Normal: model sedang dimuat ke GPU. Jalankan lagi dan hasilnya jauh lebih cepat |
 | `/health` butuh ±2 detik saat Ollama mati | Windows mencoba ulang koneksi yang ditolak sebelum menyerah. Tidak berbahaya |

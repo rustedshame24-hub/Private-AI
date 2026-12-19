@@ -113,15 +113,15 @@ Docker (Ollama, PostgreSQL, Qdrant) harus menyala. Lalu tiga terminal, seperti d
 
 ```powershell
 # Terminal 1
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run --project mocks/MockHrApi
 
 # Terminal 2
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run --project src/PrivateAI.API
 
 # Terminal 3
-cd D:\PrivateAi\frontend\private-ai-web
+cd D:\Development\Private-AI\frontend\private-ai-web
 npm run dev
 ```
 
@@ -130,7 +130,7 @@ npm run dev
 Terminal 4:
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\verify-knowledge.ps1
 ```
 
@@ -149,7 +149,7 @@ Baca [docs/phase-3-report.md](../../docs/phase-3-report.md), terutama bagian "Ke
 ## Jalan pintas
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet build PrivateAI.sln
 dotnet test --solution PrivateAI.sln
 powershell -ExecutionPolicy Bypass -File scripts\verify-knowledge.ps1
@@ -186,7 +186,7 @@ Di script, ganti `$RunId` dengan teks tetap (misalnya `'tetap'`), lalu jalankan 
 - [x] ADR 0013 dan 0014
 - [x] Laporan Phase 3
 - [ ] 👤 Hands-on 1–4
-- [ ] 👤 Persetujuan Phase 3 oleh pemilik project
+- [x] 👤 Persetujuan Phase 3 oleh pemilik project (2026-12-18)
 
 ## Troubleshooting
 

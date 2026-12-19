@@ -59,7 +59,7 @@ Setiap request berdiri sendiri. Supaya AI "ingat" percakapan, **aplikasi** harus
 ## Hands-on
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 
 # 1. Nyalakan Ollama saja (pertama kali: unduh image ±8.6 GB, butuh internet)
 docker compose up -d ollama
@@ -103,7 +103,7 @@ Arti kolom **PROCESSOR** di `ollama ps`:
 Langkah 4–5 bisa diganti dengan satu script (nama model dibaca dari `.env`):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\PrivateAi\scripts\pull-models.ps1
+powershell -ExecutionPolicy Bypass -File D:\Development\Private-AI\scripts\pull-models.ps1
 ```
 
 ### Jaringan kantor (Cloudflare WARP / proxy)
@@ -122,7 +122,7 @@ Ollama ──HTTPS──► [WARP kantor: sadap + tanda tangan ulang] ──► 
 **Solusi:** berikan sertifikat publik kantor ke container. WARP tetap menyala, sesuai kebijakan keamanan kantor.
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 
 # 1. (Opsional) Cari tahu siapa yang menandatangani sertifikat (pakai Git Bash):
 #    echo | openssl s_client -connect registry.ollama.ai:443 -servername registry.ollama.ai 2>/dev/null | openssl x509 -noout -issuer

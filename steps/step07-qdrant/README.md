@@ -36,7 +36,7 @@ pertanyaan → model embedding → vector → Qdrant: "cari 5 vector terdekat" �
 ## Hands-on
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 
 # 1. Nyalakan Qdrant (pertama kali: unduh image ±100 MB)
 docker compose up -d qdrant
@@ -44,7 +44,7 @@ docker compose ps qdrant
 docker compose logs qdrant
 
 # 2. Ambil API key dari .env ke variabel (tidak ditampilkan di layar)
-$key = (Get-Content D:\PrivateAi\infrastructure\.env | Where-Object { $_ -like 'QDRANT_API_KEY=*' }) -replace '^QDRANT_API_KEY=', ''
+$key = (Get-Content D:\Development\Private-AI\infrastructure\.env | Where-Object { $_ -like 'QDRANT_API_KEY=*' }) -replace '^QDRANT_API_KEY=', ''
 $h   = @{ 'api-key' = $key }
 
 # 3. Tanpa API key -> ditolak (error 401 Unauthorized, memang seharusnya begitu)

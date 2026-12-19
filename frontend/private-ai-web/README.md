@@ -10,7 +10,7 @@ Panduan lengkap (cara kerja, hands-on, troubleshooting): [`steps/step14-nextjs-u
 ## Menjalankan
 
 ```powershell
-$env:npm_config_cache = "D:\PrivateAi\.cache\npm"   # cache npm tetap di D:
+$env:npm_config_cache = "D:\Development\Private-AI\.cache\npm"   # cache npm tetap di D:
 $env:NEXT_TELEMETRY_DISABLED = "1"
 npm ci
 npm run dev          # http://localhost:3000 (API harus jalan di http://localhost:5080)

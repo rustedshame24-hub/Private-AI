@@ -162,6 +162,27 @@ Acceptance Criteria:
 - Responses include document references.
 - AI should acknowledge when relevant information is unavailable.
 
+> **Catatan PoC (2026-12-18): sumber knowledge dari Notion, disinkronkan secara batch.** Belum dikerjakan; direncanakan **setelah Phase 4**, karena memakai ulang pola indexing bertahap berbasis hash dari Phase 4.
+>
+> - **Tujuan:** selain unggah manual, halaman Notion ditarik otomatis ke knowledge base, lalu melewati pipeline yang sama (simpan teks di PostgreSQL → potong → embedding bge-m3 → Qdrant).
+> - **Rancangan:**
+>   - Port baru untuk sumber knowledge, dengan adapter HTTP Notion yang ditulis sendiri (seperti adapter Ollama dan HR API).
+>   - Blok Notion diubah menjadi teks/Markdown.
+>   - Dokumen mencatat asalnya (unggahan atau Notion + id halaman), supaya bisa diperbarui, bukan ditolak sebagai kembar.
+> - **Sinkronisasi:**
+>   - Hanya halaman yang berubah (`last_edited_time` atau hash isi) yang diproses ulang; halaman yang hilang dihapus dari index.
+>   - Jalan terjadwal (misalnya tiap malam), ditambah tombol "Sinkronkan sekarang".
+>   - Patuhi batas laju Notion API.
+> - **Keamanan:**
+>   - Token integrasi Notion disimpan di user-secrets atau environment variable, bukan di kode.
+>   - Integrasi hanya membaca halaman yang sengaja dibagikan ke integrasi itu.
+>   - Isi Notion diperlakukan sebagai data tidak tepercaya (perlindungan *prompt injection*), sama seperti dokumen.
+> - **Data:**
+>   - Untuk PoC, pakai workspace Notion pribadi dengan halaman dummy.
+>   - Sebelum menyambungkan workspace Notion kantor, kabari tim AIX (aix@bizcover.com.au).
+>   - Data tetap ditarik ke server lokal; tidak ada yang dikirim ke AI eksternal.
+> - **Bisa diperluas** dengan pola yang sama ke Confluence, Google Drive, atau SharePoint.
+
 ### Phase 4 – Source Code Intelligence
 
 This is a major feature of the project.

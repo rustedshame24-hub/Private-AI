@@ -139,7 +139,7 @@ Log bawaan ASP.NET (`HttpLogging`) sempat dicoba, tapi memakan 7 baris per pangg
 ### 1. Jalankan HR API tiruan
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run --project mocks/MockHrApi
 ```
 
@@ -174,7 +174,7 @@ Sebelum step 22 menyerahkannya ke AI, cari jawabannya sendiri lewat API: siapa y
 ## Jalan pintas
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet test --project tests/MockHrApi.Tests
 dotnet run --project mocks/MockHrApi
 ```

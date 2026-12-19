@@ -51,7 +51,7 @@ File lengkapnya: [infrastructure/docker-compose.yml](../../infrastructure/docker
 ## Hands-on
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 
 # 1. Validasi file (tidak ada output = valid)
 docker compose config --quiet
@@ -75,7 +75,7 @@ docker compose config
 | Mematikan (data tetap aman) | `docker compose down` |
 | ⚠️ Mematikan + **menghapus semua data** | `docker compose down -v` (model harus diunduh ulang, database jadi kosong) |
 
-> 💡 Jalankan perintah dari folder `infrastructure`. Dari folder lain, tambahkan `-f D:\PrivateAi\infrastructure\docker-compose.yml`.
+> 💡 Jalankan perintah dari folder `infrastructure`. Dari folder lain, tambahkan `-f D:\Development\Private-AI\infrastructure\docker-compose.yml`.
 
 ## Checklist
 

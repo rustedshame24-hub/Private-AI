@@ -148,7 +148,7 @@ Uji end-to-end di Edge headless (lewat DevTools Protocol, terhadap API dan Llama
 | `typescript` | 5.9 | Pengecekan tipe |
 | `eslint`, `eslint-config-next` | 10 / 16.5.2 | Lint (termasuk aturan React Hooks) |
 
-Totalnya 351 paket dengan **0 kerentanan** (`npm audit`). `node_modules` berukuran ±484 MB, dan cache npm ±545 MB di `D:\PrivateAi\.cache\npm`. Tes memakai `node --test` bawaan Node, jadi **tanpa paket tes tambahan**. Tidak ada paket NuGet baru.
+Totalnya 351 paket dengan **0 kerentanan** (`npm audit`). `node_modules` berukuran ±484 MB, dan cache npm ±545 MB di `D:\Development\Private-AI\.cache\npm`. Tes memakai `node --test` bawaan Node, jadi **tanpa paket tes tambahan**. Tidak ada paket NuGet baru.
 
 ### File
 
@@ -177,16 +177,16 @@ Butuh **Node.js ≥ 22.18**, karena tes menjalankan file `.ts` langsung. Laptop 
 ### 0. Arahkan cache npm ke D: (setiap membuka terminal baru)
 
 ```powershell
-$env:npm_config_cache = "D:\PrivateAi\.cache\npm"
+$env:npm_config_cache = "D:\Development\Private-AI\.cache\npm"
 $env:NEXT_TELEMETRY_DISABLED = "1"
 ```
 
-> Kenapa tidak di file `.npmrc`? File `.npmrc` sering berisi token login npm, jadi diperlakukan sebagai file rahasia. Kalau mau permanen untuk semua proyek npm: `setx npm_config_cache D:\PrivateAi\.cache\npm` (berlaku di terminal baru).
+> Kenapa tidak di file `.npmrc`? File `.npmrc` sering berisi token login npm, jadi diperlakukan sebagai file rahasia. Kalau mau permanen untuk semua proyek npm: `setx npm_config_cache D:\Development\Private-AI\.cache\npm` (berlaku di terminal baru).
 
 ### 1. Install paket (laptop baru atau setelah clone)
 
 ```powershell
-cd D:\PrivateAi\frontend\private-ai-web
+cd D:\Development\Private-AI\frontend\private-ai-web
 npm ci
 npx next telemetry disable
 ```
@@ -197,13 +197,13 @@ npx next telemetry disable
 
 ```powershell
 # Terminal 1 – API
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet run --project src/PrivateAI.API
 ```
 
 ```powershell
 # Terminal 2 – UI (jangan lupa langkah 0)
-cd D:\PrivateAi\frontend\private-ai-web
+cd D:\Development\Private-AI\frontend\private-ai-web
 npm run dev
 ```
 
@@ -237,13 +237,13 @@ Perintah pertama mencetak tiga header `Access-Control-…`. Perintah kedua **tid
 ### 5. Jalankan tes dan pengecekan kualitas
 
 ```powershell
-cd D:\PrivateAi\frontend\private-ai-web
+cd D:\Development\Private-AI\frontend\private-ai-web
 npm test             # 58 tes logika
 npm run typecheck    # TypeScript
 npm run lint         # ESLint
 npm run build        # build produksi
 
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 dotnet test          # 104 tes .NET (termasuk 9 tes CORS)
 ```
 
@@ -251,18 +251,18 @@ dotnet test          # 104 tes .NET (termasuk 9 tes CORS)
 
 ```powershell
 # Terminal 1
-cd D:\PrivateAi; dotnet run --project src/PrivateAI.API
+cd D:\Development\Private-AI; dotnet run --project src/PrivateAI.API
 # Terminal 2
-$env:npm_config_cache="D:\PrivateAi\.cache\npm"; $env:NEXT_TELEMETRY_DISABLED="1"
-cd D:\PrivateAi\frontend\private-ai-web; npm ci; npm run dev
+$env:npm_config_cache="D:\Development\Private-AI\.cache\npm"; $env:NEXT_TELEMETRY_DISABLED="1"
+cd D:\Development\Private-AI\frontend\private-ai-web; npm ci; npm run dev
 ```
 
 <details>
 <summary>Cara proyek ini dibuat dari nol (untuk belajar)</summary>
 
 ```powershell
-$env:npm_config_cache="D:\PrivateAi\.cache\npm"; $env:NEXT_TELEMETRY_DISABLED="1"
-mkdir D:\PrivateAi\frontend; cd D:\PrivateAi\frontend
+$env:npm_config_cache="D:\Development\Private-AI\.cache\npm"; $env:NEXT_TELEMETRY_DISABLED="1"
+mkdir D:\Development\Private-AI\frontend; cd D:\Development\Private-AI\frontend
 npx create-next-app@16.5.2 private-ai-web --ts --tailwind --eslint --app --src-dir `
   --import-alias "@/*" --use-npm --disable-git --no-agents-md --no-agent-feedback --yes
 ```
@@ -281,7 +281,7 @@ Lalu ada beberapa perubahan dari template:
 ### Eksperimen 1: Ollama mati
 
 ```powershell
-cd D:\PrivateAi\infrastructure
+cd D:\Development\Private-AI\infrastructure
 docker compose stop ollama
 ```
 
@@ -329,10 +329,10 @@ Tekan **F12**, lalu **Ctrl+Shift+M** (device toolbar) dan pilih ukuran HP. Untuk
 | Status "API tidak bisa dihubungi" | API belum jalan (Terminal 1), atau berjalan di port lain. Kalau port-nya beda, jalankan UI dengan `$env:NEXT_PUBLIC_API_BASE_URL="http://localhost:PORT"; npm run dev`. |
 | Console: "*blocked by CORS policy*" | UI dibuka dari origin yang tidak terdaftar (bagi browser, `127.0.0.1` beda dengan `localhost`). Buka lewat `http://localhost:3000`, atau tambahkan origin-nya ke `Cors:AllowedOrigins`. |
 | `http://127.0.0.1:3000` tidak bisa dibuka sama sekali | Sejak step 15, dev server hanya mendengar di `localhost` (di Windows biasanya `[::1]`). Pakai `http://localhost:3000`. |
-| Banner "Ollama tidak menjawab" | `cd D:\PrivateAi\infrastructure; docker compose ps`, lalu `docker compose start ollama` |
+| Banner "Ollama tidak menjawab" | `cd D:\Development\Private-AI\infrastructure; docker compose ps`, lalu `docker compose start ollama` |
 | Banner "Model ini belum terpasang" | Jalankan perintah `ollama pull …` yang tertulis di bawah banner (lewat `docker compose exec ollama …`) |
 | Jawaban pertama lama sekali | Model sedang dimuat ke GPU, atau Ollama menukar 3B ↔ 8B. Ini normal untuk pesan pertama. Kalau semua jawaban lambat, lihat "Temuan penting" di step 13. |
-| `npm ci` gagal dengan error TLS/sertifikat | Proxy kantor (Cloudflare WARP). Jalankan `$env:NODE_EXTRA_CA_CERTS="D:\PrivateAi\infrastructure\certs\corporate-ca-3d7613e4.pem"` lalu ulangi. |
+| `npm ci` gagal dengan error TLS/sertifikat | Proxy kantor (Cloudflare WARP). Jalankan `$env:NODE_EXTRA_CA_CERTS="D:\Development\Private-AI\infrastructure\certs\corporate-ca-3d7613e4.pem"` lalu ulangi. |
 | `npm test` error "Unknown file extension .ts" | Node terlalu lama. Pasang Node ≥ 22.18. |
 | Port 3000 sudah dipakai | `npm run dev -- -p 3001`, lalu tambahkan `http://localhost:3001` ke `Cors:AllowedOrigins` |
 | Muncul file `AGENTS.md` | Normal, ditulis Next.js untuk pengingat security upgrade dan sudah diabaikan git |

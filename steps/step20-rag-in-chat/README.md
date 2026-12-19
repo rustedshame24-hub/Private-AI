@@ -220,7 +220,7 @@ Hasil di API asli (verifikasi langsung, dokumen dummy 40 chunk): chat **saat ind
 ### 1. Jalankan API dan upload dokumen dummy
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
 dotnet run --project src/PrivateAI.API
 ```
@@ -258,7 +258,7 @@ Upload dokumen yang panjang (puluhan halaman dummy), lalu langsung chat. Banding
 ## Jalan pintas
 
 ```powershell
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
 dotnet test --project tests/PrivateAI.UnitTests --filter-class "*ChatWithKnowledgeTests"
 dotnet test --project tests/PrivateAI.IntegrationTests --filter-class "*ChatWithKnowledgeApiTests"

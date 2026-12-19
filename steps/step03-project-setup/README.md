@@ -31,7 +31,7 @@ Cara paling mudah di laptop lain: **copy atau clone folder project ini**, lalu j
 
 ```powershell
 # 1. Masuk ke folder project dan mulai git
-cd D:\PrivateAi
+cd D:\Development\Private-AI
 git init
 
 # 2. Patok versi .NET SDK (perintah ini membuat global.json)
