@@ -158,6 +158,24 @@ describe("describeToolCall", () => {
   });
 
   it("describes a count per length of service by how many employees it counted", () => {
+    assert.equal(describeToolCall(call("jumlah_karyawan", { per: "umur", jenis: "bar" }, 6)), "Jumlah karyawan per umur: 6 orang");
+    assert.equal(
+      describeToolCall(call("jumlah_karyawan", { per: "masa kerja", dept: "Gudang" }, 2)),
+      "Jumlah karyawan per masa kerja, dept. Gudang: 2 orang",
+    );
+    assert.equal(
+      describeToolCall(call("jumlah_karyawan", { per: "dept", hitung: "rata-rata umur" }, 6)),
+      "Rata-rata umur karyawan per dept: 6 orang",
+    );
+    assert.equal(describeToolCall(call("jumlah_karyawan", { per: "sepatu" }, 0, false)), "Jumlah karyawan per sepatu: gagal diambil");
+    assert.equal(
+      describeToolCall(call("data_karyawan", { ulang_tahun: "bulan ini" }, 3)),
+      "Data karyawan ulang tahun bulan ini: 3 orang",
+    );
+    assert.equal(
+      describeToolCall(call("data_karyawan", { urut: "masa kerja terlama", teratas: "1" }, 1)),
+      "Data karyawan urut masa kerja terlama, 1 teratas: 1 orang",
+    );
     assert.equal(describeToolCall(call("masa_kerja_karyawan", {}, 6)), "Masa kerja semua karyawan: 6 orang");
     assert.equal(describeToolCall(call("masa_kerja_karyawan", { dept: "Gudang", jenis: "bar" }, 2)), "Masa kerja karyawan dept. Gudang: 2 orang");
     assert.equal(describeToolCall(call("masa_kerja_karyawan", {}, 0, false)), "Masa kerja semua karyawan: gagal diambil");

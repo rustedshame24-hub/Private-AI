@@ -20,7 +20,7 @@ export const AnswerSources: { value: AnswerSource; label: string; description: s
     value: "employees",
     label: "Karyawan",
     description:
-      "Model mengambil data karyawan dari sistem HR: NIK, departemen, pendidikan, kota, umur, masa kerja, alamat, dan siapa yang ulang tahun. Jumlah per masa kerja bisa juga grafik pie atau batang.",
+      "Model mengambil data karyawan dari sistem HR (diperbarui sekali sehari): NIK, departemen, pendidikan, lulusan, kota, umur, masa kerja, alamat, ulang tahun. Bisa jumlah, persen, dan rata-rata per departemen, kota, pendidikan, umur, atau masa kerja, juga sebagai grafik pie atau batang.",
   },
 ];
 

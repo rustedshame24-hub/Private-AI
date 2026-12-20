@@ -17,11 +17,12 @@ namespace PrivateAI.Application.Chat;
 internal static partial class FollowUpQuestion
 {
     /// <summary>
-    /// Earlier messages the follow-up is rewritten from, and how much of each. Who and when are in the user's short
-    /// questions; measured, a 14-record answer left no room beside the tools' reserved tokens, so the follow-up
-    /// was not rewritten at all. Six messages of 400 characters stay far below the context window.
+    /// The user's earlier questions the follow-up is rewritten from, and how much of each. Who and when are in the
+    /// user's own questions; the model's answers are left out, as a wrong one then spread to every later question:
+    /// measured with qwen3:8b, one answer "... di departemen Gudang" made four later questions about everyone count
+    /// Gudang only (4 of 4). Three questions of 400 characters stay far below the context window.
     /// </summary>
-    private const int MaxEarlierMessages = 6;
+    private const int MaxEarlierQuestions = 3;
 
     private const int MaxCharactersPerMessage = 400;
 
@@ -60,17 +61,60 @@ internal static partial class FollowUpQuestion
     public static bool IsNeeded(IReadOnlyList<Message> conversation) => conversation.Count > 1;
 
     /// <summary>
-    /// The request that rewrites the last message of <paramref name="conversation"/>: the earlier messages as one
-    /// transcript, so the model rewrites the message instead of answering it, without tools.
+    /// The conversation without the exchanges of another answer source: a reply that used the knowledge base, or tools
+    /// of which none is in <paramref name="toolNames"/>, is left out with its question. Measured with qwen3:8b (2 of 2):
+    /// "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan) after "siapa aja yng tidak hadir bagian
+    /// gudang bulan desember ?" (Absensi) was rewritten for Gudang, so only Gudang's employees were counted.
+    /// Plain replies stay (a greeting, a question back), as does a question the model did not answer.
+    /// </summary>
+    /// <param name="toolNames">The tools of the answer source the new message is sent with.</param>
+    public static IReadOnlyList<Message> SameSource(IReadOnlyList<Message> conversation, IReadOnlyCollection<string> toolNames)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+        ArgumentNullException.ThrowIfNull(toolNames);
+
+        var kept = new List<Message>();
+        for (var index = 0; index < conversation.Count - 1; index++)
+        {
+            if (conversation[index].Role != MessageRole.User)
+            {
+                continue;
+            }
+
+            var reply = conversation[index + 1].Role == MessageRole.Assistant ? conversation[index + 1] : null;
+            if (reply is not null && FromAnotherSource(reply, toolNames))
+            {
+                continue;
+            }
+
+            kept.Add(conversation[index]);
+            if (reply is not null)
+            {
+                kept.Add(reply);
+            }
+        }
+
+        kept.Add(conversation[^1]);
+        return kept;
+    }
+
+    private static bool FromAnotherSource(Message reply, IReadOnlyCollection<string> toolNames) =>
+        reply.Sources is not null
+        || reply.ToolCalls is { Count: > 0 } calls && !calls.Any(call => toolNames.Contains(call.Name));
+
+    /// <summary>
+    /// The request that rewrites the last message of <paramref name="conversation"/>: the user's earlier questions as
+    /// one transcript, without the model's answers, so the model rewrites the message instead of answering it,
+    /// without tools.
     /// </summary>
     public static ChatRequest Request(ChatRequest firstRound, IReadOnlyList<Message> conversation)
     {
         var transcript = new StringBuilder("Earlier messages:\n");
-        foreach (var message in conversation.SkipLast(1).TakeLast(MaxEarlierMessages))
+        foreach (var message in conversation.SkipLast(1).Where(message => message.Role == MessageRole.User).TakeLast(MaxEarlierQuestions))
         {
             var content = message.Content.Trim();
             transcript
-                .Append(message.Role == MessageRole.User ? "User: " : "Assistant: ")
+                .Append("User: ")
                 .AppendLine(content.Length > MaxCharactersPerMessage ? $"{content[..MaxCharactersPerMessage]}…" : content);
         }
 
@@ -101,13 +145,17 @@ internal static partial class FollowUpQuestion
 
     /// <summary>
     /// A rewrite adds who and when; it never drops what the user wrote. Measured once each: "siapa yang cuti tanggal
-    /// 10 sampai 11 Desember" came back with the earlier question's "tanggal 1 sampai 5"; and "mksdnya per status
-    /// kehadiran perdepartment yng tidak hadir" without "tidak hadir", so the chart counted the wrong days.
+    /// 10 sampai 11 Desember" came back with the earlier question's "tanggal 1 sampai 5"; "mksdnya per status
+    /// kehadiran perdepartment yng tidak hadir" without "tidak hadir", so the chart counted the wrong days; and, with
+    /// qwen3:8b, "kalau Produksi?" after a question about Gudang as "kalau Gudang?". So a capitalized word after the
+    /// first (a department, a city, a name) must stay too.
     /// </summary>
     private static bool KeepsWhatTheUserWrote(string message, string question)
     {
         var kept = KeyWord().Matches(question).Select(match => match.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return KeyWord().Matches(message).All(match => kept.Contains(match.Value));
+        var words = Word().Matches(question).Select(match => match.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return KeyWord().Matches(message).All(match => kept.Contains(match.Value))
+            && CapitalWord().Matches(message).All(match => words.Contains(match.Value));
     }
 
     /// <summary>
@@ -128,6 +176,13 @@ internal static partial class FollowUpQuestion
 
     [GeneratedRegex(@"\b(siapa|who)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Who();
+
+    // A word that starts with a capital letter, not at the start of the message.
+    [GeneratedRegex(@"(?<=\s)\p{Lu}\p{L}{2,}\b")]
+    private static partial Regex CapitalWord();
+
+    [GeneratedRegex(@"\p{L}+")]
+    private static partial Regex Word();
 
     // Letters and digits (K-002) or five digits or more (0098383); dates have at most four digits in a row.
     [GeneratedRegex(@"\b[a-z]+-?\d+\b|\b\d{5,}\b", RegexOptions.IgnoreCase)]

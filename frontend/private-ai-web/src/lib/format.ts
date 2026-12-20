@@ -111,17 +111,29 @@ export function describeToolCall(call: ToolCallDto): string {
   const given = value("karyawan");
   // The API ignores an employee that only repeats the department (AttendanceArguments.cs).
   const employee = given && department && given.toLowerCase() === department.toLowerCase() ? null : given;
-  const city = value("kota");
-  const level = value("pendidikan");
-  const age = value("umur");
-  const service = value("masa_kerja");
+  // The employee filters, in the order of the tools' parameters (EmployeeToolbox.cs), as the model wrote them.
+  const employeeFilters: [string, string][] = [
+    ["kota", "kota"],
+    ["pendidikan", "pendidikan"],
+    ["lulusan", "lulusan"],
+    ["alamat", "alamat"],
+    ["umur", "umur"],
+    ["masa_kerja", "masa kerja"],
+    ["tahun_lahir", "tahun lahir"],
+    ["tahun_masuk", "tahun masuk"],
+    ["ulang_tahun", "ulang tahun"],
+    ["ulang_tahun_kerja", "ulang tahun kerja"],
+    ["urut", "urut"],
+  ];
+  const top = value("teratas");
   const named = [
     employee,
     department && `dept. ${department}`,
-    city && `kota ${city}`,
-    level && `pendidikan ${level}`,
-    age && `umur ${age}`,
-    service && `masa kerja ${service}`,
+    ...employeeFilters.map(([key, label]) => {
+      const given = value(key);
+      return given && `${label} ${given}`;
+    }),
+    top && `${top} teratas`,
   ]
     .filter(Boolean)
     .join(", ");
@@ -131,6 +143,15 @@ export function describeToolCall(call: ToolCallDto): string {
   const first = from ?? to;
   const when = first === null ? null : formatRange(first, to ?? first);
 
+  if (call.name === "jumlah_karyawan") {
+    // Counts per group: "Jumlah karyawan per umur", "Rata-rata umur karyawan per dept, kota Bekasi".
+    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ditemukan" : `${whole.format(call.recordCount)} orang`;
+    const measure = value("hitung");
+    const per = value("per");
+    const topic = measure && !/^jumlah$/i.test(measure) ? `${measure.charAt(0).toUpperCase()}${measure.slice(1)} karyawan` : "Jumlah karyawan";
+    return `${[`${topic}${per ? ` per ${per}` : ""}`, named].filter(Boolean).join(", ")}: ${found}`;
+  }
+  // masa_kerja_karyawan and ulang_tahun_karyawan are earlier tools, still shown for replies saved with them.
   if (call.name === "data_karyawan" || call.name === "masa_kerja_karyawan") {
     // Employees, not attendance: no dates, and the count is of employees, not records.
     const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ditemukan" : `${whole.format(call.recordCount)} orang`;

@@ -25,6 +25,7 @@ public sealed class ChatWithAttendanceTests
 
     private readonly InMemoryConversationRepository _conversations = new();
     private readonly FakeAttendanceSource _hr = new();
+    private readonly FakeEmployeeFeed _employees = new();
     private readonly FixedTimeProvider _clock = new(Now);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -69,7 +70,7 @@ public sealed class ChatWithAttendanceTests
 
         var request = model.LastRequest!;
         Assert.Equal(
-            [EmployeeToolbox.EmployeesToolName, EmployeeToolbox.ServiceYearsToolName, EmployeeToolbox.BirthdaysToolName, EmployeeToolbox.HelpToolName],
+            [EmployeeToolbox.EmployeesToolName, EmployeeToolbox.CountToolName, EmployeeToolbox.HelpToolName],
             request.Tools!.Select(tool => tool.Name));
         var system = request.Messages[0].Content;
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
@@ -80,7 +81,7 @@ public sealed class ChatWithAttendanceTests
     [Fact]
     public async Task An_employee_question_is_answered_from_employee_data()
     {
-        _hr.Employees.AddRange([Attendance.Employees.Budi, Attendance.Employees.Siti]);
+        _employees.Employees.AddRange([Attendance.Employees.Budi, Attendance.Employees.Siti]);
         var call = new ChatToolCall(EmployeeToolbox.EmployeesToolName, new Dictionary<string, string> { ["karyawan"] = "K-002" });
         var model = ScriptedChatModel.Rounds(
             [new ChatToolCallRequested(call), new ChatCompleted(RoundStats)],
@@ -88,7 +89,7 @@ public sealed class ChatWithAttendanceTests
 
         var updates = await CollectAsync(await StartAsync(model, "data karyawan K-002", useAttendance: false, useEmployees: true));
 
-        Assert.Equal(new EmployeeLookup("K-002", null, null), Assert.Single(_hr.EmployeeLookups));
+        Assert.Equal(1, _employees.Fetches);
         Assert.Empty(_hr.Lookups);
         var system = model.Requests[1].Messages[0].Content;
         Assert.Contains("<employee_data>", system, StringComparison.Ordinal);
@@ -253,17 +254,17 @@ public sealed class ChatWithAttendanceTests
     }
 
     [Fact]
-    public async Task A_follow_up_is_rewritten_from_the_last_six_earlier_messages_each_shortened()
+    public async Task A_follow_up_is_rewritten_from_the_last_three_earlier_questions_each_shortened()
     {
         // Measured: after a 14-record answer, the history left beside the tools' reserved room was empty, so
         // "bikin pie untuk november 2026" was never rewritten and lost K-002 (2 of 2). Who and when are in the
-        // user's short questions, so long answers are cut instead of the conversation.
+        // user's questions, so only those are given, each cut.
         var conversation = Conversation.Start("pertanyaan satu", Now);
         conversation.AddAssistantMessage("jawaban satu", DefaultModel, RoundStats, Now);
         foreach (var turn in new[] { "dua", "tiga", "empat" })
         {
-            conversation.AddUserMessage($"pertanyaan {turn}", Now);
-            conversation.AddAssistantMessage(turn == "empat" ? new string('b', 3000) : $"jawaban {turn}", DefaultModel, RoundStats, Now);
+            conversation.AddUserMessage(turn == "empat" ? new string('b', 3000) : $"pertanyaan {turn}", Now);
+            conversation.AddAssistantMessage($"jawaban {turn}", DefaultModel, RoundStats, Now);
         }
 
         _conversations.Seed(conversation);
@@ -274,8 +275,28 @@ public sealed class ChatWithAttendanceTests
         var transcript = model.Requests[0].Messages[^1].Content;
         Assert.DoesNotContain("satu", transcript, StringComparison.Ordinal);
         Assert.Contains("User: pertanyaan dua", transcript, StringComparison.Ordinal);
-        Assert.Contains($"Assistant: {new string('b', 400)}…", transcript, StringComparison.Ordinal);
+        Assert.Contains($"User: {new string('b', 400)}…", transcript, StringComparison.Ordinal);
         Assert.DoesNotContain(new string('b', 401), transcript, StringComparison.Ordinal);
+        Assert.DoesNotContain("jawaban", transcript, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_wrong_answer_cannot_spread_to_later_questions_as_the_rewrite_never_sees_the_answers()
+    {
+        // Measured with qwen3:8b (4 of 4): one answer "... di departemen Gudang" to a question about everyone made
+        // every later "bisa bikin summary jumlah karyawan bedasarkan masa kerja" count Gudang only.
+        var conversation = Conversation.Start("bisa bikin summary jumlah karyawan bedasarkan masa kerja", Now);
+        conversation.AddAssistantMessage(
+            "Berikut adalah summary jumlah karyawan berdasarkan masa kerja di departemen Gudang: ...", DefaultModel, RoundStats, Now,
+            toolCalls: [ToolCall(EmployeeToolbox.CountToolName, ("per", "masa kerja"), ("dept", "Gudang"))]);
+        _conversations.Seed(conversation);
+        var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
+
+        await CollectAsync(await StartAsync(model, "bisa bikin summary jumlah karyawan bedasarkan masa kerja", useAttendance: false, useEmployees: true, conversationId: conversation.Id));
+
+        var transcript = model.Requests[0].Messages[^1].Content;
+        Assert.Contains("User: bisa bikin summary jumlah karyawan bedasarkan masa kerja", transcript, StringComparison.Ordinal);
+        Assert.DoesNotContain("Gudang", transcript, StringComparison.Ordinal);
     }
 
     // --- Follow-up questions ---
@@ -303,7 +324,7 @@ public sealed class ChatWithAttendanceTests
         Assert.Contains("understood without the conversation", rewrite.Messages[0].Content, StringComparison.Ordinal);
         var transcript = Assert.Single(rewrite.Messages.Skip(1)).Content;
         Assert.Contains("User: absensi K-002 tanggal 1 sampai 5 Desember 2026", transcript, StringComparison.Ordinal);
-        Assert.Contains("Assistant: Siti hadir 2 hari, sakit 2 hari.", transcript, StringComparison.Ordinal);
+        Assert.DoesNotContain("Siti hadir", transcript, StringComparison.Ordinal);
         Assert.EndsWith("Last message: bikin pie", transcript, StringComparison.Ordinal);
 
         var question = new ChatTurn(ChatRole.User, "bikin pie absensi K-002 tanggal 1 sampai 5 Desember 2026");
@@ -321,6 +342,64 @@ public sealed class ChatWithAttendanceTests
         Assert.Equal("Grafik di atas menunjukkan ...", conversation.Messages[^1].Content);
         Assert.Equal(1500, conversation.Messages[^1].Stats!.PromptTokens);
     }
+
+    [Fact]
+    public async Task A_question_after_only_another_answer_sources_exchanges_is_not_rewritten()
+    {
+        // Measured with qwen3:8b (2 of 2): "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan) after
+        // "siapa aja yng tidak hadir bagian gudang bulan desember ?" (Absensi) was rewritten for Gudang only.
+        var conversation = Conversation.Start("siapa aja yng tidak hadir bagian gudang bulan desember ?", Now);
+        conversation.AddAssistantMessage("Rina Marlina cuti 18 Desember.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(AttendanceToolbox.SearchToolName, ("dept", "gudang"))]);
+        _conversations.Seed(conversation);
+        var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
+
+        await CollectAsync(await StartAsync(model, "bisa bikin summary jumlah karyawan bedasarkan masa kerja", useAttendance: false, useEmployees: true, conversationId: conversation.Id));
+
+        var choosing = model.Requests[0];
+        Assert.NotNull(choosing.Tools);
+        Assert.Equal(new ChatTurn(ChatRole.User, "bisa bikin summary jumlah karyawan bedasarkan masa kerja"), Assert.Single(choosing.Messages.Skip(1)));
+    }
+
+    [Fact]
+    public async Task A_follow_up_is_rewritten_only_from_the_exchanges_of_its_own_answer_source()
+    {
+        var conversation = Conversation.Start("absensi gudang 7 Desember 2026", Now);
+        conversation.AddAssistantMessage("Agus hadir.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(AttendanceToolbox.SearchToolName, ("dept", "Gudang"))]);
+        conversation.AddUserMessage("data karyawan K-001", Now);
+        conversation.AddAssistantMessage("Budi di Produksi.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(EmployeeToolbox.EmployeesToolName, ("karyawan", "K-001"))]);
+        conversation.AddUserMessage("apa isi SOP Produksi?", Now);
+        conversation.AddAssistantMessage("SOP Produksi mengatur ... [1]", DefaultModel, RoundStats, Now, sources: [new MessageSource(1, Guid.NewGuid(), "sop.md", null, 0, "SOP Produksi", 0.7)]);
+        conversation.AddUserMessage("Halo", Now);
+        conversation.AddAssistantMessage("Halo juga!", DefaultModel, RoundStats, Now);
+        _conversations.Seed(conversation);
+        var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
+
+        await CollectAsync(await StartAsync(model, "kalau tanggal 8?", conversationId: conversation.Id));
+
+        var transcript = model.Requests[0].Messages[^1].Content;
+        Assert.Contains("User: absensi gudang 7 Desember 2026", transcript, StringComparison.Ordinal);
+        Assert.Contains("User: Halo", transcript, StringComparison.Ordinal); // a reply without tools or documents stays
+        Assert.DoesNotContain("K-001", transcript, StringComparison.Ordinal);
+        Assert.DoesNotContain("Budi", transcript, StringComparison.Ordinal);
+        Assert.DoesNotContain("SOP", transcript, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_question_whose_earlier_answer_failed_still_counts_as_the_same_answer_source()
+    {
+        // The model's round failed, so the question was saved without an answer; it is still part of this chat.
+        var conversation = Conversation.Start("absensi K-002 minggu lalu", Now);
+        _conversations.Seed(conversation);
+        var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
+
+        await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
+
+        Assert.Null(model.Requests[0].Tools);
+        Assert.Contains("User: absensi K-002 minggu lalu", model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
+    }
+
+    private static MessageToolCall ToolCall(string name, params (string Name, string Value)[] arguments) =>
+        new(name, arguments.ToDictionary(argument => argument.Name, argument => argument.Value), Succeeded: true, RecordCount: 1);
 
     [Fact]
     public async Task Without_attendance_a_follow_up_is_sent_as_written_with_the_history()
@@ -373,6 +452,7 @@ public sealed class ChatWithAttendanceTests
     [Theory]
     [InlineData("siapa yang cuti tanggal 10 sampai 11 Desember 2026?", "siapa yang cuti tanggal 1 sampai 5 desember 2026?")]
     [InlineData("bikin pie untuk november 2026", "bikin pie absensi K-002 bulan Desember 2026")]
+    [InlineData("kalau Produksi?", "kalau Gudang?")]
     public async Task A_rewrite_that_drops_a_number_or_month_of_the_message_is_not_used(string message, string rewrite)
     {
         // Measured once: the dates of the earlier question replaced the ones the user had just written.
@@ -571,7 +651,7 @@ public sealed class ChatWithAttendanceTests
             new SearchKnowledgeHandler(
                 new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
             new AttendanceToolbox(_hr, new AttendanceOptions()),
-            new EmployeeToolbox(_hr, new AttendanceOptions(), _clock),
+            EmployeeTools.Create(_employees, _clock),
             new ChatOptions
             {
                 DefaultModel = DefaultModel,

@@ -11,8 +11,8 @@ Ini versi **teknis** (nama file, aturan, dan hasil pengukuran). Versi ringkas de
 
 **Mau langsung melihat bagaimana chat biasa, absensi, dan dokumen diproses dari awal sampai akhir?** Baca [bagian 5](#5-ringkas-tiga-jenis-chat-dari-awal-sampai-akhir). Untuk letak semua setelan (termasuk temperature), lihat [bagian 12](#12-peta-konfigurasi-setelan-ada-di-mana).
 
-- **Berlaku untuk:** branch `model-qwen3-32b` (2026-12-19). Mencakup sumber jawaban **Karyawan** yang terpisah dari **Absensi** (alat `data_karyawan`, `masa_kerja_karyawan`) dan dukungan Qwen3.
-- **Keputusan arsitektur terkait:** [ADR-0012](adr/0012-attendance-via-tool-calling.md), [ADR-0014](adr/0014-rag-answers-with-numbered-sources.md), [ADR-0015](adr/0015-attendance-charts-counted-by-code.md), [ADR-0016](adr/0016-follow-up-questions-rewritten-before-tools.md).
+- **Berlaku untuk:** branch `model-qwen3-32b` (2026-12-20). Mencakup sumber jawaban **Karyawan** yang terpisah dari **Absensi** (alat `data_karyawan`, `jumlah_karyawan`), cache harian data karyawan dengan satu mesin query generik, dan dukungan Qwen3.
+- **Keputusan arsitektur terkait:** [ADR-0012](adr/0012-attendance-via-tool-calling.md), [ADR-0014](adr/0014-rag-answers-with-numbered-sources.md), [ADR-0015](adr/0015-attendance-charts-counted-by-code.md), [ADR-0016](adr/0016-follow-up-questions-rewritten-before-tools.md), [ADR-0018](adr/0018-employee-data-daily-cache-and-query-engine.md).
 
 ---
 
@@ -58,9 +58,10 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Alat karyawan | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Karyawan) | `src/PrivateAI.Application/Employees/EmployeeToolbox.cs` |
 | Bagian bersama | Parameter `karyawan`/`dept`/`dari`/`sampai` dan aturan grafik ronde 2, dipakai kedua menu | `src/PrivateAI.Application/Attendance/HrToolParts.cs` |
 | Pembaca argumen | Membersihkan argumen dari model | `src/PrivateAI.Application/Attendance/AttendanceArguments.cs` |
-| Penulis data untuk model | Teks hasil (satu kalimat per baris) | `AttendanceReport.cs`, `AttendanceChart.cs`, `Employees/EmployeeReport.cs`, `Employees/ServiceYearsReport.cs` |
+| Penulis data untuk model | Teks hasil (satu kalimat per baris) | `AttendanceReport.cs`, `AttendanceChart.cs`, `Querying/QueryResultWriter.cs`, `Querying/QueryResultChart.cs` |
+| Data karyawan | Cache harian + mesin query generik + katalog field karyawan | `Snapshots/SnapshotCache.cs`, `Querying/QueryEngine.cs`, `Employees/EmployeeFields.cs`, `Employees/EmployeeService.cs` |
 | Adapter model | `POST /api/chat` ke Ollama, streaming | `src/PrivateAI.AI/Ollama/OllamaChatModel.cs` |
-| Adapter HR | `GET api/attendance` dan `GET api/employees` | `src/PrivateAI.Infrastructure/HrApi/HrApiAttendanceSource.cs` |
+| Adapter HR | `GET api/attendance` dan `GET api/employees` (semua karyawan, tanpa filter) | `src/PrivateAI.Infrastructure/HrApi/HrApiAttendanceSource.cs`, `HrApiEmployeeFeed.cs` |
 | HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090 | `mocks/MockHrApi/` |
 | PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik) | `src/PrivateAI.Infrastructure/Persistence/` |
 | Qdrant + bge-m3 | Pencarian dokumen (mode Dokumen) | `src/PrivateAI.Infrastructure/` |
@@ -83,7 +84,7 @@ Hanya satu yang boleh aktif. Kalau lebih dari satu, API menolak dengan 400 "Choo
 **Kenapa Absensi dan Karyawan dipisah?** Tiap sumber menawarkan menunya sendiri:
 
 - Absensi: `cari_absensi`, `ringkasan_absensi`, `grafik_absensi`, `bantuan_absensi`.
-- Karyawan: `data_karyawan`, `masa_kerja_karyawan`, `bantuan_karyawan`.
+- Karyawan: `data_karyawan`, `jumlah_karyawan`, `bantuan_karyawan`.
 
 Daftar yang pendek membuat model kecil lebih jarang salah pilih. Contoh dan aturan satu sumber juga tidak ikut terbaca di sumber lain.
 
@@ -173,8 +174,9 @@ File: `FollowUpQuestion.cs`. Dipanggil dari `PendingReply.QuestionAloneAsync`. L
 
 **Solusinya.** Sebelum ronde 1, ada satu ronde tersembunyi yang menulis ulang pesan terakhir menjadi pertanyaan yang berdiri sendiri.
 
-- **Kapan dijalankan:** hanya bila percakapan sudah punya pesan sebelumnya (`IsNeeded`: lebih dari 1 pesan).
-- **Masukan ke model:** paling banyak 6 pesan terakhir (masing-masing dipotong 400 karakter) sebagai transkrip, ditambah pesan terakhir. Tanpa alat.
+- **Riwayat dari sumber yang sama saja** (`SameSource`). Tanya-jawab dari sumber jawaban lain dibuang beserta pertanyaannya: jawaban yang memakai dokumen, atau yang memanggil alat dan tak satu pun alatnya ada di menu sekarang. Jawaban biasa (salam, pertanyaan balik) dan pertanyaan yang belum terjawab tetap dipakai. Alasannya terukur dengan qwen3:8b (2 dari 2): "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan) setelah "siapa aja yng tidak hadir bagian gudang bulan desember ?" (Absensi) ditulis ulang menjadi khusus Gudang.
+- **Kapan dijalankan:** hanya bila riwayat dari sumber yang sama masih punya pesan sebelumnya (`IsNeeded`: lebih dari 1 pesan). Kalau tidak ada, pesan dipakai apa adanya, dan satu ronde model dihemat.
+- **Masukan ke model:** paling banyak 3 **pertanyaan pengguna** sebelumnya (masing-masing dipotong 400 karakter) sebagai transkrip, ditambah pesan terakhir. Tanpa alat. **Jawaban AI tidak ikut**: jawaban yang salah dulu menular ke semua pertanyaan berikutnya. Terukur dengan qwen3:8b (4 dari 4): satu jawaban "… di departemen Gudang" membuat setiap "bisa bikin summary jumlah karyawan bedasarkan masa kerja" berikutnya hanya menghitung Gudang. Konsekuensinya, "dia" yang merujuk ke nama yang hanya ada di jawaban AI tidak lagi terbaca, jadi pengguna perlu menulis namanya.
 - **Aturan untuk model** (bahasa Inggris, dengan contoh):
   - Pertanyaan "siapa" atau "semua karyawan" tetap tentang semua orang. Jangan tambahkan karyawan atau NIK.
   - *Siapa* (karyawan, NIK, departemen) dan *kapan* (tanggal, periode) dipisah. Yang tidak disebut diambil dari pesan sebelumnya.
@@ -202,7 +204,7 @@ File: `PendingReply.QuestionAloneAsync` (menyusun permintaan) dan `AttendanceToo
 
 1. **System prompt** = prompt dasar + instruksi alat. Instruksinya memuat:
    - tanggal hari ini (beserta nama harinya), supaya "kemarin", "minggu lalu", dan "bulan ini" bisa dihitung;
-   - aturan: kapan memanggil alat, `karyawan` disalin persis termasuk nol di depan, tanggal `yyyy-MM-dd`, minggu pertama = tanggal 1–7, jangan mengarang data, kapan memakai `grafik_absensi` dan `bantuan_absensi` (menu Karyawan punya aturannya sendiri untuk `data_karyawan`, `masa_kerja_karyawan`, dan `bantuan_karyawan`);
+   - aturan: kapan memanggil alat, `karyawan` disalin persis termasuk nol di depan, tanggal `yyyy-MM-dd`, minggu pertama = tanggal 1–7, jangan mengarang data, kapan memakai `grafik_absensi` dan `bantuan_absensi` (menu Karyawan punya aturannya sendiri untuk `data_karyawan`, `jumlah_karyawan`, dan `bantuan_karyawan`);
    - **contoh kalimat → panggilan alat**, dengan tanggal yang dihitung dari hari ini. Contoh adalah bagian terpenting, karena model kecil jauh lebih patuh meniru contoh daripada mengikuti aturan abstrak (terukur).
 2. **Pertanyaan saja**: pesan asli, atau hasil rewrite. **Tanpa riwayat.**
 3. **Menu alat**: 4 definisi alat absensi, atau 3 alat karyawan (nama, deskripsi, parameter). Lihat [bagian 7](#7-menu-alat).
@@ -220,12 +222,10 @@ File: `AttendanceToolbox.RunAsync` (menu Absensi) atau `EmployeeToolbox.RunAsync
 flowchart TD
     A["Panggilan alat dari model"] --> B{"Nama alat?"}
     B -- "bantuan_absensi / bantuan_karyawan" --> H["Kembalikan HelpText<br/>tanpa memanggil HR"]
-    B -- "data_karyawan / masa_kerja_karyawan<br/>(menu Karyawan)" --> E1["ReadEmployees:<br/>bersihkan karyawan dan dept"]
-    E1 --> E2["GET api/employees"]
-    E2 --> E3{"Kosong dan hanya dept?"}
-    E3 -- ya --> E4["Cocokkan dept tanpa beda huruf besar/kecil,<br/>bila tak ada: sebutkan daftar dept"]
-    E3 -- tidak --> E5["EmployeeReport.List maks. 20 karyawan,<br/>atau ServiceYearsReport.Build: jumlah per tahun masa kerja"]
-    E4 --> E5
+    B -- "data_karyawan / jumlah_karyawan<br/>(menu Karyawan)" --> E1["QuerySpecReader:<br/>argumen jadi QuerySpec (filter, urut, per, hitung, jenis)"]
+    E1 -- salah --> F
+    E1 -- ok --> E2["EmployeeService: salinan hari ini dari SnapshotCache<br/>(GET api/employees sekali sehari)"]
+    E2 --> E5["QueryEngine: filter, urut/teratas atau kelompok + ukuran;<br/>QueryResultWriter + QueryResultChart"]
     B -- "cari / ringkasan / grafik" --> C1{"grafik? cek per, jenis, status"}
     C1 -- salah --> F["Hasil gagal + alasan"]
     C1 -- ok --> C2["AttendanceArguments.TryRead:<br/>tanggal, rentang maks. 62 hari,<br/>buang nilai karangan"]
@@ -262,14 +262,14 @@ flowchart TD
 
 - Private AI tidak mengambil semua data lalu menyaring sendiri. **Filter dikirim sebagai parameter query**, dan HR API hanya mengembalikan yang cocok:
   - `GET api/attendance?nik=&nama=&dept=&from=&to=`
-  - `GET api/employees?nik=&nama=&dept=`
+  - `GET api/employees` (tanpa filter: semua karyawan, sekali sehari; filter dikerjakan Private AI)
 - Parameter yang kosong tidak dikirim. Contoh: "absensi Gudang 7 Desember" → `?dept=Gudang&from=2026-12-07&to=2026-12-07`.
 - Di HR tiruan, NIK dan departemen dicocokkan persis (huruf besar/kecil diabaikan), sedangkan nama cukup sebagian.
 - Nilai di-*escape* (`Uri.EscapeDataString`). Model **tidak pernah menulis query atau URL sendiri**; ia hanya mengisi argumen teks.
 - **Yang tidak difilter di HR:**
   - **Status.** Grafik butuh semua status untuk dibagi, jadi status disaring dan dihitung kode. HR tiruan menerima `status`, tapi adapter tidak mengirimnya.
   - **Batas baris untuk model** (40 absensi, 20 karyawan). Semua yang cocok tetap diambil dan dihitung kode; yang dipotong hanya teks untuk model.
-- **Untuk sistem HR asli:** `data_karyawan` tanpa filter mengambil semua karyawan. Di HR tiruan hanya 6 orang. Untuk ribuan karyawan, HR API sebaiknya mendukung *paging* atau batas jumlah sebelum disambungkan.
+- **Data karyawan diambil sekali sehari** ([ADR-0018](adr/0018-employee-data-daily-cache-and-query-engine.md)): pertanyaan Karyawan pertama setelah tanggal berganti (jam lokal server) memanggil `GET api/employees` tanpa filter, lalu semua pertanyaan hari itu dijawab dari salinan di memori API. HR mati saat ambil ulang: salinan kemarin dipakai, jawaban menyebut tanggal datanya, dan HR baru dicoba lagi setelah `Snapshots:RetryAfter` (5 menit). Untuk ribuan karyawan, HR API sebaiknya mendukung *paging* sebelum disambungkan.
 - Timeout `HrApi:RequestTimeout` 10 detik.
 - Gagal terhubung, timeout, atau data tak terbaca menjadi `AttendanceSourceException`, lalu hasil gagal dengan pesan "data tidak tersedia sekarang; jangan menebak".
 - **Absensi dan karyawan terhubung lewat NIK.**
@@ -288,7 +288,8 @@ flowchart TD
 | `AttendanceReport.List` | Satu kalimat per record: `- 2026-12-02: Budi Santoso (K-001, Produksi) Hadir, terlambat; masuk 08:12, pulang 17:05.` Status "terlambat" (masuk setelah `LateAfter` 08:00) dan "tanpa absen pulang" **ditandai kode** | `MaxRecordsForModel` 40; sisanya disebut jumlahnya, dan model diminta menyarankan mempersempit |
 | `AttendanceReport.Summary` | Satu baris per karyawan: hari tercatat, hadir, terlambat (dengan tanggal dan jam), tanpa absen pulang, sakit, cuti | — |
 | `AttendanceChart.Build` | Data grafik (`MessageChart`) untuk UI, ditambah teks: tiap irisan atau batang beserta jumlahnya, **persen** (dibulatkan dengan metode *largest remainder* supaya totalnya tepat 100%), dan **peringkat** ("Produksi 2; Gudang dan Quality Control 1 each") | `MaxChartCategories` 40 batang; pie per departemen maksimal 6 irisan, sisanya digabung menjadi "Lainnya (n departemen)" |
-| `EmployeeReport.List` | `- Siti Aminah (NIK K-002), Produksi; lulusan D3 Teknik Kimia, …; masuk kerja 2020-07-13; alamat …`. Label "NIK" sengaja ditulis: tanpa label itu, qwen3:8b mengira NIK berarti NIK KTP lalu menjawab "tidak ditemukan" (2 dari 2). Kolom kosong ditulis "tidak tercatat" | `MaxEmployeesForModel` 20 |
+| `QueryResultWriter` (daftar) | `- Siti Aminah (NIK K-002), Produksi; masa kerja 6 tahun (masuk kerja 2020-07-13); umur 31 tahun (lahir 1995-07-03); pendidikan D3; lulusan …; kota Cikarang; alamat …`. Label "NIK" sengaja ditulis: tanpa label itu, qwen3:8b mengira NIK berarti NIK KTP lalu menjawab "tidak ditemukan" (2 dari 2). Kolom kosong ditulis "tidak tercatat". Ulang tahun menambah `; ulang tahun 2026-12-27 (ke-28)` | `MaxEmployeesForModel` 20 |
+| `QueryResultWriter` (kelompok) | `- Gudang: 2 karyawan (34%): Agus Setiawan, NIK K-005; Rina Marlina, NIK K-006`; per dua field, per rata-rata (`average umur 40,5 tahun`), atau tertua/terlama. Kelompok angka yang kosong disebut dalam **satu kalimat** | nama dilepas bila lebih dari 20 karyawan |
 
 Aturan khusus grafik:
 
@@ -459,11 +460,14 @@ Percakapan (hari ini 2026-12-19):
 
 Pesan (sumber *Karyawan*): **"bisa bikin summary jumlah karyawan bedasarkan masa kerja misalnya 1 tahun, 2 tahun berapa byk"**
 
-1. Ronde 1: model memilih `masa_kerja_karyawan()`. Terukur, llama kadang menambah `jenis="bar"` walau tidak diminta, sehingga grafik batang ikut tampil.
-2. Kode: `GET api/employees` → 6 karyawan.
-   - `ServiceYearsReport` menghitung tahun penuh sejak tanggal masuk sampai hari ini (`TimeProvider`).
-   - Setiap tahun dari 0 sampai yang terlama ditulis sebagai satu baris, juga yang 0 karyawan: `- 4 tahun: 1 karyawan (Rina Marlina, NIK K-006)`.
-3. Ronde 2: blok `<employee_data>` + aturan "sebutkan setiap tahun yang ditanya, juga yang 0". Model menyalin hitungannya.
+1. Ronde 1: model memilih `jumlah_karyawan(per="masa kerja")`.
+2. Kode: `QuerySpecReader` membaca `per` lewat sinonim di katalog (`masa kerja`, `lama kerja`, `masa_kerja` = field yang sama). `EmployeeService` mengambil salinan hari ini dari `SnapshotCache` (HR hanya dipanggil bila salinan belum ada untuk hari ini), lalu `QueryEngine` mengelompokkan.
+   - `EmployeeFields` menghitung tahun penuh sejak tanggal masuk sampai hari ini (`TimeProvider`); kelompok masa kerja per 1 tahun mulai dari 0.
+   - Hanya tahun yang ada karyawannya yang ditulis sebagai baris: `- 4 tahun: 1 karyawan (17%): Rina Marlina, NIK K-006`. Tahun kosong disebut dalam **satu kalimat**: `Nobody is in 0 tahun, 1 tahun, 2 tahun, 3 tahun, 7 tahun, 9 tahun (0 karyawan each). The last masa kerja group is 11 tahun.`
+   - Dulu setiap tahun 0 sampai terlama mendapat satu baris, juga yang 0 karyawan. Terukur dengan qwen3:8b (2 dari 2): dari 12 baris yang kebanyakan "0 karyawan", jawabannya berhenti di 7 atau 8 tahun, sehingga karyawan dengan 11 tahun hilang.
+3. Ronde 2: blok `<employee_data>` + aturan "sebutkan setiap kelompok yang ada di data dengan jumlah dan persennya, termasuk yang terakhir; kelompok yang disebut pengguna tapi tidak ada di data berarti 0 karyawan; jangan menambah kelompok atau menghitung angka lain". Model menyalin hitungannya.
+
+Jalur yang sama menjawab "chart bedasarkan umur" (`per="umur"`, kelompok 10 tahun), "pendidikan per departemen" (`per="dept, pendidikan"`, batang bertumpuk), dan "rata-rata umur per departemen" (`hitung="rata-rata umur"`). Tidak ada handler per jenis pertanyaan; field baru cukup satu entri di `EmployeeFields`. Daftar skenario uji lengkap ada di [rancangan data karyawan](plans/2026-12-20-employee-query-design.md) bagian 7.
 
 Pertanyaan yang dulu menggabungkan karyawan dan absensi ("data karyawan K-002 dan absensinya …") sekarang ditanyakan dua kali. Data karyawannya ditanya dengan sumber *Karyawan*, absensinya dengan sumber *Absensi*.
 
@@ -473,15 +477,17 @@ Pertanyaan yang dulu menggabungkan karyawan dan absensi ("data karyawan K-002 da
 
 | Alat | Dipakai untuk | Parameter | Hasil untuk model | Grafik |
 |---|---|---|---|---|
-| `cari_absensi` | Absensi hari per hari: jam masuk, jam pulang, status | `karyawan`?, `dept`?, `dari`, `sampai` | Satu kalimat per record (maks. 40), sudah bertanda terlambat atau tanpa absen pulang | — |
-| `ringkasan_absensi` | "Berapa kali", "siapa yang paling sering terlambat" | `karyawan`?, `dept`?, `dari`, `sampai` | Hitungan per karyawan beserta tanggalnya | — |
+| `cari_absensi` | Absensi hari per hari: jam masuk, jam pulang, status; juga "siapa yang sakit/cuti/tidak hadir" | `karyawan`?, `dept`?, `dari`, `sampai`, `status`? | Satu kalimat per record (maks. 40), sudah bertanda terlambat atau tanpa absen pulang. Dengan `status`: hanya hari berstatus itu | — |
+| `ringkasan_absensi` | "Berapa kali", "siapa yang paling sering terlambat" | `karyawan`?, `dept`?, `dari`, `sampai`, `status`? | Hitungan per karyawan beserta tanggalnya. Dengan `status`: hanya karyawan yang punya hari berstatus itu, dengan semua hitungannya | — |
 | `grafik_absensi` | Hanya bila pengguna meminta grafik, diagram, pie, atau batang | `karyawan`?, `dept`?, `dari`, `sampai`, `per`?, `jenis`?, `status`? | Angka per irisan atau batang, persen, dan peringkat | ✔ (digambar UI dari angka kode) |
 | `bantuan_absensi` | "Bisa apa saja?", "grafik apa saja yang bisa dibuat?" | — | Daftar kemampuan (`HelpText`) | — |
-| `data_karyawan` *(menu Karyawan)* | NIK, nama, departemen, lulusan, tanggal masuk, alamat | `karyawan`?, `dept`? (tanpa tanggal) | Satu baris per karyawan (maks. 20) | — |
-| `masa_kerja_karyawan` *(menu Karyawan)* | Berapa karyawan per tahun masa kerja | `dept`?, `jenis`? (tanpa tanggal) | Satu baris per tahun 0…terlama, dengan nama (maks. 20 karyawan) | ✔ bila `jenis` diisi (pie dengan lebih dari 6 irisan menjadi batang) |
+| `data_karyawan` *(menu Karyawan)* | Siapa: daftar karyawan dengan semua kolomnya, juga terurut dan N teratas ("paling lama bekerja", "3 yang terakhir masuk"), dan ulang tahun | filter karyawan (lihat di bawah), `urut`?, `teratas`? | Satu baris per karyawan (maks. 20), ditambah tanggal ulang tahun bila difilter | — |
+| `jumlah_karyawan` *(menu Karyawan)* | Berapa: jumlah dan persen per 1–2 field, rata-rata, tertua/terlama, dan **setiap** grafik karyawan | `per`?, `hitung`?, `jenis`?, filter karyawan | Satu baris per kelompok yang ada anggotanya, dengan persen dan nama (nama dilepas di atas 20 karyawan), plus satu kalimat untuk kelompok kosong | ✔ bila `jenis` diisi: pie (hanya jumlah, maks. 6 irisan), batang, batang bertumpuk untuk 2 field; rata-rata digambar batang yang dibulatkan |
 | `bantuan_karyawan` *(menu Karyawan)* | "Data karyawan apa saja yang bisa ditanyakan?" | — | Daftar kemampuan (`HelpText`) | — |
 
 `?` = opsional. Sumber *Absensi* hanya menawarkan empat alat pertama; sumber *Karyawan* hanya tiga alat terakhir.
+
+**Filter karyawan** (semua opsional, nilai disalin seperti kata pengguna, kode yang menerjemahkan): `karyawan` (NIK atau nama), `dept`, `kota`, `pendidikan` (satu atau beberapa nilai, "bukan …", "kosong"), `lulusan`, `alamat` (sebagian teks atau singkatan seperti "ITB"), `umur`, `masa_kerja`, `tahun_lahir`, `tahun_masuk` (">30", "30-40", "di atas 50", "sebelum 2018", "90-an"), `ulang_tahun`, `ulang_tahun_kerja` ("hari ini", "minggu depan", "bulan ini", "Januari", "ke-5 tahun depan"). `urut`: field + arah ("masa kerja terlama", "umur termuda", "tanggal masuk terbaru"). `per`: 1–2 dari dept, kota, pendidikan, umur, masa kerja, tahun lahir, tahun masuk. `hitung`: jumlah, rata-rata umur/masa kerja, tertua, termuda, terlama, terbaru.
 
 | Parameter | Isi | Catatan |
 |---|---|---|
@@ -490,7 +496,7 @@ Pertanyaan yang dulu menggabungkan karyawan dan absensi ("data karyawan K-002 da
 | `dari`, `sampai` | `yyyy-MM-dd` | Satu hari: keduanya sama. Maks. 62 hari |
 | `per` | `status`, `karyawan`, `dept`, `tanggal` | Kosong = per status |
 | `jenis` | `pie`, `bar` | Kosong: pie bila per status, bar untuk pembagian lain. Pie per karyawan atau per tanggal digambar per status (lihat 4.5) |
-| `status` | `hadir`, `sakit`, `cuti`, `tidak hadir` | Status yang disebut pengguna masuk ke sini, **bukan** ke `dept` |
+| `status` | `hadir`, `sakit`, `cuti`, `tidak hadir` | Status yang disebut pengguna masuk ke sini, **bukan** ke `dept`. Untuk `cari_absensi` dan `ringkasan_absensi`, **kode** yang menyaring, bukan model: dengan qwen3:8b, satu baris Cuti di antara 27 baris Hadir terlewat, sehingga jawabannya "semua hadir". Nilai yang bukan status (misalnya `terlambat`) tidak menggagalkan pertanyaan: semua status tetap dikirim, dan model diberi tahu |
 
 Deskripsi parameter sengaja **tanpa contoh nilai**. Model kecil terbukti menyalin contoh nilai ke pencarian untuk semua orang.
 
@@ -542,6 +548,8 @@ Contoh nyata lapisan B: grup per departemen dulu belum bisa karena menu dan dapu
 | Jawaban terpotong atau mengabaikan instruksi | Context window penuh | Kurangi batas `Max…ForModel`; cek `ReservedTokens` |
 
 ### 9.3 Checklist menambah kemampuan (contoh: `data_karyawan`)
+
+> **Untuk pertanyaan karyawan yang baru** (kolom baru dari HR, atau nilai turunan seperti "usia pensiun"): cukup satu entri field di `EmployeeFields` (jenis teks, kategori, angka, tanggal, atau ulang tahun) plus test skenario. Mesin query, pembaca argumen, penulis teks, dan grafik tidak berubah. Checklist di bawah untuk sumber data baru.
 
 1. **Sumber data**
    - Endpoint HR (`mocks/MockHrApi`: data dummy + filter).
@@ -625,7 +633,7 @@ Tidak ada satu tombol "akurasi" atau "anti-halusinasi". Ada dua jenis setelan.
 
 | Penahan | Letak | Efek |
 |---|---|---|
-| Model tidak memegang data; kode mengambil dan menghitung | `AttendanceToolbox`, `EmployeeToolbox`, `AttendanceChart`, `AttendanceReport`, `ServiceYearsReport` | Angka tidak bisa dikarang |
+| Model tidak memegang data; kode mengambil dan menghitung | `AttendanceToolbox`, `EmployeeToolbox`, `AttendanceChart`, `AttendanceReport`, `QueryEngine`, `QueryResultWriter` | Angka tidak bisa dikarang |
 | "Jawab hanya dari `<attendance_data>`, salin persis, kalau kosong bilang tidak ada" | `AnswerInstructions` | Model menyalin, bukan mengarang |
 | Argumen karangan dibuang; tanggal dan rentang dicek | `AttendanceArguments`, `ChartRequest` | Filter karangan tidak sampai ke HR |
 | Penjaga rewrite | `FollowUpQuestion.Read` | Makna pertanyaan tidak berubah |
@@ -647,7 +655,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 
 | Lokasi | Isi | Dibaca oleh | Masuk git? |
 |---|---|---|---|
-| `src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `SystemPrompt`, `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi, ukuran vektor<br>• `Attendance`: `LateAfter`, `MaxRangeDays`, `Max…ForModel`<br>• `HrApi`: alamat, timeout<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
+| `src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `SystemPrompt`, `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi, ukuran vektor<br>• `Attendance`: `LateAfter`, `MaxRangeDays`, `Max…ForModel`<br>• `Snapshots`: `RetryAfter` (jeda sebelum HR dicoba lagi setelah gagal; data karyawan diambil sekali sehari)<br>• `HrApi`: alamat, timeout<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
 | `src/PrivateAI.API/appsettings.Development.json` | **Laptop**: `Chat:DefaultModel`, `Chat:AllowedModels`, `Chat:ModelsWithThinkingOff`, `Chat:Temperature` (bila diisi), logging lebih rinci | API dengan `ASPNETCORE_ENVIRONMENT=Development` (bawaan `dotnet run`) | Ya |
 | `src/PrivateAI.API/appsettings.Production.json` | **Server**: qwen3:32b, thinking mati, `ContextWindowTokens` 8192, `Chat:Temperature` (bila diisi) | API dengan `ASPNETCORE_ENVIRONMENT=Production` | Ya |
 | **user-secrets** API (di `%APPDATA%\Microsoft\UserSecrets\`, bukan di repo) | `ConnectionStrings:ChatDb` (koneksi PostgreSQL) dan `Qdrant:ApiKey` | API, hanya di Development | **Tidak.** Diisi `scripts/set-api-secrets.ps1` dari `infrastructure/.env` |
@@ -656,7 +664,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 | `src/PrivateAI.API/Properties/launchSettings.json`, `mocks/MockHrApi/Properties/launchSettings.json` | Port lokal: API 5080, HR tiruan 5090 | `dotnet run` | Ya |
 | `frontend/private-ai-web/src/lib/config.ts` | Alamat API untuk UI. Bawaannya `http://localhost:5080`; bisa diganti dengan variabel `NEXT_PUBLIC_API_BASE_URL` | UI | Ya |
 | `mocks/MockHrApi/DummyHrData.cs` | Data dummy HR (6 karyawan, absensi 1–18 Des 2026) | HR tiruan | Ya |
-| **Konstanta di kode** (bukan file setelan) | Perilaku yang diuji unit test:<br>• instruksi dan contoh untuk model (`AttendanceToolbox.Instructions`, `AnswerInstructions`, `HelpText`)<br>• aturan rewrite (`FollowUpQuestion`)<br>• kamus sinonim grafik (`ChartRequest`)<br>• nilai karangan dan kata permintaan (`AttendanceArguments`)<br>• maksimal 6 irisan pie (`AttendanceChart.MaxPieSlices`)<br>• instruksi RAG (`KnowledgeContext`) | Dikompilasi | Ya |
+| **Konstanta di kode** (bukan file setelan) | Perilaku yang diuji unit test:<br>• instruksi dan contoh untuk model (`AttendanceToolbox.Instructions`, `AnswerInstructions`, `HelpText`)<br>• aturan rewrite (`FollowUpQuestion`)<br>• kamus sinonim grafik (`ChartRequest`)<br>• nilai karangan dan kata permintaan (`AttendanceArguments`, `QueryText`)<br>• field karyawan, sinonimnya, dan urutan jenjang pendidikan (`EmployeeFields`)<br>• maksimal 6 irisan pie (`AttendanceChart.MaxPieSlices`)<br>• instruksi RAG (`KnowledgeContext`) | Dikompilasi | Ya |
 | Variabel lingkungan quality test | `PRIVATEAI_TEST_CHAT_MODEL`, `PRIVATEAI_TEST_CHAT_THINK`, `PRIVATEAI_TEST_CHAT_TEMPERATURE` | Quality test eksplisit saja | — |
 
 ### 12.2 Urutan prioritas di API
@@ -760,6 +768,7 @@ Urutan pemeriksaan:
 | Pemilihan model dan GPU | [ADR-0002](adr/0002-model-selection.md), `appsettings.Development.json`, `appsettings.Production.json` |
 | Streaming SSE dan penyimpanan jawaban | [ADR-0007](adr/0007-sse-streaming-and-reply-saving.md), `ChatEndpoints.cs` |
 | Pembersihan argumen | `AttendanceArguments.cs`, `ChartRequest` di `AttendanceChart.cs` |
-| Teks data untuk model | `AttendanceReport.cs`, `EmployeeReport.cs` |
-| Adapter dan HR tiruan | `HrApiAttendanceSource.cs`, `HrApiContracts.cs`, `mocks/MockHrApi/` |
+| Teks data untuk model | `AttendanceReport.cs`, `Querying/QueryResultWriter.cs` |
+| Cache harian dan mesin query karyawan | [ADR-0018](adr/0018-employee-data-daily-cache-and-query-engine.md), `Snapshots/`, `Querying/`, `Employees/EmployeeFields.cs` |
+| Adapter dan HR tiruan | `HrApiAttendanceSource.cs`, `HrApiEmployeeFeed.cs`, `HrApiContracts.cs`, `mocks/MockHrApi/` |
 | Uji | `tests/PrivateAI.UnitTests/Application/Attendance/`, `tests/PrivateAI.UnitTests/Application/ChatWithAttendanceTests.cs`, `tests/PrivateAI.IntegrationTests/Attendance/AttendanceAnswerQualityTests.cs` |

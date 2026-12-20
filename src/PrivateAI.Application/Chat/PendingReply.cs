@@ -135,15 +135,17 @@ public sealed class PendingReply
 
     /// <summary>
     /// The first round with tools: the system prompt and the question alone. A follow-up is first rewritten from
-    /// the conversation into a question that stands on its own; that round's cost is counted, its text is not shown.
+    /// the conversation's exchanges of the same answer source into a question that stands on its own; that round's
+    /// cost is counted, its text is not shown.
     /// </summary>
     private async Task<ChatRequest> QuestionAloneAsync(List<GenerationStats> rounds, CancellationToken cancellationToken)
     {
         var question = _request.Messages[^1].Content;
-        if (FollowUpQuestion.IsNeeded(_conversation.Messages))
+        var history = FollowUpQuestion.SameSource(_conversation.Messages, [.. _tools!.Toolbox.Tools.Select(tool => tool.Name)]);
+        if (FollowUpQuestion.IsNeeded(history))
         {
             var reply = new StringBuilder();
-            await foreach (var update in _chatModel.StreamReplyAsync(FollowUpQuestion.Request(_request, _conversation.Messages), cancellationToken))
+            await foreach (var update in _chatModel.StreamReplyAsync(FollowUpQuestion.Request(_request, history), cancellationToken))
             {
                 if (update is ChatTextDelta delta)
                 {

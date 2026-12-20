@@ -21,22 +21,6 @@ internal enum ChartGrouping
     Day,
 }
 
-/// <summary>Which days a chart counts, when the user asked for one status ("status" argument).</summary>
-internal enum StatusFilter
-{
-    /// <summary>Hadir.</summary>
-    Present,
-
-    /// <summary>Sakit.</summary>
-    Sick,
-
-    /// <summary>Cuti.</summary>
-    Leave,
-
-    /// <summary>Tidak hadir: Sakit and Cuti.</summary>
-    NotPresent,
-}
-
 /// <summary>
 /// The chart the model asked for with <c>grafik_absensi</c>. A pie splits by status, or by department (each
 /// department's share of the days present). A pie per employee or per day splits by status instead: a small model
@@ -146,21 +130,42 @@ internal sealed record ChartRequest(ChartGrouping Grouping, ChartKind Kind, bool
             return null;
         }
 
-        StatusFilter? status = null;
-        if (Read(arguments, StatusArgument, prefix: null, suffix: null) is { } statusText
-            && WithoutLeadWord(statusText) is var wanted
-            && !EveryStatus.Contains(wanted))
+        var status = ReadStatus(arguments, out var unknownStatus);
+        if (unknownStatus is not null)
         {
-            if (!Statuses.TryGetValue(wanted, out var known))
-            {
-                error = $"'{StatusArgument}' must be one of {StatusChoices} (got '{statusText}').";
-                return null;
-            }
-
-            status = known;
+            error = $"'{StatusArgument}' must be one of {StatusChoices} (got '{unknownStatus}').";
+            return null;
         }
 
         return Choose(grouping, kind) with { Status = status };
+    }
+
+    /// <summary>
+    /// The status in status ("tidak hadir", "yang sakit", "cuti", ...), also for the tools that list attendance; null
+    /// when left out or meaning attendance in general, with <paramref name="unknown"/> set to the text when it names
+    /// no status ("terlambat").
+    /// </summary>
+    public static StatusFilter? ReadStatus(IReadOnlyDictionary<string, string> arguments, out string? unknown)
+    {
+        unknown = null;
+        if (Read(arguments, StatusArgument, prefix: null, suffix: null) is not { } statusText)
+        {
+            return null;
+        }
+
+        var wanted = WithoutLeadWord(statusText);
+        if (EveryStatus.Contains(wanted))
+        {
+            return null;
+        }
+
+        if (Statuses.TryGetValue(wanted, out var known))
+        {
+            return known;
+        }
+
+        unknown = statusText;
+        return null;
     }
 
     private static ChartRequest Choose(ChartGrouping? grouping, ChartKind? kind) =>
@@ -307,15 +312,8 @@ internal static class AttendanceChart
     }
 
     /// <summary>The statuses a chart counts, in their fixed order.</summary>
-    private static (AttendanceStatus Status, string Label)[] Shown(StatusFilter? filter) => filter switch
-    {
-        null => Statuses,
-        StatusFilter.Present => [Statuses[0]],
-        StatusFilter.Sick => [Statuses[1]],
-        StatusFilter.Leave => [Statuses[2]],
-        StatusFilter.NotPresent => [Statuses[1], Statuses[2]],
-        _ => throw new ArgumentOutOfRangeException(nameof(filter), filter, "Unknown status filter."),
-    };
+    private static (AttendanceStatus Status, string Label)[] Shown(StatusFilter? filter) =>
+        filter is { } counted ? [.. Statuses.Where(status => counted.Includes(status.Status))] : Statuses;
 
     /// <summary>The words for what a filter counts: in titles, as the pie's series, and for the model.</summary>
     private static (string Title, string Series, string Counted, string Ranked) Words(StatusFilter filter) => filter switch
@@ -335,9 +333,8 @@ internal static class AttendanceChart
     /// </summary>
     private static MessageChart? PerDepartment(IReadOnlyList<AttendanceRecord> records, StatusFilter filter)
     {
-        var counted = Shown(filter).Select(status => status.Status).ToHashSet();
         var departments = records.GroupBy(record => record.Department, StringComparer.Ordinal)
-            .Select(group => (Name: group.Key, Present: group.Count(record => counted.Contains(record.Status))))
+            .Select(group => (Name: group.Key, Present: group.Count(record => filter.Includes(record.Status))))
             .ToList();
         if (departments.Count(department => department.Present > 0) < 2)
         {

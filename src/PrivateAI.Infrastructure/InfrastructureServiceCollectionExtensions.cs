@@ -5,8 +5,11 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Conversations;
+using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
+using PrivateAI.Application.Snapshots;
 using PrivateAI.Infrastructure.HrApi;
+using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Infrastructure.Persistence;
 
 namespace PrivateAI.Infrastructure;
@@ -43,8 +46,9 @@ public static class InfrastructureServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers <see cref="IAttendanceSource"/> backed by the HR system's API, configured from the "HrApi"
-    /// section (address and timeout). Invalid settings stop the application at startup.
+    /// Registers <see cref="IAttendanceSource"/> and <see cref="IEmployeeFeed"/> backed by the HR system's API,
+    /// configured from the "HrApi" section (address and timeout), and the in-memory <see cref="ISnapshotStore"/> that
+    /// keeps the daily copy of the employees. Invalid settings stop the application at startup.
     /// </summary>
     public static IServiceCollection AddHrAttendanceApi(this IServiceCollection services, IConfiguration configuration)
     {
@@ -55,14 +59,18 @@ public static class InfrastructureServiceCollectionExtensions
             .Bind(configuration.GetSection(HrApiOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
-        services.AddHttpClient<IAttendanceSource, HrApiAttendanceSource>((provider, client) =>
-        {
-            var options = provider.GetRequiredService<IOptions<HrApiOptions>>().Value;
-            client.BaseAddress = options.BaseUrl;
-            client.Timeout = options.RequestTimeout;
-        });
+        services.AddHttpClient<IAttendanceSource, HrApiAttendanceSource>(ConfigureHrClient);
+        services.AddHttpClient<IEmployeeFeed, HrApiEmployeeFeed>(ConfigureHrClient);
+        services.AddSingleton<ISnapshotStore, InMemorySnapshotStore>();
 
         return services;
+    }
+
+    private static void ConfigureHrClient(IServiceProvider provider, HttpClient client)
+    {
+        var options = provider.GetRequiredService<IOptions<HrApiOptions>>().Value;
+        client.BaseAddress = options.BaseUrl;
+        client.Timeout = options.RequestTimeout;
     }
 
     /// <summary>Adds a "postgres" entry to GET /health that turns unhealthy when the database is unreachable.</summary>

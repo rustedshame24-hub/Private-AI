@@ -6,4 +6,9 @@
     <ProjectReference Include="..\PrivateAI.Domain\PrivateAI.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The query engine and its fields are internal; their tests use a small catalog of their own. -->
+    <InternalsVisibleTo Include="PrivateAI.UnitTests" />
+  </ItemGroup>
+
 </Project>

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.Application.Attendance;
+using PrivateAI.Application.Employees;
 using PrivateAI.Infrastructure;
 
 namespace MockHrApi.Tests;
@@ -75,7 +76,7 @@ public sealed class HrAdapterContractTests(WebApplicationFactory<Program> factor
     [Fact]
     public async Task An_employee_is_read_with_every_detail()
     {
-        var employee = Assert.Single(await FindEmployeesAsync(new EmployeeLookup("K-002", null, null)));
+        var employee = Assert.Single(await FetchEmployeesAsync(), employee => employee.EmployeeNumber == "K-002");
 
         Assert.Equal(
             new Employee(
@@ -85,18 +86,12 @@ public sealed class HrAdapterContractTests(WebApplicationFactory<Program> factor
     }
 
     [Fact]
-    public async Task Employees_of_a_department_come_through_and_every_one_can_be_read()
+    public async Task Every_employee_comes_through_in_one_call_and_every_one_can_be_read()
     {
-        Assert.Equal(["K-005", "K-006"], (await FindEmployeesAsync(new EmployeeLookup(null, null, "Gudang"))).Select(employee => employee.EmployeeNumber));
-        Assert.Equal(6, (await FindEmployeesAsync(new EmployeeLookup(null, null, null))).Count);
-    }
+        var employees = await FetchEmployeesAsync();
 
-    [Fact]
-    public async Task City_and_education_level_are_passed_on_to_the_HR_system()
-    {
-        var employees = await FindEmployeesAsync(new EmployeeLookup(null, null, null, City: "Bekasi", EducationLevel: "D3"));
-
-        Assert.Equal(["K-006"], employees.Select(employee => employee.EmployeeNumber));
+        Assert.Equal(["K-001", "K-002", "K-003", "K-004", "K-005", "K-006"], employees.Select(employee => employee.EmployeeNumber));
+        Assert.All(employees, employee => Assert.NotNull(employee.BirthDate));
     }
 
     private async Task<IReadOnlyList<AttendanceRecord>> FindAsync(AttendanceLookup lookup)
@@ -105,10 +100,10 @@ public sealed class HrAdapterContractTests(WebApplicationFactory<Program> factor
         return await provider.GetRequiredService<IAttendanceSource>().FindAsync(lookup, Ct);
     }
 
-    private async Task<IReadOnlyList<Employee>> FindEmployeesAsync(EmployeeLookup lookup)
+    private async Task<IReadOnlyList<Employee>> FetchEmployeesAsync()
     {
         await using var provider = BuildServices();
-        return await provider.GetRequiredService<IAttendanceSource>().FindEmployeesAsync(lookup, Ct);
+        return await provider.GetRequiredService<IEmployeeFeed>().FetchAllAsync(Ct);
     }
 
     private ServiceProvider BuildServices()

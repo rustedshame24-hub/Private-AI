@@ -284,6 +284,143 @@ public sealed class AttendanceToolboxTests
         Assert.Null(summary.Chart);
     }
 
+    // --- status: which days cari_absensi and ringkasan_absensi return ---
+
+    [Fact]
+    public void Search_and_summary_also_offer_an_optional_status()
+    {
+        var tools = CreateToolbox().Tools.Where(tool => tool.Name is AttendanceToolbox.SearchToolName or AttendanceToolbox.SummaryToolName);
+
+        Assert.All(tools, tool =>
+        {
+            Assert.Equal(["karyawan", "dept", "dari", "sampai", "status"], tool.Parameters.Select(parameter => parameter.Name));
+            Assert.False(tool.Parameters[^1].Required);
+            Assert.Contains("hadir, sakit, cuti, tidak hadir", tool.Parameters[^1].Description, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task Search_with_a_status_lists_only_the_days_with_that_status()
+    {
+        // Measured with qwen3:8b: without this filter, the one Cuti day among 27 Hadir days of Gudang was missed and
+        // the answer said everyone was present.
+        _hr.Records.AddRange([Agus(1), Agus(2), Siti(3, AttendanceStatus.Sick), Budi(4), Siti(10, AttendanceStatus.Leave)]);
+
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("status", "tidak hadir"));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, result.RecordCount);
+        Assert.StartsWith("2 attendance records with status Sakit or Cuti (tidak hadir) from 2026-12-01 to 2026-12-31:", result.Content, StringComparison.Ordinal);
+        Assert.Contains("- 2026-12-03: Siti Aminah (K-002, Produksi) Sakit; tanpa jam masuk.", result.Content, StringComparison.Ordinal);
+        Assert.Contains("- 2026-12-10: Siti Aminah (K-002, Produksi) Cuti; tanpa jam masuk.", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("Hadir", result.Content, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("sakit", "2026-12-03", "2026-12-10")]
+    [InlineData("yang cuti", "2026-12-10", "2026-12-03")]
+    [InlineData("absen", "2026-12-03", "2026-12-01")]
+    [InlineData("hadir", "2026-12-01", "2026-12-03")]
+    public async Task Words_the_model_may_use_for_the_listed_status_are_understood(string status, string listed, string left)
+    {
+        _hr.Records.AddRange([Budi(1), Siti(3, AttendanceStatus.Sick), Siti(10, AttendanceStatus.Leave)]);
+
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("status", status));
+
+        Assert.Contains($"- {listed}:", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain($"- {left}:", result.Content, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("semua")]
+    [InlineData("kehadiran")]
+    [InlineData(" ")]
+    public async Task A_status_meaning_attendance_in_general_lists_every_status(string status)
+    {
+        _hr.Records.AddRange([Budi(1), Siti(3, AttendanceStatus.Sick)]);
+
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("status", status));
+
+        Assert.Equal(2, result.RecordCount);
+        Assert.StartsWith("2 attendance records from", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_status_no_day_has_is_an_answer_and_not_missing_data()
+    {
+        _hr.Records.AddRange([Agus(1), Agus(2)]);
+
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dept", "Gudang"), ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("status", "cuti"));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, result.RecordCount);
+        Assert.Contains("None of the 2 attendance records in department \"Gudang\" from 2026-12-01 to 2026-12-31 has status Cuti.", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("No attendance records", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_status_on_dates_without_any_records_is_still_nothing_found()
+    {
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("status", "sakit"));
+
+        Assert.Equal(0, result.RecordCount);
+        Assert.Contains("No attendance records", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_status_the_hr_system_does_not_record_includes_every_status_and_says_so()
+    {
+        // Late is no status but a mark on days present; refusing it would leave the question unanswered.
+        _hr.Records.AddRange([Budi(1, clockIn: "08:20"), Siti(3, AttendanceStatus.Sick)]);
+
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("status", "terlambat"));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, result.RecordCount);
+        Assert.Contains("Hadir, terlambat", result.Content, StringComparison.Ordinal);
+        Assert.EndsWith("The HR system records no status 'terlambat', so every status is included; late days are marked terlambat.", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_status_filter_also_applies_to_a_department_written_in_other_letter_case()
+    {
+        // The model sent dept="gudang" for the measured question; the HR system writes "Gudang".
+        _hr.Records.AddRange([Agus(1), Agus(2), new AttendanceRecord("K-006", "Rina Marlina", "Gudang", December(18), null, null, AttendanceStatus.Leave)]);
+
+        var result = await RunAsync(AttendanceToolbox.SearchToolName, ("dept", "gudang"), ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("status", "tidak hadir"));
+
+        Assert.Equal(1, result.RecordCount);
+        Assert.Contains("- 2026-12-18: Rina Marlina (K-006, Gudang) Cuti; tanpa jam masuk.", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Summary_with_a_status_keeps_only_employees_with_such_a_day_and_all_their_counts()
+    {
+        _hr.Records.AddRange([Budi(1), Budi(2), Siti(3, AttendanceStatus.Sick), Siti(4, AttendanceStatus.Leave)]);
+
+        var result = await RunAsync(AttendanceToolbox.SummaryToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("status", "sakit"));
+
+        Assert.Equal(2, result.RecordCount);
+        Assert.StartsWith(
+            "Attendance summary from 2026-12-01 to 2026-12-31 of the employees with at least one day of status Sakit, one line per employee with all their days:",
+            result.Content, StringComparison.Ordinal);
+        Assert.Contains(
+            "- Siti Aminah (K-002, Produksi): 2 hari tercatat; hadir 0; terlambat 0; tanpa absen pulang 0; sakit 1 (2026-12-03); cuti 1 (2026-12-04).",
+            result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("Budi", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Summary_with_a_status_nobody_had_says_so()
+    {
+        _hr.Records.AddRange([Budi(1), Budi(2)]);
+
+        var result = await RunAsync(AttendanceToolbox.SummaryToolName, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("status", "sakit"));
+
+        Assert.Equal(0, result.RecordCount);
+        Assert.Contains("None of the 2 attendance records from 2026-12-01 to 2026-12-31 has status Sakit.", result.Content, StringComparison.Ordinal);
+    }
+
     // --- grafik_absensi ---
 
     [Fact]
@@ -866,7 +1003,7 @@ public sealed class AttendanceToolboxTests
         var result = await RunAsync("data_karyawan");
 
         Assert.False(result.Succeeded);
-        Assert.Empty(_hr.EmployeeLookups);
+        Assert.Empty(_hr.Lookups);
     }
 
     [Fact]
@@ -875,7 +1012,7 @@ public sealed class AttendanceToolboxTests
         var instructions = CreateToolbox().Instructions(December(18));
 
         Assert.DoesNotContain("data_karyawan", instructions, StringComparison.Ordinal);
-        Assert.DoesNotContain("masa_kerja_karyawan", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("jumlah_karyawan", instructions, StringComparison.Ordinal);
     }
 
     // --- HR system problems ---
@@ -953,6 +1090,19 @@ public sealed class AttendanceToolboxTests
 
         Assert.True(result.Succeeded);
         Assert.Empty(_hr.Lookups);
+    }
+
+    [Fact]
+    public void A_status_the_user_asks_about_is_explained_with_examples_for_the_listing_tool()
+    {
+        var instructions = CreateToolbox().Instructions(December(18));
+
+        Assert.Contains("A status the user asks about (hadir, sakit, cuti, tidak hadir) goes in status, never in dept", instructions, StringComparison.Ordinal);
+        Assert.Contains("Leave status out for attendance in general and for late arrivals (terlambat)", instructions, StringComparison.Ordinal);
+        Assert.Contains(
+            $"-> {AttendanceToolbox.SearchToolName}(dept=\"produksi\", dari=\"2026-12-01\", sampai=\"2026-12-18\", status=\"tidak hadir\")",
+            instructions, StringComparison.Ordinal);
+        Assert.Contains("sampai=\"2026-12-13\", status=\"sakit\")", instructions, StringComparison.Ordinal);
     }
 
     [Fact]

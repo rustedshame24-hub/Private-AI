@@ -245,7 +245,7 @@ public sealed class ChatWithKnowledgeTests
             new ChatActivity(),
             new SearchKnowledgeHandler(_documents, _embedder, _index, knowledgeOptions),
             new AttendanceToolbox(new FakeAttendanceSource(), new AttendanceOptions()),
-            new EmployeeToolbox(new FakeAttendanceSource(), new AttendanceOptions()),
+            EmployeeTools.Create(new FakeEmployeeFeed(), TimeProvider.System),
             chatOptions ?? new ChatOptions
             {
                 DefaultModel = DefaultModel,

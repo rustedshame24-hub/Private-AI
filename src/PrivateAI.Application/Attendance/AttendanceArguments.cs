@@ -11,8 +11,6 @@ internal static partial class AttendanceArguments
 {
     public const string Employee = "karyawan";
     public const string Department = "dept";
-    public const string City = "kota";
-    public const string EducationLevel = "pendidikan";
     public const string From = "dari";
     public const string To = "sampai";
 
@@ -27,7 +25,7 @@ internal static partial class AttendanceArguments
     private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase)
     {
         "-", "*", "?", "unknown", "none", "null", "n/a", "na", "all", "any", "semua", "tidak ada", "tidak diketahui",
-        Employee, Department, City, EducationLevel, EmployeeNumberAlias, EmployeeNameAlias,
+        Employee, Department, EmployeeNumberAlias, EmployeeNameAlias,
         "departemen", "department", "pegawai", "employee", "semua karyawan", "semua departemen", "semua kota", "semua pendidikan",
     };
 
@@ -99,7 +97,7 @@ internal static partial class AttendanceArguments
         return (first, last);
     }
 
-    /// <summary>Who to look up (employee, department, city, education level), without dates; made-up values count as not given.</summary>
+    /// <summary>Who to look up (employee, department), without dates; made-up values count as not given.</summary>
     public static EmployeeLookup ReadEmployees(IReadOnlyDictionary<string, string> arguments)
     {
         var (employeeNumber, employeeName) = ReadEmployee(arguments);
@@ -111,12 +109,8 @@ internal static partial class AttendanceArguments
             employeeName = null;
         }
 
-        return new EmployeeLookup(employeeNumber, employeeName, department, ReadCity(arguments), Clean(arguments, EducationLevel));
+        return new EmployeeLookup(employeeNumber, employeeName, department);
     }
-
-    /// <summary>The city without a leading "kota" ("Kota Bekasi" is Bekasi), as the HR system writes only the name.</summary>
-    private static string? ReadCity(IReadOnlyDictionary<string, string> arguments) =>
-        Clean(arguments, City) is { } city && CityPrefix().Replace(city, string.Empty) is { Length: > 0 } name ? name : null;
 
     /// <summary>
     /// An employee given with digits is an employee number, otherwise (part of) a name. A "name" holding a word of
@@ -164,9 +158,6 @@ internal static partial class AttendanceArguments
 
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex Word();
-
-    [GeneratedRegex(@"^kota\s+", RegexOptions.IgnoreCase)]
-    private static partial Regex CityPrefix();
 
     private static bool IsPlaceholder(string value) =>
         Placeholders.Contains(value)

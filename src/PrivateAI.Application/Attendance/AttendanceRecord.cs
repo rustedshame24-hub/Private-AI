@@ -57,25 +57,20 @@ public sealed record Employee(
     string? EducationLevel = null);
 
 /// <summary>
-/// Which employees to fetch from the HR system; every filter is optional. <paramref name="EmployeeName"/> may be part
-/// of a name; the others match whole values.
+/// Whose attendance to fetch, read from a tool's arguments; every part is optional. <paramref name="EmployeeName"/>
+/// may be part of a name.
 /// </summary>
-public sealed record EmployeeLookup(
-    string? EmployeeNumber, string? EmployeeName, string? Department, string? City = null, string? EducationLevel = null);
+public sealed record EmployeeLookup(string? EmployeeNumber, string? EmployeeName, string? Department);
 
 /// <summary>
-/// The HR system: attendance and the employees it belongs to, linked by employee number. Implemented in
-/// Infrastructure by an HTTP client for the HR API (today the dummy in mocks/MockHrApi).
+/// The HR system's attendance. Implemented in Infrastructure by an HTTP client for the HR API (today the dummy in
+/// mocks/MockHrApi); the employees come from <see cref="Employees.IEmployeeFeed"/>.
 /// </summary>
 public interface IAttendanceSource
 {
     /// <summary>Attendance matching the lookup, ordered by date then employee number.</summary>
     /// <exception cref="AttendanceSourceException">The HR system is unreachable or answered something unusable.</exception>
     Task<IReadOnlyList<AttendanceRecord>> FindAsync(AttendanceLookup lookup, CancellationToken cancellationToken);
-
-    /// <summary>Employees matching the lookup, ordered by employee number.</summary>
-    /// <exception cref="AttendanceSourceException">The HR system is unreachable or answered something unusable.</exception>
-    Task<IReadOnlyList<Employee>> FindEmployeesAsync(EmployeeLookup lookup, CancellationToken cancellationToken);
 }
 
 public enum AttendanceSourceError

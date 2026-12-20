@@ -38,14 +38,16 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     private const string ChartTool = "grafik_absensi";
     private const string HelpTool = "bantuan_absensi";
     private const string EmployeesTool = "data_karyawan";
-    private const string ServiceYearsTool = "masa_kerja_karyawan";
-    private const string BirthdaysTool = "ulang_tahun_karyawan";
+    private const string CountTool = "jumlah_karyawan";
 
     // Whole years of service of the six dummy employees on 18 December 2026 (K-006 4, K-004 5, K-002 6, K-001 8,
     // K-003 10, K-005 11); every other year up to 11 has no one.
     private static readonly int[] YearsServed = [4, 5, 6, 8, 10, 11];
 
     private static readonly string[] EmployeeNumbers = ["K-001", "K-002", "K-003", "K-004", "K-005", "K-006"];
+
+    // The whole part of the average ages per department on 18 December 2026 (Gudang 40,5, Produksi 34, Quality Control 38,5).
+    private static readonly string[] AgeAveragesPerDepartment = ["40", "34", "38"];
 
     // The dummy employees outside Gudang (Agus and Rina work there).
     private static readonly string[] NotInGudang = ["Budi", "Siti", "Andi", "Dewi"];
@@ -118,11 +120,17 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             await AskForADepartmentsEmployeesAsync(client, report, failures);
             await AskForEmployeesPerYearOfServiceAsync(client, report, failures);
             await AskForAChartOfEmployeesPerYearOfServiceAsync(client, report, failures);
-            await AskWhoHasABirthdayTodayAsync(client, report, failures);
+            await AskWhoHasABirthdayThisMonthAsync(client, report, failures);
             await AskForEmployeesOfACityAsync(client, report, failures);
             await AskForEmployeesOfAnEducationLevelAsync(client, report, failures);
             await AskForEmployeesOverAnAgeAsync(client, report, failures);
             await AskForEmployeesWithMoreYearsOfServiceAsync(client, report, failures);
+            await AskForAChartPerAsync(client, report, failures, "bikin chart bedasarkan umur", "umur", ["20–29 tahun", "30–39 tahun", "40–49 tahun", "50–59 tahun"]);
+            await AskForAChartPerAsync(client, report, failures, "bikin chart bedasarkan pendidikan", "pendidikan", ["SMK", "D3", "S1"]);
+            await AskForTheAverageAgePerDepartmentAsync(client, report, failures);
+            await AskWhoServedLongestAsync(client, report, failures);
+            await AskForTwoFiltersAsync(client, report, failures);
+            await AskForEveryoneOutsideADepartmentAsync(client, report, failures);
         });
 
     /// <summary>
@@ -466,7 +474,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         // The user's own wording. Measured before masa_kerja_karyawan: "Tidak, saya tidak dapat membuat summary".
         const string question = "bisa bikin summary jumlah karyawan bedasarkan masa kerja misalnya 1 tahun, 2 tahun berapa byk";
         var answer = await AskAsync(client, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == ServiceYearsTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
+        Check(failures, question, answer.Calls.Any(call => call.Name == CountTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
             "no count of every employee per year of service");
         var missing = YearsServed.Where(years => !answer.Content.Contains($"{years} tahun", StringComparison.Ordinal)).ToList();
         Check(failures, question, missing.Count == 0, $"misses the years {string.Join(", ", missing)}");
@@ -479,22 +487,68 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         const string question = "buatkan diagram batang jumlah pegawai per lama kerja";
         var answer = await AskAsync(client, question, report, employees: true);
         var chart = answer.Calls.Select(call => call.Chart).LastOrDefault(drawn => drawn is not null);
-        Check(failures, question, answer.Calls.Any(call => call.Name == ServiceYearsTool), "did not count employees per year of service");
+        Check(failures, question, answer.Calls.Any(call => call.Name == CountTool), "did not count employees per year of service");
         Check(failures, question, chart?.Kind == "bar", "no bar chart");
         Check(failures, question, chart?.Categories.Count == 12 && chart.Series.Count == 1 && chart.Series[0].Sum() == EmployeeNumbers.Length,
             "bars are not the 6 employees over 0 to 11 years");
         Check(failures, question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot show the chart");
     }
 
-    private static async Task AskWhoHasABirthdayTodayAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskWhoHasABirthdayThisMonthAsync(HttpClient client, StringBuilder report, List<string> failures)
     {
-        // The user's own wording. On 18 December 2026 only Dewi Kartika (born 1996-12-18) has a birthday; Budi's is the 19th.
-        const string question = "siapa karyawan yng ulang tahun hari ini";
+        // Asked in December 2026: Dewi Kartika (18th, turns 30), Budi Santoso (19th, 38) and Rina Marlina (27th, 28).
+        const string question = "siapa karyawan yng ulang tahun bulan ini";
         var answer = await AskAsync(client, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == BirthdaysTool && call.Succeeded && call.RecordCount == 1), "no birthday lookup of today");
-        Check(failures, question, answer.Content.Contains("Dewi", StringComparison.Ordinal), "misses Dewi");
-        Check(failures, question, answer.Content.Contains("30", StringComparison.Ordinal), "misses the age she turns (30)");
-        Check(failures, question, !answer.Content.Contains("Budi", StringComparison.Ordinal), "names Budi, whose birthday is tomorrow");
+        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Arguments.ContainsKey("ulang_tahun") && call.Succeeded && call.RecordCount == 3),
+            "no birthday lookup of this month");
+        CheckNames(failures, question, answer, ["Dewi", "Budi", "Rina"], ["Siti", "Andi", "Agus"]);
+    }
+
+    private static async Task AskForAChartPerAsync(
+        HttpClient client, StringBuilder report, List<string> failures, string question, string per, string[] categories)
+    {
+        // The user's own wording. Measured with one chart tool per length of service: both were drawn per masa kerja (4 of 4).
+        var answer = await AskAsync(client, question, report, employees: true);
+        var chart = answer.Calls.Select(call => call.Chart).LastOrDefault(drawn => drawn is not null);
+        Check(failures, question, answer.Calls.Any(call => call.Name == CountTool && call.Arguments.TryGetValue("per", out var value) && value.Contains(per, StringComparison.OrdinalIgnoreCase)),
+            $"did not count per {per}");
+        Check(failures, question, chart is not null && chart.Categories.SequenceEqual(categories), $"no chart of {string.Join(", ", categories)}");
+        Check(failures, question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot show the chart");
+    }
+
+    private static async Task AskForTheAverageAgePerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // On 18 December 2026: Gudang 40,5, Produksi 34 (Budi turns 38 on the 19th), Quality Control 38,5.
+        const string question = "rata-rata umur karyawan per departemen";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Name == CountTool && call.Succeeded && call.Arguments.TryGetValue("per", out var per) && per.Contains("dept", StringComparison.OrdinalIgnoreCase)),
+            "no count per department");
+        var missing = AgeAveragesPerDepartment.Where(average => !answer.Content.Contains(average, StringComparison.Ordinal)).ToList();
+        Check(failures, question, missing.Count == 0, $"misses the averages {string.Join(", ", missing)}");
+    }
+
+    private static async Task AskWhoServedLongestAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        const string question = "siapa yang paling lama bekerja?";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Succeeded && (call.Arguments.ContainsKey("urut") || call.Arguments.ContainsKey("hitung"))), "did not sort or compare");
+        Check(failures, question, answer.Content.Contains("Agus", StringComparison.Ordinal) && answer.Content.Contains("11", StringComparison.Ordinal), "misses Agus, 11 years");
+    }
+
+    private static async Task AskForTwoFiltersAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        const string question = "karyawan lulusan S1 yang tinggal di Bekasi";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 2), "no lookup of the 2 with S1 in Bekasi");
+        CheckNames(failures, question, answer, ["Budi", "Andi"], ["Siti", "Dewi", "Agus", "Rina"]);
+    }
+
+    private static async Task AskForEveryoneOutsideADepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        const string question = "siapa saja karyawan selain Produksi?";
+        var answer = await AskAsync(client, question, report, employees: true);
+        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 4), "no lookup of the 4 outside Produksi");
+        CheckNames(failures, question, answer, ["Andi", "Dewi", "Agus", "Rina"], ["Budi", "Siti"]);
     }
 
     private static async Task AskForEmployeesOfACityAsync(HttpClient client, StringBuilder report, List<string> failures)
@@ -527,7 +581,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         // The user's own wording. Everyone has worked 4 to 11 whole years.
         const string question = "siapa karyawan yng kerja sudah lebih 2 tahun";
         var answer = await AskAsync(client, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name is EmployeesTool or ServiceYearsTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
+        Check(failures, question, answer.Calls.Any(call => call.Name is EmployeesTool or CountTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
             "no lookup of all 6");
         CheckNames(failures, question, answer, ["Budi", "Siti", "Andi", "Dewi", "Agus", "Rina"], []);
     }

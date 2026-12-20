@@ -185,7 +185,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo", useEmployees = true }, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["data_karyawan", "masa_kerja_karyawan", "ulang_tahun_karyawan", "bantuan_karyawan"], model.LastRequest!.Tools!.Select(tool => tool.Name));
+        Assert.Equal(["data_karyawan", "jumlah_karyawan", "bantuan_karyawan"], model.LastRequest!.Tools!.Select(tool => tool.Name));
     }
 
     [Fact]

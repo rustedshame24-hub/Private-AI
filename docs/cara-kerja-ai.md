@@ -43,7 +43,7 @@ Sumber jawaban dipilih lewat dropdown **Sumber jawaban** di bawah kotak pesan. H
 **Kenapa Absensi dan Karyawan dipisah?** Masing-masing punya daftar menu sendiri:
 
 - Absensi: cari, ringkasan, grafik, bantuan.
-- Karyawan: data karyawan, masa kerja, bantuan.
+- Karyawan: data karyawan (siapa), jumlah karyawan (berapa, rata-rata, grafik), bantuan. Data karyawan diambil dari HR **sekali sehari** lalu disimpan di memori API; semua penyaringan dan penghitungan dilakukan kode Private AI.
 
 Daftar yang pendek membuat model kecil lebih jarang salah pilih, dan pertanyaan absensi tidak tercampur dengan data karyawan.
 

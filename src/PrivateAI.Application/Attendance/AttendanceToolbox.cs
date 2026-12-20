@@ -23,7 +23,7 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
     /// <summary>What <see cref="HelpToolName"/> returns: the data the model answers "what can you do?" from.</summary>
     private const string HelpText = """
         What can be asked about attendance (data from the company's HR system), to tell the user:
-        - Day-by-day attendance of one employee (by name or employee number), a department or everyone, for a date or a period: clock-in and clock-out times and the status (Hadir, Sakit or Cuti), with late arrivals and missing clock-outs marked.
+        - Day-by-day attendance of one employee (by name or employee number), a department or everyone, for a date or a period: clock-in and clock-out times and the status (Hadir, Sakit or Cuti), with late arrivals and missing clock-outs marked; or only the days of one status, such as who was sick, on leave or absent (tidak hadir).
         - Counts per employee over a period: days present, late, without clock-out, sick and on leave.
         - Charts, drawn by the application from the HR data: a pie chart of days per status (Hadir, Sakit, Cuti) or of days per departemen, or a bar chart per karyawan, per departemen or per tanggal. A pie per departemen and a bar chart can also count one status only: hadir, sakit, cuti or tidak hadir (Sakit and Cuti).
         - Questions need a date or a period, for example "buatkan pie chart status absensi bulan ini", "grafik batang absensi per departemen minggu lalu" or "pie hari tidak hadir per departemen bulan lalu".
@@ -36,16 +36,21 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
     private static readonly IReadOnlyList<ChatToolParameter> Parameters =
         [HrToolParts.Employee, HrToolParts.Department, HrToolParts.From, HrToolParts.To];
 
+    // Measured with qwen3:8b: sent status="tidak hadir" to cari_absensi before it had this parameter (1 of 1).
+    private static readonly ChatToolParameter ListedStatus = new(ChartRequest.StatusArgument,
+        $"Only days with this status: {ChartRequest.StatusChoices} (Sakit and Cuti). Leave it out to include every status.",
+        Required: false);
+
     private static readonly IReadOnlyList<ChatTool> AttendanceTools =
     [
         new(SearchToolName,
             "List employees' attendance day by day: clock-in (in) and clock-out (out) times and status " +
-            "(Hadir, Sakit or Cuti). Use it to answer questions about specific days or times.",
-            Parameters),
+            "(Hadir, Sakit or Cuti). Use it to answer questions about specific days or times, or who was absent, sick or on leave.",
+            [.. Parameters, ListedStatus]),
         new(SummaryToolName,
             "Count attendance per employee over a period: days present, late, without clock-out, sick and on leave. " +
             "Use it for questions like how often, how many times or who was late or sick.",
-            Parameters),
+            [.. Parameters, ListedStatus]),
         new(ChartToolName,
             "Draw a chart of attendance over a period for the user: a pie of days per status (Hadir, Sakit, Cuti) or of days per department, " +
             "or bars per employee, department or day. Use it only when the user asks for a chart, graph or diagram.",
@@ -85,7 +90,8 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
         return string.Create(CultureInfo.InvariantCulture, $"""
             Today is {today:yyyy-MM-dd} ({today.DayOfWeek}). You can look up employee attendance in the company's HR system with the tools {SearchToolName} (day-by-day records), {SummaryToolName} (counts per employee) and {ChartToolName} (a chart for the user).
             - Call a tool for every question about attendance: who was present (Hadir), sick (Sakit) or on leave (Cuti), clock-in or clock-out times, late arrivals.
-            - Use {ChartToolName} only when the user asks for a chart, graph, diagram, grafik, pie or bar. A pie shows days per status or per dept; bars can be per karyawan, dept or tanggal. A status the user names (hadir, sakit, cuti, tidak hadir) goes in status, never in dept.
+            - A status the user asks about (hadir, sakit, cuti, tidak hadir) goes in status, never in dept; the tool then returns only those days. Leave status out for attendance in general and for late arrivals (terlambat), which are marked in the data.
+            - Use {ChartToolName} only when the user asks for a chart, graph, diagram, grafik, pie or bar. A pie shows days per status or per dept; bars can be per karyawan, dept or tanggal.
             - Pass karyawan exactly as the user wrote it, as text, including leading zeros. Leave out karyawan and dept when the user did not mention them.
             - Write dates as yyyy-MM-dd. For a single day, dari and sampai are the same date. Work out relative dates (yesterday, last week, this month) from today's date. The first week of a month (minggu pertama) is day 1 to day 7 of that month.
             - Never invent attendance data: names, dates, times and statuses come only from the HR system.
@@ -93,8 +99,9 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
             - If the message is not about attendance (a greeting or thanks, for example), reply briefly without calling a tool.
             Examples:
             - "absensi nik K-001 tanggal 2 des {today:yyyy}" -> {SearchToolName}(karyawan="K-001", dari="{today:yyyy}-12-02", sampai="{today:yyyy}-12-02")
-            - "siapa yang sakit minggu lalu?" -> {SearchToolName}(dari="{lastWeekMonday:yyyy-MM-dd}", sampai="{lastWeekMonday.AddDays(6):yyyy-MM-dd}")
-            - "siapa yang cuti minggu pertama bulan ini?" -> {SearchToolName}(dari="{firstOfMonth:yyyy-MM-dd}", sampai="{firstOfMonth.AddDays(6):yyyy-MM-dd}")
+            - "siapa yang sakit minggu lalu?" -> {SearchToolName}(dari="{lastWeekMonday:yyyy-MM-dd}", sampai="{lastWeekMonday.AddDays(6):yyyy-MM-dd}", status="sakit")
+            - "siapa yang cuti minggu pertama bulan ini?" -> {SearchToolName}(dari="{firstOfMonth:yyyy-MM-dd}", sampai="{firstOfMonth.AddDays(6):yyyy-MM-dd}", status="cuti")
+            - "siapa saja yang tidak masuk di bagian produksi bulan ini?" -> {SearchToolName}(dept="produksi", dari="{firstOfMonth:yyyy-MM-dd}", sampai="{today:yyyy-MM-dd}", status="tidak hadir")
             - "berapa kali Budi terlambat bulan ini?" -> {SummaryToolName}(karyawan="Budi", dari="{firstOfMonth:yyyy-MM-dd}", sampai="{today:yyyy-MM-dd}")
             - "tampilkan grafik lingkaran status kehadiran bulan ini" -> {ChartToolName}(dari="{firstOfMonth:yyyy-MM-dd}", sampai="{today:yyyy-MM-dd}", per="status", jenis="pie")
             - "grafik apa saja yang bisa kamu buat?" -> {HelpToolName}()
@@ -205,9 +212,9 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
         switch (toolCall.Name)
         {
             case SearchToolName:
-                return new((records, lookup) => new(AttendanceReport.List(records, lookup, options), Succeeded: true, records.Count));
+                return Listing(toolCall, AttendanceReport.List);
             case SummaryToolName:
-                return new((records, lookup) => new(AttendanceReport.Summary(records, lookup, options), Succeeded: true, records.Count));
+                return Listing(toolCall, AttendanceReport.Summary);
             case ChartToolName:
                 return ChartRequest.TryRead(toolCall.Arguments, out error) is { } chart
                     ? new((records, lookup) => AttendanceChart.Build(records, lookup, chart, options), chart.Grouping == ChartGrouping.Department)
@@ -216,6 +223,25 @@ public sealed class AttendanceToolbox(IAttendanceSource source, AttendanceOption
                 error = $"There is no tool named '{toolCall.Name}'. Use {SearchToolName}, {SummaryToolName}, {ChartToolName} or {HelpToolName}.";
                 return null;
         }
+    }
+
+    /// <summary>
+    /// <see cref="SearchToolName"/> and <see cref="SummaryToolName"/>: only the days, or the employees, of the status
+    /// asked about. A status the HR system does not record ("terlambat") includes every status and the model is told
+    /// so: there is no second round to correct the argument in, so refusing it would leave the question unanswered.
+    /// </summary>
+    private ToolAnswer Listing(
+        ChatToolCall toolCall,
+        Func<IReadOnlyList<AttendanceRecord>, AttendanceLookup, StatusFilter?, AttendanceOptions, ChatToolResult> report)
+    {
+        var status = ChartRequest.ReadStatus(toolCall.Arguments, out var unknown);
+        return new((records, lookup) =>
+        {
+            var result = report(records, lookup, status, options);
+            return unknown is null
+                ? result
+                : result with { Content = $"{result.Content}\nThe HR system records no status '{unknown}', so every status is included; late days are marked terlambat." };
+        });
     }
 
     private static ChatToolResult Failed(string message) => HrToolParts.Failed(message);

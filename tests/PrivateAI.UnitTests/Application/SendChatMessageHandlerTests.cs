@@ -265,7 +265,7 @@ public sealed class SendChatMessageHandlerTests
             new SearchKnowledgeHandler(
                 new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
             new AttendanceToolbox(new FakeAttendanceSource(), new AttendanceOptions()),
-            new EmployeeToolbox(new FakeAttendanceSource(), new AttendanceOptions(), _clock),
+            EmployeeTools.Create(new FakeEmployeeFeed(), _clock),
             new ChatOptions
             {
                 DefaultModel = DefaultModel,

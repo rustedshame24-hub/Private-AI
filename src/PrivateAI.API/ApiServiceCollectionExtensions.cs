@@ -5,6 +5,7 @@ using Microsoft.Net.Http.Headers;
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
 using PrivateAI.Application.Employees;
+using PrivateAI.Application.Snapshots;
 
 namespace PrivateAI.API;
 
@@ -28,8 +29,9 @@ internal static class ApiServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the attendance tools the chat offers with useAttendance, and their settings (validated at startup).
-    /// The HR system itself is registered by AddHrAttendanceApi.
+    /// Registers the attendance tools the chat offers with useAttendance, the employee tools it offers with
+    /// useEmployees and the daily cache of employees behind them, and their settings (validated at startup). The HR
+    /// system itself and the cache's store are registered by AddHrAttendanceApi.
     /// </summary>
     public static IServiceCollection AddAttendanceUseCases(this IServiceCollection services, IConfiguration configuration)
     {
@@ -38,7 +40,15 @@ internal static class ApiServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<SnapshotOptions>()
+            .Bind(configuration.GetSection(SnapshotOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<AttendanceOptions>>().Value);
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<SnapshotOptions>>().Value);
+        services.AddSingleton<SnapshotCache>(); // one for the application: it keeps which sources failed, and when
+        services.AddScoped<EmployeeService>();
         services.AddScoped<AttendanceToolbox>();
         services.AddScoped<EmployeeToolbox>();
 
