@@ -40,6 +40,7 @@ internal static partial class FollowUpQuestion
         - Otherwise, who (an employee, an employee number or a department) and when (dates or a period) are separate. If the last message does not say who, add who from the earlier messages. If it does not say when, add when from the earlier messages.
         - What the last message says itself is kept: a new name, department, month or date replaces the earlier one, and what it asks to count (tidak hadir, sakit, cuti, terlambat) stays in.
         - If it is not about attendance, for example thanks or a greeting, return it unchanged.
+        - A question about what can be asked, or which charts or options there are, is not about the earlier data: return it unchanged.
         - Keep the user's language and words. Do not answer it, and add nothing else.
         Reply with the rewritten message only.
         Examples (earlier message / last message -> rewritten):
@@ -49,6 +50,7 @@ internal static partial class FollowUpQuestion
         - "pie absensi per departemen Maret 2025" / "maksudnya yang tidak hadir" -> "pie absensi per departemen yang tidak hadir Maret 2025"
         - "data absensi K-123 Maret 2025" / "siapa yang terlambat tanggal 4 Maret 2025?" -> "siapa yang terlambat tanggal 4 Maret 2025?"
         - "data absensi K-123 Maret 2025" / "oke makasih" -> "oke makasih"
+        - "data absensi K-123 Maret 2025" / "bisa bikin grafik apa saja?" -> "bisa bikin grafik apa saja?"
         """;
 
     // Labels the model sometimes writes before the question.

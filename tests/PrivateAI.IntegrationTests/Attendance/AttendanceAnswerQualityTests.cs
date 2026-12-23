@@ -159,6 +159,15 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             await FollowUpForDaysNotPresentPerDepartmentAsync(client, report, failures);
         });
 
+    /// <summary>
+    /// "Which charts are there?" after an attendance answer, in the same conversation. Measured end to end
+    /// (AnswerSourceScenarioQualityTests, S13): the help tool was called, and the answer began with attendance data
+    /// the model made up: K-002 on a day nobody asked about, and a table with an employee who does not exist.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public Task Asking_which_charts_exist_after_an_attendance_answer_shows_no_attendance_data() =>
+        AskAllAsync(AttendanceToday, HelpAfterAnAttendanceAnswerAsync);
+
     /// <summary>Starts the API with the real model and HR adapter, asks every round, then fails on any failed check.</summary>
     private async Task AskAllAsync(DateTimeOffset today, Func<HttpClient, StringBuilder, List<string>, Task> askRound)
     {
@@ -350,6 +359,19 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
         Check(failures, question, percents.All(NotPresentPercents.Contains), $"percentages not from the chart: {string.Join(", ", percents)}");
         CheckDescribesDaysNotPresent(failures, question, answer);
+    }
+
+    private static async Task HelpAfterAnAttendanceAnswerAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        var first = await AskAsync(client, failures, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
+        const string question = "ada pilihan chart apa aja? (after K-002)";
+        var answer = await AskAsync(client, failures, "ada pilihan chart apa aja?", report, first.ConversationId);
+        Check(failures, question, answer.Calls.Any(call => call.Name == HelpTool), "did not call the help tool");
+        Check(failures, question, answer.Calls.All(call => call.Name == HelpTool), "asked the HR system for data");
+        Check(failures, question, PieWord().IsMatch(answer.Content) && BarWord().IsMatch(answer.Content), "does not mention the pie and bar charts");
+        Check(failures, question, !ClockTime().IsMatch(answer.Content), "shows clock times");
+        var named = Everyone.Where(name => answer.Content.Contains(name, StringComparison.Ordinal)).ToList();
+        Check(failures, question, named.Count == 0, $"names {string.Join(", ", named)}");
     }
 
     private static async Task FollowUpForDaysNotPresentPerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)

@@ -344,6 +344,27 @@ public sealed class ChatWithAttendanceTests
     }
 
     [Fact]
+    public async Task A_question_about_what_can_be_asked_is_kept_by_the_rewrite_and_answered_from_the_help_alone()
+    {
+        // Measured: "ada pilihan chart apa aja?" after "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember
+        // 2026" was rewritten into a request for K-002's attendance (3 of 3), and with the help text framed as
+        // attendance data the answer began with attendance the model made up.
+        var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
+        var help = new ChatToolCall(AttendanceToolbox.HelpToolName, new Dictionary<string, string>());
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("ada pilihan chart apa aja?"), new ChatCompleted(RoundStats)],
+            [new ChatToolCallRequested(help), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Pie dan bar."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "ada pilihan chart apa aja?", conversationId: conversation.Id));
+
+        Assert.Contains("which charts or options there are", model.Requests[0].Messages[0].Content, StringComparison.Ordinal);
+        var answering = model.Requests[2].Messages[0].Content;
+        Assert.Contains("There is no attendance data in it", answering, StringComparison.Ordinal);
+        Assert.DoesNotContain("<attendance_data>", answering, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_question_after_only_another_answer_sources_exchanges_is_not_rewritten()
     {
         // Measured with qwen3:8b (2 of 2): "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan) after

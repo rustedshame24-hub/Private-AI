@@ -502,6 +502,31 @@ public sealed class AttendanceToolboxTests
         Assert.DoesNotContain("answer source", result.Content, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task G2_after_only_the_help_tool_the_answer_round_is_told_there_is_no_attendance_data_to_show()
+    {
+        // Measured end to end: with the help text framed as <attendance_data>, "ada pilihan chart apa aja?" after an
+        // attendance answer began with attendance the model made up (a table with an employee who does not exist).
+        var help = await RunAsync(AttendanceToolbox.HelpToolName);
+
+        var instructions = Toolbox.AnswerInstructions(Today, [help]);
+
+        Assert.Contains("There is no attendance data in it", instructions, StringComparison.Ordinal);
+        Assert.Contains(help.Content.Trim(), instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("<attendance_data>", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task G3_the_help_tool_with_a_lookup_is_answered_as_data()
+    {
+        var help = await RunAsync(AttendanceToolbox.HelpToolName);
+        var data = await DataAsync(("dari", "2026-12-15"));
+
+        var instructions = Toolbox.AnswerInstructions(Today, [help, data]);
+
+        Assert.Contains("<attendance_data>", instructions, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("cari_absensi")]
     [InlineData("data_karyawan")]

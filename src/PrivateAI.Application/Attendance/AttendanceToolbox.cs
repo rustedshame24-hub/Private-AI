@@ -166,6 +166,19 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
     {
         ArgumentNullException.ThrowIfNull(results);
 
+        // Measured with the help text framed as <attendance_data>: "ada pilihan chart apa aja?" after an attendance
+        // answer began with attendance the model made up, including an employee who does not exist.
+        if (results.Count > 0 && results.All(result => result.Content == HelpText))
+        {
+            return $"""
+                The user asked what can be asked about attendance or which charts there are. The list is in <attendance_help> below. There is no attendance data in it.
+                - Answer from this list only, in the user's language. Do not show attendance data, employees, dates or times, and do not make any up.
+                <attendance_help>
+                {HelpText.Trim()}
+                </attendance_help>
+                """;
+        }
+
         bool Says(string text) => results.Any(result => result.Content.Contains(text, StringComparison.Ordinal));
 
         // Only when it happened: measured, under a pie drawn as asked the model copied the example sentence (2 of 2).
