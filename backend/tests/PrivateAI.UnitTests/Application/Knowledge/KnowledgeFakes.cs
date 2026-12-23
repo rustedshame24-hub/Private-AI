@@ -1,0 +1,282 @@
+using PrivateAI.Application.Knowledge;
+using PrivateAI.Domain.Knowledge;
+
+namespace PrivateAI.UnitTests.Application.Knowledge;
+
+/// <summary>Returns a scripted extraction result and remembers what it was asked to read.</summary>
+internal sealed class ScriptedTextExtractor(TextExtractionResult result) : IDocumentTextExtractor
+{
+    public int CallCount { get; private set; }
+
+    public DocumentKind? LastKind { get; private set; }
+
+    public byte[]? LastContent { get; private set; }
+
+    public static ScriptedTextExtractor Returning(params ExtractedSection[] sections) => new(new ExtractedText(sections));
+
+    public static ScriptedTextExtractor Failing(string reason) => new(new ExtractionFailed(reason));
+
+    public async Task<TextExtractionResult> ExtractAsync(
+        DocumentKind kind, Stream content, CancellationToken cancellationToken)
+    {
+        CallCount++;
+        LastKind = kind;
+        using var copy = new MemoryStream();
+        await content.CopyToAsync(copy, cancellationToken);
+        LastContent = copy.ToArray();
+        return result;
+    }
+}
+
+/// <summary>Makes one chunk per section, or returns scripted chunks, and remembers its input.</summary>
+internal sealed class FakeTextChunker : ITextChunker
+{
+    public IReadOnlyList<TextChunk>? Script { get; set; }
+
+    public DocumentKind? LastKind { get; private set; }
+
+    public IReadOnlyList<DocumentSection>? LastSections { get; private set; }
+
+    public IReadOnlyList<TextChunk> Split(DocumentKind kind, IReadOnlyList<DocumentSection> sections)
+    {
+        LastKind = kind;
+        LastSections = sections;
+        return Script ?? [.. sections.Select((section, index) => new TextChunk(index, section.PageNumber, section.Text))];
+    }
+}
+
+/// <summary>
+/// Produces a recognisable vector per text: [text length, call number]. Can fail on a given batch or
+/// return too few vectors, to test how processing reacts.
+/// </summary>
+internal sealed class FakeTextEmbedder : ITextEmbedder
+{
+    private readonly List<IReadOnlyList<string>> _documentBatches = [];
+
+    public IReadOnlyList<IReadOnlyList<string>> DocumentBatches => _documentBatches;
+
+    public static ReadOnlyMemory<float> QueryVector { get; } = new[] { 0.5f, 0.5f };
+
+    public List<string> Queries { get; } = [];
+
+    /// <summary>Thrown when the batch with this number (starting at 1) is requested.</summary>
+    public (int Batch, Exception Failure)? FailOnBatch { get; set; }
+
+    public Exception? QueryFailure { get; set; }
+
+    public bool DropLastVector { get; set; }
+
+    /// <summary>Called with the batch number (starting at 1) after each batch is embedded.</summary>
+    public Action<int>? OnBatch { get; set; }
+
+    public static ReadOnlyMemory<float> VectorFor(string text, int batchNumber) => new[] { (float)text.Length, batchNumber };
+
+    public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedDocumentsAsync(
+        IReadOnlyList<string> texts, CancellationToken cancellationToken)
+    {
+        _documentBatches.Add([.. texts]);
+        var batchNumber = _documentBatches.Count;
+        if (FailOnBatch is { } failure && failure.Batch == batchNumber)
+        {
+            throw failure.Failure;
+        }
+
+        var vectors = texts.Select(text => VectorFor(text, batchNumber)).ToList();
+        if (DropLastVector)
+        {
+            vectors.RemoveAt(vectors.Count - 1);
+        }
+
+        OnBatch?.Invoke(batchNumber);
+
+        return Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(vectors);
+    }
+
+    public Task<ReadOnlyMemory<float>> EmbedQueryAsync(string text, CancellationToken cancellationToken)
+    {
+        Queries.Add(text);
+        return QueryFailure is null
+            ? Task.FromResult(QueryVector)
+            : Task.FromException<ReadOnlyMemory<float>>(QueryFailure);
+    }
+}
+
+/// <summary>Index in memory. Logs every call in order, so tests can check deletes happen before writes.</summary>
+internal sealed class InMemoryKnowledgeIndex : IKnowledgeIndex
+{
+    private readonly List<KnowledgeChunk> _chunks = [];
+
+    public IReadOnlyList<KnowledgeChunk> Chunks => _chunks;
+
+    public List<string> Calls { get; } = [];
+
+    public IReadOnlyList<KnowledgeIndexHit> SearchHits { get; set; } = [];
+
+    public (ReadOnlyMemory<float> Vector, int Limit, double MinScore)? LastSearch { get; private set; }
+
+    public Exception? Failure { get; set; }
+
+    public Task UpsertAsync(IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken)
+    {
+        Calls.Add($"upsert {chunks.Count}");
+        ThrowIfFailing();
+        _chunks.AddRange(chunks);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteDocumentAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        Calls.Add($"delete {documentId}");
+        ThrowIfFailing();
+        _chunks.RemoveAll(chunk => chunk.DocumentId == documentId);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<KnowledgeIndexHit>> SearchAsync(
+        ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken)
+    {
+        Calls.Add("search");
+        ThrowIfFailing();
+        LastSearch = (queryVector, limit, minScore);
+        return Task.FromResult(SearchHits);
+    }
+
+    public void Seed(params KnowledgeChunk[] chunks) => _chunks.AddRange(chunks);
+
+    private void ThrowIfFailing()
+    {
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+    }
+}
+
+/// <summary>
+/// Repository in a dictionary. Counts saves, and can act as if another request deleted a document or
+/// saved the same file first.
+/// </summary>
+internal sealed class InMemoryKnowledgeDocumentRepository : IKnowledgeDocumentRepository
+{
+    private readonly Dictionary<Guid, KnowledgeDocument> _saved = [];
+    private readonly List<KnowledgeDocument> _added = [];
+
+    public int SaveCount { get; private set; }
+
+    public IReadOnlyCollection<KnowledgeDocument> Documents => _saved.Values;
+
+    /// <summary>Saved by "another request" during the next save, so the content hash is taken.</summary>
+    public KnowledgeDocument? SavedConcurrently { get; set; }
+
+    /// <summary>Removed by "another request" just before the next save.</summary>
+    public Guid? DeletedConcurrently { get; set; }
+
+    /// <summary>Thrown by <see cref="ListProcessingIdsAsync"/>, like a database that is down.</summary>
+    public Exception? ListFailure { get; set; }
+
+    /// <summary>Documents whose loading throws, like a database failing in the middle of processing.</summary>
+    public HashSet<Guid> CrashOnGet { get; } = [];
+
+    public void Seed(KnowledgeDocument document) => _saved[document.Id] = document;
+
+    public Task<KnowledgeDocument?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        CrashOnGet.Contains(id)
+            ? throw new InvalidOperationException($"Loading {id} failed.")
+            : Task.FromResult(_saved.GetValueOrDefault(id));
+
+    public Task<IReadOnlyList<KnowledgeDocumentSummary>> ListAsync(int limit, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Not used by the use case tests.");
+
+    public Task<IReadOnlyList<Guid>> ListProcessingIdsAsync(CancellationToken cancellationToken) =>
+        ListFailure is not null
+            ? throw ListFailure
+            : Task.FromResult<IReadOnlyList<Guid>>([.. _saved.Values
+                .Where(document => document.Status == DocumentStatus.Processing)
+                .OrderBy(document => document.UploadedAt)
+                .Select(document => document.Id)]);
+
+    public Task<KnowledgeDocumentSummary?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken) =>
+        Task.FromResult(_saved.Values
+            .Where(document => document.ContentHash == contentHash)
+            .Select(KnowledgeDocumentSummary.From)
+            .FirstOrDefault());
+
+    public Task<IReadOnlyDictionary<Guid, string>> GetReadyFileNamesAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, string>>(_saved.Values
+            .Where(document => ids.Contains(document.Id) && document.Status == DocumentStatus.Ready)
+            .ToDictionary(document => document.Id, document => document.FileName));
+
+    public Task<bool> AnyReadyAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(_saved.Values.Any(document => document.Status == DocumentStatus.Ready));
+
+    public void Add(KnowledgeDocument document) => _added.Add(document);
+
+    public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(_saved.Remove(id));
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        SaveCount++;
+        if (SavedConcurrently is { } winner)
+        {
+            SavedConcurrently = null;
+            _saved[winner.Id] = winner;
+            if (_added.Any(document => document.ContentHash == winner.ContentHash))
+            {
+                _added.Clear();
+                throw new DuplicateKnowledgeDocumentException(winner.ContentHash, new InvalidOperationException("unique index"));
+            }
+        }
+
+        if (DeletedConcurrently is { } deletedId)
+        {
+            DeletedConcurrently = null;
+            _saved.Remove(deletedId);
+            throw new KnowledgeDocumentDeletedException(deletedId, new InvalidOperationException("0 rows affected"));
+        }
+
+        foreach (var document in _added)
+        {
+            _saved[document.Id] = document;
+        }
+
+        _added.Clear();
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Remembers which documents were handed to background processing.</summary>
+internal sealed class RecordingProcessingScheduler : IDocumentProcessingScheduler
+{
+    public List<Guid> Scheduled { get; } = [];
+
+    public void Schedule(Guid documentId) => Scheduled.Add(documentId);
+}
+
+/// <summary>Builds documents for tests.</summary>
+internal static class TestDocuments
+{
+    public static KnowledgeDocument Upload(
+        string fileName = "sop-mold.pdf",
+        DateTimeOffset? at = null,
+        DocumentKind kind = DocumentKind.Pdf,
+        params DocumentSection[] sections) =>
+        KnowledgeDocument.Upload(
+            fileName,
+            kind,
+            sizeBytes: 1024,
+            contentHash: HashOf(fileName),
+            sections.Length > 0 ? sections : [new DocumentSection(1, "Prosedur ganti mold.")],
+            at ?? new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
+
+    public static KnowledgeDocument Ready(string fileName, DateTimeOffset? at = null)
+    {
+        var document = Upload(fileName, at);
+        document.MarkReady(1, document.UploadedAt);
+        return document;
+    }
+
+    /// <summary>A valid, distinct SHA-256 per name, so seeded documents never look like duplicates.</summary>
+    public static string HashOf(string name) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)));
+}

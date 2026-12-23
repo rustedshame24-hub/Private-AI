@@ -32,7 +32,7 @@
   - Sumber disimpan bersama jawaban (jsonb). `num_ctx` dikirim eksplisit.
   - Indexing berhenti sebentar selama chat menjawab: chat selama indexing naik dari ±1 menjadi ±21 token/detik.
 - **Absensi lewat *tool calling*** (step 21–22, ADR-0012). Ini tambahan di luar rencana awal, disetujui pemilik project pada 2026-12-17/18:
-  - HR API tiruan terpisah (`mocks/MockHrApi`, data fiktif).
+  - HR API tiruan terpisah (`simulators/HrSimulator/src/HrSimulator`, data fiktif).
   - Dua alat tetap: `cari_absensi` dan `ringkasan_absensi`. Argumennya dibersihkan dan divalidasi server.
   - Jawaban dua putaran: model memilih alat, lalu menjawab dari data di instruksi.
   - Panggilan alat terlihat (`toolCall`) dan tersimpan (`tool_calls`), tanpa isi datanya.
@@ -85,16 +85,16 @@ Selama Phase 3: 7 commit, 222 file, sekitar 17.000 baris ditambahkan (`git diff 
 
 | File / folder | Keterangan |
 |---|---|
-| `src/PrivateAI.Domain/Knowledge/`, `Conversations/MessageSource.cs`, `MessageToolCall.cs` | Dokumen pengetahuan (Diproses → Siap/Gagal), sumber dan panggilan alat di pesan |
-| `src/PrivateAI.Application/Knowledge/` | Use case upload/proses/cari/hapus, 6 port, `KnowledgeOptions` |
-| `src/PrivateAI.Application/Chat/` | `KnowledgeContext`, `ChatActivity`, `ChatTools`, `PendingReply` (dua putaran) |
-| `src/PrivateAI.Application/Attendance/` | Alat absensi, pembersih argumen, laporan kalimat |
-| `src/PrivateAI.RAG/` (**project baru**) | Ekstraksi PDF/DOCX/TXT/MD, pemotongan, adapter Qdrant |
-| `src/PrivateAI.AI/Ollama/` | Adapter embedding (`/api/embed`, CPU), *tool calling* di adapter chat |
-| `src/PrivateAI.Infrastructure/` | Tabel `knowledge_documents`, kolom `sources` dan `tool_calls`, 3 migration, adapter HR API |
-| `src/PrivateAI.API/` | Endpoint knowledge, worker latar belakang, `AllowedOriginFilter`, health check Qdrant, setelan `Knowledge`/`Embedding`/`Qdrant`/`Attendance`/`HrApi` |
-| `mocks/MockHrApi/` (**project baru**) | HR API tiruan dengan data fiktif, port 5090 |
-| `tests/PrivateAI.UnitTests/`, `tests/PrivateAI.IntegrationTests/`, `tests/MockHrApi.Tests/` (**baru**) | 390 unit, 112 integration (+10 explicit), 24 test HR API tiruan dan *contract test* |
+| `backend/src/PrivateAI.Domain/Knowledge/`, `Conversations/MessageSource.cs`, `MessageToolCall.cs` | Dokumen pengetahuan (Diproses → Siap/Gagal), sumber dan panggilan alat di pesan |
+| `backend/src/PrivateAI.Application/Knowledge/` | Use case upload/proses/cari/hapus, 6 port, `KnowledgeOptions` |
+| `backend/src/PrivateAI.Application/Chat/` | `KnowledgeContext`, `ChatActivity`, `ChatTools`, `PendingReply` (dua putaran) |
+| `backend/src/PrivateAI.Application/Attendance/` | Alat absensi, pembersih argumen, laporan kalimat |
+| `backend/src/PrivateAI.RAG/` (**project baru**) | Ekstraksi PDF/DOCX/TXT/MD, pemotongan, adapter Qdrant |
+| `backend/src/PrivateAI.AI/Ollama/` | Adapter embedding (`/api/embed`, CPU), *tool calling* di adapter chat |
+| `backend/src/PrivateAI.Infrastructure/` | Tabel `knowledge_documents`, kolom `sources` dan `tool_calls`, 3 migration, adapter HR API |
+| `backend/src/PrivateAI.API/` | Endpoint knowledge, worker latar belakang, `AllowedOriginFilter`, health check Qdrant, setelan `Knowledge`/`Embedding`/`Qdrant`/`Attendance`/`HrApi` |
+| `simulators/HrSimulator/src/HrSimulator/` (**project baru**) | HR API tiruan dengan data fiktif, port 5090 |
+| `backend/tests/PrivateAI.UnitTests/`, `backend/tests/PrivateAI.IntegrationTests/`, `simulators/HrSimulator/tests/HrSimulator.Tests/` (**baru**) | 390 unit, 112 integration (+10 explicit), 24 test HR API tiruan dan *contract test* |
 | `frontend/private-ai-web/` | Pilihan sumber jawaban, sumber dan data HR di jawaban, halaman `/pengetahuan`, klien API pengetahuan |
 | `scripts/verify-knowledge.ps1` | **Baru di step 24:** verifikasi live Phase 3 |
 | `scripts/set-api-secrets.ps1` | **Diubah:** ikut menyimpan `Qdrant:ApiKey` ke user-secrets |
@@ -146,7 +146,7 @@ Dibuat secara lokal dan tidak di-commit: user-secrets (`ChatDb`, `Qdrant:ApiKey`
 | RAG | 98,5% | 90,1% |
 | Infrastructure | 99,1% | 100% |
 | API | 87,1% | 81,7% |
-| MockHrApi | 100% | 96,8% |
+| HrSimulator | 100% | 96,8% |
 | **Total** | **96,6%** | **92,6%** (Phase 2: 91,9% / 79,3%) |
 
 Bagian API yang belum tertutup test: transformer OpenAPI (contoh dan deskripsi di Swagger), jalur Development di `Program.cs`, dan beberapa cabang pengaman yang tidak bisa terjadi.

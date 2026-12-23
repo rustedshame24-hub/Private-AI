@@ -102,7 +102,7 @@ docker compose ps        # ollama, postgres, qdrant: healthy
 ```powershell
 # Terminal 1 – API
 cd D:\Development\Private-AI
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 ```
 
 ```powershell
@@ -123,7 +123,7 @@ Tanpa `-Model`, script memakai model default API (8B): lebih lambat, tapi itulah
 
 ### 3. Buktikan riwayat tetap ada setelah restart
 
-1. Di Terminal 1 tekan **Ctrl+C**, lalu jalankan lagi `dotnet run --project src/PrivateAI.API`.
+1. Di Terminal 1 tekan **Ctrl+C**, lalu jalankan lagi `dotnet run --project backend/src/PrivateAI.API`.
 2. Lanjutkan percakapan tadi:
 
    ```powershell
@@ -190,7 +190,7 @@ Sambungkan HP ke Wi-Fi yang sama, lalu buka `http://<IP-laptop>:3000`. Sekarang 
 
 ### Eksperimen 5: rusak CORS dengan sengaja
 
-Di `src/PrivateAI.API/appsettings.json`, ganti origin menjadi `http://localhost:3001`, lalu restart API dan jalankan script. Pemeriksaan CORS gagal, dan UI di port 3000 juga tidak bisa memanggil API. **Kembalikan** setelahnya.
+Di `backend/src/PrivateAI.API/appsettings.json`, ganti origin menjadi `http://localhost:3001`, lalu restart API dan jalankan script. Pemeriksaan CORS gagal, dan UI di port 3000 juga tidak bisa memanggil API. **Kembalikan** setelahnya.
 
 ### Eksperimen 6: tulis ADR pertamamu
 

@@ -1,0 +1,96 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using PrivateAI.Domain.Conversations;
+
+namespace PrivateAI.Infrastructure.Persistence.Configurations;
+
+/// <summary>Maps <see cref="Message"/> to the <c>messages</c> table.</summary>
+internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
+{
+    private const int RoleMaxLength = 16;
+    private const int AnswerSourceMaxLength = 16;
+    private const int ModelMaxLength = 200;
+
+    // Enums by name ("pie", not 0), so reordering an enum can never change what an old row means.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    private static readonly ValueConverter<IReadOnlyList<MessageSource>?, string?> SourcesConverter = new(
+        sources => sources == null ? null : JsonSerializer.Serialize(sources, Json),
+        json => json == null ? null : JsonSerializer.Deserialize<List<MessageSource>>(json, Json));
+
+    // Sources never change after the reply is saved; comparing them as a sequence keeps EF from rewriting them.
+    private static readonly ValueComparer<IReadOnlyList<MessageSource>?> SourcesComparer = new(
+        (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
+        sources => sources == null ? 0 : sources.Count,
+        sources => sources == null ? null : sources.ToList());
+
+    private static readonly ValueConverter<IReadOnlyList<MessageToolCall>?, string?> ToolCallsConverter = new(
+        toolCalls => toolCalls == null ? null : JsonSerializer.Serialize(toolCalls, Json),
+        json => json == null ? null : JsonSerializer.Deserialize<List<MessageToolCall>>(json, Json));
+
+    private static readonly ValueComparer<IReadOnlyList<MessageToolCall>?> ToolCallsComparer = new(
+        (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
+        toolCalls => toolCalls == null ? 0 : toolCalls.Count,
+        toolCalls => toolCalls == null ? null : toolCalls.ToList());
+
+    public void Configure(EntityTypeBuilder<Message> builder)
+    {
+        builder.ToTable("messages");
+
+        builder.HasKey(message => message.Id);
+        builder.Property(message => message.Id)
+            .HasColumnName("id")
+            .ValueGeneratedNever(); // Without this, EF would treat new messages (id already set) as existing rows.
+        builder.Property(message => message.ConversationId).HasColumnName("conversation_id");
+        builder.Property(message => message.Sequence).HasColumnName("sequence");
+        builder.Property(message => message.Role)
+            .HasColumnName("role")
+            .HasConversion<string>() // Stored as "User" / "Assistant": readable in psql.
+            .HasMaxLength(RoleMaxLength);
+        builder.Property(message => message.Content).HasColumnName("content").IsRequired();
+        builder.Property(message => message.Model).HasColumnName("model").HasMaxLength(ModelMaxLength);
+        builder.Property(message => message.CreatedAt).HasColumnName("created_at");
+
+        // GenerationStats is a value object: stored as columns of the message row, all NULL for user messages.
+        builder.ComplexProperty(message => message.Stats, stats =>
+        {
+            stats.Property(value => value.PromptTokens).HasColumnName("prompt_tokens");
+            stats.Property(value => value.CompletionTokens).HasColumnName("completion_tokens");
+            stats.Property(value => value.Duration).HasColumnName("generation_duration");
+        });
+
+        // Knowledge base passages behind a reply, as one JSON array; only ever read with the message.
+        // NULL (knowledge base not used) and [] (searched, nothing found) stay different.
+        builder.Property(message => message.Sources)
+            .HasColumnName("sources")
+            .HasColumnType("jsonb")
+            .HasConversion(SourcesConverter, SourcesComparer);
+
+        // Tools the model used for a reply (name, arguments, outcome), as one JSON array. NULL (no tools
+        // offered) and [] (offered, not used) stay different. Tool results are not stored: they may hold personal data.
+        builder.Property(message => message.ToolCalls)
+            .HasColumnName("tool_calls")
+            .HasColumnType("jsonb")
+            .HasConversion(ToolCallsConverter, ToolCallsComparer);
+
+        // Where a reply's answer came from, by name ("Attendance") like the role: readable in psql, and reordering
+        // the enum can never change what an old row means. NULL for user messages and replies saved before it existed.
+        builder.Property(message => message.AnswerSource)
+            .HasColumnName("answer_source")
+            .HasConversion<string>()
+            .HasMaxLength(AnswerSourceMaxLength);
+
+        // One message per position in a conversation. If two requests append at the same moment,
+        // the database rejects the second one instead of mixing their messages.
+        builder.HasIndex(message => new { message.ConversationId, message.Sequence })
+            .IsUnique()
+            .HasDatabaseName("ux_messages_conversation_sequence");
+    }
+}

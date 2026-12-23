@@ -64,3 +64,11 @@ Waktu jawab pertanyaan lanjutan di laptop dev: rata-rata **6,4 detik → 10,1 da
 - (−) Putaran menjawab tidak tahu isi jawaban sebelumnya. Pertanyaan seperti "bandingkan dengan yang tadi" hanya berhasil kalau tulis-ulangnya memasukkan kedua periode.
 - (−) Model 8B tetap kadang meleset di teks, walau argumennya benar. Terlihat di run terakhir: sekali pie 2/2 dijelaskan sebagai "tidak ada satupun hari Hadir", sekali "tidak memiliki akses internet" di depan jawaban yang benar, dan "terima kasih" sekali ditulis ulang menjadi "oke makasih" (contoh tersalin, tetapi tidak berbahaya).
 - (−) Mode Dokumen (RAG) punya masalah serupa untuk pertanyaan lanjutan ("bagaimana dengan bagian kedua?") dan belum ditulis ulang. Pola yang sama bisa dipakai untuk pencarian dokumen.
+
+## Tambahan 2026-12-20: riwayat dari sumber jawaban yang sama saja
+
+Setelah Absensi dan Karyawan menjadi sumber jawaban terpisah, tulis-ulang ikut membawa *siapa* dari sumber lain. Terukur dengan qwen3:8b (2 dari 2): "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan), setelah "siapa aja yng tidak hadir bagian gudang bulan desember ?" (Absensi), dipanggil dengan `dept="Gudang"`, sehingga hanya karyawan Gudang yang dihitung.
+
+Di percakapan yang sama, satu jawaban yang salah juga menular: jawaban "… masa kerja di departemen Gudang" ikut dibaca saat tulis-ulang, sehingga keempat pertanyaan berikutnya ("bisa bikin summary jumlah karyawan bedasarkan masa kerja", tanpa menyebut Gudang) dipanggil dengan `dept="Gudang"` (4 dari 4). Karena itu transkrip tulis-ulang sekarang hanya berisi **pertanyaan pengguna**, paling banyak 3, tanpa jawaban AI. Harganya: "dia" yang merujuk ke nama yang hanya ada di jawaban AI ("siapa yang terlambat kemarin?" → "Budi" → "berapa kali dia terlambat bulan ini?") tidak lagi terbaca; pengguna perlu menulis namanya.
+
+Keputusan untuk sumber jawaban: `FollowUpQuestion.SameSource` membuang tanya-jawab yang jawabannya memakai dokumen, atau yang memanggil alat dan tak satu pun alatnya ada di menu sekarang, beserta pertanyaannya. Jawaban tanpa alat dan tanpa dokumen (salam, pertanyaan balik), serta pertanyaan yang belum terjawab, tetap dipakai, karena sumbernya tidak bisa dibedakan dan isinya jarang membawa *siapa*. Kalau tidak tersisa pesan sebelumnya, tulis-ulang dilewati, sehingga satu ronde model juga dihemat.

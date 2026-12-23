@@ -2,6 +2,8 @@
 
 **Status:** Setup ✅ · Uji kualitas ✅ · Verifikasi di browser ✅ · Hands-on ⬜👤
 
+> **Digantikan sebagian (2026-12-23).** Alat absensi di step ini (`cari_absensi`, `ringkasan_absensi`, `grafik_absensi`) sudah diganti `data_absensi` dan `jumlah_absensi` yang memakai mesin query generik dan salinan absensi per bulan. Lihat [step 25b](../step25b-attendance-query-engine/README.md) dan [ADR-0019](../../docs/adr/0019-attendance-monthly-cache-and-query-engine.md). UI grafik, unduh PNG/CSV, `bantuan_absensi`, dan penulisan ulang pertanyaan lanjutan tetap dipakai. Step ini disimpan sebagai catatan proses belajar.
+
 ## Ringkasan
 
 Dengan sumber jawaban **Absensi**, pengguna kini bisa meminta grafik:
@@ -360,22 +362,22 @@ Dengan headless Edge lewat DevTools (skrip sekali pakai di `.cache/`, tidak di-c
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.Domain/Conversations/MessageChart.cs` | `MessageChart`, `ChartSeries`, `ChartKind` |
-| `src/PrivateAI.Domain/Conversations/MessageToolCall.cs` | Field `Chart` |
-| `src/PrivateAI.Application/Attendance/AttendanceChart.cs` | `ChartRequest` (baca `per`/`jenis`/`status`) dan `AttendanceChart` (hitung + teks untuk model) |
-| `src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` | Alat `grafik_absensi` dan `bantuan_absensi`, instruksi + contoh, aturan grafik di putaran 2, penjaga nama departemen |
-| `src/PrivateAI.Application/Attendance/AttendanceArguments.cs` | Kata umum (juga "per-departemen") sebagai isian kosong |
-| `src/PrivateAI.Application/Chat/ChatTools.cs`, `PendingReply.cs` | `ChatToolResult.Chart` diteruskan ke tool call; putaran tulis-ulang, lalu kedua putaran tanpa riwayat |
-| `src/PrivateAI.Application/Chat/FollowUpQuestion.cs` | Instruksi tulis-ulang, transkrip, dan penjaga hasilnya |
-| `src/PrivateAI.Infrastructure/Persistence/Configurations/MessageConfiguration.cs` | Enum disimpan sebagai nama |
-| `src/PrivateAI.API/Contracts/ConversationContracts.cs` | `MessageChartResponse`, `ChartSeriesResponse` |
-| `src/PrivateAI.API/appsettings.json`, `PrivateAI.API.http` | `MaxChartCategories`, contoh request grafik |
+| `backend/src/PrivateAI.Domain/Conversations/MessageChart.cs` | `MessageChart`, `ChartSeries`, `ChartKind` |
+| `backend/src/PrivateAI.Domain/Conversations/MessageToolCall.cs` | Field `Chart` |
+| `backend/src/PrivateAI.Application/Attendance/AttendanceChart.cs` | `ChartRequest` (baca `per`/`jenis`/`status`) dan `AttendanceChart` (hitung + teks untuk model) |
+| `backend/src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` | Alat `grafik_absensi` dan `bantuan_absensi`, instruksi + contoh, aturan grafik di putaran 2, penjaga nama departemen |
+| `backend/src/PrivateAI.Application/Attendance/AttendanceArguments.cs` | Kata umum (juga "per-departemen") sebagai isian kosong |
+| `backend/src/PrivateAI.Application/Chat/ChatTools.cs`, `PendingReply.cs` | `ChatToolResult.Chart` diteruskan ke tool call; putaran tulis-ulang, lalu kedua putaran tanpa riwayat |
+| `backend/src/PrivateAI.Application/Chat/FollowUpQuestion.cs` | Instruksi tulis-ulang, transkrip, dan penjaga hasilnya |
+| `backend/src/PrivateAI.Infrastructure/Persistence/Configurations/MessageConfiguration.cs` | Enum disimpan sebagai nama |
+| `backend/src/PrivateAI.API/Contracts/ConversationContracts.cs` | `MessageChartResponse`, `ChartSeriesResponse` |
+| `backend/src/PrivateAI.API/appsettings.json`, `PrivateAI.API.http` | `MaxChartCategories`, contoh request grafik |
 | `frontend/private-ai-web/src/lib/chart.ts` | Logika gambar (tanpa React) + test |
 | `frontend/private-ai-web/src/components/chart-view.tsx` | Pie, batang, tabel "Lihat angka", tombol Unduh PNG/CSV |
 | `frontend/private-ai-web/src/lib/chart-export.ts` | Isi file unduhan: CSV, nama file, SVG untuk PNG (tanpa DOM) + test |
 | `frontend/private-ai-web/src/lib/download.ts` | Simpan file di browser, SVG → PNG lewat canvas |
 | `frontend/private-ai-web/src/app/globals.css` | Warna `--chart-1..3` terang/gelap |
-| `tests/…/AttendanceAnswerQualityTests.cs` | Empat pertanyaan grafik + pemeriksaan "tanpa grafik" |
+| `backend/tests/PrivateAI.QualityTests/Attendance/AttendanceAnswerQualityTests.cs` | Empat pertanyaan grafik + pemeriksaan "tanpa grafik" |
 | `frontend/private-ai-web/src/lib/answer-source.ts` | Keterangan pilihan Absensi menyebut grafiknya |
 | `frontend/private-ai-web/src/lib/format.ts` | `hrLookups`: `bantuan_absensi` tidak ditampilkan sebagai pengambilan data HR |
 | `docs/adr/0015-attendance-charts-counted-by-code.md` | Keputusan dan pengukurannya |
@@ -475,9 +477,9 @@ Ubah tema Windows ke gelap, atau di DevTools: ⋮ → More tools → Rendering �
 ### 10. Jalankan uji kualitas (±2 menit)
 
 ```powershell
-dotnet run --project mocks/MockHrApi          # terminal lain
-dotnet build tests/PrivateAI.IntegrationTests
-tests/PrivateAI.IntegrationTests/bin/Debug/net10.0/PrivateAI.IntegrationTests.exe -class "PrivateAI.IntegrationTests.Attendance.AttendanceAnswerQualityTests" -explicit only -showLiveOutput
+dotnet run --project simulators/HrSimulator/src/HrSimulator          # terminal lain
+dotnet build backend/tests/PrivateAI.QualityTests
+backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe -class "PrivateAI.QualityTests.Attendance.AttendanceAnswerQualityTests" -explicit only -showLiveOutput
 ```
 
 Matikan API (terminal API) dulu, supaya build tidak gagal karena DLL terkunci.
@@ -486,7 +488,7 @@ Matikan API (terminal API) dulu, supaya build tidak gagal karena DLL terkunci.
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet test --project tests/PrivateAI.UnitTests -- --filter-class "*AttendanceToolboxTests" --filter-class "*MessageChartTests"
+dotnet test --project backend/tests/PrivateAI.UnitTests -- --filter-class "*AttendanceToolboxTests" --filter-class "*MessageChartTests"
 cd frontend\private-ai-web
 npm test; npm run typecheck; npm run lint
 ```

@@ -1,4 +1,4 @@
-// JSON shapes of the Private AI API (see src/PrivateAI.API/Contracts). Dates are ISO 8601 strings.
+// JSON shapes of the Private AI API (see backend/src/PrivateAI.API/Contracts). Dates are ISO 8601 strings.
 
 export type MessageRole = "user" | "assistant";
 
@@ -38,16 +38,25 @@ export interface ChartDto {
   series: ChartSeriesDto[];
 }
 
-/** A lookup the model made in the HR system, e.g. name "cari_absensi", arguments { karyawan: "K-001", dari: "2026-12-02" }. */
+/** A lookup the model made in the HR system, e.g. name "data_absensi", arguments { karyawan: "K-001", dari: "2026-12-02" }. */
 export interface ToolCallDto {
   name: string;
   /** As the model sent them; may contain empty placeholders such as "" or "None", which the API ignored. */
   arguments: Record<string, string>;
   succeeded: boolean;
   recordCount: number;
-  /** The chart grafik_absensi drew; null (or absent in older replies) for other tools or when nothing was found. */
+  /** The chart a count drew (jumlah_absensi or jumlah_karyawan with jenis; grafik_absensi in older replies); null or absent otherwise. */
   chart?: ChartDto | null;
 }
+
+/**
+ * Where a reply gets its facts: the model alone, the uploaded documents, or the HR system's attendance or employee
+ * data. One per reply; the model chooses it unless the request names one.
+ */
+export type AnswerSource = "chat" | "documents" | "attendance" | "employees";
+
+/** How the reply's answer source was decided: by the model, by the request, or a fallback when the model's choice was unusable. */
+export type AnswerSourceChosenBy = "picker" | "request" | "fallback";
 
 export interface MessageDto {
   id: string;
@@ -60,6 +69,8 @@ export interface MessageDto {
   sources?: MessageSourceDto[] | null;
   /** HR lookups made for the reply; [] when offered but not used; null when not offered. */
   toolCalls?: ToolCallDto[] | null;
+  /** Where the reply's answer came from; null or absent for questions and replies saved before it was kept. */
+  answerSource?: AnswerSource | null;
 }
 
 export interface ConversationDto {
@@ -87,18 +98,17 @@ export interface SendMessageRequest {
   conversationId?: string;
   message: string;
   model?: string;
-  /** Answer from the uploaded documents. Never together with useAttendance (the API answers 400). */
-  useKnowledge?: boolean;
-  /** Let the model look up attendance in the HR system. */
-  useAttendance?: boolean;
+  /** Where the answer comes from; left out, the model chooses ("auto"). */
+  source?: "auto" | AnswerSource;
 }
 
 /**
- * Events of the POST /api/chat stream, in order: conversation, sources (documents only), toolCall (attendance
- * only, one per lookup), delta..., then done or error.
+ * Events of the POST /api/chat stream, in order: conversation, source (where the answer comes from), sources
+ * (documents only), toolCall (attendance and employees only, one per lookup), delta..., then done or error.
  */
 export type ChatStreamEvent =
   | { type: "conversation"; conversationId: string; title: string; userMessageId: string; model: string }
+  | { type: "source"; source: AnswerSource; chosenBy: AnswerSourceChosenBy }
   | { type: "sources"; sources: MessageSourceDto[] }
   | { type: "toolCall"; toolCall: ToolCallDto }
   | { type: "delta"; text: string }

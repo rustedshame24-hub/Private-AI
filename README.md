@@ -6,7 +6,7 @@ Yang sudah bisa dilakukan:
 
 - **Chat dengan AI lokal** (Llama 3.1 8B). Jawabannya mengalir kata demi kata, dan riwayat percakapan tersimpan.
 - **Tanya isi dokumen (RAG).** Unggah PDF, DOCX, TXT, atau Markdown, lalu AI menjawab dari isinya dan menyebut sumbernya (`[1]`, `[2]`). Kalau jawabannya tidak ada di dokumen, AI bilang tidak ditemukan.
-- **Tanya data absensi (*tool calling*).** AI memanggil API sistem HR (sekarang API tiruan berisi data fiktif), lalu menjawab dari data itu.
+- **Tanya data absensi (*tool calling*).** AI memanggil API sistem HR (sekarang API tiruan berisi data fiktif), lalu menjawab dari data itu. Contoh: "siapa yang sakit minggu lalu?", "siapa yang paling sering terlambat bulan ini?", "persen kehadiran per departemen Desember 2026". Periode sampai 24 bulan; absensi hari ini lengkap besok.
 - **Grafik absensi.** Minta misalnya "pie chart status absensi Desember 2026", "pie per departemen", atau "bar chart absensi per karyawan". Grafiknya muncul di bawah pertanyaan, dengan angka yang dihitung oleh kode, bukan oleh AI, dan bisa diunduh sebagai PNG atau CSV.
 
 Dokumen penting:
@@ -14,6 +14,7 @@ Dokumen penting:
 - Rencana lengkap 6 phase: [PRIVATE_AI_PROJECT_PLAN.md](PRIVATE_AI_PROJECT_PLAN.md)
 - **Panduan belajar step-by-step: [steps/README.md](steps/README.md)** ← kalau ingin paham cara kerjanya, mulai dari sini
 - Referensi infrastruktur: [docs/infrastructure.md](docs/infrastructure.md)
+- **Cara kerja AI (pedoman): [docs/cara-kerja-ai.md](docs/cara-kerja-ai.md)**: dari chat, ke permintaan data, ke jawaban; plus kapan perlu menambah kode
 - Catatan keputusan arsitektur (ADR): [docs/adr/](docs/adr/)
 
 ## Status
@@ -53,13 +54,13 @@ flowchart LR
 | Ollama | Menjalankan model AI: LLM untuk menjawab (GPU) dan model embedding `bge-m3` (CPU) | 11434 |
 | PostgreSQL 18 | Riwayat chat, teks dan metadata dokumen | 5432 |
 | Qdrant | Vector database untuk mencari potongan dokumen berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
-| API .NET 10 (`src/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
-| UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban Biasa / Dokumen / Absensi) dan halaman Pengetahuan untuk unggah dokumen | 3000 |
-| HR API tiruan (`mocks/MockHrApi`) | Data absensi fiktif, meniru sistem HR internal | 5090 |
+| API .NET 10 (`backend/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
+| UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …") dan halaman Pengetahuan untuk unggah dokumen | 3000 |
+| HR API tiruan (`simulators/HrSimulator/src/HrSimulator`) | Data absensi fiktif, meniru sistem HR internal | 5090 |
 
 ### Lapisan backend (Clean Architecture)
 
-Ketergantungan hanya boleh mengarah **ke dalam**: Domain tidak tahu apa-apa tentang database atau Ollama. Aturan ini dicek otomatis oleh test di `tests/PrivateAI.UnitTests/Architecture`.
+Ketergantungan hanya boleh mengarah **ke dalam**: Domain tidak tahu apa-apa tentang database atau Ollama. Aturan ini dicek otomatis oleh test di `backend/tests/PrivateAI.UnitTests/Architecture`.
 
 ```mermaid
 flowchart TD
@@ -82,13 +83,14 @@ flowchart TD
 
 ### Alur jawaban
 
+0. **Memilih sumber jawaban:** pengguna tidak memilih. Sebelum menjawab, model memilih sumbernya (biasa, dokumen, absensi, atau karyawan) dalam satu ronde singkat yang tidak ditampilkan. Kalau ada dokumen siap, potongan dokumen yang paling mirip ikut dibaca. Sumber yang dipilih dikirim sebagai event SSE `source` dan tampil di bawah jawaban. Alasannya ada di [ADR-0020](docs/adr/0020-answer-source-chosen-by-a-picker-round.md).
 1. **Chat biasa:** UI → `POST /api/chat` → riwayat percakapan diambil dari PostgreSQL → Llama menjawab → potongan jawaban dikirim ke browser lewat SSE → jawaban lengkap disimpan.
 2. **Dari dokumen (RAG):**
    - *Saat unggah:* teks diekstrak dan disimpan di PostgreSQL, lalu background worker memotongnya (±375 token per potongan), mengubah tiap potongan menjadi vector dengan `bge-m3`, dan menyimpannya di Qdrant.
    - *Saat bertanya:* pertanyaan diubah menjadi vector → Qdrant mencari potongan paling mirip (skor ≥ 0,5) → potongan diberi nomor dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
-3. **Dari data absensi (*tool calling*):** putaran 1, Llama memilih alat `cari_absensi` atau `ringkasan_absensi` beserta argumennya → API memanggil HR API → putaran 2, Llama menjawab dari data yang dimasukkan ke prompt. Alasan memakai dua putaran ada di [ADR-0012](docs/adr/0012-attendance-via-tool-calling.md).
+3. **Dari data absensi atau karyawan (*tool calling*):** putaran 1, model memilih alat (`data_absensi`, `jumlah_absensi`, `data_karyawan`, atau `jumlah_karyawan`) beserta argumennya → kode mengambil data HR (sekali sehari: karyawan semuanya, absensi per bulan) lalu menyaring, menghitung, dan menggambar grafik dengan satu mesin query generik → putaran 2, model menjawab dari hasil yang dimasukkan ke prompt. Alasannya ada di [ADR-0012](docs/adr/0012-attendance-via-tool-calling.md), [ADR-0018](docs/adr/0018-employee-data-daily-cache-and-query-engine.md), dan [ADR-0019](docs/adr/0019-attendance-monthly-cache-and-query-engine.md).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0016).
+Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0020).
 
 ---
 
@@ -235,13 +237,13 @@ Buka tiga jendela PowerShell, lalu `cd` ke folder repo di masing-masing.
 ```powershell
 # Hanya kalau tanpa GPU NVIDIA: pakai model kecil sebagai default supaya tidak terlalu lambat
 # $env:Chat__DefaultModel = "llama3.2:3b-instruct-q4_K_M"
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 ```
 
-**Terminal 2 – HR API tiruan** (port 5090), untuk sumber jawaban "Absensi":
+**Terminal 2 – HR API tiruan** (port 5090), untuk sumber jawaban Absensi dan Karyawan:
 
 ```powershell
-dotnet run --project mocks/MockHrApi
+dotnet run --project simulators/HrSimulator/src/HrSimulator
 ```
 
 **Terminal 3 – UI** (port 3000):
@@ -264,9 +266,11 @@ Lalu buka:
 
 ### 11. Coba ketiga fitur
 
-1. **Chat biasa:** dengan sumber jawaban **Biasa**, ketik "Halo, kamu siapa?". Jawaban pertama bisa butuh 10–30 detik karena model sedang dimuat ke GPU; jawaban berikutnya lebih cepat.
-2. **Dokumen:** buka `/pengetahuan`, unggah dokumen dummy (PDF/DOCX/TXT/MD), lalu tunggu statusnya menjadi siap. Kembali ke chat, pilih **Dokumen**, lalu tanyakan sesuatu dari isi dokumen itu. Jawabannya memuat kutipan `[1]` yang bisa diklik.
-3. **Absensi:** pilih **Absensi**, lalu tanyakan misalnya "Siapa saja di departemen Gudang yang terlambat pada Desember 2026?". Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
+Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap jawaban.
+
+1. **Chat biasa:** ketik "Halo, kamu siapa?" (Dijawab dari: Biasa). Jawaban pertama bisa butuh 10–30 detik karena model sedang dimuat ke GPU; jawaban berikutnya lebih cepat.
+2. **Dokumen:** buka `/pengetahuan`, unggah dokumen dummy (PDF/DOCX/TXT/MD), lalu tunggu statusnya menjadi siap. Kembali ke chat, lalu tanyakan sesuatu dari isi dokumen itu (Dijawab dari: Dokumen). Jawabannya memuat kutipan `[1]` yang bisa diklik.
+3. **Absensi:** tanyakan misalnya "Siapa saja di departemen Gudang yang terlambat pada Desember 2026?" (Dijawab dari: Absensi). Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
 
 ### 12. Jalankan test dan verifikasi otomatis
 
@@ -291,8 +295,8 @@ powershell -ExecutionPolicy Bypass -File scripts\pull-models.ps1
 powershell -ExecutionPolicy Bypass -File scripts\verify-infra.ps1
 dotnet tool restore; dotnet build
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
-dotnet run --project src/PrivateAI.API                  # terminal 1
-dotnet run --project mocks/MockHrApi                    # terminal 2
+dotnet run --project backend/src/PrivateAI.API                  # terminal 1
+dotnet run --project simulators/HrSimulator/src/HrSimulator                    # terminal 2
 $env:npm_config_cache = "$PWD\.cache\npm"; cd frontend\private-ai-web; npm ci; npm run dev   # terminal 3
 ```
 
@@ -320,19 +324,24 @@ Private-AI/
 │   ├── env.template                template .env: versi image, nama model, port
 │   ├── certs/                      sertifikat CA kantor (opsional, tidak di-commit)
 │   └── postgres/init/              script pembuat database + user aplikasi (hak terbatas)
-├── src/                            backend .NET 10
-│   ├── PrivateAI.Domain/           entity + aturan bisnis: Conversation, Message, KnowledgeDocument
-│   ├── PrivateAI.Application/      use case + port: Chat, Conversations, Knowledge, Attendance
-│   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository), adapter HR API
-│   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
-│   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
-│   └── PrivateAI.API/              minimal API: endpoint, SSE, Swagger, CORS/CSRF, worker pemrosesan dokumen
-├── mocks/
-│   └── MockHrApi/                  HR API tiruan dengan data absensi fiktif (port 5090)
-├── tests/
-│   ├── PrivateAI.UnitTests/        unit test per lapisan + aturan arsitektur
-│   ├── PrivateAI.IntegrationTests/ test terhadap PostgreSQL (Testcontainers), Ollama, Qdrant asli
-│   └── MockHrApi.Tests/            test HR API tiruan + contract test adapter HR
+├── backend/                        Private AI (.NET 10)
+│   ├── src/
+│   │   ├── PrivateAI.Domain/           entity + aturan bisnis: Conversation, Message, KnowledgeDocument
+│   │   ├── PrivateAI.Application/      use case + port: Chat, Conversations, Knowledge, Attendance, Employees
+│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository), adapter HR API
+│   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
+│   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
+│   │   └── PrivateAI.API/              minimal API: endpoint, SSE, Swagger, CORS/CSRF, worker pemrosesan dokumen
+│   └── tests/
+│       ├── PrivateAI.UnitTests/        unit test per lapisan + aturan arsitektur
+│       ├── PrivateAI.IntegrationTests/ PostgreSQL dan Qdrant sementara (Testcontainers), tanpa model; aman untuk CI
+│       ├── PrivateAI.QualityTests/     butuh Ollama: adapter Ollama + uji kualitas jawaban (kebanyakan explicit)
+│       └── PrivateAI.TestSupport/      fixture bersama: PostgreSQL, Qdrant, API di memori, pembaca SSE
+├── simulators/                     sistem luar yang ditiru (minimal API .NET), bukan bagian Private AI
+│   └── HrSimulator/
+│       ├── src/HrSimulator/            HR API tiruan dengan data absensi dan karyawan fiktif (port 5090)
+│       └── tests/HrSimulator.Tests/    test HR API tiruan + contract test adapter HR
+├── deploy/                         nanti: Dockerfile, compose produksi, reverse proxy (saat CI/CD)
 ├── frontend/
 │   └── private-ai-web/             UI Next.js
 │       └── src/
@@ -342,9 +351,11 @@ Private-AI/
 │           └── lib/                logika tanpa UI + test-nya (API client, SSE, kutipan, format)
 ├── scripts/                        PowerShell: init-env, pull-models, verify-infra, set-api-secrets,
 │                                   verify-chat, verify-knowledge, export-corporate-ca, coverage-summary
-├── steps/                          panduan belajar step 01–24 (konsep, hands-on, eksperimen, troubleshooting)
+├── steps/                          panduan belajar step 01–25c (konsep, hands-on, eksperimen, troubleshooting)
 ├── docs/
-│   ├── adr/                        ADR 0001–0016: catatan keputusan arsitektur
+│   ├── adr/                        ADR 0001–0020: catatan keputusan arsitektur
+│   ├── cara-kerja-ai.md            cara kerja AI, versi ringkas (mulai dari sini)
+│   ├── cara-kerja-ai-teknis.md     cara kerja AI, detail teknis
 │   ├── infrastructure.md           referensi service, model, dan perintah
 │   └── phase-N-report.md           laporan akhir tiap phase
 ├── .config/dotnet-tools.json       tool .NET lokal (dotnet-ef)

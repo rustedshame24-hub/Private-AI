@@ -121,7 +121,7 @@ Semua error memakai format standar **RFC 7807 (problem details)**. Contoh asli:
 
 Buka **http://localhost:5080/swagger** (hanya mode Development). Halaman ini dibangun dari `/openapi/v1.json` dan berisi daftar endpoint, bentuk request/response, serta tombol **Try it out**.
 
-Body contoh untuk `POST /api/chat` **sudah terisi dan valid**, jadi bisa langsung di-**Execute**. Isinya pesan contoh dan model default yang dibaca dari `appsettings.json`. Setiap field juga punya keterangan, misalnya batas panjang pesan dan daftar model yang boleh dipakai. Tanpa ini, Swagger akan mengisi placeholder seperti `"model": "string"` dan `"conversationId": "3fa85f64-…"`, yang pasti ditolak API (400/404). Dua class di `src/PrivateAI.API/OpenApi/` yang mengurus ini:
+Body contoh untuk `POST /api/chat` **sudah terisi dan valid**, jadi bisa langsung di-**Execute**. Isinya pesan contoh dan model default yang dibaca dari `appsettings.json`. Setiap field juga punya keterangan, misalnya batas panjang pesan dan daftar model yang boleh dipakai. Tanpa ini, Swagger akan mengisi placeholder seperti `"model": "string"` dan `"conversationId": "3fa85f64-…"`, yang pasti ditolak API (400/404). Dua class di `backend/src/PrivateAI.API/OpenApi/` yang mengurus ini:
 
 - `SendMessageRequestSchemaTransformer`: keterangan field, diambil dari `ChatOptions`, jadi selalu sama dengan setting yang berlaku.
 - `SendMessageExampleOperationTransformer`: contoh body yang valid.
@@ -176,20 +176,20 @@ Hasil ukur ulang setelah GPU kembali bebas: **8B 19,8 token/detik** (96 token, 2
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.Application/Chat/SendChatMessageHandler.cs` | Use case kirim pesan |
-| `src/PrivateAI.Application/Chat/PendingReply.cs` | Stream jawaban, lalu simpan |
-| `src/PrivateAI.Application/Chat/ChatContext.cs` | Pemangkasan riwayat |
-| `src/PrivateAI.Application/Chat/ChatOptions.cs` | Setting chat + validasi |
-| `src/PrivateAI.Application/Chat/StartReplyOutcome.cs`, `ReplyUpdate.cs`, `SendChatMessageCommand.cs` | Kontrak use case |
-| `src/PrivateAI.API/Endpoints/ChatEndpoints.cs` | `POST /api/chat` (SSE), `GET /api/models` |
-| `src/PrivateAI.API/Endpoints/ConversationEndpoints.cs` | Daftar, lihat, hapus percakapan |
-| `src/PrivateAI.API/Contracts/*.cs` | Bentuk JSON request/response/event |
-| `src/PrivateAI.API/ApiExceptionHandler.cs` | Exception → 503/502/409 |
-| `src/PrivateAI.API/OpenApi/*.cs` | Keterangan field dan contoh body yang valid di Swagger |
-| `src/PrivateAI.API/Program.cs`, `appsettings.json` | Perakitan semua bagian, setting chat |
-| `src/PrivateAI.API/PrivateAI.API.http` | Contoh request untuk dicoba manual |
-| `tests/PrivateAI.UnitTests/Application/*` | Test use case, pemangkasan, setting |
-| `tests/PrivateAI.IntegrationTests/Api/*` | Test API end-to-end (API di memori + PostgreSQL sementara) |
+| `backend/src/PrivateAI.Application/Chat/SendChatMessageHandler.cs` | Use case kirim pesan |
+| `backend/src/PrivateAI.Application/Chat/PendingReply.cs` | Stream jawaban, lalu simpan |
+| `backend/src/PrivateAI.Application/Chat/ChatContext.cs` | Pemangkasan riwayat |
+| `backend/src/PrivateAI.Application/Chat/ChatOptions.cs` | Setting chat + validasi |
+| `backend/src/PrivateAI.Application/Chat/StartReplyOutcome.cs`, `ReplyUpdate.cs`, `SendChatMessageCommand.cs` | Kontrak use case |
+| `backend/src/PrivateAI.API/Endpoints/ChatEndpoints.cs` | `POST /api/chat` (SSE), `GET /api/models` |
+| `backend/src/PrivateAI.API/Endpoints/ConversationEndpoints.cs` | Daftar, lihat, hapus percakapan |
+| `backend/src/PrivateAI.API/Contracts/*.cs` | Bentuk JSON request/response/event |
+| `backend/src/PrivateAI.API/ApiExceptionHandler.cs` | Exception → 503/502/409 |
+| `backend/src/PrivateAI.API/OpenApi/*.cs` | Keterangan field dan contoh body yang valid di Swagger |
+| `backend/src/PrivateAI.API/Program.cs`, `appsettings.json` | Perakitan semua bagian, setting chat |
+| `backend/src/PrivateAI.API/PrivateAI.API.http` | Contoh request untuk dicoba manual |
+| `backend/tests/PrivateAI.UnitTests/Application/*` | Test use case, pemangkasan, setting |
+| `backend/tests/PrivateAI.IntegrationTests/Api/*` | Test API end-to-end (API di memori + PostgreSQL sementara) |
 
 ## Hands-on
 
@@ -197,7 +197,7 @@ Hasil ukur ulang setelah GPU kembali bebas: **8B 19,8 token/detik** (96 token, 2
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 ```
 
 ### 2. Coba lewat Swagger
@@ -235,7 +235,7 @@ FROM messages ORDER BY created_at;
 
 ### 5. File `.http`
 
-Kalau memakai VS Code (extension REST Client) atau Visual Studio: buka `src/PrivateAI.API/PrivateAI.API.http`, lalu klik **Send Request** di atas tiap request.
+Kalau memakai VS Code (extension REST Client) atau Visual Studio: buka `backend/src/PrivateAI.API/PrivateAI.API.http`, lalu klik **Send Request** di atas tiap request.
 
 ## Eksperimen
 
@@ -256,7 +256,7 @@ Ubah `Chat:SystemPrompt` di `appsettings.json`, misalnya tambahkan *"Always end 
 Jalankan API dengan konteks yang sengaja sangat kecil:
 
 ```powershell
-dotnet run --project src/PrivateAI.API -- --Chat:ContextWindowTokens=1100 --Chat:ReplyTokenReserve=1000
+dotnet run --project backend/src/PrivateAI.API -- --Chat:ContextWindowTokens=1100 --Chat:ReplyTokenReserve=1000
 ```
 
 Sisa ruang untuk riwayat hanya sekitar 100 token, dan system prompt saja sudah memakan sebagian besar. Kenalkan namamu, lalu tanya "Siapa nama saya?". AI **tidak tahu** (atau malah menebak asal), karena pesan perkenalan sudah terpangkas dan tidak ikut dikirim. Bandingkan `promptTokens`, yang tetap kecil. Inilah yang terjadi pada percakapan sangat panjang dengan setelan normal.
@@ -293,4 +293,4 @@ Sisa ruang untuk riwayat hanya sekitar 100 token, dan system prompt saja sudah m
 | Swagger menampilkan semua event sekaligus | Normal, Swagger menunggu stream selesai. Pakai `curl -N` untuk live |
 | `/swagger` → 404 | Swagger hanya aktif di mode Development. `dotnet run` otomatis memakai Development (lihat `launchSettings.json`) |
 | API menolak start: `Connection string ... is missing` | Jalankan `scripts\set-api-secrets.ps1` (step 12) |
-| API menolak start: `DefaultModel ... must be one of AllowedModels` | Setting `Chat` di `appsettings.json` tidak konsisten. Perbaiki daftar modelnya |
+| API menolak start: `DefaultModel ... must be one of AllowedModels` | Setting `Chat` tidak konsisten. Sejak ADR-0017, daftar model ada di `appsettings.Development.json` (laptop) dan `appsettings.Production.json` (server), bukan di `appsettings.json`. Perbaiki daftar modelnya di sana |

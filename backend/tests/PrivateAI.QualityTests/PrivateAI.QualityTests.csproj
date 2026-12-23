@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests with the real models in Ollama: the Ollama adapters, and the quality measurements of answers,
+       retrieval and the answer source picker against fixed questions. Most are explicit and run by hand
+       before and after changing a prompt or a model (see each class). Not run in CI: it has no Ollama. -->
+
+  <PropertyGroup>
+    <!-- xUnit v3 test projects are standalone executables. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PrivateAI.API\PrivateAI.API.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.AI\PrivateAI.AI.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.RAG\PrivateAI.RAG.csproj" />
+    <ProjectReference Include="..\PrivateAI.TestSupport\PrivateAI.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+</Project>

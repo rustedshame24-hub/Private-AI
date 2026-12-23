@@ -1,9 +1,0 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
-  <!-- Use cases and the interfaces (ports) that outer layers implement. -->
-
-  <ItemGroup>
-    <ProjectReference Include="..\PrivateAI.Domain\PrivateAI.Domain.csproj" />
-  </ItemGroup>
-
-</Project>

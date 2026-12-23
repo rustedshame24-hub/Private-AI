@@ -27,6 +27,8 @@ export interface ChatMessage {
   sources: MessageSourceDto[] | null;
   /** HR lookups made for the reply (null: attendance not used). */
   toolCalls: ToolCallDto[] | null;
+  /** Where a reply's answer came from; null for questions, and for a reply until the API has said. */
+  answerSource: AnswerSource | null;
   state: MessageState;
 }
 
@@ -38,7 +40,7 @@ export interface ChatState {
   title: string | null;
   messages: ChatMessage[];
   phase: ChatPhase;
-  /** Where the reply being waited for gets its facts; null when no reply is on its way. */
+  /** Where the reply on its way gets its facts; null until the API says, and when no reply is on its way. */
   answerSource: AnswerSource | null;
   /** Last failure, shown to the user (see describeError). */
   error: unknown;
@@ -49,7 +51,7 @@ export type ChatAction =
   | { type: "loadStarted"; conversationId: string }
   | { type: "loaded"; conversation: ConversationDto }
   | { type: "loadFailed"; error: unknown }
-  | { type: "submitted"; text: string; key: string; source: AnswerSource }
+  | { type: "submitted"; text: string; key: string }
   | { type: "streamEvent"; event: ChatStreamEvent }
   | { type: "sendFailed"; error: unknown }
   | { type: "stopped" }
@@ -86,11 +88,21 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         phase: "waiting",
-        answerSource: action.source,
+        answerSource: null,
         error: null,
         messages: [
           ...state.messages,
-          { key: action.key, role: "user", content: action.text, model: null, stats: null, sources: null, toolCalls: null, state: "sending" },
+          {
+            key: action.key,
+            role: "user",
+            content: action.text,
+            model: null,
+            stats: null,
+            sources: null,
+            toolCalls: null,
+            answerSource: null,
+            state: "sending",
+          },
         ],
       };
     case "streamEvent":
@@ -124,9 +136,16 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
             stats: null,
             sources: null,
             toolCalls: null,
+            answerSource: state.answerSource,
             state: "streaming",
           },
         ],
+      };
+    case "source":
+      return {
+        ...state,
+        answerSource: event.source,
+        messages: updateStreaming(state.messages, (m) => ({ ...m, answerSource: event.source })),
       };
     case "sources":
       return { ...state, messages: updateStreaming(state.messages, (m) => ({ ...m, sources: event.sources })) };
@@ -166,6 +185,7 @@ function fromSaved(message: MessageDto): ChatMessage {
     stats: message.stats,
     sources: message.sources ?? null,
     toolCalls: message.toolCalls ?? null,
+    answerSource: message.answerSource ?? null,
     state: "saved",
   };
 }

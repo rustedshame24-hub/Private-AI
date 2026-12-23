@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared by PrivateAI.IntegrationTests and PrivateAI.QualityTests: the throwaway PostgreSQL and Qdrant
+       fixtures, the API running in memory, the SSE reader and the document upload calls.
+       A library, not a test project: it has no tests of its own. -->
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PrivateAI.API\PrivateAI.API.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.RAG\PrivateAI.RAG.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <!-- The parts of xUnit a fixture needs (IAsyncLifetime, Assert.Skip), without making this a test project. -->
+    <PackageReference Include="xunit.v3.assert" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
+  </ItemGroup>
+
+</Project>

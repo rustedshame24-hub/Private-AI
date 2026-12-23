@@ -56,7 +56,7 @@ Script ini tidak membaca `.env` dan tidak butuh password, karena hanya bicara de
 | Kondisi | Hasil |
 |---|---|
 | Semua jalan | 17/17 LULUS (empat kali) |
-| HR API tiruan dimatikan | **2 GAGAL**, exit code 1: "HR API gagal dipanggil. Jalankan: dotnet run --project mocks/MockHrApi". Data uji tetap terhapus |
+| HR API tiruan dimatikan | **2 GAGAL**, exit code 1: "HR API gagal dipanggil. Jalankan: dotnet run --project simulators/HrSimulator/src/HrSimulator". Data uji tetap terhapus |
 | HR API mati, dengan `-SkipAttendance` | 14/14 LULUS |
 
 > **Temuan saat menulis script.** Versi pertama pemeriksaan 14 hanya mengecek "0 catatan + jawaban bilang tidak ada". Kalau HR API mati, kondisi itu juga terpenuhi (0 catatan, "data tidak tersedia"), jadi pemeriksaannya LULUS padahal HR tidak pernah ditanya. Sekarang panggilan HR harus berhasil dulu. Ini contoh kenapa test juga perlu dibuktikan bisa gagal.
@@ -114,11 +114,11 @@ Docker (Ollama, PostgreSQL, Qdrant) harus menyala. Lalu tiga terminal, seperti d
 ```powershell
 # Terminal 1
 cd D:\Development\Private-AI
-dotnet run --project mocks/MockHrApi
+dotnet run --project simulators/HrSimulator/src/HrSimulator
 
 # Terminal 2
 cd D:\Development\Private-AI
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 
 # Terminal 3
 cd D:\Development\Private-AI\frontend\private-ai-web
@@ -162,12 +162,12 @@ cd frontend\private-ai-web; npm test; npm run typecheck; npm run lint; npm run b
 
 ### Eksperimen 1: ambang relevansi terlalu tinggi
 
-1. Di `src/PrivateAI.API/appsettings.json`, ubah `Knowledge:MinRelevanceScore` menjadi `0.8`, lalu restart API.
+1. Di `backend/src/PrivateAI.API/appsettings.json`, ubah `Knowledge:MinRelevanceScore` menjadi `0.8`, lalu restart API.
 2. Jalankan script. Pemeriksaan mana yang gagal, dan kenapa? (Petunjuk: skor hasil teratas di run di atas sekitar 0,68.)
 
 ### Eksperimen 2: model tanpa aturan "tidak ditemukan"
 
-1. Di `src/PrivateAI.Application/Chat/KnowledgeContext.cs`, hapus kalimat "If it is a question, tell the user … not found in the documents …" dari `NothingFound`, lalu restart API.
+1. Di `backend/src/PrivateAI.Application/Chat/KnowledgeContext.cs`, hapus kalimat "If it is a question, tell the user … not found in the documents …" dari `NothingFound`, lalu restart API.
 2. Jalankan script beberapa kali. Apakah pemeriksaan 10 mulai gagal? Apa yang dijawab model tentang kapal selam?
 
 ### Eksperimen 3: deteksi kembar

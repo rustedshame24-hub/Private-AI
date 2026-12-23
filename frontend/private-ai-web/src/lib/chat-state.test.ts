@@ -24,7 +24,11 @@ function run(...actions: ChatAction[]): ChatState {
   return actions.reduce(chatReducer, initialChatState);
 }
 
-const submitted: ChatAction = { type: "submitted", text: "Halo", key: "tmp-1", source: "chat" };
+const submitted: ChatAction = { type: "submitted", text: "Halo", key: "tmp-1" };
+
+function chosen(source: "chat" | "documents" | "attendance" | "employees"): ChatAction {
+  return { type: "streamEvent", event: { type: "source", source, chosenBy: "picker" } };
+}
 
 describe("chatReducer while sending", () => {
   it("shows the question right away and waits for the model", () => {
@@ -32,7 +36,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "waiting");
     assert.deepEqual(state.messages, [
-      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, state: "sending" },
+      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, state: "sending" },
     ]);
   });
 
@@ -49,7 +53,7 @@ describe("chatReducer while sending", () => {
     assert.equal(state.conversationId, "c1");
     assert.equal(state.title, "Halo");
     assert.deepEqual(state.messages[0], {
-      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, state: "saved",
+      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, state: "saved",
     });
     assert.equal(state.messages[1].role, "assistant");
     assert.equal(state.messages[1].content, "");
@@ -78,7 +82,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "idle");
     assert.deepEqual(state.messages[1], {
-      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, state: "saved",
+      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, answerSource: null, state: "saved",
     });
   });
 });
@@ -88,10 +92,17 @@ describe("chatReducer with documents or attendance", () => {
   const budi = { name: "cari_absensi", arguments: { karyawan: "K-001", dari: "2026-12-02" }, succeeded: true, recordCount: 1 };
   const siti = { name: "ringkasan_absensi", arguments: { karyawan: "Siti", dari: "2026-12-01" }, succeeded: false, recordCount: 0 };
 
-  it("remembers which source the question asked for while it waits", () => {
-    const state = run({ ...submitted, source: "attendance" });
+  it("waits without an answer source until the API says which one the model chose", () => {
+    const state = run(submitted);
+
+    assert.equal(state.answerSource, null);
+  });
+
+  it("shows the answer source the API chose on the reply being written", () => {
+    const state = run(submitted, opened, chosen("attendance"));
 
     assert.equal(state.answerSource, "attendance");
+    assert.equal(state.messages[1].answerSource, "attendance");
   });
 
   it("attaches the passages found to the reply being written", () => {
@@ -111,15 +122,20 @@ describe("chatReducer with documents or attendance", () => {
     assert.deepEqual(state.messages[1].toolCalls, [budi, siti]);
   });
 
-  it("keeps the saved sources and lookups when the reply is done, and forgets the waiting source", () => {
+  it("keeps the saved sources, lookups and answer source when the reply is done, and forgets the waiting source", () => {
     const state = run(
-      { ...submitted, source: "attendance" },
+      submitted,
       opened,
-      { type: "streamEvent", event: { type: "done", message: { ...savedReply, sources: [source], toolCalls: [budi] } } },
+      chosen("attendance"),
+      {
+        type: "streamEvent",
+        event: { type: "done", message: { ...savedReply, sources: [source], toolCalls: [budi], answerSource: "attendance" } },
+      },
     );
 
     assert.deepEqual(state.messages[1].sources, [source]);
     assert.deepEqual(state.messages[1].toolCalls, [budi]);
+    assert.equal(state.messages[1].answerSource, "attendance");
     assert.equal(state.answerSource, null);
   });
 

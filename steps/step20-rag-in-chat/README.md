@@ -198,20 +198,20 @@ Hasil di API asli (verifikasi langsung, dokumen dummy 40 chunk): chat **saat ind
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.Application/Chat/KnowledgeContext.cs` | Menyusun system prompt RAG + daftar sumber, dengan anggaran token |
-| `src/PrivateAI.Application/Chat/SendChatMessageHandler.cs` | + cari dokumen sebelum menyimpan, `useKnowledge` |
-| `src/PrivateAI.Application/Chat/PendingReply.cs` | + `Sources`, tanda "chat sibuk" |
-| `src/PrivateAI.Application/Chat/ChatActivity.cs` | Chat didahulukan daripada indexing |
-| `src/PrivateAI.Application/Chat/ChatRequest.cs`, `ChatOptions.cs`, `ChatContext.cs` | `ContextWindowTokens` → `num_ctx` |
-| `src/PrivateAI.Application/Knowledge/ProcessDocumentHandler.cs`, `KnowledgeOptions.cs` | Tunggu chat sebelum setiap batch, `MaxChatPause`, batch 4 |
-| `src/PrivateAI.AI/Ollama/OllamaChatModel.cs`, `OllamaContracts.cs` | `options.num_ctx` |
-| `src/PrivateAI.Domain/Conversations/MessageSource.cs`, `Message.cs`, `Conversation.cs` | Sumber jawaban di domain |
-| `src/PrivateAI.Infrastructure/Persistence/Configurations/MessageConfiguration.cs`, `Migrations/*AddMessageSources*` | Kolom jsonb `sources` |
-| `src/PrivateAI.API/Contracts/*`, `Endpoints/ChatEndpoints.cs` | `useKnowledge`, event `sources`, `MessageResponse.Sources` |
-| `tests/PrivateAI.UnitTests/Application/ChatWithKnowledgeTests.cs`, `ChatActivityTests.cs`, `Domain/MessageSourceTests.cs` | Test unit baru |
-| `tests/PrivateAI.IntegrationTests/Api/ChatWithKnowledgeApiTests.cs`, `KnowledgeApiCalls.cs` | Test API end-to-end + helper upload bersama |
-| `tests/PrivateAI.IntegrationTests/Knowledge/RagAnswerQualityTests.cs` | Uji kualitas jawaban (explicit) |
-| `tests/PrivateAI.IntegrationTests/Knowledge/ModelSwapMeasurementTests.cs` | + kecepatan chat saat indexing (explicit) |
+| `backend/src/PrivateAI.Application/Chat/KnowledgeContext.cs` | Menyusun system prompt RAG + daftar sumber, dengan anggaran token |
+| `backend/src/PrivateAI.Application/Chat/SendChatMessageHandler.cs` | + cari dokumen sebelum menyimpan, `useKnowledge` |
+| `backend/src/PrivateAI.Application/Chat/PendingReply.cs` | + `Sources`, tanda "chat sibuk" |
+| `backend/src/PrivateAI.Application/Chat/ChatActivity.cs` | Chat didahulukan daripada indexing |
+| `backend/src/PrivateAI.Application/Chat/ChatRequest.cs`, `ChatOptions.cs`, `ChatContext.cs` | `ContextWindowTokens` → `num_ctx` |
+| `backend/src/PrivateAI.Application/Knowledge/ProcessDocumentHandler.cs`, `KnowledgeOptions.cs` | Tunggu chat sebelum setiap batch, `MaxChatPause`, batch 4 |
+| `backend/src/PrivateAI.AI/Ollama/OllamaChatModel.cs`, `OllamaContracts.cs` | `options.num_ctx` |
+| `backend/src/PrivateAI.Domain/Conversations/MessageSource.cs`, `Message.cs`, `Conversation.cs` | Sumber jawaban di domain |
+| `backend/src/PrivateAI.Infrastructure/Persistence/Configurations/MessageConfiguration.cs`, `Migrations/*AddMessageSources*` | Kolom jsonb `sources` |
+| `backend/src/PrivateAI.API/Contracts/*`, `Endpoints/ChatEndpoints.cs` | `useKnowledge`, event `sources`, `MessageResponse.Sources` |
+| `backend/tests/PrivateAI.UnitTests/Application/ChatWithKnowledgeTests.cs`, `ChatActivityTests.cs`, `Domain/MessageSourceTests.cs` | Test unit baru |
+| `backend/tests/PrivateAI.IntegrationTests/Api/ChatWithKnowledgeApiTests.cs`, `backend/tests/PrivateAI.TestSupport/KnowledgeApiCalls.cs` | Test API end-to-end + helper upload bersama |
+| `backend/tests/PrivateAI.QualityTests/Knowledge/RagAnswerQualityTests.cs` | Uji kualitas jawaban (explicit) |
+| `backend/tests/PrivateAI.QualityTests/Knowledge/ModelSwapMeasurementTests.cs` | + kecepatan chat saat indexing (explicit) |
 
 ## Hands-on
 
@@ -222,7 +222,7 @@ Hasil di API asli (verifikasi langsung, dokumen dummy 40 chunk): chat **saat ind
 ```powershell
 cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 ```
 
 Di terminal lain, buat `sop.md` berisi beberapa paragraf SOP karangan Anda (misalnya aturan cuti dan lembur), lalu:
@@ -260,17 +260,17 @@ Upload dokumen yang panjang (puluhan halaman dummy), lalu langsung chat. Banding
 ```powershell
 cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
-dotnet test --project tests/PrivateAI.UnitTests --filter-class "*ChatWithKnowledgeTests"
-dotnet test --project tests/PrivateAI.IntegrationTests --filter-class "*ChatWithKnowledgeApiTests"
-dotnet run --project src/PrivateAI.API
+dotnet test --project backend/tests/PrivateAI.UnitTests --filter-class "*ChatWithKnowledgeTests"
+dotnet test --project backend/tests/PrivateAI.IntegrationTests --filter-class "*ChatWithKnowledgeApiTests"
+dotnet run --project backend/src/PrivateAI.API
 ```
 
 Uji kualitas dan pengukuran (lambat, memuat model 8B):
 
 ```powershell
-dotnet build tests/PrivateAI.IntegrationTests
-tests\PrivateAI.IntegrationTests\bin\Debug\net10.0\PrivateAI.IntegrationTests.exe -class "PrivateAI.IntegrationTests.Knowledge.RagAnswerQualityTests" -explicit only -showLiveOutput
-tests\PrivateAI.IntegrationTests\bin\Debug\net10.0\PrivateAI.IntegrationTests.exe -method "PrivateAI.IntegrationTests.Knowledge.ModelSwapMeasurementTests.Chat_speed_while_a_document_is_indexed_on_the_cpu" -explicit only -showLiveOutput
+dotnet build backend/tests/PrivateAI.QualityTests
+backend\tests\PrivateAI.QualityTests\bin\Debug\net10.0\PrivateAI.QualityTests.exe -class "PrivateAI.QualityTests.Knowledge.RagAnswerQualityTests" -explicit only -showLiveOutput
+backend\tests\PrivateAI.QualityTests\bin\Debug\net10.0\PrivateAI.QualityTests.exe -method "PrivateAI.QualityTests.Knowledge.ModelSwapMeasurementTests.Chat_speed_while_a_document_is_indexed_on_the_cpu" -explicit only -showLiveOutput
 ```
 
 > `dotnet test` menyembunyikan output test yang **lulus**, jadi laporan pengukuran tidak terlihat. Runner xUnit di dalam file `.exe` test menampilkannya dengan `-showLiveOutput`.
@@ -295,7 +295,7 @@ tests\PrivateAI.IntegrationTests\bin\Debug\net10.0\PrivateAI.IntegrationTests.ex
 
 1. Di `ProcessDocumentHandler.cs`, ganti baris `await chatActivity.WaitUntilIdleAsync(options.MaxChatPause, cancellationToken);` dengan `_ = chatActivity;`. Kalau barisnya sekadar dijadikan komentar, build gagal: CS9113, parameter tidak dipakai.
 2. Ulangi Hands-on 5 dan bandingkan `tokensPerSecond`.
-3. Jalankan `dotnet test --project tests/PrivateAI.UnitTests --filter-class "*ProcessDocumentHandlerTests"`: 3 test gagal.
+3. Jalankan `dotnet test --project backend/tests/PrivateAI.UnitTests --filter-class "*ProcessDocumentHandlerTests"`: 3 test gagal.
 
 ### Eksperimen 4: `num_ctx` terlalu kecil
 

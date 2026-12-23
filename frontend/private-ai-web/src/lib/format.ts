@@ -63,13 +63,15 @@ export function describeSource(source: Pick<MessageSourceDto, "fileName" | "page
   return source.pageNumber === null ? source.fileName : `${source.fileName}, hlm. ${source.pageNumber}`;
 }
 
+// cari_absensi, ringkasan_absensi and grafik_absensi are earlier tools, still shown for replies saved with them.
 const toolLabels: Record<string, string> = {
+  data_absensi: "Absensi harian",
   cari_absensi: "Absensi harian",
   ringkasan_absensi: "Ringkasan absensi",
   grafik_absensi: "Grafik absensi",
 };
 
-// Values the model writes when it means "not given"; the API ignores them too (AttendanceArguments.cs).
+// Values the model writes when it means "not given"; the API ignores them too (QueryText.cs).
 const emptyValues = new Set([
   "",
   "-",
@@ -84,14 +86,17 @@ const emptyValues = new Set([
   "employee",
   "semua karyawan",
   "semua departemen",
+  "semua kota",
+  "semua pendidikan",
 ]);
 
-// Lists what can be asked (AttendanceToolbox.HelpToolName); it reads no HR data, so it is not shown as a lookup.
-const HelpTool = "bantuan_absensi";
+// List what can be asked (AttendanceToolbox.HelpToolName, EmployeeToolbox.HelpToolName); they read no HR data, so
+// they are not shown as lookups.
+const HelpTools = new Set(["bantuan_absensi", "bantuan_karyawan"]);
 
 /** The tool calls that read the HR system, in order: what the "Data dari sistem HR" list shows. */
 export function hrLookups(toolCalls: ToolCallDto[]): ToolCallDto[] {
-  return toolCalls.filter((call) => call.name !== HelpTool);
+  return toolCalls.filter((call) => !HelpTools.has(call.name));
 }
 
 /**
@@ -106,14 +111,74 @@ export function describeToolCall(call: ToolCallDto): string {
 
   const department = value("dept");
   const given = value("karyawan");
-  // The API ignores an employee that only repeats the department (AttendanceArguments.cs).
+  // The API ignores an employee that only repeats the department (QuerySpecReader.cs).
   const employee = given && department && given.toLowerCase() === department.toLowerCase() ? null : given;
-  const who = [employee, department && `dept. ${department}`].filter(Boolean).join(", ") || "semua karyawan";
+  // The other filters, in the order of the tools' parameters (AttendanceToolbox.cs, EmployeeToolbox.cs), as the model wrote them.
+  const otherFilters: [string, string][] = [
+    ["status", "status"],
+    ["terlambat", "terlambat"],
+    ["tanpa_absen_pulang", "tanpa absen pulang"],
+    ["hari", "hari"],
+    ["kota", "kota"],
+    ["pendidikan", "pendidikan"],
+    ["lulusan", "lulusan"],
+    ["alamat", "alamat"],
+    ["umur", "umur"],
+    ["masa_kerja", "masa kerja"],
+    ["tahun_lahir", "tahun lahir"],
+    ["tahun_masuk", "tahun masuk"],
+    ["ulang_tahun", "ulang tahun"],
+    ["ulang_tahun_kerja", "ulang tahun kerja"],
+    ["urut", "urut"],
+  ];
+  const top = value("teratas");
+  const named = [
+    employee,
+    department && `dept. ${department}`,
+    ...otherFilters.map(([key, label]) => {
+      const given = value(key);
+      return given && `${label} ${given}`;
+    }),
+    top && `${top} teratas`,
+  ]
+    .filter(Boolean)
+    .join(", ");
   const from = value("dari");
   const to = value("sampai");
   // One date alone means that single day, as in the API.
   const first = from ?? to;
   const when = first === null ? null : formatRange(first, to ?? first);
+
+  if (call.name === "jumlah_karyawan") {
+    // Counts per group: "Jumlah karyawan per umur", "Rata-rata umur karyawan per dept, kota Bekasi".
+    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ditemukan" : `${whole.format(call.recordCount)} orang`;
+    const measure = value("hitung");
+    const per = value("per");
+    const topic = measure && !/^jumlah$/i.test(measure) ? `${measure.charAt(0).toUpperCase()}${measure.slice(1)} karyawan` : "Jumlah karyawan";
+    return `${[`${topic}${per ? ` per ${per}` : ""}`, named].filter(Boolean).join(", ")}: ${found}`;
+  }
+  if (call.name === "jumlah_absensi") {
+    // Counts of days per group: "Jumlah absensi per status", "Persen hadir per dept, K-002"; the count is of days.
+    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada catatan" : `${whole.format(call.recordCount)} hari`;
+    const measure = value("hitung");
+    const per = value("per");
+    const topic = measure && !/^jumlah$/i.test(measure) ? `${measure.charAt(0).toUpperCase()}${measure.slice(1)}` : "Jumlah absensi";
+    return `${[`${topic}${per ? ` per ${per}` : ""}`, named, when].filter(Boolean).join(", ")}: ${found}`;
+  }
+  // masa_kerja_karyawan and ulang_tahun_karyawan are earlier tools, still shown for replies saved with them.
+  if (call.name === "data_karyawan" || call.name === "masa_kerja_karyawan") {
+    // Employees, not attendance: no dates, and the count is of employees, not records.
+    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ditemukan" : `${whole.format(call.recordCount)} orang`;
+    const topic = call.name === "data_karyawan" ? "Data" : "Masa kerja";
+    return `${named ? `${topic} karyawan ${named}` : `${topic} semua karyawan`}: ${found}`;
+  }
+  if (call.name === "ulang_tahun_karyawan") {
+    // Without dates the API looks at today; the count is of birthdays found.
+    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada" : `${whole.format(call.recordCount)} orang`;
+    return `Ulang tahun ${named ? `karyawan ${named}` : "semua karyawan"}, ${when ?? "hari ini"}: ${found}`;
+  }
+
+  const who = named || "semua karyawan";
   const result = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada catatan" : `${whole.format(call.recordCount)} catatan`;
 
   return `${toolLabels[call.name] ?? call.name} ${[who, when].filter(Boolean).join(", ")}: ${result}`;

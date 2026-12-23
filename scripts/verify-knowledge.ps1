@@ -13,7 +13,7 @@
       - the knowledge page of the UI opens;
       - everything the script created is deleted again, even when a check fails.
 
-    Needs the API running; the HR API dummy (mocks/MockHrApi) for the attendance checks;
+    Needs the API running; the HR API dummy (simulators/HrSimulator/src/HrSimulator) for the attendance checks;
     the UI for one check. Use only on a development machine: the test document is fictional.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\verify-knowledge.ps1
@@ -326,7 +326,7 @@ try {
             $state.AttendanceConversation = $reply.ConversationId
             if ($reply.ToolCalls.Count -eq 0) { throw "model tidak memanggil alat: $(Format-Snippet $reply.Reply 120)" }
             $failed = @($reply.ToolCalls | Where-Object { -not $_.succeeded })
-            if ($failed.Count -gt 0) { throw 'HR API gagal dipanggil. Jalankan: dotnet run --project mocks/MockHrApi' }
+            if ($failed.Count -gt 0) { throw 'HR API gagal dipanggil. Jalankan: dotnet run --project simulators/HrSimulator/src/HrSimulator' }
             $found = @($reply.ToolCalls | Where-Object { $_.recordCount -gt 0 })
             if ($found.Count -eq 0) { throw "tidak ada catatan: $(($reply.ToolCalls | ForEach-Object { Format-ToolCall $_ }) -join '; ')" }
             if ($reply.Reply -notmatch $AttendanceFact) { throw "jawaban tidak memuat jam masuk 08:25: $(Format-Snippet $reply.Reply 120)" }
@@ -346,7 +346,7 @@ try {
             $reply = Send-ChatMessage $NoEmployeeQuestion @{ useAttendance = $true }
             if ($reply.ToolCalls.Count -eq 0) { throw "model tidak memanggil alat: $(Format-Snippet $reply.Reply 120)" }
             # "Not available" after a failed call would also match the pattern; only an answered lookup proves it.
-            if (@($reply.ToolCalls | Where-Object { -not $_.succeeded }).Count -gt 0) { throw 'HR API gagal dipanggil. Jalankan: dotnet run --project mocks/MockHrApi' }
+            if (@($reply.ToolCalls | Where-Object { -not $_.succeeded }).Count -gt 0) { throw 'HR API gagal dipanggil. Jalankan: dotnet run --project simulators/HrSimulator/src/HrSimulator' }
             $withRecords = @($reply.ToolCalls | Where-Object { $_.recordCount -gt 0 })
             if ($withRecords.Count -gt 0) { throw "HR mengembalikan catatan: $(Format-ToolCall $withRecords[0])" }
             if ($reply.Reply -notmatch $NoRecordsPattern) { throw "tidak bilang datanya tidak ada: $(Format-Snippet $reply.Reply 120)" }

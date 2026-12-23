@@ -1,30 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { AnswerSources, defaultAnswerSource, requestFlags, waitingText } from "./answer-source.ts";
-import type { DocumentStatus, KnowledgeDocumentDto } from "./api-types.ts";
-
-function documentWith(status: DocumentStatus): KnowledgeDocumentDto {
-  return {
-    id: status,
-    fileName: `${status}.pdf`,
-    kind: "pdf",
-    sizeBytes: 1000,
-    status,
-    failureReason: null,
-    chunkCount: 1,
-    uploadedAt: "2026-12-18T02:00:00Z",
-    processedAt: null,
-  };
-}
+import { AnswerSources, ChoosingSourceText, answeredFrom, waitingText } from "./answer-source.ts";
 
 describe("answer source", () => {
-  it("offers plain chat, documents and attendance, in that order", () => {
+  it("describes plain chat, documents, attendance and employees, in that order", () => {
     assert.deepEqual(
       AnswerSources.map((source) => [source.value, source.label]),
       [
         ["chat", "Biasa"],
         ["documents", "Dokumen"],
         ["attendance", "Absensi"],
+        ["employees", "Karyawan"],
       ],
     );
   });
@@ -35,29 +21,34 @@ describe("answer source", () => {
 
     assert.equal(
       attendance.description,
-      "Model mengambil data absensi dari sistem HR. Bisa juga grafik: pie per status atau departemen, atau batang per karyawan, departemen, atau tanggal.",
+      "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, atau batang per karyawan, departemen, atau tanggal.",
     );
   });
 
-  it("turns each choice into exactly the request flag the API expects, never both", () => {
-    assert.deepEqual(requestFlags("chat"), {});
-    assert.deepEqual(requestFlags("documents"), { useKnowledge: true });
-    assert.deepEqual(requestFlags("attendance"), { useAttendance: true });
+  it("tells what employee data can be asked, apart from attendance", () => {
+    const employees = AnswerSources.find((source) => source.value === "employees")!;
+
+    assert.equal(
+      employees.description,
+      "Model mengambil data karyawan dari sistem HR (diperbarui sekali sehari): NIK, departemen, pendidikan, lulusan, kota, umur, masa kerja, alamat, ulang tahun. Bisa jumlah, persen, dan rata-rata per departemen, kota, pendidikan, umur, atau masa kerja, juga sebagai grafik pie atau batang.",
+    );
   });
 
-  it("starts on documents when at least one document is ready", () => {
-    assert.equal(defaultAnswerSource([documentWith("processing"), documentWith("ready")]), "documents");
+  it("labels a reply with where its answer came from", () => {
+    assert.equal(answeredFrom("chat"), "Dijawab dari: Biasa");
+    assert.equal(answeredFrom("documents"), "Dijawab dari: Dokumen");
+    assert.equal(answeredFrom("attendance"), "Dijawab dari: Absensi");
+    assert.equal(answeredFrom("employees"), "Dijawab dari: Karyawan");
   });
 
-  it("starts on plain chat when no document is ready, or the list is not known", () => {
-    assert.equal(defaultAnswerSource([documentWith("processing"), documentWith("failed")]), "chat");
-    assert.equal(defaultAnswerSource([]), "chat");
-    assert.equal(defaultAnswerSource(null), "chat");
+  it("says the answer source is being chosen before the API has said which", () => {
+    assert.match(ChoosingSourceText, /Memilih sumber jawaban/);
   });
 
   it("says what the reply is waiting for", () => {
     assert.match(waitingText("chat"), /Menunggu jawaban/);
     assert.match(waitingText("documents"), /dokumen/);
-    assert.match(waitingText("attendance"), /sistem HR/);
+    assert.match(waitingText("attendance"), /data absensi/);
+    assert.match(waitingText("employees"), /data karyawan/);
   });
 });

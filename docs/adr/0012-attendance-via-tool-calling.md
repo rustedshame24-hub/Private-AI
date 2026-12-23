@@ -1,11 +1,11 @@
 # ADR-0012: Data absensi lewat *tool calling*: model memilih alat, jawaban dari data di instruksi
 
-- **Status:** Diterima
+- **Status:** Diterima; nama dan isi alat diganti oleh [ADR-0019](0019-attendance-monthly-cache-and-query-engine.md) (2026-12-23)
 - **Tanggal:** 2026-12-18 (diputuskan di step 22)
 
 ## Konteks
 
-Pengguna ingin bertanya soal absensi lewat chat, misalnya "absensi nik K-001 tanggal 2 Desember" atau "siapa yang sakit minggu lalu". Datanya ada di **sistem HR internal**, yang punya API JSON di LAN. Datanya diambil langsung saat chat, tanpa salinan di database Private AI (step 21; HR API tiruan: `mocks/MockHrApi`).
+Pengguna ingin bertanya soal absensi lewat chat, misalnya "absensi nik K-001 tanggal 2 Desember" atau "siapa yang sakit minggu lalu". Datanya ada di **sistem HR internal**, yang punya API JSON di LAN. Datanya diambil langsung saat chat, tanpa salinan di database Private AI (step 21; HR API tiruan: `simulators/HrSimulator/src/HrSimulator`).
 
 Data ini terstruktur (baris per karyawan per hari), jadi pencarian makna ala RAG tidak cocok. Modelnya kecil (`llama3.1:8b`) dan berjalan di laptop 6 GB GPU. Data absensi adalah data pribadi, dan status "Sakit" termasuk data kesehatan.
 

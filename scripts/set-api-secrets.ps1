@@ -14,7 +14,7 @@
 param()
 . "$PSScriptRoot\_common.ps1"
 
-$ApiProject = Join-Path $RepoRoot 'src\PrivateAI.API'
+$ApiProject = Join-Path $RepoRoot 'backend\src\PrivateAI.API'
 $envValues  = Get-DotEnv
 
 foreach ($name in 'APP_DB_NAME', 'APP_DB_USER', 'APP_DB_PASSWORD', 'QDRANT_API_KEY') {
@@ -48,4 +48,4 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host "Connection string 'ChatDb' disimpan ke user-secrets API (database '$($envValues['APP_DB_NAME'])', user '$($envValues['APP_DB_USER'])')." -ForegroundColor Green
 Write-Host "API key Qdrant disimpan ke user-secrets API sebagai 'Qdrant:ApiKey'." -ForegroundColor Green
-Write-Host 'Password dan API key tidak ditampilkan. Cek daftar key (tanpa isi) dengan: dotnet user-secrets list --project src\PrivateAI.API | ForEach-Object { ($_ -split "=")[0] }'
+Write-Host 'Password dan API key tidak ditampilkan. Cek daftar key (tanpa isi) dengan: dotnet user-secrets list --project backend\src\PrivateAI.API | ForEach-Object { ($_ -split "=")[0] }'
