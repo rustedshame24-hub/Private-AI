@@ -322,14 +322,14 @@ Sekarang sumber jawaban ditulis tetap di enam tempat. Semuanya diubah sekali:
 
 | Tempat | Sekarang | Menjadi |
 |---|---|---|
-| Domain (`AnswerSource`) | Enum 4 nilai | Nilai dengan jenis: 4 sumber bawaan, atau connector dengan id-nya |
-| Database (`answer_source`) | Teks, maksimal 16 karakter, berisi nama enum (`Attendance`) | Sama untuk sumber bawaan; `connector:<id>` untuk connector. Kolom dilebarkan lewat satu migration |
+| Domain (`AnswerSource`) | Enum 4 nilai | Enum yang sama ditambah nilai `Connector`. Pesan juga menyimpan id connector-nya |
+| Database | Kolom `answer_source` berisi nama enum (`Attendance`) | Kolom itu tidak berubah; untuk connector isinya `Connector`. Id connector disimpan di kolom baru `answer_connector`, lewat satu migration |
 | Pemilih sumber | 4 pilihan dan aturannya ditulis di kode | Satu pilihan tambahan per connector. Namanya `id`, penjelasannya `source.description`, contohnya `source.examples` |
 | API (`source`) | `auto`, `chat`, `documents`, `attendance`, `employees` | Ditambah id connector, misalnya `maintenance`. Id yang tidak dikenal ditolak 400 |
 | Obrolan biasa (`ChatCapabilities`) | Daftar kemampuan tetap | Ditambah satu baris per connector |
 | UI | Label dan teks tunggu ditulis di kode UI | Label dikirim API di event `source` dan di riwayat pesan. UI memakai label itu untuk sumber yang tidak dikenalnya |
 
-- **Kenapa satu nilai, bukan enum ditambah kolom kedua:** sumber dipakai berpasangan di banyak tempat (pemilih, penulisan ulang pertanyaan lanjutan, API). Dengan satu nilai, "sumber yang sama" tetap satu perbandingan.
+- **Kenapa enum ditambah kolom kedua, bukan satu nilai baru** (diputuskan 2026-12-24 setelah diukur di kode): mengganti enum dengan tipe lain memaksa 8 atribut test dan dua `switch` lama ditulis ulang, padahal tidak ada hubungannya dengan fitur ini. Dengan enum yang tetap, semua test lama jalan tanpa diubah. Akibatnya, di kode sumber dan id connector selalu dibawa berpasangan.
 - Pesan lama tidak berubah. Kalau sebuah connector dihapus dari konfigurasi, pesan lamanya tetap terbaca dan labelnya memakai id-nya.
 - Sumber bawaan tidak berubah perilakunya. Langkah ini harus lulus dengan semua test lama tanpa diubah maknanya.
 
