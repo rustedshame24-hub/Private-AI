@@ -1,0 +1,423 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using PrivateAI.Application.Knowledge;
+using PrivateAI.Domain.Conversations;
+using PrivateAI.Domain.Knowledge;
+using PrivateAI.IntegrationTests.Knowledge;
+using PrivateAI.IntegrationTests.Persistence;
+using PrivateAI.TestSupport;
+using static PrivateAI.TestSupport.KnowledgeApiCalls;
+
+namespace PrivateAI.IntegrationTests.Api;
+
+/// <summary>
+/// The knowledge endpoints end to end: the real API, PostgreSQL and Qdrant (throwaway containers) and the
+/// real background worker. Only the embedding model is replaced, by <see cref="KeywordEmbedder"/>.
+/// </summary>
+[Collection(PostgresCollectionDefinition.Name)]
+public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qdrant) : IClassFixture<QdrantFixture>, IAsyncLifetime
+{
+    private const string SearchPath = "/api/knowledge/search";
+    private const string ChatUi = "http://localhost:3000";
+
+    private static readonly GenerationStats Stats =
+        new(promptTokens: 1, completionTokens: 1, duration: TimeSpan.FromSeconds(1));
+
+    /// <summary>This test's own database, so documents other tests left processing never reach its list or search.</summary>
+    private string? _database;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private string Database =>
+        _database ?? throw new InvalidOperationException("PostgreSQL is not available; call SkipUnlessServicesRun first.");
+
+    public async ValueTask InitializeAsync() => _database = await postgres.CreateIsolatedDatabaseAsync(Ct);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    // --- Upload and background processing ---
+
+    [Fact]
+    public async Task Uploaded_text_file_is_accepted_and_becomes_ready_in_the_background()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+
+        using var response = await UploadAsync(client, "kebijakan-cuti.txt", UniqueText("Karyawan tetap mendapat 12 hari cuti tahunan."));
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var accepted = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("kebijakan-cuti.txt", accepted.GetProperty("fileName").GetString());
+        Assert.Equal("text", accepted.GetProperty("kind").GetString());
+        Assert.Equal("processing", accepted.GetProperty("status").GetString());
+
+        var ready = await WaitForStatusAsync(client, accepted.GetProperty("id").GetGuid(), "ready");
+        Assert.True(ready.GetProperty("chunkCount").GetInt32() >= 1);
+        Assert.Equal(JsonValueKind.String, ready.GetProperty("processedAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task Document_that_cannot_be_indexed_ends_as_failed_with_the_reason()
+    {
+        SkipUnlessServicesRun();
+        var ollamaDown = new EmbeddingModelException(EmbeddingModelError.Unavailable, "Ollama is not reachable. Is the container running?");
+        await using var api = CreateApi(embedder: KeywordEmbedder.Failing(ollamaDown));
+        using var client = api.CreateClient();
+
+        var id = await UploadReadyOrNotAsync(client, "gagal.md", UniqueText("# Lembur\n\nLembur maksimal 4 jam."));
+
+        var failed = await WaitForStatusAsync(client, id, "failed");
+        Assert.Equal("Ollama is not reachable. Is the container running?", failed.GetProperty("failureReason").GetString());
+    }
+
+    [Fact]
+    public async Task Document_left_processing_is_resumed_when_the_api_starts()
+    {
+        SkipUnlessServicesRun();
+        // As if the API stopped in the middle of processing: the document is stored but still processing.
+        var document = KnowledgeDocument.Upload(
+            "tertunda.txt", DocumentKind.PlainText, 64, HashOf(Guid.NewGuid().ToString()),
+            [new DocumentSection(null, "Prosedur kebakaran: keluar lewat jalur evakuasi.")], DateTimeOffset.UtcNow);
+        await AddDocumentAsync(document);
+
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+
+        await WaitForStatusAsync(client, document.Id, "ready");
+    }
+
+    // --- Upload validation ---
+
+    [Fact]
+    public async Task Unsupported_file_type_returns_400()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+
+        using var response = await UploadAsync(client, "program.exe", UniqueText("MZ"));
+
+        await AssertValidationErrorAsync(response, "file", "not supported");
+    }
+
+    [Fact]
+    public async Task Upload_without_a_file_field_returns_400()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        using var form = new MultipartFormDataContent { { new StringContent("halo"), "catatan" } };
+
+        using var response = await client.PostAsync(DocumentsPath, form, Ct);
+
+        await AssertValidationErrorAsync(response, "file", "one file");
+    }
+
+    [Fact]
+    public async Task Upload_with_two_files_returns_400()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        using var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(UniqueText("satu")), "file", "satu.txt" },
+            { new ByteArrayContent(UniqueText("dua")), "file", "dua.txt" },
+        };
+
+        using var response = await client.PostAsync(DocumentsPath, form, Ct);
+
+        await AssertValidationErrorAsync(response, "file", "one file");
+    }
+
+    [Fact]
+    public async Task Upload_that_is_not_a_form_returns_415()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(DocumentsPath, new { file = "kebijakan.txt" }, Ct);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Broken_multipart_body_returns_400()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        using var content = new StringContent("--batas\r\nbukan form yang selesai");
+        content.Headers.ContentType = new("multipart/form-data") { Parameters = { new("boundary", "batas") } };
+
+        using var response = await client.PostAsync(DocumentsPath, content, Ct);
+
+        await AssertValidationErrorAsync(response, "file", "multipart");
+    }
+
+    [Fact]
+    public async Task Damaged_pdf_returns_422_with_the_reason()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+
+        using var response = await UploadAsync(client, "rusak.pdf", UniqueText("bukan pdf"));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("UnreadableDocument", problem.GetProperty("code").GetString());
+        Assert.Contains("PDF", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Same_file_twice_returns_409_with_the_existing_document()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        var content = UniqueText("Lembur harus disetujui supervisor.");
+        var first = await UploadReadyOrNotAsync(client, "lembur.txt", content);
+
+        using var second = await UploadAsync(client, "lembur-salinan.txt", content);
+
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        var problem = await second.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("DuplicateDocument", problem.GetProperty("code").GetString());
+        Assert.Equal(first, problem.GetProperty("documentId").GetGuid());
+        Assert.Equal("lembur.txt", problem.GetProperty("fileName").GetString());
+    }
+
+    // --- Cross-site request protection ---
+
+    [Fact]
+    public async Task Upload_from_another_website_is_refused_before_anything_is_stored()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        var fileName = $"titipan-{Guid.NewGuid():N}.txt";
+
+        using var response = await UploadAsync(client, fileName, UniqueText("Dokumen titipan penyerang."), origin: "http://evil.example");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("OriginNotAllowed", problem.GetProperty("code").GetString());
+        var list = await client.GetFromJsonAsync<JsonElement>($"{DocumentsPath}?limit=200", Ct);
+        Assert.DoesNotContain(list.EnumerateArray(), document => document.GetProperty("fileName").GetString() == fileName);
+    }
+
+    [Theory]
+    [InlineData(ChatUi)]
+    [InlineData("http://localhost")] // the API's own pages, e.g. Swagger UI
+    public async Task Upload_from_the_chat_ui_or_the_api_itself_is_accepted(string origin)
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+
+        using var response = await UploadAsync(client, "sandi.txt", UniqueText("Kata sandi diganti setiap 90 hari."), origin);
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+    }
+
+    // --- List ---
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(201)]
+    public async Task List_limit_outside_1_to_200_returns_400(int limit)
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+
+        using var response = await client.GetAsync($"{DocumentsPath}?limit={limit}", Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // --- Search ---
+
+    [Fact]
+    public async Task Search_finds_the_passage_of_a_ready_document_with_its_source()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        var id = await UploadReadyOrNotAsync(client, "sop-mold.md", UniqueText("# Ganti mold\n\nMatikan heater sebelum mengganti mold."));
+        await WaitForStatusAsync(client, id, "ready");
+
+        var results = await SearchAsync(client, "Bagaimana cara ganti mold?");
+
+        var hit = Assert.Single(results.EnumerateArray());
+        Assert.Equal(id, hit.GetProperty("documentId").GetGuid());
+        Assert.Equal("sop-mold.md", hit.GetProperty("fileName").GetString());
+        Assert.Contains("Matikan heater", hit.GetProperty("text").GetString(), StringComparison.Ordinal);
+        Assert.True(hit.GetProperty("score").GetDouble() > 0.9);
+    }
+
+    [Fact]
+    public async Task Search_without_a_relevant_document_returns_no_results()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        var id = await UploadReadyOrNotAsync(client, "cuti.txt", UniqueText("Cuti tahunan 12 hari."));
+        await WaitForStatusAsync(client, id, "ready");
+
+        var results = await SearchAsync(client, "Siapa juara Piala Dunia 2022?");
+
+        Assert.Empty(results.EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Search_with_an_empty_query_returns_400()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(SearchPath, new { query = "  " }, Ct);
+
+        await AssertValidationErrorAsync(response, "query", "empty");
+    }
+
+    [Theory]
+    [InlineData(EmbeddingModelError.Unavailable, HttpStatusCode.ServiceUnavailable, "EmbeddingUnavailable")]
+    [InlineData(EmbeddingModelError.ModelNotFound, HttpStatusCode.ServiceUnavailable, "EmbeddingModelNotFound")]
+    [InlineData(EmbeddingModelError.Failed, HttpStatusCode.BadGateway, "EmbeddingFailed")]
+    public async Task Search_when_the_embedding_model_fails_returns_an_error_the_ui_can_act_on(
+        EmbeddingModelError error, HttpStatusCode expectedStatus, string expectedCode)
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi(embedder: KeywordEmbedder.Failing(new EmbeddingModelException(error, "Ollama said no.")));
+        using var client = api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(SearchPath, new { query = "cuti" }, Ct);
+
+        Assert.Equal(expectedStatus, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(expectedCode, problem.GetProperty("code").GetString());
+        Assert.Equal("Ollama said no.", problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Malformed_json_is_a_400_even_when_the_api_throws_on_bad_requests()
+    {
+        SkipUnlessServicesRun();
+        // Development turns binding failures into exceptions; they must still answer 400, not 500.
+        await using var api = CreateApi(configureServices: services =>
+            services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true));
+        using var client = api.CreateClient();
+        using var body = new StringContent("{ bukan json", Encoding.UTF8, "application/json");
+
+        using var response = await client.PostAsync(SearchPath, body, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // --- Delete ---
+
+    [Fact]
+    public async Task Deleted_document_disappears_from_the_list_and_from_search()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        var id = await UploadReadyOrNotAsync(client, "kebakaran.txt", UniqueText("Saat kebakaran, gunakan tangga darurat."));
+        await WaitForStatusAsync(client, id, "ready");
+
+        using var deleted = await client.DeleteAsync($"{DocumentsPath}/{id}", Ct);
+        using var deletedAgain = await client.DeleteAsync($"{DocumentsPath}/{id}", Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, deletedAgain.StatusCode);
+        var list = await client.GetFromJsonAsync<JsonElement>($"{DocumentsPath}?limit=200", Ct);
+        Assert.DoesNotContain(list.EnumerateArray(), document => document.GetProperty("id").GetGuid() == id);
+        Assert.DoesNotContain((await SearchAsync(client, "kebakaran")).EnumerateArray(), hit => hit.GetProperty("documentId").GetGuid() == id);
+    }
+
+    [Fact]
+    public async Task Delete_while_qdrant_is_down_returns_503_and_keeps_the_document()
+    {
+        SkipUnlessServicesRun();
+        var document = KnowledgeDocument.Upload(
+            "simpan.txt", DocumentKind.PlainText, 64, HashOf(Guid.NewGuid().ToString()),
+            [new DocumentSection(null, "Isi.")], DateTimeOffset.UtcNow);
+        document.MarkReady(1, DateTimeOffset.UtcNow);
+        await AddDocumentAsync(document);
+
+        await using var api = CreateApi(qdrantUrl: ApiTestHost.NoQdrantUrl);
+        using var client = api.CreateClient();
+
+        using var response = await client.DeleteAsync($"{DocumentsPath}/{document.Id}", Ct);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("KnowledgeIndexUnavailable", problem.GetProperty("code").GetString());
+        Assert.NotNull(await GetDocumentAsync(document.Id));
+    }
+
+    // --- Helpers ---
+
+    private void SkipUnlessServicesRun()
+    {
+        postgres.SkipIfUnavailable();
+        qdrant.SkipIfUnavailable();
+    }
+
+    /// <summary>Stores a document straight in this test's database, as if an earlier API run had saved it.</summary>
+    private async Task AddDocumentAsync(KnowledgeDocument document)
+    {
+        await using var services = PostgresFixture.BuildServices(Database);
+        await using var scope = services.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>();
+        repository.Add(document);
+        await repository.SaveChangesAsync(Ct);
+    }
+
+    private async Task<KnowledgeDocument?> GetDocumentAsync(Guid id)
+    {
+        await using var services = PostgresFixture.BuildServices(Database);
+        await using var scope = services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().GetAsync(id, Ct);
+    }
+
+    /// <summary>The API against the throwaway services, with a database and a Qdrant collection of this test's own.</summary>
+    private ApiTestHost CreateApi(
+        ITextEmbedder? embedder = null, string? qdrantUrl = null, Action<IServiceCollection>? configureServices = null) =>
+        new(
+            Database,
+            ScriptedChatModel.Replying(Stats, "x"),
+            qdrant.Settings($"api_{Guid.NewGuid():N}", KeywordEmbedder.Dimensions, url: qdrantUrl),
+            embedder,
+            configureServices);
+
+    /// <summary>Text that no other test uploads, so the duplicate check never trips by accident.</summary>
+    private static byte[] UniqueText(string text) => Encoding.UTF8.GetBytes($"{text}\n\nKode uji {Guid.NewGuid()}.");
+
+    private static string HashOf(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    private static async Task<JsonElement> SearchAsync(HttpClient client, string query)
+    {
+        using var response = await client.PostAsJsonAsync(SearchPath, new { query }, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("results");
+    }
+
+    private static async Task AssertValidationErrorAsync(HttpResponseMessage response, string field, string expected)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var error = Assert.Single(problem.GetProperty("errors").GetProperty(field).EnumerateArray()).GetString();
+        Assert.Contains(expected, error, StringComparison.OrdinalIgnoreCase);
+    }
+}

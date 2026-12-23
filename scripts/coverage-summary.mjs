@@ -13,9 +13,16 @@ import { join } from "node:path";
 const REPORT = join("bin", "Debug", "net10.0", "TestResults", "coverage.cobertura.xml");
 const GENERATED = /[\\/](obj|Migrations)[\\/]/;
 
-const reports = readdirSync("tests", { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => join("tests", entry.name, REPORT))
+// Every component keeps its test projects in its own tests/ folder (plan section 11.14).
+const subfolders = (folder) =>
+  existsSync(folder)
+    ? readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => join(folder, entry.name))
+    : [];
+const testFolders = ["backend/tests", ...subfolders("simulators").map((simulator) => join(simulator, "tests"))];
+
+const reports = testFolders
+  .flatMap(subfolders)
+  .map((project) => join(project, REPORT))
   .filter((path) => existsSync(path));
 
 if (reports.length === 0) {

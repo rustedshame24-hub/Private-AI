@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests against real services without a real model: a throwaway PostgreSQL and Qdrant started by
+       Testcontainers, and the whole API running in memory with a scripted chat model and a keyword embedder.
+       Safe for CI (needs Docker only). Each test skips itself when Docker is unavailable.
+       Tests that need Ollama are in PrivateAI.QualityTests. -->
+
+  <PropertyGroup>
+    <!-- xUnit v3 test projects are standalone executables. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PrivateAI.API\PrivateAI.API.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.RAG\PrivateAI.RAG.csproj" />
+    <ProjectReference Include="..\PrivateAI.TestSupport\PrivateAI.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+</Project>

@@ -5,29 +5,33 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.Domain", "src\PrivateAI.Domain\PrivateAI.Domain.csproj", "{0A4901CE-8890-46AA-810F-D9F031D47932}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.Domain", "backend\src\PrivateAI.Domain\PrivateAI.Domain.csproj", "{0A4901CE-8890-46AA-810F-D9F031D47932}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.Application", "src\PrivateAI.Application\PrivateAI.Application.csproj", "{B14D004C-C20C-4728-94DD-6AAAEBA6D1B3}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.Application", "backend\src\PrivateAI.Application\PrivateAI.Application.csproj", "{B14D004C-C20C-4728-94DD-6AAAEBA6D1B3}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.Infrastructure", "src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj", "{DB6FC51C-D434-4A97-9D69-9D4381C9B9A3}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.Infrastructure", "backend\src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj", "{DB6FC51C-D434-4A97-9D69-9D4381C9B9A3}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.AI", "src\PrivateAI.AI\PrivateAI.AI.csproj", "{58B3D1E0-39B8-4082-9D04-74F8305ABC7F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.AI", "backend\src\PrivateAI.AI\PrivateAI.AI.csproj", "{58B3D1E0-39B8-4082-9D04-74F8305ABC7F}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.API", "src\PrivateAI.API\PrivateAI.API.csproj", "{F3942D3F-9070-46D5-B94B-EE352EBA5D70}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.API", "backend\src\PrivateAI.API\PrivateAI.API.csproj", "{F3942D3F-9070-46D5-B94B-EE352EBA5D70}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.UnitTests", "tests\PrivateAI.UnitTests\PrivateAI.UnitTests.csproj", "{35207D3C-29A6-4C6D-8B36-929ED4D77FF8}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.UnitTests", "backend\tests\PrivateAI.UnitTests\PrivateAI.UnitTests.csproj", "{35207D3C-29A6-4C6D-8B36-929ED4D77FF8}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.IntegrationTests", "tests\PrivateAI.IntegrationTests\PrivateAI.IntegrationTests.csproj", "{159B8998-6AD9-4D94-83C7-E2EAD7D4BD63}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.IntegrationTests", "backend\tests\PrivateAI.IntegrationTests\PrivateAI.IntegrationTests.csproj", "{159B8998-6AD9-4D94-83C7-E2EAD7D4BD63}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.RAG", "src\PrivateAI.RAG\PrivateAI.RAG.csproj", "{19B14F4E-2946-4F5E-9036-B620AAEF31AB}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.RAG", "backend\src\PrivateAI.RAG\PrivateAI.RAG.csproj", "{19B14F4E-2946-4F5E-9036-B620AAEF31AB}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "mocks", "mocks", "{538F2A43-6114-6D32-FD9B-C27BFA77DD39}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "simulators", "simulators", "{538F2A43-6114-6D32-FD9B-C27BFA77DD39}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MockHrApi", "mocks\MockHrApi\MockHrApi.csproj", "{43C1C888-9E18-4801-9214-0597504E0C15}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HrSimulator", "simulators\HrSimulator\src\HrSimulator\HrSimulator.csproj", "{43C1C888-9E18-4801-9214-0597504E0C15}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MockHrApi.Tests", "tests\MockHrApi.Tests\MockHrApi.Tests.csproj", "{568B9618-944C-4035-B76E-FC9EA9D86D67}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HrSimulator.Tests", "simulators\HrSimulator\tests\HrSimulator.Tests\HrSimulator.Tests.csproj", "{568B9618-944C-4035-B76E-FC9EA9D86D67}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.QualityTests", "backend\tests\PrivateAI.QualityTests\PrivateAI.QualityTests.csproj", "{5A05CA29-E037-4A6C-A159-B35F56B84252}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.TestSupport", "backend\tests\PrivateAI.TestSupport\PrivateAI.TestSupport.csproj", "{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -159,6 +163,30 @@ Global
 		{568B9618-944C-4035-B76E-FC9EA9D86D67}.Release|x64.Build.0 = Release|Any CPU
 		{568B9618-944C-4035-B76E-FC9EA9D86D67}.Release|x86.ActiveCfg = Release|Any CPU
 		{568B9618-944C-4035-B76E-FC9EA9D86D67}.Release|x86.Build.0 = Release|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Debug|x64.Build.0 = Debug|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Debug|x86.Build.0 = Debug|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Release|x64.ActiveCfg = Release|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Release|x64.Build.0 = Release|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Release|x86.ActiveCfg = Release|Any CPU
+		{5A05CA29-E037-4A6C-A159-B35F56B84252}.Release|x86.Build.0 = Release|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Debug|x64.Build.0 = Debug|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Debug|x86.Build.0 = Debug|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Release|x64.ActiveCfg = Release|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Release|x64.Build.0 = Release|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Release|x86.ActiveCfg = Release|Any CPU
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -173,6 +201,8 @@ Global
 		{159B8998-6AD9-4D94-83C7-E2EAD7D4BD63} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{19B14F4E-2946-4F5E-9036-B620AAEF31AB} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{43C1C888-9E18-4801-9214-0597504E0C15} = {538F2A43-6114-6D32-FD9B-C27BFA77DD39}
-		{568B9618-944C-4035-B76E-FC9EA9D86D67} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{568B9618-944C-4035-B76E-FC9EA9D86D67} = {538F2A43-6114-6D32-FD9B-C27BFA77DD39}
+		{5A05CA29-E037-4A6C-A159-B35F56B84252} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{FCE64B4D-D714-4CE5-99F9-4D706B5711D4} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

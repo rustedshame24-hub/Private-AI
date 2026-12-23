@@ -22,11 +22,12 @@ indent_size = 2
 csharp_style_namespace_declarations = file_scoped:warning
 csharp_style_var_when_type_is_apparent = true:suggestion
 
-[src/**/Migrations/**.cs]
+[backend/src/**/Migrations/**.cs]
 # Written by `dotnet ef migrations add`; analyzers and style rules skip generated code.
 generated_code = true
 
-[tests/**.cs]
+# Every component keeps its tests in its own tests/ folder (backend/tests, simulators/*/tests).
+[**/tests/**.cs]
 # Test names use underscores for readability: Method_condition_expected_result.
 dotnet_diagnostic.CA1707.severity = none
 # Performance hint (use concrete types); irrelevant in tests and makes helpers awkward.

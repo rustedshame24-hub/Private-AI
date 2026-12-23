@@ -37,7 +37,7 @@ export function describeError(error: unknown): ErrorText {
 
   if (error.status === UnreachableStatus) {
     return {
-      title: "API tidak bisa dihubungi. Jalankan dulu: dotnet run --project src/PrivateAI.API",
+      title: "API tidak bisa dihubungi. Jalankan dulu: dotnet run --project backend/src/PrivateAI.API",
       detail: error.detail,
     };
   }

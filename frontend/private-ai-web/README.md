@@ -1,6 +1,6 @@
 # Private AI – UI chat (Next.js)
 
-Tampilan chat Private AI di browser. Halaman ini memanggil API .NET (`src/PrivateAI.API`) langsung dari browser, dan tidak menyimpan data sendiri.
+Tampilan chat Private AI di browser. Halaman ini memanggil API .NET (`backend/src/PrivateAI.API`) langsung dari browser, dan tidak menyimpan data sendiri.
 
 - `/`: chat, dengan pilihan sumber jawaban **Biasa / Dokumen / Absensi**, sumber dokumen `[n]` dan data HR di bawah jawaban.
 - `/pengetahuan`: unggah, pantau, dan hapus dokumen.

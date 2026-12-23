@@ -1,4 +1,4 @@
-// JSON shapes of the Private AI API (see src/PrivateAI.API/Contracts). Dates are ISO 8601 strings.
+// JSON shapes of the Private AI API (see backend/src/PrivateAI.API/Contracts). Dates are ISO 8601 strings.
 
 export type MessageRole = "user" | "assistant";
 
