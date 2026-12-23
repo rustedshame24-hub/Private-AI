@@ -90,6 +90,9 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
 
     private readonly IReadOnlyList<ConnectorSource> _connectors = connectors ?? [];
 
+    /// <summary>The names the model replies with for the built-in sources; a connector's id must not be one of them.</summary>
+    internal static IReadOnlyCollection<string> BuiltInLabels => Labels.Values;
+
     /// <summary>
     /// Asks the model for the answer source of <paramref name="message"/>. An unusable reply is not an error: the
     /// previous answer source is kept, or plain chat for a first message (<see cref="AnswerSourceChosenBy.Fallback"/>).

@@ -1,0 +1,195 @@
+using PrivateAI.Application.Connectors;
+
+namespace PrivateAI.UnitTests.Application.Connectors;
+
+/// <summary>A connector file is read strictly: a mistake stops the start with a message that says where.</summary>
+public sealed class ConnectorDefinitionReaderTests
+{
+    private const string FileName = "gudang.json";
+    private const string PinnedHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    private const string Complete = $$"""
+        {
+          // Comments are allowed: a connector file is written by hand.
+          "id": "gudang",
+          "type": "mcp",
+          "url": "http://localhost:5096/mcp",
+          "timeoutSeconds": 15,
+          "maxResultCharacters": 8000,
+          "source": {
+            "label": "Gudang",
+            "description": "Stock of goods in the warehouse.",
+            "examples": ["stok kardus tinggal berapa?", "barang masuk minggu ini"]
+          },
+          "instructions": "Items are named in Indonesian.",
+          "tools": {
+            "cek_stok": { "sha256": "{{PinnedHash}}" },
+            "ringkasan_stok": { "sha256": "{{PinnedHash}}", "chart": { "label": "group", "value": "count", "title": "Stok" } },
+            "barang_masuk": {}
+          },
+        }
+        """;
+
+    [Fact]
+    public void A_complete_file_is_read()
+    {
+        var definition = ConnectorDefinitionReader.Read(FileName, Complete);
+
+        Assert.Equal("gudang", definition.Id);
+        Assert.Equal("mcp", definition.Type);
+        Assert.Equal(new Uri("http://localhost:5096/mcp"), definition.Url);
+        Assert.Equal(TimeSpan.FromSeconds(15), definition.Timeout);
+        Assert.Equal(8000, definition.MaxResultCharacters);
+        Assert.Equal("Gudang", definition.Source.Label);
+        Assert.Equal("gudang", definition.Source.Id);
+        Assert.Equal("Stock of goods in the warehouse.", definition.Source.Description);
+        Assert.Equal(["stok kardus tinggal berapa?", "barang masuk minggu ini"], definition.Source.Examples);
+        Assert.Equal("Items are named in Indonesian.", definition.Instructions);
+    }
+
+    [Fact]
+    public void The_tools_are_read_with_their_fingerprint_and_chart()
+    {
+        var tools = ConnectorDefinitionReader.Read(FileName, Complete).Tools;
+
+        Assert.Equal(["barang_masuk", "cek_stok", "ringkasan_stok"], tools.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(new ConnectorToolSettings(PinnedHash, Chart: null), tools["cek_stok"]);
+        Assert.Equal(new ConnectorChartMapping("group", "count", "Stok"), tools["ringkasan_stok"].Chart);
+        Assert.Equal(new ConnectorToolSettings(Sha256: null, Chart: null), tools["barang_masuk"]);
+    }
+
+    [Fact]
+    public void Timeout_result_size_instructions_and_examples_have_defaults()
+    {
+        var definition = ConnectorDefinitionReader.Read(FileName, """
+            {
+              "id": "gudang", "type": "mcp", "url": "https://gudang.example/mcp",
+              "source": { "label": "Gudang", "description": "Stock." },
+              "tools": { "cek_stok": {} }
+            }
+            """);
+
+        Assert.Equal(TimeSpan.FromSeconds(10), definition.Timeout);
+        Assert.Equal(6000, definition.MaxResultCharacters);
+        Assert.Equal(string.Empty, definition.Instructions);
+        Assert.Empty(definition.Source.Examples);
+    }
+
+    [Fact]
+    public void A_misspelt_field_is_refused_with_the_file_and_the_field()
+    {
+        var error = Refused(Complete.Replace("\"instructions\"", "\"instructon\"", StringComparison.Ordinal));
+
+        Assert.Contains(FileName, error.Message, StringComparison.Ordinal);
+        Assert.Contains("instructon", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_file_that_is_not_json_is_refused_with_the_file()
+    {
+        Assert.Contains(FileName, Refused("{ \"id\": ").Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Gudang")]
+    [InlineData("g")]
+    [InlineData("gudang besar")]
+    [InlineData("1gudang")]
+    [InlineData("gudang-yang-namanya-panjang-sekali")]
+    public void An_id_must_be_a_short_lowercase_name(string id)
+    {
+        Assert.Contains("id", Refused(Complete.Replace("\"gudang\"", $"\"{id}\"", StringComparison.Ordinal)).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("auto")]
+    [InlineData("attendance")]
+    [InlineData("absensi")]
+    [InlineData("biasa")]
+    [InlineData("connector")]
+    public void An_id_must_not_be_the_name_of_a_built_in_source(string id)
+    {
+        var error = Refused(Complete.Replace("\"gudang\"", $"\"{id}\"", StringComparison.Ordinal));
+
+        Assert.Contains(id, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\"url\": \"http://localhost:5096/mcp\",", "url")]
+    [InlineData("\"label\": \"Gudang\",", "source.label")]
+    [InlineData("\"description\": \"Stock of goods in the warehouse.\",", "source.description")]
+    public void Required_values_must_be_there(string removed, string field)
+    {
+        var error = Refused(Complete.Replace(removed, string.Empty, StringComparison.Ordinal));
+
+        Assert.Contains(field, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_connector_without_tools_is_refused()
+    {
+        var error = Refused("""
+            { "id": "gudang", "type": "mcp", "url": "http://localhost:5096/mcp",
+              "source": { "label": "Gudang", "description": "Stock." }, "tools": {} }
+            """);
+
+        Assert.Contains("tools", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("ftp://localhost/mcp")]
+    [InlineData("file:///C:/mcp")]
+    [InlineData("localhost:5096/mcp")]
+    public void Only_http_addresses_are_accepted(string url)
+    {
+        Assert.Contains("url", Refused(Complete.Replace("http://localhost:5096/mcp", url, StringComparison.Ordinal)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_the_mcp_type_is_known()
+    {
+        var error = Refused(Complete.Replace("\"mcp\"", "\"rest\"", StringComparison.Ordinal));
+
+        Assert.Contains("'mcp'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\"timeoutSeconds\": 15", "\"timeoutSeconds\": 0", "timeoutSeconds")]
+    [InlineData("\"timeoutSeconds\": 15", "\"timeoutSeconds\": 600", "timeoutSeconds")]
+    [InlineData("\"maxResultCharacters\": 8000", "\"maxResultCharacters\": 10", "maxResultCharacters")]
+    public void Limits_must_be_sensible(string original, string replacement, string field)
+    {
+        Assert.Contains(field, Refused(Complete.Replace(original, replacement, StringComparison.Ordinal)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_fingerprint_is_64_lowercase_hexadecimal_characters()
+    {
+        var error = Refused(Complete.Replace($"\"cek_stok\": {{ \"sha256\": \"{PinnedHash}\" }}", "\"cek_stok\": { \"sha256\": \"ABC\" }", StringComparison.Ordinal));
+
+        Assert.Contains("cek_stok", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_chart_needs_its_label_and_value_columns()
+    {
+        var error = Refused(Complete.Replace("\"value\": \"count\", ", string.Empty, StringComparison.Ordinal));
+
+        Assert.Contains("ringkasan_stok", error.Message, StringComparison.Ordinal);
+        Assert.Contains("chart.value", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Every_problem_is_named_at_once()
+    {
+        var error = Refused(Complete
+            .Replace("\"mcp\"", "\"rest\"", StringComparison.Ordinal)
+            .Replace("\"label\": \"Gudang\",", string.Empty, StringComparison.Ordinal));
+
+        Assert.Contains("'mcp'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("source.label", error.Message, StringComparison.Ordinal);
+    }
+
+    private static ConnectorConfigurationException Refused(string json) =>
+        Assert.Throws<ConnectorConfigurationException>(() => ConnectorDefinitionReader.Read(FileName, json));
+}
