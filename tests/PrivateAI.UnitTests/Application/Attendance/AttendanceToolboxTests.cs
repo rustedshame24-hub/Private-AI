@@ -497,7 +497,9 @@ public sealed class AttendanceToolboxTests
         Assert.Contains("a pie chart of days per status (Hadir, Sakit, Cuti)", result.Content, StringComparison.Ordinal);
         // Measured: "A chart can also count one status only" was listed as "pie chart hari tidak hadir per karyawan".
         Assert.Contains("A pie per departemen and a bar chart can also count one status only", result.Content, StringComparison.Ordinal);
-        Assert.Contains("is asked with the answer source Karyawan", result.Content, StringComparison.Ordinal);
+        // The answer source dropdown is gone: the picker chooses Karyawan for a message about employees.
+        Assert.Contains("is asked in a separate message", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("answer source", result.Content, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -6,7 +6,8 @@ using PrivateAI.Application.Querying;
 namespace PrivateAI.Application.Attendance;
 
 /// <summary>
-/// The attendance tools offered to the model when the user picks the answer source "Absensi": the days that match
+/// The attendance tools offered to the model when the answer source is "Absensi" (named in the request or chosen by
+/// the answer source picker): the days that match
 /// (<see cref="DataToolName"/>), and counts, shares, averages and charts of them (<see cref="CountToolName"/>). Both take
 /// the same filters, written as the user wrote them, and a period (<c>dari</c>, <c>sampai</c>). <see cref="QuerySpecReader"/>
 /// reads the arguments with <see cref="AttendanceFields"/>, and <see cref="AttendanceService"/> answers every question
@@ -33,7 +34,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         - Charts, drawn by the application from the HR data: a pie chart of days per status (Hadir, Sakit, Cuti) or of days per departemen, or a bar chart per karyawan, per departemen, per tanggal, per hari, per minggu or per bulan, split per status. A pie per departemen and a bar chart can also count one status only: hadir, sakit, cuti or tidak hadir (Sakit and Cuti). Bars can also show late days, absences or the share present (persen hadir).
         - Questions need a date or a period, for example "pie chart status absensi bulan ini", "siapa yang paling sering terlambat bulan lalu" or "persen kehadiran per departemen Desember 2026".
         - Periods of 4 months or more (up to 24) are counted from the HR system's days per month, department and status only, without employees, late days or clock times.
-        - Employee data (NIK, department, education, city, birth date and birthdays, age, join date, length of service, address) is asked with the answer source Karyawan.
+        - Employee data (NIK, department, education, city, birth date and birthdays, age, join date, length of service, address) is asked in a separate message.
         """;
 
     // Said first when the HR system could not give today's data, or when the period goes past the last complete day;

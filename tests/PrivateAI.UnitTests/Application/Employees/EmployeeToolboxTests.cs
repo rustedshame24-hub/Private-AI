@@ -612,6 +612,16 @@ public sealed partial class EmployeeToolboxTests
         Assert.Equal(0, _hr.Fetches);
     }
 
+    [Fact]
+    public async Task The_help_tool_says_attendance_is_asked_in_a_separate_message()
+    {
+        // The answer source dropdown is gone: the picker chooses Absensi for a message about attendance.
+        var result = await RunAsync(EmployeeToolbox.HelpToolName);
+
+        Assert.Contains("Attendance (clock-in and clock-out times, Hadir, Sakit, Cuti) is asked in a separate message", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("answer source", result.Content, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("data_absensi")]
     [InlineData("ulang_tahun_karyawan")]
@@ -658,6 +668,17 @@ public sealed partial class EmployeeToolboxTests
         var instructions = Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), [result]);
 
         Assert.Contains("already drawn", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Attendance_asked_with_employees_is_to_be_asked_in_a_separate_message()
+    {
+        // Measured end to end after the dropdown was removed: "data karyawan K-002 dan absensinya" was answered with
+        // "Untuk absensi, absensi diminta dengan sumber Absensi", a choice the user no longer has.
+        var instructions = Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), []);
+
+        Assert.Contains("say that attendance can be asked in a separate message", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("answer source", instructions, StringComparison.Ordinal);
     }
 
     [Fact]

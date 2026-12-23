@@ -386,9 +386,15 @@ Hasil pemilih: **218/222 (98%)**, semua kriteria terpenuhi, rata-rata 632 ms.
 **Yang tersisa dan temuan lain:**
 
 1. **Masih salah sumber tanpa dokumen:** "Buatkan pie chart karyawan bulan Desember 2026 berdasarkan status absensi" dan "Siapa karyawan yang paling sering datang terlambat di bulan Desember 2026?" masih ke `karyawan`, hanya kalau belum ada satu pun dokumen siap. Sinyal pencarian (4c) tidak membantu di sini. Pilihannya: terima, atau model yang lebih besar.
-2. **Instruksi karyawan masih menyebut dropdown.** `EmployeeToolbox` (dua tempat) menyuruh model berkata absensi "ditanya dengan sumber Absensi". Pilihan itu sudah tidak ada di UI. Jawaban S15: "Untuk absensi, absensi diminta dengan sumber Absensi." Perlu diganti, misalnya "tanyakan absensinya dalam pesan terpisah", lalu skenario I7 diukur ulang.
+2. **Instruksi karyawan masih menyebut dropdown (sudah diperbaiki).** `EmployeeToolbox` (dua tempat) menyuruh model berkata absensi "ditanya dengan sumber Absensi". Pilihan itu sudah tidak ada di UI. Jawaban S15: "Untuk absensi, absensi diminta dengan sumber Absensi."
+   - Bantuan `AttendanceToolbox` punya kalimat serupa untuk Karyawan.
+   - Ketiganya kini berbunyi "is asked in a separate message", tanpa contoh, supaya model tidak menyalin NIK contoh.
+   - S1–S16 diulang dengan 0 cek gagal. Jawaban S15 kini: "Untuk absensinya, … harus diminta dalam pesan yang terpisah."
 3. **S14 ("ada pilihan chart apa aja?" tanpa konteks)** dijawab `biasa` dengan jenis chart karangan (Line Chart, Histogram). Keputusan 7 ("`biasa` menjawab dengan daftar sumber") belum dibangun, karena instruksi chat biasa belum tahu sumber yang ada.
-4. **S13 setelah absensi:** sumbernya benar, tetapi model memanggil `jumlah_absensi` tanpa tanggal, bukan `bantuan_absensi`. Ini mutu ronde jawaban, sejenis dengan kegagalan di test absensi sebelumnya.
+4. **S13 setelah absensi:** sumbernya benar, tetapi mutu ronde jawabannya naik-turun.
+   - Di satu putaran, model memanggil `jumlah_absensi` tanpa tanggal, bukan `bantuan_absensi`.
+   - Di putaran berikutnya, alat bantuan dipanggil, tetapi jawabannya diawali data absensi K-002 tanggal 19 Desember yang dikarang ("Jam Masuk 08:00:00, Hadir"), padahal alat bantuan tidak mengembalikan data.
+   - Ini sejenis dengan kegagalan di test absensi sebelumnya, bukan akibat pemilih.
 
 Cek gagal lain di tabel adalah mutu jawaban yang sudah ada sebelum pemilih: nama terlewat, grafik tak diminta, bulan tertukar pada pertanyaan lanjutan.
 
