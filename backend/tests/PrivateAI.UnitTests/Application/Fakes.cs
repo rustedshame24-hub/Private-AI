@@ -131,3 +131,38 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
         return Task.FromResult(new ChatToolResult(result, Succeeded: true, RecordCount: 1));
     }
 }
+
+/// <summary>A remote system with tools the test sets, which answers with <see cref="Result"/> or fails with <see cref="Failure"/>.</summary>
+internal sealed class FakeToolServer : IRemoteToolServer
+{
+    public List<RemoteTool> Tools { get; init; } = [];
+
+    public RemoteToolResult Result { get; set; } = new("{\"rows\":[]}", null, IsError: false);
+
+    /// <summary>Thrown by every call when set, as a system that cannot be reached would.</summary>
+    public Exception? Failure { get; set; }
+
+    public List<(string Name, IReadOnlyDictionary<string, object?> Arguments)> Calls { get; } = [];
+
+    public int ListCount { get; private set; }
+
+    public bool Disposed { get; private set; }
+
+    public Task<IReadOnlyList<RemoteTool>> ListToolsAsync(CancellationToken cancellationToken)
+    {
+        ListCount++;
+        return Failure is null ? Task.FromResult<IReadOnlyList<RemoteTool>>(Tools) : Task.FromException<IReadOnlyList<RemoteTool>>(Failure);
+    }
+
+    public Task<RemoteToolResult> CallAsync(string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
+    {
+        Calls.Add((name, arguments));
+        return Failure is null ? Task.FromResult(Result) : Task.FromException<RemoteToolResult>(Failure);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Disposed = true;
+        return ValueTask.CompletedTask;
+    }
+}
