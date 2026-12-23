@@ -53,7 +53,13 @@ export interface ToolCallDto {
  * Where a reply gets its facts: the model alone, the uploaded documents, or the HR system's attendance or employee
  * data. One per reply; the model chooses it unless the request names one.
  */
-export type AnswerSource = "chat" | "documents" | "attendance" | "employees";
+export type BuiltInAnswerSource = "chat" | "documents" | "attendance" | "employees";
+
+/**
+ * A built-in answer source, or the id of a system registered by a connector file on the server (such as
+ * "maintenance"). The UI cannot know connectors, so the API sends a label to show with them.
+ */
+export type AnswerSource = BuiltInAnswerSource | (string & {});
 
 /** How the reply's answer source was decided: by the model, by the request, or a fallback when the model's choice was unusable. */
 export type AnswerSourceChosenBy = "picker" | "request" | "fallback";
@@ -71,6 +77,8 @@ export interface MessageDto {
   toolCalls?: ToolCallDto[] | null;
   /** Where the reply's answer came from; null or absent for questions and replies saved before it was kept. */
   answerSource?: AnswerSource | null;
+  /** The name to show for a connector's answer source; null for the built-in sources, which the UI names itself. */
+  answerSourceLabel?: string | null;
 }
 
 export interface ConversationDto {
@@ -108,7 +116,7 @@ export interface SendMessageRequest {
  */
 export type ChatStreamEvent =
   | { type: "conversation"; conversationId: string; title: string; userMessageId: string; model: string }
-  | { type: "source"; source: AnswerSource; chosenBy: AnswerSourceChosenBy }
+  | { type: "source"; source: AnswerSource; chosenBy: AnswerSourceChosenBy; label: string | null }
   | { type: "sources"; sources: MessageSourceDto[] }
   | { type: "toolCall"; toolCall: ToolCallDto }
   | { type: "delta"; text: string }
