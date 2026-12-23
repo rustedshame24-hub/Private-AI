@@ -30,14 +30,22 @@ Detail teknis (nama file, aturan, hasil pengukuran) ada di [cara-kerja-ai-teknis
 
 ## 3. Empat sumber jawaban
 
-Sumber jawaban dipilih lewat dropdown **Sumber jawaban** di bawah kotak pesan. Hanya satu yang aktif sekaligus.
+Pengguna **tidak memilih** sumber jawaban. Sebelum menjawab, model lebih dulu memilih sumbernya dalam satu ronde singkat yang tidak ditampilkan (±0,7 detik). Sumber yang dipilih tampil di bawah jawaban sebagai **"Dijawab dari: …"**.
+
+Pemilih sumber membaca tiga hal:
+
+- pesan terakhir;
+- sumber jawaban sebelumnya, supaya pesan lanjutan seperti *"kalau bulan lalu?"* tetap ke sumber yang sama;
+- kalau ada dokumen yang siap: **potongan dokumen yang paling mirip** dengan pesan. Qdrant mencarinya lebih dulu, jadi dokumen dengan topik apa pun (notulen rapat, jadwal bus) tetap dikenali.
+
+Model hanya boleh menjawab satu kata: *biasa*, *dokumen*, *absensi*, atau *karyawan*. Dari 228 pertanyaan uji, 98% dipilih benar ([ADR-0020](adr/0020-answer-source-chosen-by-a-picker-round.md)).
 
 | | Biasa | Absensi | Karyawan | Dokumen |
 |---|---|---|---|---|
 | Isi jawaban | Pengetahuan model | Data absensi dari HR | Data karyawan dari HR | Dokumen yang diunggah |
-| Model dipanggil | 1× | 2× | 2× | 1× |
+| Model dipanggil | 2× (pemilih + jawaban) | 3× (pemilih, memilih menu, menjawab), +1 untuk pesan lanjutan | sama dengan Absensi | 2× (pemilih + jawaban) |
 | HR API | — | ✔ | ✔ | — |
-| Qdrant + bge-m3 | — | — | — | ✔ |
+| Qdrant + bge-m3 | sebelum pemilih, kalau ada dokumen siap | sebelum pemilih, kalau ada dokumen siap | sebelum pemilih, kalau ada dokumen siap | ✔ (hasil pencarian sebelum pemilih dipakai ulang) |
 | PostgreSQL | ✔ | ✔ | ✔ | ✔ |
 
 **Kenapa Absensi dan Karyawan dipisah?** Masing-masing punya daftar menu sendiri:
@@ -47,16 +55,18 @@ Sumber jawaban dipilih lewat dropdown **Sumber jawaban** di bawah kotak pesan. H
 
 Daftar yang pendek membuat model kecil lebih jarang salah pilih, dan pertanyaan absensi tidak tercampur dengan data karyawan.
 
-Akibatnya, satu pertanyaan tidak bisa meminta keduanya, misalnya *"data karyawan K-002 dan absensinya"*. Tanyakan dua kali: data karyawannya dengan Karyawan, absensinya dengan Absensi.
+Akibatnya, satu pertanyaan tidak bisa meminta keduanya, misalnya *"data karyawan K-002 dan absensinya"*. Tanyakan di dua pesan terpisah; jawabannya juga akan menyarankan begitu.
 
 ```mermaid
 flowchart TD
-    A["Pesan dikirim"] --> B{"Sumber jawaban?"}
+    A["Pesan dikirim"] --> S["Kalau ada dokumen siap: Qdrant mencari potongan yang paling mirip"]
+    S --> P["Model memilih sumber (ronde tidak ditampilkan)"]
+    P --> B{"Sumber jawaban?"}
     B -- "Biasa" --> C["Model menjawab dari pengetahuannya"]
     B -- "Absensi / Karyawan" --> D["Model memilih menu dari daftar sumber itu"]
     D --> E["Backend ambil data di HR API lalu menghitung"]
     E --> F["Model menulis jawaban dari angka"]
-    B -- "Dokumen" --> G["Qdrant mencari potongan dokumen yang mirip"]
+    B -- "Dokumen" --> G["Potongan dari pencarian tadi dipakai ulang"]
     G --> H["Model menjawab dari potongan itu + nomor rujukan"]
     C --> Z["Jawaban disimpan di PostgreSQL dan tampil di layar"]
     F --> Z
@@ -68,17 +78,18 @@ flowchart TD
 Contoh: *"buatkan contoh email izin sakit yang sopan"*
 
 1. Pesan dikirim ke backend, lalu disimpan di PostgreSQL.
-2. Backend mengirim pesan beserta riwayat percakapan ke model.
-3. Model menjawab dari pengetahuannya sendiri. Jawaban mengalir ke layar.
-4. Jawaban disimpan di PostgreSQL.
+2. Pemilih sumber memilih *biasa*.
+3. Backend mengirim pesan beserta riwayat percakapan ke model. Model juga diberi tahu apa lagi yang bisa ditanyakan (dokumen, absensi, karyawan) dan bahwa grafik hanya pie atau batang. Daftar itu hanya disebut kalau pengguna menanyakannya, misalnya *"kamu bisa bantu apa saja?"*.
+4. Model menjawab dari pengetahuannya sendiri. Jawaban mengalir ke layar.
+5. Jawaban disimpan di PostgreSQL.
 
-⚠️ Model **tidak tahu data perusahaan**. Untuk fakta perusahaan, pilih Absensi, Karyawan, atau Dokumen.
+⚠️ Model **tidak tahu data perusahaan**. Untuk fakta perusahaan, tanyakan datanya langsung, misalnya *"siapa yang cuti kemarin?"*; pemilih akan memilih absensi. Kalau label "Dijawab dari" tidak sesuai, tulis ulang pertanyaannya dengan lebih jelas.
 
 ### B. Tanya absensi
 
 Contoh: *"grafik absensi per departemen yang tidak hadir, bulan Des 2026"*
 
-1. Pesan dikirim ke backend, lalu disimpan di PostgreSQL.
+1. Pesan dikirim ke backend, lalu disimpan di PostgreSQL. Pemilih sumber memilih *absensi*.
 2. **Model ronde 1: memilih menu.**
    - Model diberi daftar menu (alat) beserta contoh pemakaiannya, tanpa data apa pun.
    - Model memilih menu *jumlah absensi* dengan isian: per departemen, status tidak hadir, jenis pie, 1–31 Desember 2026.
@@ -115,9 +126,9 @@ Contoh: *"berapa hari cuti tahunan menurut peraturan perusahaan?"*
 - bge-m3 membuat "sidik jari makna" untuk setiap potongan, dan Qdrant menyimpannya.
 
 **Saat bertanya:**
-1. bge-m3 membuat "sidik jari makna" untuk pertanyaan.
-2. Qdrant mencari 4 potongan dokumen yang paling mirip.
-3. Pertanyaan disimpan di PostgreSQL.
+1. Pertanyaan disimpan di PostgreSQL.
+2. bge-m3 membuat "sidik jari makna" untuk pertanyaan.
+3. Qdrant mencari 4 potongan dokumen yang paling mirip. Potongan teratas ditunjukkan ke pemilih sumber, yang lalu memilih *dokumen*. Pencarian ini tidak diulang.
 4. Model diberi potongan-potongan itu dengan nomor [1]–[4], dengan aturan "jawab hanya dari potongan ini".
 5. Model menjawab dengan rujukan, misalnya *"… 12 hari [1]"*. Kalau jawabannya tidak ada di dokumen, model bilang tidak ditemukan.
 6. Jawaban dan daftar rujukan disimpan di PostgreSQL.
@@ -156,11 +167,12 @@ Yang harus didefinisikan untuk kemampuan baru:
 
 ## 6. Kalau jawaban salah, cek ini
 
-Di bawah setiap jawaban Absensi atau Karyawan ada baris **"Data dari sistem HR"**. Baris itu menunjukkan menu yang dipilih model dan isiannya.
+Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dipilih. Jawaban Absensi atau Karyawan juga punya baris **"Data dari sistem HR"**, yang menunjukkan menu yang dipilih model dan isiannya.
 
 | Yang terlihat | Artinya | Perbaikan |
 |---|---|---|
-| Tidak ada baris "Data dari sistem HR" | Model tidak memilih menu apa pun | Belum ada menu yang cocok (lihat bagian 5), atau sumber jawaban yang dipilih salah (misalnya Absensi untuk pertanyaan karyawan) |
+| "Dijawab dari" salah (misalnya Karyawan untuk pertanyaan absensi) | Pemilih sumber salah memilih | Tulis ulang pertanyaannya lebih jelas. Kalau satu pola terus salah, tambah aturan atau contoh di pemilih, lalu ukur ulang dengan `AnswerSourcePickerQualityTests` |
+| Tidak ada baris "Data dari sistem HR" | Model tidak memilih menu apa pun | Belum ada menu yang cocok (lihat bagian 5) |
 | Menu atau isiannya salah (tanggal, departemen) | Model salah memahami pertanyaan | Tambah contoh kalimat, atau penjaga di kode |
 | Menu dan isian benar, tapi jawabannya salah | Model salah menulis jawaban | Perjelas data yang diberikan ke model |
 | "gagal diambil" | HR API mati atau error | Cek apakah HR API berjalan |
@@ -179,6 +191,8 @@ Di bawah setiap jawaban Absensi atau Karyawan ada baris **"Data dari sistem HR"*
 | Password database, key Qdrant | user-secrets (diisi dari `infrastructure/.env` oleh `scripts/set-api-secrets.ps1`). **Tidak masuk git** |
 | Ukuran ingatan model (context) | `infrastructure/.env` (`OLLAMA_CONTEXT_LENGTH`). Nilainya harus sama dengan `Chat:ContextWindowTokens` |
 | Contoh kalimat dan aturan untuk model | Kode: `src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` (Absensi) dan `src/PrivateAI.Application/Employees/EmployeeToolbox.cs` (Karyawan) |
+| Aturan dan contoh pemilih sumber | Kode: `src/PrivateAI.Application/Chat/AnswerSourcePicker.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
+| Batas kemiripan dokumen (untuk jawaban dan pemilih) | `src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
 | Data dummy HR | `mocks/MockHrApi/DummyHrData.cs` |
 
 ---

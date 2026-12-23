@@ -11,8 +11,13 @@ Ini versi **teknis** (nama file, aturan, dan hasil pengukuran). Versi ringkas de
 
 **Mau langsung melihat bagaimana chat biasa, absensi, dan dokumen diproses dari awal sampai akhir?** Baca [bagian 5](#5-ringkas-tiga-jenis-chat-dari-awal-sampai-akhir). Untuk letak semua setelan (termasuk temperature), lihat [bagian 12](#12-peta-konfigurasi-setelan-ada-di-mana).
 
-- **Berlaku untuk:** branch `model-qwen3-32b` (2026-12-23). Mencakup sumber jawaban **Karyawan** yang terpisah dari **Absensi**, data karyawan dan absensi yang diambil dari HR sekali sehari, **satu mesin query generik** untuk keduanya (alat `data_karyawan`/`jumlah_karyawan` dan `data_absensi`/`jumlah_absensi`), dan dukungan Qwen3.
-- **Keputusan arsitektur terkait:** [ADR-0012](adr/0012-attendance-via-tool-calling.md), [ADR-0014](adr/0014-rag-answers-with-numbered-sources.md), [ADR-0015](adr/0015-attendance-charts-counted-by-code.md), [ADR-0016](adr/0016-follow-up-questions-rewritten-before-tools.md), [ADR-0018](adr/0018-employee-data-daily-cache-and-query-engine.md), [ADR-0019](adr/0019-attendance-monthly-cache-and-query-engine.md).
+- **Berlaku untuk:** branch `model-qwen3-32b` (2026-12-24). Mencakup:
+  - **pemilih sumber otomatis** pengganti dropdown, termasuk potongan dokumen terdekat;
+  - sumber jawaban **Karyawan** yang terpisah dari **Absensi**;
+  - data karyawan dan absensi yang diambil dari HR sekali sehari;
+  - **satu mesin query generik** untuk keduanya (alat `data_karyawan`/`jumlah_karyawan` dan `data_absensi`/`jumlah_absensi`);
+  - dukungan Qwen3.
+- **Keputusan arsitektur terkait:** [ADR-0012](adr/0012-attendance-via-tool-calling.md), [ADR-0014](adr/0014-rag-answers-with-numbered-sources.md), [ADR-0015](adr/0015-attendance-charts-counted-by-code.md), [ADR-0016](adr/0016-follow-up-questions-rewritten-before-tools.md), [ADR-0018](adr/0018-employee-data-daily-cache-and-query-engine.md), [ADR-0019](adr/0019-attendance-monthly-cache-and-query-engine.md), [ADR-0020](adr/0020-answer-source-chosen-by-a-picker-round.md).
 
 ---
 
@@ -50,10 +55,13 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 
 | Komponen | Peran | Lokasi |
 |---|---|---|
-| UI (Next.js) | Kotak chat, pilihan model, dropdown *Sumber jawaban* (Biasa, Dokumen, Absensi, Karyawan), menampilkan jawaban, daftar "Data dari sistem HR", dan grafik | `frontend/private-ai-web/` |
+| UI (Next.js) | Kotak chat, pilihan model, menampilkan jawaban dengan label "Dijawab dari: …", daftar "Data dari sistem HR", dan grafik. Tidak ada pilihan sumber jawaban | `frontend/private-ai-web/` |
 | Endpoint chat | `POST /api/chat`, mengirim jawaban sebagai aliran SSE (`text/event-stream`) | `src/PrivateAI.API/Endpoints/ChatEndpoints.cs` |
 | Use case | Validasi, menyimpan pertanyaan, menyiapkan permintaan ke model | `src/PrivateAI.Application/Chat/SendChatMessageHandler.cs` |
-| Alur ronde | Rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `src/PrivateAI.Application/Chat/PendingReply.cs` |
+| Alur ronde | Pencarian dokumen → pemilih sumber → rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `src/PrivateAI.Application/Chat/PendingReply.cs` |
+| Pemilih sumber | Ronde yang tidak ditampilkan: memilih `biasa`, `dokumen`, `absensi`, atau `karyawan` | `src/PrivateAI.Application/Chat/AnswerSourcePicker.cs` |
+| Permintaan per sumber | System prompt, riwayat, dan alat untuk sumber yang terpilih; pencarian dokumen | `src/PrivateAI.Application/Chat/ReplyRequests.cs` |
+| Kemampuan chat biasa | Daftar singkat sumber lain dan jenis grafik untuk sumber Biasa | `src/PrivateAI.Application/Chat/ChatCapabilities.cs` |
 | Alat absensi | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Absensi) | `src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` |
 | Alat karyawan | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Karyawan) | `src/PrivateAI.Application/Employees/EmployeeToolbox.cs` |
 | Bagian bersama | Aturan grafik ronde 2 dan hasil gagal, dipakai kedua menu | `src/PrivateAI.Application/Attendance/HrToolParts.cs` |
@@ -72,16 +80,16 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 
 ## 3. Empat mode jawaban
 
-Mode dipilih pengguna lewat dropdown *Sumber jawaban* di UI, lalu dikirim sebagai `useKnowledge` / `useAttendance` / `useEmployees`.
+Mode dipilih **model**, dalam satu ronde sebelum jawaban (bagian 3.1). UI tidak lagi punya pilihan sumber. API tetap menerima field `source` (`auto` bawaan, `chat`, `documents`, `attendance`, `employees`) untuk test dan alat lain. Kalau `source` disebut, pemilih dilewati.
 
-| Mode | Pilihan di UI | Ronde ke model | Sumber jawaban |
+| Mode | Label `source` / pemilih | Ronde ke model, termasuk pemilih | Sumber jawaban |
 |---|---|---|---|
-| **Biasa** | *Biasa* | 1 | Pengetahuan umum model sendiri |
-| **Dokumen** (RAG) | *Dokumen* | 1 (setelah pencarian di Qdrant) | Potongan dokumen yang diunggah, dengan rujukan [1], [2] |
-| **Absensi** (*tool calling*) | *Absensi* | 1–3 (rewrite bila perlu + memilih alat + menjawab) | Data absensi dari sistem HR, diambil dan dihitung kode |
-| **Karyawan** (*tool calling*) | *Karyawan* | 1–3, sama dengan Absensi | Data karyawan dari sistem HR, diambil dan dihitung kode |
+| **Biasa** | `chat` / `biasa` | 2 | Pengetahuan umum model sendiri, ditambah daftar singkat apa lagi yang bisa ditanyakan (`ChatCapabilities`) |
+| **Dokumen** (RAG) | `documents` / `dokumen` | 2 (pencarian di Qdrant sudah jalan sebelum pemilih) | Potongan dokumen yang diunggah, dengan rujukan [1], [2] |
+| **Absensi** (*tool calling*) | `attendance` / `absensi` | 2–4 (pemilih + rewrite bila perlu + memilih alat + menjawab) | Data absensi dari sistem HR, diambil dan dihitung kode |
+| **Karyawan** (*tool calling*) | `employees` / `karyawan` | 2–4, sama dengan Absensi | Data karyawan dari sistem HR, diambil dan dihitung kode |
 
-Hanya satu yang boleh aktif. Kalau lebih dari satu, API menolak dengan 400 "Choose one answer source: useKnowledge (documents), useAttendance (attendance data) or useEmployees (employee data)."
+Flag lama (`useKnowledge`, `useAttendance`, `useEmployees`) masih diterima selama PoC. API menolak dengan 400 kalau lebih dari satu flag aktif, kalau `source` tidak dikenal, atau kalau flag dan `source` menyebut sumber yang berbeda.
 
 **Kenapa Absensi dan Karyawan dipisah?** Tiap sumber menawarkan menunya sendiri:
 
@@ -90,7 +98,7 @@ Hanya satu yang boleh aktif. Kalau lebih dari satu, API menolak dengan 400 "Choo
 
 Daftar yang pendek membuat model kecil lebih jarang salah pilih. Contoh dan aturan satu sumber juga tidak ikut terbaca di sumber lain.
 
-Konsekuensinya, satu pertanyaan tidak bisa meminta keduanya (misalnya "data karyawan K-002 dan absensinya"). Pengguna bertanya dua kali, dengan sumber yang berbeda.
+Konsekuensinya, satu pertanyaan tidak bisa meminta keduanya (misalnya "data karyawan K-002 dan absensinya"). Instruksi kedua menu menyuruh model menyarankan pertanyaan kedua di pesan terpisah.
 
 Mode **Karyawan** memakai alur yang sama dengan Absensi (bagian 4). Bedanya:
 
@@ -99,6 +107,30 @@ Mode **Karyawan** memakai alur yang sama dengan Absensi (bagian 4). Bedanya:
 - data ronde 2 ada di blok `<employee_data>`.
 
 Dokumen ini fokus pada mode **Absensi**. Mode Dokumen diringkas di [bagian 13](#13-mode-dokumen-rag-ringkas).
+
+### 3.1 Pemilih sumber (ronde 0)
+
+File: `AnswerSourcePicker.cs`, dipanggil dari `PendingReply.ChooseSourceAsync`. Keputusannya ada di ADR-0020; rancangan dan semua hasil ukurnya di `docs/plans/2026-12-23-answer-source-picker-design.md`.
+
+1. **Pencarian dokumen dulu, kalau ada dokumen siap** (`ReplyRequests.SearchDocumentsAsync`). Ini pencarian yang sama dengan mode Dokumen: bge-m3 di CPU, Qdrant, batas `Knowledge:MinRelevanceScore`, ±50–100 ms.
+2. **Permintaan ke model:**
+   - System prompt: deskripsi sumber yang ditawarkan, aturan, dan contoh. `dokumen` hanya ditawarkan kalau ada dokumen siap.
+   - Pesan pengguna, dalam tiga baris:
+     ```
+     Previous answer source: absensi
+     Closest company document: reset-kata-sandi.md (similarity 0.71): "Untuk reset kata sandi …"
+     Message: cara reset password kantor?
+     ```
+     Baris kedua hanya ada kalau ada potongan di atas batas skor. Baris "tidak ada yang mirip" sudah dicoba dan justru membuat pertanyaan absensi lanjutan jatuh ke `biasa`.
+   - `format`: JSON schema `{"sumber": ...}` dengan enum label yang ditawarkan, suhu 0, tanpa alat, `think: false` untuk Qwen3.
+3. **Membaca balasan.** JSON yang sah dengan label yang ditawarkan dipakai (`chosenBy: picker`). Selain itu, sumber sebelumnya dipakai, atau `biasa` untuk pesan pertama (`chosenBy: fallback`), dan endpoint mencatatnya di log.
+4. **Event SSE `source`** (`{"source":"attendance","chosenBy":"picker"}`) dikirim sebelum apa pun. Sumbernya disimpan di `messages.answer_source` dan menjadi "sumber sebelumnya" untuk pesan berikutnya.
+5. **Kalau `dokumen` terpilih**, hasil pencarian langkah 1 dipakai ulang untuk prompt jawaban.
+6. **Kalau pencarian langkah 1 gagal**, pemilih tetap jalan tanpa baris dokumen, supaya pertanyaan HR tetap terjawab. Kegagalannya dicatat endpoint sebagai warning. Kalau pemilih tetap memilih `dokumen`, pencarian diulang dan kegagalannya menjadi event `error`.
+
+**Hasil ukur** (llama3.1:8b, 228 pertanyaan, `AnswerSourcePickerQualityTests`): **98%** benar, semua pertanyaan dokumen benar (14 dari 21 tanpa potongan terdekat), rata-rata 676 ms termasuk pencarian. Yang masih salah terutama pertanyaan absensi yang menyebut "karyawan" saat belum ada dokumen.
+
+**Mengubah aturan pemilih:** jalankan `AnswerSourcePickerQualityTests` sebelum dan sesudah perubahan. Dari pengalaman, contoh baru bisa menurunkan ketepatan di tempat lain (rancangan 7.6: satu perbaikan menurunkan hasil ke 95% dan akhirnya dibatalkan).
 
 ---
 
@@ -116,10 +148,16 @@ sequenceDiagram
     participant HR as HR API
     participant DB as PostgreSQL
 
-    U->>API: POST /api/chat {message, model, useAttendance:true}
+    U->>API: POST /api/chat {message, model}  (source: auto)
     API->>API: Langkah 0 – validasi
     API->>DB: simpan pertanyaan
     API-->>U: SSE "conversation"
+    opt Ada dokumen siap
+        API->>API: cari potongan dokumen terdekat (bge-m3 + Qdrant)
+    end
+    API->>M: Pemilih sumber (bagian 3.1): sumber sebelumnya + potongan terdekat + pesan, format JSON
+    M-->>API: {"sumber": "absensi"}
+    API-->>U: SSE "source"
     opt Pesan lanjutan (percakapan > 1 pesan)
         API->>M: Langkah 1 – tulis ulang pertanyaan (tanpa alat, tidak ditampilkan)
         M-->>API: pertanyaan mandiri
@@ -159,6 +197,8 @@ File: `SendChatMessageHandler.StartAsync` dan `Validate`.
 | Pesan kosong | 400 "Message must not be empty." |
 | Pesan lebih dari `Chat:MaxMessageLength` (8000 karakter) | 400 |
 | Lebih dari satu dari `useKnowledge`, `useAttendance`, `useEmployees` aktif | 400 "Choose one answer source: …" |
+| `source` bukan `auto`, `chat`, `documents`, `attendance`, atau `employees` | 400 "Source must be one of: …" |
+| Flag lama dan `source` menyebut sumber yang berbeda | 400 "… name different answer sources. Send only source." |
 | Model tidak ada di `Chat:AllowedModels` | 400, dengan daftar model yang boleh |
 | `conversationId` tidak ditemukan | 404 |
 
@@ -166,7 +206,8 @@ Setelah lolos:
 
 1. **Pertanyaan disimpan dulu** ke PostgreSQL sebelum model dipanggil. Kalau model gagal, pertanyaan tetap ada dan pengguna bisa mencoba lagi.
 2. Permintaan ke model disiapkan:
-   - **System prompt ronde 1** = `Chat:SystemPrompt` + `Instructions(hari ini)` dari menu sumber yang dipilih (`AttendanceToolbox` atau `EmployeeToolbox`, lewat `SendChatMessageHandler.ToolboxFor`).
+   - **Sumber jawaban** dipilih dulu (bagian 3.1), di dalam aliran jawaban.
+   - **System prompt ronde 1** = `Chat:SystemPrompt` + `Instructions(hari ini)` dari menu sumber terpilih (`AttendanceToolbox` atau `EmployeeToolbox`, lewat `ReplyRequests.ToolboxFor`).
    - **Anggaran token**: `ContextWindowTokens − ReplyTokenReserve − ReservedTokens alat`. Contoh di laptop: 4096 − 1024 − (definisi alat + ruang hasil). Token diperkirakan dari jumlah karakter ÷ 3 (`ChatContext`).
    - **`think`**: `false` untuk model di `Chat:ModelsWithThinkingOff` (Qwen3). Lihat [bagian 10](#10-model-thinking-dan-context-window).
 
@@ -343,14 +384,14 @@ File: `PendingReply.SaveAnswerAsync`.
   - jumlah record;
   - grafik.
 - Jawaban kosong ("model selesai tanpa menulis") dianggap gagal, dan event `error` dikirim.
-- Event SSE terakhir adalah `done`. Urutan event yang mungkin muncul: `conversation` → (`toolCall` …) → `delta` … → `done`, atau `error`. Mode Dokumen menambah event `sources`.
+- Event SSE terakhir adalah `done`. Urutan event yang mungkin muncul: `conversation` → `source` → (`toolCall` …) → `delta` … → `done`, atau `error`. Mode Dokumen menambah event `sources` setelah `source`.
 - Selama jawaban berjalan, `ChatActivity` menandai chat sedang sibuk, sehingga pemrosesan dokumen di latar belakang menunggu (paling lama `MaxChatPause` 2 menit).
 
 ---
 
 ## 5. Ringkas: tiga jenis chat dari awal sampai akhir
 
-Pengguna memilih sumber jawaban lewat dropdown *Sumber jawaban* di UI:
+Pemilih sumber ([bagian 3.1](#31-pemilih-sumber-ronde-0)) memilih salah satu, lalu labelnya tampil di bawah jawaban sebagai "Dijawab dari: …":
 
 - ***Biasa*** = chat biasa;
 - ***Absensi*** = absensi;
@@ -365,26 +406,24 @@ Rincian teknis mode absensi ada di [bagian 4](#4-alur-lengkap-mode-absensi), dan
 |---|---|---|---|---|
 | **Frontend** (Next.js, port 3000) | Mengirim pesan, menampilkan jawaban yang mengalir | ✔ | ✔ + menggambar grafik | ✔ + daftar rujukan |
 | **Backend** (API .NET, port 5080) | Mengatur alur, memanggil bagian lain, menghitung, menyimpan | ✔ | ✔ + **menghitung** | ✔ |
-| **Model chat** (Qwen3 di server; Llama/Qwen3 di laptop; lewat Ollama) | Memahami pertanyaan dan menulis jawaban. Tidak memegang data perusahaan | 1 ronde | 2 ronde: memilih alat, lalu menulis | 1 ronde |
-| **bge-m3** (lewat Ollama, di CPU) | Mengubah teks menjadi vektor (1024 angka) supaya bisa dicari menurut makna | — | — | ✔ |
+| **Model chat** (Qwen3 di server; Llama/Qwen3 di laptop; lewat Ollama) | Memilih sumber, memahami pertanyaan, dan menulis jawaban. Tidak memegang data perusahaan | 2 ronde: pemilih, lalu menulis | 3 ronde: pemilih, memilih alat, lalu menulis | 2 ronde: pemilih, lalu menulis |
+| **bge-m3** (lewat Ollama, di CPU) | Mengubah teks menjadi vektor (1024 angka) supaya bisa dicari menurut makna | sebelum pemilih, kalau ada dokumen siap | sebelum pemilih, kalau ada dokumen siap | ✔ |
 | **HR API** (port 5090) | Sumber data absensi dan karyawan. Hanya dibaca | — | ✔ | — |
-| **PostgreSQL** | Menyimpan percakapan (pertanyaan, jawaban, alat, grafik, rujukan) dan teks dokumen | ✔ | ✔ | ✔ |
-| **Qdrant** | Menyimpan dan mencari potongan dokumen menurut makna | — | — | ✔ |
+| **PostgreSQL** | Menyimpan percakapan (pertanyaan, jawaban, sumber, alat, grafik, rujukan) dan teks dokumen | ✔ | ✔ | ✔ |
+| **Qdrant** | Menyimpan dan mencari potongan dokumen menurut makna | sebelum pemilih, kalau ada dokumen siap | sebelum pemilih, kalau ada dokumen siap | ✔ |
 
 ```mermaid
 flowchart TD
-    A["Frontend: kirim pesan"] --> B{"Backend: jenis chat?"}
-    B -- "Chat biasa" --> C1["Simpan pertanyaan - PostgreSQL"]
-    C1 --> C2["Model: 1 ronde, jawab dari pengetahuannya"]
-    B -- "Absensi" --> A1["Simpan pertanyaan - PostgreSQL"]
-    A1 --> A2["Model ronde 1: pilih alat + argumen"]
+    A["Frontend: kirim pesan"] --> S["Simpan pertanyaan - PostgreSQL"]
+    S --> Q["Kalau ada dokumen siap:<br/>bge-m3 + Qdrant, 4 potongan termirip"]
+    Q --> P["Model: pilih sumber (ronde tidak ditampilkan)"]
+    P --> B{"Sumber?"}
+    B -- "Biasa" --> C2["Model: jawab dari pengetahuannya"]
+    B -- "Absensi" --> A2["Model ronde 1: pilih alat + argumen"]
     A2 --> A3["Salinan bulan hari ini,<br/>atau HR API sekali sehari"]
     A3 --> A4["Backend: hitung"]
     A4 --> A5["Model ronde 2: tulis jawaban dari angka"]
-    B -- "Dokumen" --> D1["bge-m3: pertanyaan jadi vektor"]
-    D1 --> D2["Qdrant: 4 potongan termirip"]
-    D2 --> D3["Simpan pertanyaan - PostgreSQL"]
-    D3 --> D4["Model: 1 ronde, jawab dari potongan + rujukan"]
+    B -- "Dokumen" --> D4["Model: jawab dari potongan tadi + rujukan"]
     C2 --> Z["Simpan jawaban - PostgreSQL, tampil di Frontend"]
     A5 --> Z
     D4 --> Z
@@ -394,20 +433,21 @@ flowchart TD
 
 Contoh: *"buatkan contoh email izin sakit yang sopan"*
 
-1. **Frontend → Backend:** `POST /api/chat` dengan pesan dan model, sumber jawaban *Biasa* (tanpa flag).
+1. **Frontend → Backend:** `POST /api/chat` dengan pesan dan model, tanpa sumber (`auto`).
 2. **Backend → PostgreSQL:** pertanyaan disimpan.
-3. **Backend → Model:** dikirim instruksi dasar, **riwayat percakapan** (selama muat di context window), dan pertanyaan. Cukup satu ronde.
-4. **Model** menulis jawaban dari pengetahuannya sendiri. Teksnya mengalir ke frontend.
-5. **Backend → PostgreSQL:** jawaban disimpan beserta jumlah token dan waktunya.
+3. **Pemilih sumber** memilih `biasa` (bagian 3.1).
+4. **Backend → Model:** dikirim instruksi dasar ditambah daftar singkat apa lagi yang bisa ditanyakan (`ChatCapabilities`), **riwayat percakapan** (selama muat di context window), dan pertanyaan.
+5. **Model** menulis jawaban dari pengetahuannya sendiri. Teksnya mengalir ke frontend.
+6. **Backend → PostgreSQL:** jawaban disimpan beserta sumbernya, jumlah token, dan waktunya (termasuk ronde pemilih).
 
-HR API, bge-m3, dan Qdrant tidak dipakai. Model **tidak tahu data perusahaan**. Untuk fakta perusahaan, pakai mode Absensi, Karyawan, atau Dokumen.
+HR API tidak dipakai. bge-m3 dan Qdrant hanya dipakai untuk pencarian sebelum pemilih, kalau ada dokumen siap. Model **tidak tahu data perusahaan**: fakta perusahaan dijawab dari sumber Absensi, Karyawan, atau Dokumen, yang dipilih pemilih kalau pertanyaannya memang tentang data itu.
 
 ### 5.3 Kasus B: absensi
 
 Contoh: *"grafik absensi per departemen yang tidak hadir, bulan Des 2026"*
 
-1. **Frontend → Backend:** pesan dikirim dengan `useAttendance: true`.
-2. **Backend → PostgreSQL:** pertanyaan disimpan.
+1. **Frontend → Backend:** pesan dikirim tanpa sumber (`auto`).
+2. **Backend → PostgreSQL:** pertanyaan disimpan. **Pemilih sumber** memilih `absensi`, dan event `source` dikirim.
 3. **Backend → Model (ronde 1):** dikirim instruksi, contoh, daftar 3 alat absensi, dan **pertanyaan saja** (tanpa riwayat dan tanpa data). Model memilih:
    `jumlah_absensi(dari="2026-12-01", sampai="2026-12-31", per="dept", status="tidak hadir", jenis="pie")`
 4. **Backend mengambil data:**
@@ -434,15 +474,16 @@ Contoh: *"berapa hari cuti tahunan menurut peraturan perusahaan?"*, dengan dokum
 
 **Saat bertanya:**
 
-1. **Frontend → Backend:** pesan dikirim dengan `useKnowledge: true`.
-2. **Backend → bge-m3:** pertanyaan diubah menjadi vektor.
-3. **Backend → Qdrant:** dicari 4 potongan yang maknanya paling dekat, dengan skor ≥ 0.5. Hasilnya teks potongan, id dokumen, dan halaman.
-4. **Backend → PostgreSQL:** hanya potongan dari dokumen yang statusnya *siap* yang dipakai, lalu nama filenya diambil. Setelah itu pertanyaan disimpan.
-   - Pencarian dilakukan **sebelum** menyimpan. Kalau bge-m3 atau Qdrant mati, request gagal dan percakapan tidak berubah.
-5. **Backend → Frontend:** event `sources` berisi daftar rujukan.
-6. **Backend → Model:** dikirim instruksi "jawab hanya dari potongan ini, sebut nomornya", potongan bernomor [1]–[4], riwayat, dan pertanyaan. Cukup satu ronde. Model menjawab dengan rujukan, misalnya "… [1]".
+1. **Frontend → Backend:** pesan dikirim tanpa sumber (`auto`).
+2. **Backend → PostgreSQL:** pertanyaan disimpan.
+3. **Backend → bge-m3:** pertanyaan diubah menjadi vektor.
+4. **Backend → Qdrant:** dicari 4 potongan yang maknanya paling dekat, dengan skor ≥ 0.5. Hasilnya teks potongan, id dokumen, dan halaman. Hanya potongan dari dokumen yang statusnya *siap* yang dipakai (nama filenya diambil dari PostgreSQL).
+5. **Pemilih sumber** mendapat potongan teratas, lalu memilih `dokumen`. Pencarian di langkah 3–4 dipakai ulang, tidak diulang.
+   - Kalau bge-m3 atau Qdrant mati, pemilih tetap jalan tanpa potongan. Kalau ia tetap memilih `dokumen`, pencarian diulang, dan kegagalannya dikirim sebagai event `error`. Pertanyaannya tetap tersimpan.
+6. **Backend → Frontend:** event `source`, lalu `sources` berisi daftar rujukan.
+7. **Backend → Model:** dikirim instruksi "jawab hanya dari potongan ini, sebut nomornya", potongan bernomor [1]–[4], riwayat, dan pertanyaan. Model menjawab dengan rujukan, misalnya "… [1]".
    - Kalau tidak ada potongan yang cocok, model diminta mengatakan informasinya tidak ada di dokumen.
-7. **Backend → PostgreSQL:** jawaban disimpan bersama daftar rujukannya.
+8. **Backend → PostgreSQL:** jawaban disimpan bersama sumber dan daftar rujukannya.
 
 HR API tidak dipakai.
 
@@ -571,7 +612,7 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
    - Adapter di `Infrastructure/HrApi` (seperti `HrApiAttendanceFeed`) + kontrak JSON di `HrApiContracts.cs`.
    - Service dengan salinan harian di `SnapshotCache` (seperti `AttendanceService`), dan katalog field untuk `QueryEngine`.
    - Test endpoint mock + contract test adapter.
-2. **Menu**: `ChatTool` baru di menu yang cocok: `AttendanceToolbox.AttendanceTools` untuk absensi, `EmployeeToolbox.EmployeeTools` untuk karyawan. Jenis data yang benar-benar baru bisa mendapat sumber jawaban sendiri, seperti Karyawan: toolbox baru, flag `use…` baru, dan pilihan baru di dropdown.
+2. **Menu**: `ChatTool` baru di menu yang cocok: `AttendanceToolbox.AttendanceTools` untuk absensi, `EmployeeToolbox.EmployeeTools` untuk karyawan. Jenis data yang benar-benar baru bisa mendapat sumber jawaban sendiri, seperti Karyawan: toolbox baru, nilai baru di `AnswerSource` dan field `source`, serta label, deskripsi, dan contoh baru di `AnswerSourcePicker`. Ukur ulang dengan `AnswerSourcePickerQualityTests`, karena setiap sumber baru bisa menurunkan ketepatan pemilih.
    - Nama alat dalam bahasa Indonesia.
    - Deskripsi: *kapan* dipakai.
    - Parameter **tanpa contoh nilai**.
@@ -716,8 +757,9 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 flowchart LR
     Q["Pertanyaan"] --> S["bge-m3 di CPU:<br/>embedding pertanyaan<br/>maks. 2000 karakter"]
     S --> V["Qdrant: 4 potongan teratas<br/>skor minimal 0.5"]
-    V --> P["KnowledgeContext:<br/>potongan bernomor dalam blok excerpts<br/>selama muat di anggaran token"]
-    P --> M["Model: 1 ronde"]
+    V --> K["Pemilih sumber:<br/>potongan teratas ikut dibaca"]
+    K --> P["KnowledgeContext:<br/>potongan bernomor dalam blok excerpts<br/>selama muat di anggaran token"]
+    P --> M["Model: ronde jawaban"]
     M --> A["Jawaban dengan rujukan 1, 2, ...<br/>+ event SSE sources"]
 ```
 
@@ -726,6 +768,7 @@ flowchart LR
   2. Teks dipotong per ±1500 karakter, dengan tumpang-tindih 200.
   3. Embedding dibuat dalam batch 4 dan disimpan di Qdrant.
   4. Pemrosesan menunggu bila chat sedang menjawab.
+- **Pencarian yang sama dipakai dua kali:** sekali sebagai sinyal untuk pemilih sumber, sekali lagi untuk jawaban kalau `dokumen` terpilih. Pencarian tidak diulang (bagian 3.1).
 - **Tidak ada potongan yang cocok:** model diminta bilang informasinya tidak ada di dokumen, bukan menjawab dari pengetahuannya sendiri.
 - **Potongan ditemukan tapi tidak ada yang muat** di samping pertanyaan: 400 "Message is too long …".
 - Isi dokumen diperlakukan sebagai kutipan, bukan instruksi.
@@ -737,19 +780,20 @@ flowchart LR
 
 Urutan pemeriksaan:
 
-1. **Lihat daftar "Data dari sistem HR" di bawah jawaban.** Isinya: alat apa, argumen apa, berapa record, berhasil atau tidak.
+1. **Lihat label "Dijawab dari: …" di bawah jawaban.** Kalau sumbernya salah, masalahnya di **pemilih sumber** (bagian 3.1). Tambahkan pertanyaan itu ke `AnswerSourcePickerDataset`, lalu ukur dengan `AnswerSourcePickerQualityTests` sebelum mengubah aturan. Event `source` menyebut juga `chosenBy`: `fallback` berarti balasan pemilih tidak terbaca (tercatat di log API).
+2. **Lihat daftar "Data dari sistem HR" di bawah jawaban.** Isinya: alat apa, argumen apa, berapa record, berhasil atau tidak.
    - Alat atau argumennya salah: masalah di **ronde 1** atau **rewrite** (bagian 4.3–4.4).
    - Alat dan argumen benar, jawabannya salah: masalah di **ronde 2** atau di **teks data** (bagian 4.6).
-   - Tidak ada daftar sama sekali: model **tidak memanggil alat**. Mungkin belum ada alat yang cocok (lapisan B), atau sumber jawaban yang dipilih salah (misalnya *Absensi* untuk pertanyaan karyawan).
-2. **DevTools browser → Network → request `chat` → tab EventStream.** Event `toolCall` memuat argumen lengkap dan isi grafik.
-3. **Cek HR API langsung** (Private AI hanya mengirim periode; HR tiruan masih menerima filter lain untuk dicoba manual), misalnya:
+   - Tidak ada daftar sama sekali: model **tidak memanggil alat**. Mungkin belum ada alat yang cocok (lapisan B).
+3. **DevTools browser → Network → request `chat` → tab EventStream.** Event `source` memuat sumber yang dipilih. Event `toolCall` memuat argumen lengkap dan isi grafik.
+4. **Cek HR API langsung** (Private AI hanya mengirim periode; HR tiruan masih menerima filter lain untuk dicoba manual), misalnya:
    ```bash
    curl "http://localhost:5090/api/attendance?from=2026-12-01&to=2026-12-31"
    curl "http://localhost:5090/api/attendance/summary?from=2026-01-01&to=2026-12-31"
    curl "http://localhost:5090/api/employees"
    ```
-4. **Rewrite tidak terlihat di log** (sengaja, demi privasi). Untuk melihatnya, jalankan quality test pertanyaan lanjutan. Test itu mencetak hasil rewrite (`RewriteRecorder` di `AttendanceAnswerQualityTests`).
-5. **Jalankan quality test eksplisit** (butuh Ollama dan model yang sudah di-pull). Pakai `PRIVATEAI_TEST_CHAT_MODEL` untuk menguji model lain, misalnya `qwen3:8b`:
+5. **Rewrite tidak terlihat di log** (sengaja, demi privasi). Untuk melihatnya, jalankan quality test pertanyaan lanjutan. Test itu mencetak hasil rewrite (`RewriteRecorder` di `AttendanceAnswerQualityTests`).
+6. **Jalankan quality test eksplisit** (butuh Ollama dan model yang sudah di-pull). Pakai `PRIVATEAI_TEST_CHAT_MODEL` untuk menguji model lain, misalnya `qwen3:8b`:
    ```bash
    dotnet build tests/PrivateAI.IntegrationTests
    PRIVATEAI_TEST_CHAT_MODEL=qwen3:8b tests/PrivateAI.IntegrationTests/bin/Debug/net10.0/PrivateAI.IntegrationTests.exe \
@@ -757,8 +801,9 @@ Urutan pemeriksaan:
    ```
    - Tambahkan `PRIVATEAI_TEST_CHAT_THINK=true` untuk mengukur dengan thinking hidup.
    - Tambahkan `PRIVATEAI_TEST_CHAT_TEMPERATURE=0.2` (misalnya) untuk mengukur temperature tertentu.
+   - Tambahkan `PRIVATEAI_TEST_ANSWER_SOURCE=auto` supaya pertanyaan dikirim tanpa sumber, jadi pemilih yang memilih seperti di UI. Tanpa variabel ini, test menyebut sumbernya sendiri.
    - Quality test **tidak** membaca `appsettings.Development.json`. Model dan temperature hanya diambil dari variabel-variabel ini.
-6. **Perbaiki di lapisan yang tepat** (tabel 9.2). Tambahkan kalimat yang gagal sebagai unit test atau pertanyaan quality test **sebelum** memperbaiki. Lalu ukur ulang dengan **kedua model**.
+7. **Perbaiki di lapisan yang tepat** (tabel 9.2). Tambahkan kalimat yang gagal sebagai unit test atau pertanyaan quality test **sebelum** memperbaiki. Lalu ukur ulang dengan **kedua model**.
 
 ---
 
@@ -780,6 +825,7 @@ Urutan pemeriksaan:
 | Alat absensi dan dua ronde | [ADR-0012](adr/0012-attendance-via-tool-calling.md), `AttendanceToolbox.cs`, `PendingReply.cs`, `ChatTools.cs` |
 | Grafik dihitung kode | [ADR-0015](adr/0015-attendance-charts-counted-by-code.md), `Querying/QueryResultChart.cs`, `AttendanceCatalogParts.cs` |
 | Pertanyaan lanjutan ditulis ulang | [ADR-0016](adr/0016-follow-up-questions-rewritten-before-tools.md), `FollowUpQuestion.cs` |
+| Pemilih sumber otomatis | [ADR-0020](adr/0020-answer-source-chosen-by-a-picker-round.md), [rancangan dan hasil ukur](plans/2026-12-23-answer-source-picker-design.md), `AnswerSourcePicker.cs`, `ReplyRequests.cs`, `ChatCapabilities.cs`, `AnswerSourcePickerQualityTests.cs`, `AnswerSourceScenarioQualityTests.cs` |
 | Jawaban dokumen dengan rujukan | [ADR-0013](adr/0013-knowledge-ingestion-text-only.md), [ADR-0014](adr/0014-rag-answers-with-numbered-sources.md), `KnowledgeContext.cs` |
 | Pemilihan model dan GPU | [ADR-0002](adr/0002-model-selection.md), `appsettings.Development.json`, `appsettings.Production.json` |
 | Streaming SSE dan penyimpanan jawaban | [ADR-0007](adr/0007-sse-streaming-and-reply-saving.md), `ChatEndpoints.cs` |

@@ -55,7 +55,7 @@ flowchart LR
 | PostgreSQL 18 | Riwayat chat, teks dan metadata dokumen | 5432 |
 | Qdrant | Vector database untuk mencari potongan dokumen berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
 | API .NET 10 (`src/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
-| UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban Biasa / Dokumen / Absensi) dan halaman Pengetahuan untuk unggah dokumen | 3000 |
+| UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …") dan halaman Pengetahuan untuk unggah dokumen | 3000 |
 | HR API tiruan (`mocks/MockHrApi`) | Data absensi fiktif, meniru sistem HR internal | 5090 |
 
 ### Lapisan backend (Clean Architecture)
@@ -83,13 +83,14 @@ flowchart TD
 
 ### Alur jawaban
 
+0. **Memilih sumber jawaban:** pengguna tidak memilih. Sebelum menjawab, model memilih sumbernya (biasa, dokumen, absensi, atau karyawan) dalam satu ronde singkat yang tidak ditampilkan. Kalau ada dokumen siap, potongan dokumen yang paling mirip ikut dibaca. Sumber yang dipilih dikirim sebagai event SSE `source` dan tampil di bawah jawaban. Alasannya ada di [ADR-0020](docs/adr/0020-answer-source-chosen-by-a-picker-round.md).
 1. **Chat biasa:** UI → `POST /api/chat` → riwayat percakapan diambil dari PostgreSQL → Llama menjawab → potongan jawaban dikirim ke browser lewat SSE → jawaban lengkap disimpan.
 2. **Dari dokumen (RAG):**
    - *Saat unggah:* teks diekstrak dan disimpan di PostgreSQL, lalu background worker memotongnya (±375 token per potongan), mengubah tiap potongan menjadi vector dengan `bge-m3`, dan menyimpannya di Qdrant.
    - *Saat bertanya:* pertanyaan diubah menjadi vector → Qdrant mencari potongan paling mirip (skor ≥ 0,5) → potongan diberi nomor dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
 3. **Dari data absensi atau karyawan (*tool calling*):** putaran 1, model memilih alat (`data_absensi`, `jumlah_absensi`, `data_karyawan`, atau `jumlah_karyawan`) beserta argumennya → kode mengambil data HR (sekali sehari: karyawan semuanya, absensi per bulan) lalu menyaring, menghitung, dan menggambar grafik dengan satu mesin query generik → putaran 2, model menjawab dari hasil yang dimasukkan ke prompt. Alasannya ada di [ADR-0012](docs/adr/0012-attendance-via-tool-calling.md), [ADR-0018](docs/adr/0018-employee-data-daily-cache-and-query-engine.md), dan [ADR-0019](docs/adr/0019-attendance-monthly-cache-and-query-engine.md).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0019).
+Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0020).
 
 ---
 
@@ -239,7 +240,7 @@ Buka tiga jendela PowerShell, lalu `cd` ke folder repo di masing-masing.
 dotnet run --project src/PrivateAI.API
 ```
 
-**Terminal 2 – HR API tiruan** (port 5090), untuk sumber jawaban "Absensi":
+**Terminal 2 – HR API tiruan** (port 5090), untuk sumber jawaban Absensi dan Karyawan:
 
 ```powershell
 dotnet run --project mocks/MockHrApi
@@ -265,9 +266,11 @@ Lalu buka:
 
 ### 11. Coba ketiga fitur
 
-1. **Chat biasa:** dengan sumber jawaban **Biasa**, ketik "Halo, kamu siapa?". Jawaban pertama bisa butuh 10–30 detik karena model sedang dimuat ke GPU; jawaban berikutnya lebih cepat.
-2. **Dokumen:** buka `/pengetahuan`, unggah dokumen dummy (PDF/DOCX/TXT/MD), lalu tunggu statusnya menjadi siap. Kembali ke chat, pilih **Dokumen**, lalu tanyakan sesuatu dari isi dokumen itu. Jawabannya memuat kutipan `[1]` yang bisa diklik.
-3. **Absensi:** pilih **Absensi**, lalu tanyakan misalnya "Siapa saja di departemen Gudang yang terlambat pada Desember 2026?". Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
+Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap jawaban.
+
+1. **Chat biasa:** ketik "Halo, kamu siapa?" (Dijawab dari: Biasa). Jawaban pertama bisa butuh 10–30 detik karena model sedang dimuat ke GPU; jawaban berikutnya lebih cepat.
+2. **Dokumen:** buka `/pengetahuan`, unggah dokumen dummy (PDF/DOCX/TXT/MD), lalu tunggu statusnya menjadi siap. Kembali ke chat, lalu tanyakan sesuatu dari isi dokumen itu (Dijawab dari: Dokumen). Jawabannya memuat kutipan `[1]` yang bisa diklik.
+3. **Absensi:** tanyakan misalnya "Siapa saja di departemen Gudang yang terlambat pada Desember 2026?" (Dijawab dari: Absensi). Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
 
 ### 12. Jalankan test dan verifikasi otomatis
 
