@@ -92,7 +92,9 @@ Sekarang pencarian dokumen berjalan di `SendChatMessageHandler.StartAsync`, **se
 ### 3.6 UI
 
 - **Dropdown dihapus** (pilihan 1 yang diusulkan di chat). Kotak chat saja.
-- Di bawah setiap jawaban: **"Dijawab dari: Absensi"** (atau Dokumen, Karyawan, Biasa). Selama menunggu, teks tunggu mengikuti event `source`.
+- Setiap jawaban berlabel **"Dijawab dari: Absensi"** (atau Dokumen, Karyawan, Biasa). Saat dibangun (2026-12-23) label ditaruh di baris nama model, **di atas** jawaban, bukan di bawahnya, supaya sumbernya sudah terlihat selama jawaban masih ditulis.
+- Teks tunggu: "Memilih sumber jawaban…" sampai event `source` datang; setelah itu mengikuti sumbernya ("Mencari bagian dokumen…", "Model menentukan data absensi…").
+- Penjelasan tiap sumber yang dulu ada di bawah dropdown pindah ke layar percakapan kosong ("Tanya saja. AI memilih sendiri dari mana jawabannya diambil"), termasuk tautan ke halaman Pengetahuan kalau belum ada dokumen siap.
 - Kalau pemilih salah, pengguna bertanya ulang dengan kata yang lebih jelas. Tombol "Jawab dari sumber lain" baru ditambahkan kalau hasil ukur menunjukkan pemilih cukup sering salah (keputusan terbuka 5).
 - Halaman Pengetahuan dan bagian "Data dari sistem HR" tidak berubah.
 

@@ -1,24 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { AnswerSources, defaultAnswerSource, requestFlags, waitingText } from "./answer-source.ts";
-import type { DocumentStatus, KnowledgeDocumentDto } from "./api-types.ts";
-
-function documentWith(status: DocumentStatus): KnowledgeDocumentDto {
-  return {
-    id: status,
-    fileName: `${status}.pdf`,
-    kind: "pdf",
-    sizeBytes: 1000,
-    status,
-    failureReason: null,
-    chunkCount: 1,
-    uploadedAt: "2026-12-18T02:00:00Z",
-    processedAt: null,
-  };
-}
+import { AnswerSources, ChoosingSourceText, answeredFrom, waitingText } from "./answer-source.ts";
 
 describe("answer source", () => {
-  it("offers plain chat, documents, attendance and employees, in that order", () => {
+  it("describes plain chat, documents, attendance and employees, in that order", () => {
     assert.deepEqual(
       AnswerSources.map((source) => [source.value, source.label]),
       [
@@ -49,21 +34,15 @@ describe("answer source", () => {
     );
   });
 
-  it("turns each choice into exactly the request flag the API expects, never two", () => {
-    assert.deepEqual(requestFlags("chat"), {});
-    assert.deepEqual(requestFlags("documents"), { useKnowledge: true });
-    assert.deepEqual(requestFlags("attendance"), { useAttendance: true });
-    assert.deepEqual(requestFlags("employees"), { useEmployees: true });
+  it("labels a reply with where its answer came from", () => {
+    assert.equal(answeredFrom("chat"), "Dijawab dari: Biasa");
+    assert.equal(answeredFrom("documents"), "Dijawab dari: Dokumen");
+    assert.equal(answeredFrom("attendance"), "Dijawab dari: Absensi");
+    assert.equal(answeredFrom("employees"), "Dijawab dari: Karyawan");
   });
 
-  it("starts on documents when at least one document is ready", () => {
-    assert.equal(defaultAnswerSource([documentWith("processing"), documentWith("ready")]), "documents");
-  });
-
-  it("starts on plain chat when no document is ready, or the list is not known", () => {
-    assert.equal(defaultAnswerSource([documentWith("processing"), documentWith("failed")]), "chat");
-    assert.equal(defaultAnswerSource([]), "chat");
-    assert.equal(defaultAnswerSource(null), "chat");
+  it("says the answer source is being chosen before the API has said which", () => {
+    assert.match(ChoosingSourceText, /Memilih sumber jawaban/);
   });
 
   it("says what the reply is waiting for", () => {

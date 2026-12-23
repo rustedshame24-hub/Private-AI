@@ -1,12 +1,11 @@
-import type { KnowledgeDocumentDto, SendMessageRequest } from "./api-types.ts";
+import type { AnswerSource } from "./api-types.ts";
+
+export type { AnswerSource } from "./api-types.ts";
 
 /**
- * Where the reply gets its facts: the model alone, the uploaded documents, or the HR system's attendance or employee
- * data. Exactly one at a time, because the API refuses two together: attendance and employees each have their own
- * tools, so their questions never mix.
+ * The answer sources the model chooses from, with what each can answer. There is no dropdown: the model picks one per
+ * question, and the empty chat lists these so the user knows what can be asked.
  */
-export type AnswerSource = "chat" | "documents" | "attendance" | "employees";
-
 export const AnswerSources: { value: AnswerSource; label: string; description: string }[] = [
   { value: "chat", label: "Biasa", description: "Jawaban dari model saja, tanpa data tambahan." },
   { value: "documents", label: "Dokumen", description: "Jawaban dari dokumen di halaman Pengetahuan, dengan sumbernya." },
@@ -24,32 +23,20 @@ export const AnswerSources: { value: AnswerSource; label: string; description: s
   },
 ];
 
-/** The request flag for the choice: none, useKnowledge, useAttendance or useEmployees (never two). */
-export function requestFlags(
-  source: AnswerSource,
-): Pick<SendMessageRequest, "useKnowledge" | "useAttendance" | "useEmployees"> {
-  switch (source) {
-    case "chat":
-      return {};
-    case "documents":
-      return { useKnowledge: true };
-    case "attendance":
-      return { useAttendance: true };
-    case "employees":
-      return { useEmployees: true };
-  }
+/** Shown while the model chooses the answer source, before the API has said which. */
+export const ChoosingSourceText =
+  "Memilih sumber jawaban… Saat model baru dimuat ke GPU, ini bisa makan beberapa detik.";
+
+/** The label on a reply: where its answer came from. */
+export function answeredFrom(source: AnswerSource): string {
+  return `Dijawab dari: ${AnswerSources.find((candidate) => candidate.value === source)!.label}`;
 }
 
-/** Documents when at least one is ready to search; otherwise plain chat. HR data is always chosen by hand. */
-export function defaultAnswerSource(documents: KnowledgeDocumentDto[] | null): AnswerSource {
-  return documents?.some((document) => document.status === "ready") ? "documents" : "chat";
-}
-
-/** Shown while the question waits for the first word of the reply. */
+/** Shown once the answer source is known, while the reply waits for its first word. */
 export function waitingText(source: AnswerSource): string {
   switch (source) {
     case "chat":
-      return "Menunggu jawaban pertama dari model… Saat model baru dimuat ke GPU, ini bisa makan beberapa detik.";
+      return "Menunggu jawaban pertama dari model…";
     case "documents":
       return "Mencari bagian dokumen yang relevan, lalu menunggu jawaban…";
     case "attendance":

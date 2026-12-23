@@ -1,7 +1,8 @@
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { ChatMessage, ChatPhase, MessageState } from "@/lib/chat-state";
 import type { MessageSourceDto, ToolCallDto } from "@/lib/api-types";
-import { waitingText, type AnswerSource } from "@/lib/answer-source";
+import { AnswerSources, ChoosingSourceText, answeredFrom, waitingText } from "@/lib/answer-source";
 import { splitCitations } from "@/lib/citations";
 import { describeSource, describeStats, describeToolCall, formatSpeed, hrLookups, shortModelName } from "@/lib/format";
 import { ChartView } from "./chart-view";
@@ -11,8 +12,8 @@ interface MessageListProps {
   phase: ChatPhase;
   /** Model that will answer the next question; named in the empty state. */
   model: string | null;
-  /** Where the reply being waited for gets its facts; says what the wait is for. */
-  answerSource: AnswerSource | null;
+  /** Ready documents in the knowledge base; null while the list is unknown. */
+  readyDocuments: number | null;
 }
 
 // Only follow new text when the reader is already near the bottom; never yank them back while they scroll up.
@@ -27,7 +28,7 @@ const notes: Partial<Record<MessageState, string>> = {
 };
 
 /** The conversation as a transcript. Message text is rendered as plain text, never as HTML (prevents XSS). */
-export function MessageList({ messages, phase, model, answerSource }: MessageListProps) {
+export function MessageList({ messages, phase, model, readyDocuments }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
 
@@ -49,21 +50,21 @@ export function MessageList({ messages, phase, model, answerSource }: MessageLis
     <div ref={scrollerRef} onScroll={onScroll} className="flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[46rem] px-5 py-8 md:px-8">
         {phase === "loading" && <p className="text-muted">Memuat percakapan…</p>}
-        {phase !== "loading" && messages.length === 0 && <EmptyState model={model} />}
+        {phase !== "loading" && messages.length === 0 && <EmptyState model={model} readyDocuments={readyDocuments} />}
         <ol className="space-y-8" aria-busy={phase === "waiting" || phase === "streaming"}>
           {messages.map((message) => (
             <li key={message.key}>{message.role === "user" ? <UserTurn message={message} /> : <AssistantTurn message={message} />}</li>
           ))}
         </ol>
-        {phase === "waiting" && <p className="mt-8 text-[0.9375rem] text-muted">{waitingText(answerSource ?? "chat")}</p>}
+        {phase === "waiting" && <p className="mt-8 text-[0.9375rem] text-muted">{ChoosingSourceText}</p>}
       </div>
     </div>
   );
 }
 
-function EmptyState({ model }: { model: string | null }) {
+function EmptyState({ model, readyDocuments }: { model: string | null; readyDocuments: number | null }) {
   return (
-    <div className="pt-[12vh]">
+    <div className="pt-[8vh]">
       <h2 className="max-w-[20ch] font-display text-balance text-[2.25rem] leading-[1.1] font-semibold tracking-tight md:text-[2.75rem]">
         Semua yang Anda ketik tetap di komputer ini.
       </h2>
@@ -71,6 +72,28 @@ function EmptyState({ model }: { model: string | null }) {
         Jawaban dibuat oleh {model ? <strong className="font-semibold text-ink">{shortModelName(model)}</strong> : "model lokal"} lewat
         Ollama di mesin ini, dan riwayatnya disimpan di PostgreSQL lokal. Tidak ada yang dikirim ke internet.
       </p>
+      <div className="mt-8 max-w-[52ch]">
+        <h3 className="text-[0.9375rem] font-semibold">Tanya saja. AI memilih sendiri dari mana jawabannya diambil:</h3>
+        <dl className="mt-3 space-y-2.5 text-[0.875rem] leading-relaxed">
+          {AnswerSources.map((source) => (
+            <div key={source.value}>
+              <dt className="font-semibold text-ink">{source.label}</dt>
+              <dd className="text-muted">
+                {source.value === "documents" && readyDocuments === 0 ? (
+                  <>
+                    Belum ada dokumen yang siap.{" "}
+                    <Link href="/pengetahuan" className="font-semibold text-accent underline-offset-2 hover:underline">
+                      Unggah di halaman Pengetahuan
+                    </Link>
+                  </>
+                ) : (
+                  source.description
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </div>
   );
 }
@@ -89,14 +112,22 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
   const streaming = message.state === "streaming";
   const sources = message.sources ?? [];
   const lookups = hrLookups(message.toolCalls ?? []);
+  // Nothing to show yet: say what the reply is waiting for, from the answer source the API chose.
+  const waiting = streaming && message.content === "" && lookups.length === 0;
 
   return (
     <div className="pl-[calc(3px+1rem)]">
-      <p className="text-[0.8125rem] font-semibold text-muted" title={message.model ?? undefined}>
-        {message.model ? shortModelName(message.model) : "Asisten"}
+      <p className="text-[0.8125rem] font-semibold text-muted">
+        <span title={message.model ?? undefined}>{message.model ? shortModelName(message.model) : "Asisten"}</span>
+        {message.answerSource && <span className="font-normal"> · {answeredFrom(message.answerSource)}</span>}
       </p>
       {lookups.length > 0 && <ToolCallList toolCalls={lookups} />}
       {message.toolCalls?.map((call, index) => (call.chart ? <ChartView key={index} chart={call.chart} call={call} /> : null))}
+      {waiting && (
+        <p className="mt-1 text-[0.9375rem] text-muted">
+          {message.answerSource ? waitingText(message.answerSource) : ChoosingSourceText}
+        </p>
+      )}
       <p className={`mt-1 text-base leading-relaxed break-words whitespace-pre-wrap ${streaming ? "reply-caret" : ""}`}>
         {splitCitations(message.content, sources.length).map((part, index) =>
           part.citation === undefined ? (
