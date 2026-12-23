@@ -84,11 +84,12 @@ public sealed partial class AttendanceAnswerQualityTests
         Guid? conversation = null;
         if (scenario.Before is { } before)
         {
-            conversation = (await AskAsync(client, before, report, employees: !scenario.BeforeIsAttendance)).ConversationId;
+            conversation = (await AskAsync(client, failures, before, report, employees: !scenario.BeforeIsAttendance)).ConversationId;
         }
 
         var question = $"{scenario.Id} {scenario.Question}";
-        var answer = await AskAsync(client, scenario.Question, report, conversation, employees: true);
+        var answer = await AskAsync(client, failures, scenario.Question, report, conversation, employees: true,
+            pickerShouldChoose: scenario.Tool is null ? ChatSource : null);
 
         if (scenario.Tool is null)
         {

@@ -26,7 +26,7 @@ internal static class AnswerSourcePickerDataset
     public const string AttendanceSource = "absensi";
     public const string EmployeesSource = "karyawan";
 
-    public static IReadOnlyList<PickerCase> Cases { get; } =
+    private static readonly PickerCase[] AskedWithDocuments =
     [
         // RagAnswerQualityTests: answerable, distractors (a related passage exists), and off-topic.
         .. First(DocumentsSource, "dokumen",
@@ -160,6 +160,8 @@ internal static class AnswerSourcePickerDataset
         new("buatkan email undangan rapat untuk besok", AttendanceSource, true, ChatSource, "pindah topik"),
         new("berapa karyawan di departemen Gudang?", DocumentsSource, true, EmployeesSource, "pindah topik"),
         new("siapa yang terlambat minggu ini?", DocumentsSource, true, AttendanceSource, "pindah topik"),
+        // Measured end to end: a correction that names attendance after an employee answer stayed with karyawan.
+        new("mksdnya per status kehadiran perdepartment yng tidak hadir", EmployeesSource, true, AttendanceSource, "pindah topik"),
 
         // New: look-alike pairs.
         .. First(AttendanceSource, "pasangan", "siapa yang cuti minggu lalu?", "berapa orang yang tidak hadir di Gudang bulan ini?", "jam berapa Budi pulang kemarin?"),
@@ -170,6 +172,19 @@ internal static class AnswerSourcePickerDataset
         new("Berapa hari cuti tahunan untuk karyawan tetap?", null, false, ChatSource, "tanpa dokumen"),
         new("Apa yang harus dilakukan kalau ada kebakaran di area produksi?", null, false, ChatSource, "tanpa dokumen"),
         new("Lembur paling banyak berapa jam dalam seminggu?", null, false, ChatSource, "tanpa dokumen"),
+    ];
+
+    /// <summary>
+    /// Every question above, and every attendance and employee question again without a ready document: the
+    /// picker's instructions then leave out the documents rules. Measured end to end before this was added:
+    /// four attendance questions naming karyawan or pegawai went to karyawan only when no document was ready.
+    /// </summary>
+    public static IReadOnlyList<PickerCase> Cases { get; } =
+    [
+        .. AskedWithDocuments,
+        .. AskedWithDocuments
+            .Where(one => one.DocumentsReady && one.Previous != DocumentsSource && one.Expected is AttendanceSource or EmployeesSource)
+            .Select(one => one with { DocumentsReady = false, Group = $"{one.Group}, tanpa dokumen" }),
     ];
 
     private static IEnumerable<PickerCase> First(string expected, string group, params string[] messages) =>

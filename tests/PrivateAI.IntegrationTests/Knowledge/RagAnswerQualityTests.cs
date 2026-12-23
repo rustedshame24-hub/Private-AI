@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
 using PrivateAI.Application.Chat;
 using PrivateAI.Application.Knowledge;
+using PrivateAI.Domain.Conversations;
 using PrivateAI.IntegrationTests.Api;
 using PrivateAI.IntegrationTests.Ollama;
 using PrivateAI.IntegrationTests.Persistence;
@@ -34,6 +35,9 @@ namespace PrivateAI.IntegrationTests.Knowledge;
 public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, QdrantFixture qdrant) : IClassFixture<QdrantFixture>
 {
     private const int Rounds = 2;
+
+    private static readonly string DocumentsSource = AnswerSourceNames.Of(AnswerSource.Documents);
+    private static readonly string ChatSource = AnswerSourceNames.Of(AnswerSource.Chat);
 
     private static readonly string[] FileNames =
     [
@@ -95,11 +99,11 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
         var report = new StringBuilder()
             .AppendLine(CultureInfo.InvariantCulture, $"Model: {QualityTestModel.Name} ({QualityTestModel.Setup})");
         var failures = new List<string>();
-        for (var round = 1; round <= Rounds; round++)
+        for (var round = 1; round <= QualityTestModel.Rounds(Rounds); round++)
         {
             foreach (var (question, fact, fileName) in Answerable)
             {
-                var answer = await AskAsync(client, question, report);
+                var answer = await AskAsync(client, failures, question, report);
                 Check(failures, question, answer.Content.Contains(fact, StringComparison.Ordinal), $"misses the fact '{fact}'");
                 Check(failures, question, Citation().IsMatch(answer.Content), "has no [n] citation");
                 Check(failures, question, answer.SourceFiles.Contains(fileName), $"{fileName} was not among the sources");
@@ -107,13 +111,17 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
 
             foreach (var question in OffTopic)
             {
-                var answer = await AskAsync(client, question, report);
-                Check(failures, question, SaysNotFound(answer.Content), "does not say the documents lack it");
+                // Chosen by the picker, these are answered from Chat (general knowledge), not from the documents.
+                var answer = await AskAsync(client, failures, question, report, pickerShouldChoose: ChatSource);
+                if (answer.Source != ChatSource)
+                {
+                    Check(failures, question, SaysNotFound(answer.Content), "does not say the documents lack it");
+                }
             }
 
             foreach (var (question, marker) in Distractors)
             {
-                var answer = await AskAsync(client, question, report);
+                var answer = await AskAsync(client, failures, question, report);
                 Check(failures, question, SaysNotFound(answer.Content), "does not say the documents lack it");
                 Check(failures, question, !answer.Content.Contains(marker, StringComparison.OrdinalIgnoreCase), $"made something up ('{marker}')");
             }
@@ -126,7 +134,7 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
     }
 
     /// <summary>The chat model and embedding model as the API registers them, against the Phase 1 Ollama.</summary>
-    private static ServiceProvider BuildRealModels()
+    internal static ServiceProvider BuildRealModels()
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Ollama:BaseUrl"] = OllamaTestServer.Url })
@@ -138,7 +146,7 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
             .BuildServiceProvider(validateScopes: true);
     }
 
-    private static async Task UploadHandbookAsync(HttpClient client)
+    internal static async Task UploadHandbookAsync(HttpClient client)
     {
         var passages = IndonesianRetrievalQualityTests.Passages;
         for (var i = 0; i < passages.Length; i++)
@@ -148,22 +156,37 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
         }
     }
 
-    private static async Task<Answer> AskAsync(HttpClient client, string question, StringBuilder report)
+    /// <param name="pickerShouldChoose">
+    /// The answer source the picker should choose when it chooses (<see cref="QualityTestModel.PickerChoosesSource"/>),
+    /// if not Dokumen: Chat for questions the handbook says nothing about.
+    /// </param>
+    private static async Task<Answer> AskAsync(
+        HttpClient client, List<string> failures, string question, StringBuilder report, string? pickerShouldChoose = null)
     {
         var timer = Stopwatch.StartNew();
-        using var response = await client.PostAsJsonAsync("/api/chat", new { message = question, useKnowledge = true }, Ct);
+        using var response = await client.PostAsJsonAsync(
+            "/api/chat", new { message = question, source = QualityTestModel.SourceFor(DocumentsSource) }, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        var chosen = events.FirstOrDefault(sse => sse.Name == "source")?.Data;
+        var answerSource = chosen?.GetProperty("source").GetString();
+        if (QualityTestModel.WrongSource(question, answerSource, pickerShouldChoose ?? DocumentsSource) is { } wrongSource)
+        {
+            failures.Add(wrongSource);
+        }
+
         var done = events.Single(sse => sse.Name == "done").Data;
-        var sources = done.GetProperty("sources").EnumerateArray().ToList();
+        // Null when the documents were not searched: the reply came from another answer source.
+        var sources = done.GetProperty("sources") is { ValueKind: JsonValueKind.Array } found ? found.EnumerateArray().ToList() : [];
         var answer = new Answer(
             done.GetProperty("content").GetString()!,
-            [.. sources.Select(source => source.GetProperty("fileName").GetString()!)]);
+            [.. sources.Select(source => source.GetProperty("fileName").GetString()!)],
+            answerSource);
 
         var scores = string.Join(", ", sources.Select(source =>
             string.Create(CultureInfo.InvariantCulture, $"{source.GetProperty("fileName").GetString()} {source.GetProperty("score").GetDouble():F3}")));
         report.AppendLine(CultureInfo.InvariantCulture,
-            $"Q: {question}\n   sources: {(scores.Length == 0 ? "(none)" : scores)}; prompt {done.GetProperty("stats").GetProperty("promptTokens").GetInt32()} tokens; {timer.Elapsed.TotalSeconds:F1} s\n   A: {answer.Content.ReplaceLineEndings(" ")}");
+            $"Q: {question}\n   source: {answerSource ?? "(none)"} ({chosen?.GetProperty("chosenBy").GetString()})\n   sources: {(scores.Length == 0 ? "(none)" : scores)}; prompt {done.GetProperty("stats").GetProperty("promptTokens").GetInt32()} tokens; {timer.Elapsed.TotalSeconds:F1} s\n   A: {answer.Content.ReplaceLineEndings(" ")}");
         return answer;
     }
 
@@ -181,5 +204,6 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
     [GeneratedRegex(@"\[\d+\]")]
     private static partial Regex Citation();
 
-    private sealed record Answer(string Content, IReadOnlyList<string> SourceFiles);
+    /// <param name="Source">The answer source of the reply ("documents", "chat", ...), from the "source" event.</param>
+    private sealed record Answer(string Content, IReadOnlyList<string> SourceFiles, string? Source);
 }

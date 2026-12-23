@@ -58,6 +58,22 @@ public sealed class AnswerSourcePickerTests
         Assert.Contains("There are no company documents", request.Messages[0].Content, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Attendance_that_names_employees_is_still_attendance_with_or_without_documents(bool documentsReady)
+    {
+        // Measured end to end without a ready document: "Tampilkan grafik batang kehadiran setiap pegawai" and three
+        // more attendance questions naming karyawan or pegawai went to karyawan, as the rule that leave and absence
+        // on dates is absensi came only with the documents rules.
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "absensi"}""");
+
+        await Picker(model).PickAsync("siapa yang terlambat?", previous: null, documentsReady, Model, Ct);
+
+        var request = Assert.Single(model.Requests);
+        Assert.Contains("is absensi even when the message says karyawan or pegawai", request.Messages[0].Content, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Tells_the_model_the_previous_answer_source_with_the_message()
     {

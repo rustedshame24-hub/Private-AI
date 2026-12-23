@@ -1,6 +1,6 @@
 # Rancangan: pemilih sumber jawaban otomatis (pengganti dropdown)
 
-Tanggal: 2026-12-23. Status: **disetujui 2026-12-23** ("setuju semua": semua usul di bagian 8). `qwen3:14b` tidak diunduh dulu; pengukuran memakai llama3.1:8b dan qwen3:8b. Pengukuran (bagian 4) selesai 2026-12-23 dan memenuhi kriteria (bagian 7). Langkah berikutnya: implementasi (bagian 6), belum ada kode produksi.
+Tanggal: 2026-12-23. Status: **disetujui 2026-12-23** ("setuju semua": semua usul di bagian 8). `qwen3:14b` tidak diunduh dulu; pengukuran memakai llama3.1:8b dan qwen3:8b. Pengukuran (bagian 4) selesai 2026-12-23 dan memenuhi kriteria (bagian 7). Langkah implementasi 1–6 (bagian 6) selesai 2026-12-23; hasil end-to-end di 7.6. Langkah berikutnya: dokumentasi (langkah 7).
 
 Terkait: [rencana project, 11.12 "Pemilih sumber otomatis"](../../PRIVATE_AI_PROJECT_PLAN.md), [ADR-0016](../adr/0016-follow-up-questions-rewritten-before-tools.md) (ronde tersembunyi untuk tulis-ulang), [ADR-0018](../adr/0018-employee-data-daily-cache-and-query-engine.md) dan [ADR-0019](../adr/0019-attendance-monthly-cache-and-query-engine.md) (menu Karyawan dan Absensi), [framework evaluasi model](../enterprise_ai_model_evaluation_framework.md) (structured output, routing).
 
@@ -331,6 +331,77 @@ Catatan penting: instruksi kedua menu ditambah definisi semua alat diperkirakan 
 ### 7.5 Kesimpulan
 
 Cara A dengan JSON schema, sumber sebelumnya dan suhu 0 memenuhi semua kriteria di kedua model 8B, dan jauh lebih tepat dan cepat daripada cara B. Langkah implementasi (bagian 6) boleh dimulai. Instruksi pemilih dari spike (`PickerInstructions` di test) menjadi titik awal `AnswerSourcePicker`, dan test ukur ini menjadi quality test pemilih yang dijalankan ulang tiap kali instruksi, sumber atau model berubah.
+
+### 7.6 Langkah 6: quality test end-to-end dengan `source: "auto"`
+
+Diukur 2026-12-23 dengan llama3.1:8b, 1 ronde.
+
+**Cara ukur:**
+
+- Env var `PRIVATEAI_TEST_ANSWER_SOURCE=auto` membuat quality test yang sudah ada (absensi, karyawan, lanjutan, skenario karyawan, RAG) bertanya tanpa menyebut sumber, jadi pemilih yang memilih seperti di UI.
+- Tiap jawaban mencatat event `source`. Sumber yang salah dihitung sebagai cek gagal ("answered from X instead of Y").
+- Salam dan terima kasih diharapkan `biasa`. Begitu juga pertanyaan RAG di luar dokumen dan "ada pilihan chart apa aja?" sebagai pesan pertama (keputusan 7).
+- Tanpa env var itu, test menyebut sumbernya sendiri seperti dulu.
+- `PRIVATEAI_TEST_ROUNDS=1` memangkas jumlah ronde.
+- Test baru `AnswerSourceScenarioQualityTests` menjalankan S1–S16 (bagian 5) end-to-end: PostgreSQL dan Qdrant, API HR dummy, bge-m3 dan model chat.
+  - S4 ditanyakan sebelum handbook di-upload.
+  - Pertanyaan pembuka untuk S8–S13 dikirim dengan sumber yang disebut, supaya sumber sebelumnya pasti.
+  - Test ini memakai database terisolasi, karena handbook yang sama membuat upload di `RagAnswerQualityTests` ditolak sebagai duplikat (409).
+
+**Putaran 1 (instruksi dari 7.3), 19 menit:**
+
+| Test | Cek gagal | Karena salah sumber | Pembanding: sumber disebut, 2 ronde |
+|---|---|---|---|
+| Absensi (18 pertanyaan) | 15 | 4 pertanyaan | 6–14 |
+| Karyawan (15) | 4 | 0 | 2 |
+| Lanjutan (6 percakapan) | 6 | 2 pertanyaan | — |
+| Skenario karyawan (42) | 13 | 0 | 22 |
+| S1–S16 | 0 | 0 | — |
+| RAG | tidak jalan (409, lihat di atas) | — | — |
+
+Empat pertanyaan absensi yang menyebut "karyawan" atau "pegawai" dikirim ke `karyawan`, misalnya "Tampilkan grafik batang kehadiran setiap pegawai selama Desember 2026". Ini hanya terjadi **tanpa dokumen siap**: test absensi tidak meng-upload dokumen. Sebabnya, aturan "Leave or absence of employees on dates is absensi" hanya ikut bersama aturan dokumen. Celah ini tidak terlihat di 7.3, karena dataset hampir selalu diukur dengan dokumen siap (hanya 3 pertanyaan tanpa dokumen).
+
+**Perbaikan 1:**
+
+- Aturan baru yang selalu ada: "Attendance is absensi even when the message says karyawan or pegawai: who was present, sick, on leave, absent or late, and lists, counts and charts of that."
+- Dataset ditambah varian tanpa dokumen untuk setiap pertanyaan absensi dan karyawan.
+- Dataset juga ditambah koreksi "mksdnya per status kehadiran perdepartment yng tidak hadir" setelah `karyawan`. Kini ada 222 pertanyaan.
+
+Hasil pemilih: **218/222 (98%)**, semua kriteria terpenuhi, rata-rata 632 ms.
+
+- Dengan dokumen siap, absensi 19/19. "Siapa karyawan yang paling sering datang terlambat" yang salah di 7.3 kini benar.
+- Tanpa dokumen, absensi 17/19 dan karyawan 52/52.
+
+**Perbaikan 2** menambah dua contoh: "rekap kehadiran pegawai per status dalam bentuk pie" dan pindah dari `karyawan` ke `absensi` saat pesan menyebut kehadiran. Hasilnya malah turun ke 95% dengan 12 salah, karena pertanyaan absensi terseret ke `biasa`. Perbaikan 2 dibatalkan; batas 2 ronde perbaikan tercapai.
+
+**End-to-end setelah perbaikan 1:** 9,5 menit. Dua test karyawan tidak diulang, karena semua pertanyaannya benar di pengukuran pemilih, dengan dan tanpa dokumen.
+
+| Test | Cek gagal | Karena salah sumber |
+|---|---|---|
+| Absensi | 11 (dari 15) | 2 pertanyaan (dari 4) |
+| Lanjutan | 2 (dari 6) | 0 (dari 2) |
+| S1–S16 | 1 | 0 |
+| RAG (10 pertanyaan) | 0 | 0 |
+
+**Yang tersisa dan temuan lain:**
+
+1. **Masih salah sumber tanpa dokumen:** "Buatkan pie chart karyawan bulan Desember 2026 berdasarkan status absensi" dan "Siapa karyawan yang paling sering datang terlambat di bulan Desember 2026?" masih ke `karyawan`, hanya kalau belum ada satu pun dokumen siap. Sinyal pencarian (4c) tidak membantu di sini. Pilihannya: terima, atau model yang lebih besar.
+2. **Instruksi karyawan masih menyebut dropdown.** `EmployeeToolbox` (dua tempat) menyuruh model berkata absensi "ditanya dengan sumber Absensi". Pilihan itu sudah tidak ada di UI. Jawaban S15: "Untuk absensi, absensi diminta dengan sumber Absensi." Perlu diganti, misalnya "tanyakan absensinya dalam pesan terpisah", lalu skenario I7 diukur ulang.
+3. **S14 ("ada pilihan chart apa aja?" tanpa konteks)** dijawab `biasa` dengan jenis chart karangan (Line Chart, Histogram). Keputusan 7 ("`biasa` menjawab dengan daftar sumber") belum dibangun, karena instruksi chat biasa belum tahu sumber yang ada.
+4. **S13 setelah absensi:** sumbernya benar, tetapi model memanggil `jumlah_absensi` tanpa tanggal, bukan `bantuan_absensi`. Ini mutu ronde jawaban, sejenis dengan kegagalan di test absensi sebelumnya.
+
+Cek gagal lain di tabel adalah mutu jawaban yang sudah ada sebelum pemilih: nama terlewat, grafik tak diminta, bulan tertukar pada pertanyaan lanjutan.
+
+Menjalankan:
+
+```bash
+dotnet run --project mocks/MockHrApi   # terminal lain
+PRIVATEAI_TEST_ANSWER_SOURCE=auto PRIVATEAI_TEST_ROUNDS=1 \
+  ./.cache/artifacts/bin/PrivateAI.IntegrationTests/debug/PrivateAI.IntegrationTests.exe -explicit only -showLiveOutput \
+  -method "PrivateAI.IntegrationTests.Chat.AnswerSourceScenarioQualityTests.*"
+```
+
+`-class` dan `-method` di xUnit v3 digabung dengan AND, jadi untuk beberapa test cukup pakai beberapa `-method`.
 
 ## 8. Keputusan yang perlu dijawab
 

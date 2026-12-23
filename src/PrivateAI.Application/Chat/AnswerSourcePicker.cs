@@ -170,6 +170,7 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
             - biasa: everything else: greetings and thanks, writing help (emails, announcements, greetings, translations, summarising a text the user gives), calculations, general knowledge, and what the assistant can do.
             Rules:
             {documentRules}
+            - Attendance is absensi even when the message says karyawan or pegawai: who was present, sick, on leave, absent or late, and lists, counts and charts of that.
             - How many employees there are, by any property (department, city, education, age, years of service, or one the data may not have), is karyawan; how many were present, absent or late is absensi.
             - Writing a text (an email, an announcement, a greeting card) is biasa, even about employees. A summary, list, count or chart of employees or attendance is not writing: it is karyawan or absensi.
             - "masuk" with a year, or "terakhir masuk" and "pertama masuk", is the day an employee joined: karyawan. "masuk" on a day or date is attendance: absensi.
