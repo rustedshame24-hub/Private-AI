@@ -166,3 +166,18 @@ internal sealed class FakeToolServer : IRemoteToolServer
         return ValueTask.CompletedTask;
     }
 }
+
+/// <summary>Hands out the servers a test prepared, one per connection, and counts the connections.</summary>
+internal sealed class FakeToolServerFactory(params FakeToolServer[] servers) : IRemoteToolServerFactory
+{
+    private readonly Queue<FakeToolServer> _servers = new(servers);
+
+    public List<FakeToolServer> Created { get; } = [];
+
+    public IRemoteToolServer Create(ConnectorDefinition definition)
+    {
+        var server = _servers.Count > 1 ? _servers.Dequeue() : _servers.Peek();
+        Created.Add(server);
+        return server;
+    }
+}

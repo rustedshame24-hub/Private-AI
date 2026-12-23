@@ -2726,4 +2726,8 @@ Kalau alias `extern` bermasalah dengan `WebApplicationFactory`, jalan keluarnya:
 
 **Task 12:** label connector dihitung oleh satu fungsi di API (`AnswerSourceLabels.Of`), dipakai event `source`, event `done`, dan `GET /api/conversations/{id}`.
 
+**Task 16:** jenis parameter `Integer` dan `Boolean` menjadi `WholeNumber` dan `TrueOrFalse`, karena analyzer CA1720 menolak nama yang sama dengan nama tipe.
+
+**Task 18, menyimpang dari rencana:** alat yang ditawarkan vendor tetapi tidak tercantum di file connector ikut muncul di `Statuses` (dan nanti di `GET /api/connectors`) sebagai tidak aktif, dengan alasan `Not in the connector file.` dan hash-nya. Tanpa ini, nama alat baru dari vendor tidak bisa diketahui untuk ditulis di file (langkah 1 di rancangan 6.5). Alat itu tetap tidak pernah ditawarkan ke model. Log keadaan connector ditulis oleh API (Task 20), karena layer Application tidak memakai library logging.
+
 **Task 6, menyimpang dari kode di rencana:** alat tidak lagi membungkus kesalahan dengan `McpException`. SDK mencatat `McpException` sebagai `fail` lengkap dengan stack trace, padahal nilai yang ditolak adalah kesalahan pemanggil yang memang diharapkan. Sekarang alat langsung melempar `MaintenanceQueryException`, dan satu filter (`RefusedToolCalls`, didaftarkan lewat `WithRequestFilters(… AddCallToolFilter …)`) mengubahnya menjadi `CallToolResult` dengan `IsError` dan mencatat satu baris `warn`. Hasil yang diterima client tetap sama.
