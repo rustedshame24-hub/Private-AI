@@ -32,8 +32,9 @@
   <ItemGroup Label="MCP (Model Context Protocol), official C# SDK (Apache-2.0)">
     <!-- Server side: the maintenance simulator. -->
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
-    <!-- Client side: Private AI's connector to a vendor's MCP server. -->
-    <PackageVersion Include="ModelContextProtocol" Version="2.5.0" />
+    <!-- Client side: Private AI's connector to a vendor's MCP server. Core only: the client and the HTTP transport,
+         without the hosting extensions the full package adds. -->
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
   </ItemGroup>
 
   <ItemGroup Label="Testing (Microsoft Testing Platform, see global.json)">

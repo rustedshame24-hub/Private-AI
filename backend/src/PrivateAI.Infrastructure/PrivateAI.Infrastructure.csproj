@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Adapters for PostgreSQL (persistence) and the HR system's API (attendance). Implements interfaces declared in Application. -->
+  <!-- Adapters for PostgreSQL (persistence), the HR system's API (attendance) and connectors (MCP). Implements interfaces declared in Application. -->
 
   <ItemGroup>
     <!-- DI, options, configuration and health checks from the shared framework that ships with .NET. -->
@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="ModelContextProtocol.Core" />
     <!-- Build-time only: lets `dotnet ef` create migrations from this project. Not shipped with the app. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>

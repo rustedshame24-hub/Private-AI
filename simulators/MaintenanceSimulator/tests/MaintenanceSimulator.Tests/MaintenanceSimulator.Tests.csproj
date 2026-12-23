@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MaintenanceSimulator\MaintenanceSimulator.csproj" />
+    <!-- Contract tests: Private AI's MCP client must work against what this simulator serves. -->
+    <ProjectReference Include="..\..\..\..\backend\src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
