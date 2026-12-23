@@ -39,23 +39,47 @@ public sealed class ChatApiTests(PostgresFixture postgres)
         await using var api = new ApiTestHost(postgres.ConnectionString, ScriptedChatModel.Replying(Stats, "Hal", "o!"));
         using var client = api.CreateClient();
 
-        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo" }, Ct);
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo", source = "chat" }, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
-        Assert.Equal(["conversation", "delta", "delta", "done"], events.Select(sse => sse.Name));
+        Assert.Equal(["conversation", "source", "delta", "delta", "done"], events.Select(sse => sse.Name));
         var conversationId = events[0].Data.GetProperty("conversationId").GetGuid();
-        Assert.Equal("Hal", events[1].Data.GetProperty("text").GetString());
-        Assert.Equal("Halo!", events[3].Data.GetProperty("content").GetString());
-        Assert.Equal(DefaultModel, events[3].Data.GetProperty("model").GetString());
-        Assert.Equal(2, events[3].Data.GetProperty("stats").GetProperty("completionTokens").GetInt32());
-        Assert.Equal(JsonValueKind.Null, events[3].Data.GetProperty("sources").ValueKind); // documents not searched
+        Assert.Equal(("chat", "request"), SourceOf(events[1]));
+        Assert.Equal("Hal", events[2].Data.GetProperty("text").GetString());
+        var done = events[4].Data;
+        Assert.Equal("Halo!", done.GetProperty("content").GetString());
+        Assert.Equal(DefaultModel, done.GetProperty("model").GetString());
+        Assert.Equal(2, done.GetProperty("stats").GetProperty("completionTokens").GetInt32());
+        Assert.Equal(JsonValueKind.Null, done.GetProperty("sources").ValueKind); // documents not searched
+        Assert.Equal("chat", done.GetProperty("answerSource").GetString());
 
         var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
         Assert.Equal("Halo", conversation.GetProperty("title").GetString());
         (string?, string?)[] expected = [("user", "Halo"), ("assistant", "Halo!")];
         Assert.Equal(expected, Messages(conversation));
+    }
+
+    [Fact]
+    public async Task Without_a_source_the_model_picks_it_first_and_the_reply_keeps_it()
+    {
+        postgres.SkipIfUnavailable();
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("""{"sumber": "biasa"}"""), new ChatCompleted(Stats)],
+            [new ChatTextDelta("Halo!"), new ChatCompleted(Stats)]);
+        await using var api = new ApiTestHost(postgres.ConnectionString, model);
+        using var client = api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo" }, Ct);
+
+        var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(["conversation", "source", "delta", "done"], events.Select(sse => sse.Name));
+        Assert.Equal(("chat", "picker"), SourceOf(events[1]));
+        Assert.NotNull(model.Requests[0].Choice);
+        var conversationId = events[0].Data.GetProperty("conversationId").GetGuid();
+        var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
+        Assert.Equal("chat", conversation.GetProperty("messages")[1].GetProperty("answerSource").GetString());
     }
 
     [Fact]
@@ -96,6 +120,8 @@ public sealed class ChatApiTests(PostgresFixture postgres)
     [InlineData("""{"message":"   "}""", "message")]
     [InlineData("""{}""", "message")]
     [InlineData("""{"message":"Halo","model":"gpt-4"}""", "model")]
+    [InlineData("""{"message":"Halo","source":"notion"}""", "source")]
+    [InlineData("""{"message":"Halo","source":"attendance","useKnowledge":true}""", "source")]
     public async Task Invalid_input_returns_400_naming_the_field(string body, string field)
     {
         postgres.SkipIfUnavailable();
@@ -139,13 +165,13 @@ public sealed class ChatApiTests(PostgresFixture postgres)
         await using var api = new ApiTestHost(postgres.ConnectionString, ScriptedChatModel.Failing(crash, "Hal"));
         using var client = api.CreateClient();
 
-        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo" }, Ct);
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo", source = "chat" }, Ct);
 
-        // The 200 status was already sent with the first piece; the error can only travel inside the stream.
+        // The 200 status was already sent with the answer source; the error can only travel inside the stream.
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
-        Assert.Equal(["conversation", "delta", "error"], events.Select(sse => sse.Name));
-        Assert.Equal("Failed", events[2].Data.GetProperty("code").GetString());
+        Assert.Equal(["conversation", "source", "delta", "error"], events.Select(sse => sse.Name));
+        Assert.Equal("Failed", events[3].Data.GetProperty("code").GetString());
     }
 
     private static async Task<Guid> StartConversationAsync(HttpClient client, string message)
@@ -154,6 +180,9 @@ public sealed class ChatApiTests(PostgresFixture postgres)
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
         return events[0].Data.GetProperty("conversationId").GetGuid();
     }
+
+    private static (string?, string?) SourceOf(SseEvent sourceEvent) =>
+        (sourceEvent.Data.GetProperty("source").GetString(), sourceEvent.Data.GetProperty("chosenBy").GetString());
 
     private static IEnumerable<(string?, string?)> Messages(JsonElement conversation) =>
         conversation.GetProperty("messages").EnumerateArray()

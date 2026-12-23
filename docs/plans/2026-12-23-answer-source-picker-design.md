@@ -151,6 +151,25 @@ Yang dikerjakan **model**:
 
 Karena itu pemilih bisa salah pada pertanyaan yang jawabannya ada di dokumen tapi kata-katanya tidak terdengar seperti "peraturan" ("reset kata sandi akun kantor"): model tidak tahu isi dokumen. Usulan **sinyal dokumen** (bagian 7.3) menambah satu langkah di antara C dan D: backend menjalankan pencarian embedding dulu (±50 ms), lalu menulis di prompt "dokumen yang cocok: ya (skor 0,78, *judul*) / tidak". Model tetap yang memilih, tapi sekarang dengan petunjuk dari isi dokumen.
 
+### 3.9 Banyak dokumen dan Notion (ditambahkan 2026-12-23)
+
+**Notion bukan sumber kelima.** Menurut rencana project (catatan PoC sinkronisasi Notion), halaman Notion masuk ke knowledge base lewat pipeline yang sama dengan unggahan: teks di PostgreSQL, potongan dan embedding di Qdrant, dengan catatan asal (unggahan atau Notion + id halaman). Bagi pemilih, keduanya sama-sama `dokumen`. Alasannya:
+
+- Pemilih memutuskan **jenis** sumber: pengetahuan perusahaan, data HR, atau chat biasa. **Dokumen atau halaman mana** yang menjawab tetap urusan pencarian embedding, yang memang dibuat untuk ribuan potongan.
+- Label kelima (`notion`) menambah pasangan yang mudah tertukar (`dokumen` dan `notion`), padahal jalur jawabannya sama.
+- Rujukan `[n]` di jawaban tetap menyebut asalnya (nama file atau judul halaman Notion).
+
+**Masalah yang muncul kalau dokumen banyak.** Pemilih sekarang hanya membaca deskripsi `dokumen` (peraturan, SOP, tunjangan, …). Dengan puluhan dokumen dan halaman Notion yang topiknya beragam (catatan rapat, spesifikasi produk, panduan IT), deskripsi itu tidak bisa mencakup semuanya. Hasil ukur sudah menunjukkan gejalanya: pertanyaan dokumen yang tidak terdengar seperti "peraturan" ("reset kata sandi akun kantor") jatuh ke `biasa`. Daftar judul dokumen di instruksi juga tidak cocok, karena makin panjang seiring jumlah dokumen dan memakan context window.
+
+**Usul: sinyal pencarian (langkah 4c, setelah 4b).**
+
+1. Dalam mode `auto` dan kalau ada dokumen siap, pencarian embedding dijalankan **sebelum** pemilih (±50 ms; waktunya tidak bertambah dengan jumlah dokumen).
+2. Pemilih mendapat satu baris tambahan, misalnya: `Closest company documents: "Panduan IT – reset password" (score 0.71)`, atau `none above the relevance threshold`. Batasnya memakai batas skor yang sudah ada di `KnowledgeOptions`.
+3. Kalau pemilih memilih `dokumen`, hasil pencarian itu **dipakai ulang** untuk menjawab, jadi tidak ada pencarian kedua.
+4. Diukur dengan quality test yang sama, ditambah dokumen contoh yang terindeks dan pertanyaan dengan topik di luar deskripsi (IT, catatan rapat, halaman Notion contoh). Kriterianya tetap; yang terutama dilihat adalah pertanyaan dokumen yang jatuh ke `biasa`, dan pertanyaan absensi yang kebetulan mirip dokumen (misalnya "siapa yang cuti kemarin?" dekat dengan peraturan cuti), yang harus tetap `absensi`.
+
+Langkah 4b menyiapkan strukturnya: pencarian dokumen dan penyusunan prompt sudah berada di satu tempat di dalam aliran jawaban, jadi 4c cukup menambah langkah sebelum pemilih.
+
 ## 4. Ukur dulu sebelum membangun
 
 ### 4.1 Test pengukuran

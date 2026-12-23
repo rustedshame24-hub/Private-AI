@@ -1,0 +1,47 @@
+using PrivateAI.Domain.Conversations;
+
+namespace PrivateAI.Application.Chat;
+
+/// <summary>The names the API uses for answer sources, in requests ("source") and in replies.</summary>
+public static class AnswerSourceNames
+{
+    /// <summary>Lets the model choose the answer source.</summary>
+    public const string Auto = "auto";
+
+    private static readonly Dictionary<AnswerSource, string> Names = new()
+    {
+        [AnswerSource.Chat] = "chat",
+        [AnswerSource.Documents] = "documents",
+        [AnswerSource.Attendance] = "attendance",
+        [AnswerSource.Employees] = "employees",
+    };
+
+    /// <summary>Every name a request may use, <see cref="Auto"/> first.</summary>
+    public static IReadOnlyList<string> All { get; } = [Auto, .. Names.Values];
+
+    public static string Of(AnswerSource source) => Names[source];
+
+    /// <summary>The answer source <paramref name="name"/> stands for; false for <see cref="Auto"/> and unknown names.</summary>
+    public static bool TryParse(string name, out AnswerSource source)
+    {
+        foreach (var (candidate, candidateName) in Names)
+        {
+            if (string.Equals(candidateName, name, StringComparison.Ordinal))
+            {
+                source = candidate;
+                return true;
+            }
+        }
+
+        source = default;
+        return false;
+    }
+
+    public static string Of(AnswerSourceChosenBy chosenBy) => chosenBy switch
+    {
+        AnswerSourceChosenBy.Picker => "picker",
+        AnswerSourceChosenBy.Request => "request",
+        AnswerSourceChosenBy.Fallback => "fallback",
+        _ => throw new ArgumentOutOfRangeException(nameof(chosenBy), chosenBy, "Unknown way of choosing."),
+    };
+}

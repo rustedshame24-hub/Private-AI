@@ -12,32 +12,35 @@ namespace PrivateAI.Application.Chat;
 public sealed class PendingReply
 {
     private readonly Conversation _conversation;
-    private readonly ChatRequest _request;
+    private readonly AnswerSource? _requestedSource;
+    private readonly ReplyRequests _requests;
+    private readonly AnswerSourcePicker _picker;
     private readonly IChatModel _chatModel;
     private readonly IConversationRepository _repository;
     private readonly ChatActivity _chatActivity;
     private readonly TimeProvider _timeProvider;
-    private readonly ToolUse? _tools;
 
     internal PendingReply(
         Conversation conversation,
-        ChatRequest request,
+        string model,
+        AnswerSource? requestedSource,
+        ReplyRequests requests,
+        AnswerSourcePicker picker,
         IChatModel chatModel,
         IConversationRepository repository,
         ChatActivity chatActivity,
-        TimeProvider timeProvider,
-        IReadOnlyList<MessageSource>? sources = null,
-        ToolUse? tools = null)
+        TimeProvider timeProvider)
     {
         _conversation = conversation;
-        _request = request;
+        Model = model;
+        _requestedSource = requestedSource;
+        _requests = requests;
+        _picker = picker;
         _chatModel = chatModel;
         _repository = repository;
         _chatActivity = chatActivity;
         _timeProvider = timeProvider;
         UserMessageId = conversation.Messages[^1].Id;
-        Sources = sources;
-        _tools = tools;
     }
 
     public Guid ConversationId => _conversation.Id;
@@ -46,19 +49,16 @@ public sealed class PendingReply
 
     public Guid UserMessageId { get; }
 
-    public string Model => _request.Model;
-
-    /// <summary>
-    /// Passages the model was given, in citation order; empty when the documents were searched without a
-    /// match; <c>null</c> when the knowledge base is not used. Saved with the reply.
-    /// </summary>
-    public IReadOnlyList<MessageSource>? Sources { get; }
+    public string Model { get; }
 
     /// <summary>
     /// Streams the answer piece by piece, then saves it and reports <see cref="ReplyFinished"/>. While it
     /// streams, <see cref="ChatActivity"/> counts the chat as busy, so document indexing waits.
     /// </summary>
     /// <remarks>
+    /// First the answer source: the one the request named, or the one the model picks in a round that is not shown
+    /// (<see cref="AnswerSourcePicker"/>), reported as <see cref="ReplySourceChosen"/>. The documents are then
+    /// searched (<see cref="ReplySourcesFound"/>), or the source's tools offered.
     /// With tools the reply may take two rounds. In the first the model may call them; each call is run and
     /// reported as <see cref="ReplyToolCalled"/>. The second offers no tools: the same question with the
     /// results in the system prompt (see <see cref="IChatToolbox.AnswerInstructions"/>), and the model answers.
@@ -67,16 +67,33 @@ public sealed class PendingReply
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
+    /// <exception cref="EmbeddingModelException">The documents could not be searched: the embedding model failed.</exception>
+    /// <exception cref="KnowledgeIndexException">The documents could not be searched: the index failed.</exception>
+    /// <exception cref="MessageTooLongForDocumentsException">No document passage fits next to the message.</exception>
     public async IAsyncEnumerable<ReplyUpdate> StreamAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var answer = new StringBuilder();
         var rounds = new List<GenerationStats>();
         var requested = new List<ChatToolCall>();
-        var used = _tools is null ? null : new List<MessageToolCall>();
 
         // Disposed however the stream ends: finished, failed, or abandoned by the caller.
         using var busy = _chatActivity.BeginReply();
-        var firstRound = _tools is null ? _request : await QuestionAloneAsync(rounds, cancellationToken);
+        var pick = await ChooseSourceAsync(cancellationToken);
+        if (pick.Stats is { } pickStats)
+        {
+            rounds.Add(pickStats);
+        }
+
+        yield return new ReplySourceChosen(pick.Source, pick.ChosenBy);
+
+        var prepared = await _requests.PrepareAsync(_conversation, Model, pick.Source, cancellationToken);
+        if (prepared.Sources is { } sources)
+        {
+            yield return new ReplySourcesFound(sources);
+        }
+
+        var used = prepared.Tools is null ? null : new List<MessageToolCall>();
+        var firstRound = prepared.Tools is null ? prepared.Request : await QuestionAloneAsync(prepared, rounds, cancellationToken);
         await foreach (var text in StreamRoundAsync(firstRound, answer, rounds, requested, cancellationToken))
         {
             yield return text;
@@ -87,20 +104,33 @@ public sealed class PendingReply
             var results = new List<ChatToolResult>();
             foreach (var toolCall in requested)
             {
-                var result = await _tools!.Toolbox.RunAsync(toolCall, cancellationToken);
+                var result = await prepared.Tools!.Toolbox.RunAsync(toolCall, cancellationToken);
                 results.Add(result);
                 var record = new MessageToolCall(toolCall.Name, toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart);
                 used!.Add(record);
                 yield return new ReplyToolCalled(record);
             }
 
-            await foreach (var text in StreamRoundAsync(AnswerRound(firstRound, results), answer, rounds, requested, cancellationToken))
+            await foreach (var text in StreamRoundAsync(AnswerRound(firstRound, prepared.Tools!, results), answer, rounds, requested, cancellationToken))
             {
                 yield return text;
             }
         }
 
-        yield return new ReplyFinished(await SaveAnswerAsync(answer.ToString(), Total(rounds), used));
+        yield return new ReplyFinished(await SaveAnswerAsync(answer.ToString(), Total(rounds), prepared.Sources, used, pick.Source));
+    }
+
+    /// <summary>The source the request named, or the one the model picks from the question and the previous reply's source.</summary>
+    private async Task<AnswerSourcePick> ChooseSourceAsync(CancellationToken cancellationToken)
+    {
+        if (_requestedSource is { } requested)
+        {
+            return new AnswerSourcePick(requested, AnswerSourceChosenBy.Request, Stats: null);
+        }
+
+        var documentsReady = await _requests.DocumentsReadyAsync(cancellationToken);
+        return await _picker.PickAsync(
+            _conversation.Messages[^1].Content, _conversation.PreviousAnswerSource, documentsReady, Model, cancellationToken);
     }
 
     /// <summary>
@@ -138,14 +168,15 @@ public sealed class PendingReply
     /// the conversation's exchanges of the same answer source into a question that stands on its own; that round's
     /// cost is counted, its text is not shown.
     /// </summary>
-    private async Task<ChatRequest> QuestionAloneAsync(List<GenerationStats> rounds, CancellationToken cancellationToken)
+    private async Task<ChatRequest> QuestionAloneAsync(PreparedReply prepared, List<GenerationStats> rounds, CancellationToken cancellationToken)
     {
-        var question = _request.Messages[^1].Content;
-        var history = FollowUpQuestion.SameSource(_conversation.Messages, [.. _tools!.Toolbox.Tools.Select(tool => tool.Name)]);
+        var request = prepared.Request;
+        var question = request.Messages[^1].Content;
+        var history = FollowUpQuestion.SameSource(_conversation.Messages, [.. prepared.Tools!.Toolbox.Tools.Select(tool => tool.Name)]);
         if (FollowUpQuestion.IsNeeded(history))
         {
             var reply = new StringBuilder();
-            await foreach (var update in _chatModel.StreamReplyAsync(FollowUpQuestion.Request(_request, history), cancellationToken))
+            await foreach (var update in _chatModel.StreamReplyAsync(FollowUpQuestion.Request(request, history), cancellationToken))
             {
                 if (update is ChatTextDelta delta)
                 {
@@ -161,13 +192,13 @@ public sealed class PendingReply
             question = FollowUpQuestion.Read(reply.ToString(), question);
         }
 
-        return _request.Continue([_request.Messages[0], new ChatTurn(ChatRole.User, question)], _request.Tools);
+        return request.Continue([request.Messages[0], new ChatTurn(ChatRole.User, question)], request.Tools);
     }
 
     /// <summary>The first round's question without tools, its system prompt replaced by one holding the results.</summary>
-    private ChatRequest AnswerRound(ChatRequest firstRound, IReadOnlyList<ChatToolResult> results) =>
+    private static ChatRequest AnswerRound(ChatRequest firstRound, ToolUse tools, IReadOnlyList<ChatToolResult> results) =>
         firstRound.Continue(
-            [new ChatTurn(ChatRole.System, _tools!.AnsweringPrompt(results)), .. firstRound.Messages.Skip(1)], // [0] is the system prompt
+            [new ChatTurn(ChatRole.System, tools.AnsweringPrompt(results)), .. firstRound.Messages.Skip(1)], // [0] is the system prompt
             tools: null);
 
     /// <summary>The cost of the whole reply: every round's tokens and time added up.</summary>
@@ -179,14 +210,19 @@ public sealed class PendingReply
                 rounds.Sum(stats => stats.CompletionTokens),
                 TimeSpan.FromTicks(rounds.Sum(stats => stats.Duration.Ticks)));
 
-    private async Task<Message> SaveAnswerAsync(string answer, GenerationStats stats, IReadOnlyList<MessageToolCall>? toolCalls)
+    private async Task<Message> SaveAnswerAsync(
+        string answer,
+        GenerationStats stats,
+        IReadOnlyList<MessageSource>? sources,
+        IReadOnlyList<MessageToolCall>? toolCalls,
+        AnswerSource answerSource)
     {
         if (string.IsNullOrWhiteSpace(answer))
         {
             throw new ChatModelException(ChatModelError.Failed, "The model finished without writing a reply.");
         }
 
-        var message = _conversation.AddAssistantMessage(answer, _request.Model, stats, _timeProvider.GetUtcNow(), Sources, toolCalls);
+        var message = _conversation.AddAssistantMessage(answer, Model, stats, _timeProvider.GetUtcNow(), sources, toolCalls, answerSource);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await _repository.SaveChangesAsync(CancellationToken.None);

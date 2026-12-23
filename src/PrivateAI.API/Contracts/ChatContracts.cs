@@ -7,17 +7,32 @@ namespace PrivateAI.API.Contracts;
 /// <param name="ConversationId">Conversation to continue; omit to start a new one.</param>
 /// <param name="Message">What the user typed.</param>
 /// <param name="Model">Model to answer with; omit for the default (see GET /api/models).</param>
-/// <param name="UseKnowledge">Answer from the uploaded documents, citing them as [1], [2]; default false.</param>
-/// <param name="UseAttendance">Let the model look up attendance in the HR system; default false.</param>
-/// <param name="UseEmployees">Let the model look up the employees in the HR system; default false. At most one of the three.</param>
+/// <param name="UseKnowledge">Older way to choose the documents: the same as source "documents"; default false.</param>
+/// <param name="UseAttendance">Older way to choose attendance: the same as source "attendance"; default false.</param>
+/// <param name="UseEmployees">Older way to choose the employees: the same as source "employees"; default false. At most one of the three.</param>
+/// <param name="Source">
+/// Where the answer comes from: "auto" (the default) lets the model choose; "chat", "documents", "attendance" or
+/// "employees" choose it. A flag naming another source is refused.
+/// </param>
 internal sealed record SendMessageRequest(
-    Guid? ConversationId, string? Message, string? Model, bool? UseKnowledge = null, bool? UseAttendance = null, bool? UseEmployees = null);
+    Guid? ConversationId,
+    string? Message,
+    string? Model,
+    bool? UseKnowledge = null,
+    bool? UseAttendance = null,
+    bool? UseEmployees = null,
+    string? Source = null);
 
 /// <summary>First event of every reply stream ("conversation").</summary>
 internal sealed record ConversationStartedEvent(Guid ConversationId, string Title, Guid UserMessageId, string Model);
 
+/// <summary>Where the answer comes from ("source"), right after "conversation".</summary>
+/// <param name="Source">chat, documents, attendance or employees.</param>
+/// <param name="ChosenBy">picker (the model chose), request (the request named it) or fallback (the model's choice was unusable).</param>
+internal sealed record AnswerSourceEvent(string Source, string ChosenBy);
+
 /// <summary>
-/// Passages the reply may cite ("sources"), sent right after "conversation" when the documents were searched.
+/// Passages the reply may cite ("sources"), sent right after "source" when the answer comes from the documents.
 /// An empty list means nothing relevant was found.
 /// </summary>
 internal sealed record SourcesEvent(IReadOnlyList<MessageSourceResponse> Sources);
@@ -25,7 +40,10 @@ internal sealed record SourcesEvent(IReadOnlyList<MessageSourceResponse> Sources
 /// <summary>One piece of reply text ("delta").</summary>
 internal sealed record TextDeltaEvent(string Text);
 
-/// <summary>Reply failed after streaming had started ("error"). Code is Unavailable, ModelNotFound, Failed or Conflict.</summary>
+/// <summary>
+/// Reply failed after streaming had started ("error"). Code is Unavailable, ModelNotFound, Failed, Conflict,
+/// EmbeddingUnavailable, EmbeddingModelNotFound, EmbeddingFailed, KnowledgeIndexUnavailable or MessageTooLong.
+/// </summary>
 internal sealed record ChatErrorEvent(string Code, string Message);
 
 /// <summary>Body of GET /api/models.</summary>

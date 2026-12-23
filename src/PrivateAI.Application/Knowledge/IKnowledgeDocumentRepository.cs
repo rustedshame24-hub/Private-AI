@@ -31,6 +31,12 @@ public interface IKnowledgeDocumentRepository
     Task<IReadOnlyDictionary<Guid, string>> GetReadyFileNamesAsync(
         IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Whether any document is <see cref="DocumentStatus.Ready"/>, so the documents can answer a question. When none
+    /// is, the answer source picker does not offer them.
+    /// </summary>
+    Task<bool> AnyReadyAsync(CancellationToken cancellationToken);
+
     /// <summary>Marks a new document to be inserted by the next <see cref="SaveChangesAsync"/>.</summary>
     void Add(KnowledgeDocument document);
 

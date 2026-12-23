@@ -49,6 +49,15 @@ Content-Type: application/json
   "model": "gpt-4"
 }
 
+### Let the model choose the answer source (the default without "source"): the "source" event says what it chose.
+POST {{baseUrl}}/api/chat
+Content-Type: application/json
+
+{
+  "message": "siapa yang cuti minggu lalu?",
+  "source": "auto"
+}
+
 ### --- Knowledge base (Phase 3). Use dummy or public documents only. ---
 
 ### Upload a document (PDF, DOCX, TXT, MD). 202 = stored, now "processing" in the background.
@@ -75,13 +84,13 @@ Content-Type: application/json
   "limit": 4
 }
 
-### Chat answered from the documents: a "sources" event follows "conversation", and the reply cites them as [1], [2]
+### Chat answered from the documents: "source" then "sources" follow "conversation", and the reply cites them as [1], [2]
 POST {{baseUrl}}/api/chat
 Content-Type: application/json
 
 {
   "message": "Bagaimana cara menjalankan API?",
-  "useKnowledge": true
+  "source": "documents"
 }
 
 ### Chat with attendance data (start the dummy HR API first: dotnet run --project mocks/MockHrApi).
@@ -91,7 +100,7 @@ Content-Type: application/json
 
 {
   "message": "Minta data absensi nik K-001 tanggal 2 Desember 2026",
-  "useAttendance": true
+  "source": "attendance"
 }
 
 ### Attendance chart: the "toolCall" event of jumlah_absensi carries a "chart" (kind pie/bar, categories, series).
@@ -101,7 +110,7 @@ Content-Type: application/json
 
 {
   "message": "Buatkan pie chart status absensi karyawan bulan Desember 2026",
-  "useAttendance": true
+  "source": "attendance"
 }
 
 ### Delete a document: paste its id from the list above

@@ -51,6 +51,9 @@ internal sealed class KnowledgeDocumentRepository(ChatDbContext db) : IKnowledge
             .ToDictionaryAsync(document => document.Id, document => document.FileName, cancellationToken);
     }
 
+    public Task<bool> AnyReadyAsync(CancellationToken cancellationToken) =>
+        db.KnowledgeDocuments.AnyAsync(document => document.Status == DocumentStatus.Ready, cancellationToken);
+
     public void Add(KnowledgeDocument document) => db.KnowledgeDocuments.Add(document);
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) =>

@@ -197,6 +197,41 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Documents_are_ready_to_search_only_once_one_of_them_is_ready()
+    {
+        // Its own database: other tests leave ready documents in the shared one.
+        postgres.SkipIfUnavailable();
+        await using var services = PostgresFixture.BuildServices((await postgres.CreateIsolatedDatabaseAsync(Ct))!);
+        async Task<bool> AnyReadyAsync()
+        {
+            await using var scope = services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().AnyReadyAsync(Ct);
+        }
+
+        async Task SaveAsync(KnowledgeDocument document)
+        {
+            await using var scope = services.CreateAsyncScope();
+            var repository = scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>();
+            repository.Add(document);
+            await repository.SaveChangesAsync(Ct);
+        }
+
+        var empty = await AnyReadyAsync();
+        var failed = NewDocument("rusak.pdf");
+        failed.MarkFailed("Rusak.", T0);
+        await SaveAsync(failed);
+        await SaveAsync(NewDocument("masih-diproses.pdf"));
+        var notYet = await AnyReadyAsync();
+        var ready = NewDocument("siap.pdf");
+        ready.MarkReady(2, T0);
+        await SaveAsync(ready);
+
+        Assert.False(empty);
+        Assert.False(notYet);
+        Assert.True(await AnyReadyAsync());
+    }
+
+    [Fact]
     public async Task Documents_still_processing_are_listed_oldest_upload_first()
     {
         postgres.SkipIfUnavailable();

@@ -46,8 +46,9 @@ public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFi
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
-        Assert.Equal(["conversation", "sources", "delta", "delta", "done"], events.Select(sse => sse.Name));
-        var streamed = Assert.Single(events[1].Data.GetProperty("sources").EnumerateArray());
+        Assert.Equal(["conversation", "source", "sources", "delta", "delta", "done"], events.Select(sse => sse.Name));
+        Assert.Equal("documents", events[1].Data.GetProperty("source").GetString());
+        var streamed = Assert.Single(events[2].Data.GetProperty("sources").EnumerateArray());
         Assert.Equal(1, streamed.GetProperty("number").GetInt32());
         Assert.Equal(documentId, streamed.GetProperty("documentId").GetGuid());
         Assert.Equal("kebijakan-cuti.txt", streamed.GetProperty("fileName").GetString());
@@ -55,8 +56,9 @@ public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFi
         Assert.Equal(JsonValueKind.Null, streamed.GetProperty("pageNumber").ValueKind);
         Assert.Contains("12 hari cuti tahunan", model.LastRequest!.Messages[0].Content, StringComparison.Ordinal);
 
-        var done = events[4].Data;
+        var done = events[5].Data;
         Assert.Equal(1, done.GetProperty("sources").GetArrayLength());
+        Assert.Equal("documents", done.GetProperty("answerSource").GetString());
 
         var conversationId = events[0].Data.GetProperty("conversationId").GetGuid();
         var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
@@ -79,30 +81,29 @@ public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFi
             "/api/chat", new { message = "Apa menu kantin hari ini?", useKnowledge = true }, Ct);
 
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
-        Assert.Equal(["conversation", "sources", "delta", "done"], events.Select(sse => sse.Name));
-        Assert.Equal(0, events[1].Data.GetProperty("sources").GetArrayLength());
-        Assert.Equal(0, events[3].Data.GetProperty("sources").GetArrayLength());
+        Assert.Equal(["conversation", "source", "sources", "delta", "done"], events.Select(sse => sse.Name));
+        Assert.Equal(0, events[2].Data.GetProperty("sources").GetArrayLength());
+        Assert.Equal(0, events[4].Data.GetProperty("sources").GetArrayLength());
         Assert.Contains("not found in the documents", model.LastRequest!.Messages[0].Content, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Embedding_model_outage_returns_503_before_the_question_is_saved()
+    public async Task Embedding_model_outage_arrives_as_an_error_event_after_the_answer_source()
     {
+        // The documents are searched once the answer source is known and sent, so the 200 status is already out.
         SkipUnlessServicesRun();
         var ollamaDown = new EmbeddingModelException(EmbeddingModelError.Unavailable, "Ollama is not reachable.");
         var model = ScriptedChatModel.Replying(Stats, "Tidak terpakai.");
         await using var api = CreateApi(model, KeywordEmbedder.Failing(ollamaDown));
         using var client = api.CreateClient();
-        var title = $"Berapa hari cuti? {Guid.NewGuid()}";
 
-        using var response = await client.PostAsJsonAsync("/api/chat", new { message = title, useKnowledge = true }, Ct);
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Berapa hari cuti?", source = "documents" }, Ct);
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        Assert.Equal("EmbeddingUnavailable", problem.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(["conversation", "source", "error"], events.Select(sse => sse.Name));
+        Assert.Equal("EmbeddingUnavailable", events[2].Data.GetProperty("code").GetString());
         Assert.Null(model.LastRequest);
-        var conversations = await client.GetFromJsonAsync<JsonElement>("/api/conversations?limit=200", Ct);
-        Assert.DoesNotContain(conversations.EnumerateArray(), conversation => conversation.GetProperty("title").GetString() == title);
     }
 
     private void SkipUnlessServicesRun()

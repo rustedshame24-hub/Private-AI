@@ -13,6 +13,7 @@ public sealed class SendChatMessageHandlerTests
     private const string DefaultModel = "llama3.1:8b-instruct-q4_K_M";
     private const string FastModel = "llama3.2:3b-instruct-q4_K_M";
     private const string SystemPrompt = "Kamu asisten.";
+    private const string PlainChat = "chat";
 
     private static readonly DateTimeOffset T0 = new(2026, 12, 16, 9, 0, 0, TimeSpan.Zero);
     private static readonly GenerationStats ReplyStats = new(promptTokens: 20, completionTokens: 3, duration: TimeSpan.FromSeconds(1));
@@ -30,7 +31,7 @@ public sealed class SendChatMessageHandlerTests
     {
         var model = ScriptedChatModel.Replying(ReplyStats, "Hal", "o!");
 
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null, Source: PlainChat), Ct);
 
         var reply = Assert.IsType<ReplyStarted>(outcome).Reply;
         var saved = Assert.Single(_repository.Conversations);
@@ -60,7 +61,7 @@ public sealed class SendChatMessageHandlerTests
         var model = ScriptedChatModel.Replying(ReplyStats, "Budi.");
 
         var outcome = await CreateHandler(model)
-            .StartAsync(new SendChatMessageCommand(conversation.Id, "Siapa nama saya?", null), Ct);
+            .StartAsync(new SendChatMessageCommand(conversation.Id, "Siapa nama saya?", null, Source: PlainChat), Ct);
         await CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply);
 
         ChatTurn[] expected =
@@ -79,7 +80,7 @@ public sealed class SendChatMessageHandlerTests
     {
         var model = ScriptedChatModel.Replying(ReplyStats, "Hai");
 
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", FastModel), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", FastModel, Source: PlainChat), Ct);
         var updates = await CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply);
 
         Assert.Equal(FastModel, model.LastRequest!.Model);
@@ -93,7 +94,7 @@ public sealed class SendChatMessageHandlerTests
     {
         var model = ScriptedChatModel.Replying(ReplyStats, "Hai");
 
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", "gpt-4"), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", "gpt-4", Source: PlainChat), Ct);
 
         var invalid = Assert.IsType<InvalidChatInput>(outcome);
         Assert.Equal("model", invalid.Field);
@@ -109,7 +110,7 @@ public sealed class SendChatMessageHandlerTests
     {
         var model = ScriptedChatModel.Replying(ReplyStats, "Hai");
 
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, message, null), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, message, null, Source: PlainChat), Ct);
 
         Assert.Equal("message", Assert.IsType<InvalidChatInput>(outcome).Field);
         AssertNothingHappened(model);
@@ -135,7 +136,7 @@ public sealed class SendChatMessageHandlerTests
         var model = ScriptedChatModel.Replying(ReplyStats, "Hai");
         var unknownId = Guid.CreateVersion7();
 
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(unknownId, "Halo", null), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(unknownId, "Halo", null, Source: PlainChat), Ct);
 
         Assert.Equal(unknownId, Assert.IsType<ConversationNotFound>(outcome).ConversationId);
         AssertNothingHappened(model);
@@ -147,7 +148,7 @@ public sealed class SendChatMessageHandlerTests
     public async Task When_the_model_fails_the_question_stays_saved_without_a_reply()
     {
         var model = ScriptedChatModel.Failing(new ChatModelException(ChatModelError.Unavailable, "Ollama is down."));
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null, Source: PlainChat), Ct);
         var reply = Assert.IsType<ReplyStarted>(outcome).Reply;
 
         await Assert.ThrowsAsync<ChatModelException>(() => CollectAsync(reply));
@@ -160,7 +161,7 @@ public sealed class SendChatMessageHandlerTests
     public async Task Empty_reply_from_the_model_is_reported_as_a_model_failure()
     {
         var model = ScriptedChatModel.Replying(ReplyStats); // completes without writing anything
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null, Source: PlainChat), Ct);
 
         var error = await Assert.ThrowsAsync<ChatModelException>(
             () => CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply));
@@ -176,7 +177,7 @@ public sealed class SendChatMessageHandlerTests
     {
         var model = ScriptedChatModel.Replying(ReplyStats, "Halo!");
 
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null, Source: PlainChat), Ct);
         await CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply);
 
         Assert.Equal(4096, model.LastRequest!.ContextWindowTokens);
@@ -190,7 +191,7 @@ public sealed class SendChatMessageHandlerTests
         var model = ScriptedChatModel.Replying(ReplyStats, "Halo!");
 
         var outcome = await CreateHandler(model, modelsWithThinkingOff: [DefaultModel])
-            .StartAsync(new SendChatMessageCommand(null, "Halo", chosenModel), Ct);
+            .StartAsync(new SendChatMessageCommand(null, "Halo", chosenModel, Source: PlainChat), Ct);
         await CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply);
 
         Assert.Equal(think, model.LastRequest!.Think);
@@ -204,7 +205,7 @@ public sealed class SendChatMessageHandlerTests
         var model = ScriptedChatModel.Replying(ReplyStats, "Halo!");
 
         var outcome = await CreateHandler(model, temperature: temperature)
-            .StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+            .StartAsync(new SendChatMessageCommand(null, "Halo", null, Source: PlainChat), Ct);
         await CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply);
 
         Assert.Equal(temperature, model.LastRequest!.Temperature);
@@ -216,7 +217,7 @@ public sealed class SendChatMessageHandlerTests
     public async Task Chat_counts_as_busy_only_while_the_reply_is_being_written()
     {
         var model = ScriptedChatModel.Replying(ReplyStats, "Hal", "o!");
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null, Source: PlainChat), Ct);
         var reply = Assert.IsType<ReplyStarted>(outcome).Reply;
         Assert.True(_chatActivity.IsIdle);
 
@@ -236,7 +237,7 @@ public sealed class SendChatMessageHandlerTests
     public async Task A_failed_reply_does_not_leave_the_chat_busy()
     {
         var model = ScriptedChatModel.Failing(new ChatModelException(ChatModelError.Unavailable, "Ollama is down."));
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null, Source: PlainChat), Ct);
 
         await Assert.ThrowsAsync<ChatModelException>(() => CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply));
 
@@ -247,7 +248,7 @@ public sealed class SendChatMessageHandlerTests
     public async Task A_reply_abandoned_halfway_does_not_leave_the_chat_busy()
     {
         var model = ScriptedChatModel.Replying(ReplyStats, "Hal", "o!");
-        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null), Ct);
+        var outcome = await CreateHandler(model).StartAsync(new SendChatMessageCommand(null, "Halo", null, Source: PlainChat), Ct);
 
         await using (var updates = Assert.IsType<ReplyStarted>(outcome).Reply.StreamAsync(Ct).GetAsyncEnumerator(Ct))
         {
@@ -264,6 +265,7 @@ public sealed class SendChatMessageHandlerTests
             _chatActivity,
             new SearchKnowledgeHandler(
                 new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
+            new InMemoryKnowledgeDocumentRepository(),
             AttendanceTools.Empty(),
             EmployeeTools.Create(new FakeEmployeeFeed(), _clock),
             new ChatOptions

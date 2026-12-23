@@ -7,14 +7,16 @@ using PrivateAI.Domain.Conversations;
 namespace PrivateAI.Application.Chat;
 
 /// <summary>
-/// Use case "the user sends a chat message": check the input, look up the documents when asked to, save the
-/// question, and prepare the model's answer with the passages and history that fit its context window.
+/// Use case "the user sends a chat message": check the input, save the question, and prepare the model's answer.
+/// Where the answer comes from is decided while it streams (<see cref="PendingReply"/>): the source the request
+/// names, or the one the model picks.
 /// </summary>
 public sealed class SendChatMessageHandler(
     IConversationRepository repository,
     IChatModel chatModel,
     ChatActivity chatActivity,
     SearchKnowledgeHandler knowledgeSearch,
+    IKnowledgeDocumentRepository documents,
     AttendanceToolbox attendanceTools,
     EmployeeToolbox employeeTools,
     ChatOptions options,
@@ -25,7 +27,7 @@ public sealed class SendChatMessageHandler(
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        if (Validate(command, out var model) is { } invalid)
+        if (Validate(command, out var model, out var requestedSource) is { } invalid)
         {
             return invalid;
         }
@@ -38,15 +40,6 @@ public sealed class SendChatMessageHandler(
             {
                 return new ConversationNotFound(conversationId);
             }
-        }
-
-        // Looked up before anything is saved: if the embedding model or the index is down, the request
-        // fails (503) and the conversation is unchanged, so the user can simply try again.
-        var knowledge = command.UseKnowledge ? await BuildKnowledgePromptAsync(command.Message!, cancellationToken) : null;
-        if (knowledge is null && command.UseKnowledge)
-        {
-            return new InvalidChatInput(
-                "message", "Message is too long to answer from the documents. Shorten it, or turn off document search.");
         }
 
         var now = timeProvider.GetUtcNow();
@@ -63,54 +56,23 @@ public sealed class SendChatMessageHandler(
         // Saved before asking the model, so the question survives even when the model fails.
         await repository.SaveChangesAsync(cancellationToken);
 
-        var tools = ToolboxFor(command) is { } toolbox
-            ? new ToolUse(toolbox, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
-            : null;
-        var systemPrompt = knowledge?.SystemPrompt ?? tools?.ChoosingPrompt ?? options.SystemPrompt;
-        var historyBudget = options.HistoryTokenBudget - (tools?.Toolbox.ReservedTokens ?? 0);
-        var request = new ChatRequest(
-            model,
-            ChatContext.Build(systemPrompt, conversation.Messages, historyBudget),
-            options.ContextWindowTokens,
-            tools?.Toolbox.Tools,
-            options.ThinkFor(model),
-            options.Temperature);
+        var requests = new ReplyRequests(knowledgeSearch, documents, attendanceTools, employeeTools, options, knowledgeOptions, timeProvider);
         return new ReplyStarted(new PendingReply(
-            conversation, request, chatModel, repository, chatActivity, timeProvider, knowledge?.Sources, tools));
+            conversation,
+            model,
+            requestedSource,
+            requests,
+            new AnswerSourcePicker(chatModel, options),
+            chatModel,
+            repository,
+            chatActivity,
+            timeProvider));
     }
 
-    /// <summary>
-    /// Searches the documents for the message and builds the system prompt with what was found.
-    /// Returns <c>null</c> when passages were found but none fits next to the message.
-    /// </summary>
-    private async Task<KnowledgePrompt?> BuildKnowledgePromptAsync(string message, CancellationToken cancellationToken)
-    {
-        var question = message.Trim();
-        if (question.Length > knowledgeOptions.MaxQueryLength)
-        {
-            question = question[..knowledgeOptions.MaxQueryLength];
-        }
-
-        // The message was already checked and cut to the query limit, so the search cannot refuse it.
-        var outcome = await knowledgeSearch.SearchAsync(new SearchKnowledgeQuery(question, Limit: null), cancellationToken);
-        var results = outcome is KnowledgeSearchCompleted completed
-            ? completed.Results
-            : throw new InvalidOperationException($"The chat message was refused as a search query: {outcome}");
-
-        var prompt = KnowledgeContext.Build(
-            options.SystemPrompt, results, options.HistoryTokenBudget - ChatContext.EstimateTokens(message));
-        return results.Count > 0 && prompt.Sources.Count == 0 ? null : prompt;
-    }
-
-    /// <summary>The tools of the answer source the user picked; <c>null</c> for plain chat and documents.</summary>
-    private IChatToolbox? ToolboxFor(SendChatMessageCommand command) =>
-        command.UseAttendance ? attendanceTools
-        : command.UseEmployees ? employeeTools
-        : null;
-
-    private InvalidChatInput? Validate(SendChatMessageCommand command, out string model)
+    private InvalidChatInput? Validate(SendChatMessageCommand command, out string model, out AnswerSource? requestedSource)
     {
         model = string.IsNullOrWhiteSpace(command.Model) ? options.DefaultModel : command.Model;
+        requestedSource = null;
 
         if (string.IsNullOrWhiteSpace(command.Message))
         {
@@ -129,12 +91,54 @@ public sealed class SendChatMessageHandler(
                 "Choose one answer source: useKnowledge (documents), useAttendance (attendance data) or useEmployees (employee data).");
         }
 
+        if (ValidateSource(command, out requestedSource) is { } invalidSource)
+        {
+            return invalidSource;
+        }
+
         if (!options.AllowedModels.Contains(model, StringComparer.Ordinal))
         {
             return new InvalidChatInput(
                 "model", $"Model '{model}' is not available. Choose one of: {string.Join(", ", options.AllowedModels)}.");
         }
 
+        return null;
+    }
+
+    /// <summary>
+    /// The answer source the request names, by <see cref="SendChatMessageCommand.Source"/> or by an older flag;
+    /// <c>null</c> to let the model choose. The two ways must not name different sources.
+    /// </summary>
+    private static InvalidChatInput? ValidateSource(SendChatMessageCommand command, out AnswerSource? requestedSource)
+    {
+        AnswerSource? flagged = command.UseKnowledge ? AnswerSource.Documents
+            : command.UseAttendance ? AnswerSource.Attendance
+            : command.UseEmployees ? AnswerSource.Employees
+            : null;
+        requestedSource = flagged;
+        if (command.Source is null)
+        {
+            return null;
+        }
+
+        AnswerSource? named = null;
+        if (command.Source != AnswerSourceNames.Auto)
+        {
+            if (!AnswerSourceNames.TryParse(command.Source, out var source))
+            {
+                return new InvalidChatInput("source", $"Source must be one of: {string.Join(", ", AnswerSourceNames.All)}.");
+            }
+
+            named = source;
+        }
+
+        if (flagged is not null && flagged != named)
+        {
+            return new InvalidChatInput(
+                "source", "source and useKnowledge, useAttendance or useEmployees name different answer sources. Send only source.");
+        }
+
+        requestedSource = named;
         return null;
     }
 }

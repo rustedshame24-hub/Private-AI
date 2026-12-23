@@ -17,8 +17,11 @@ public enum AnswerSourceChosenBy
     Fallback = 2,
 }
 
-/// <summary>The answer source of a question, how it was decided, and what the picker round cost.</summary>
-public sealed record AnswerSourcePick(AnswerSource Source, AnswerSourceChosenBy ChosenBy, GenerationStats Stats);
+/// <summary>
+/// The answer source of a question, how it was decided, and what the picker round cost; <c>null</c> stats when the
+/// request named the source, so no round ran.
+/// </summary>
+public sealed record AnswerSourcePick(AnswerSource Source, AnswerSourceChosenBy ChosenBy, GenerationStats? Stats);
 
 /// <summary>
 /// Chooses the answer source of a question in a round before the answer that is not shown: the model gets the

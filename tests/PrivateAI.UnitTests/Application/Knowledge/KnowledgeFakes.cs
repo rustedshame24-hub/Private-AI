@@ -207,6 +207,9 @@ internal sealed class InMemoryKnowledgeDocumentRepository : IKnowledgeDocumentRe
             .Where(document => ids.Contains(document.Id) && document.Status == DocumentStatus.Ready)
             .ToDictionary(document => document.Id, document => document.FileName));
 
+    public Task<bool> AnyReadyAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(_saved.Values.Any(document => document.Status == DocumentStatus.Ready));
+
     public void Add(KnowledgeDocument document) => _added.Add(document);
 
     public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(_saved.Remove(id));

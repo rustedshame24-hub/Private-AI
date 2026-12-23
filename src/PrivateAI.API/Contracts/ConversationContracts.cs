@@ -1,3 +1,4 @@
+using PrivateAI.Application.Chat;
 using PrivateAI.Domain.Conversations;
 
 namespace PrivateAI.API.Contracts;
@@ -29,6 +30,10 @@ internal sealed record ConversationResponse(
 /// Tools the model ran for the reply, in order; empty when tools were offered but not used;
 /// null when no tools were offered (and always for user messages).
 /// </param>
+/// <param name="AnswerSource">
+/// Where a reply's answer came from: chat, documents, attendance or employees; null for user messages and replies
+/// saved before it was kept.
+/// </param>
 internal sealed record MessageResponse(
     Guid Id,
     string Role,
@@ -37,7 +42,8 @@ internal sealed record MessageResponse(
     DateTimeOffset CreatedAt,
     GenerationStatsResponse? Stats,
     IReadOnlyList<MessageSourceResponse>? Sources,
-    IReadOnlyList<MessageToolCallResponse>? ToolCalls)
+    IReadOnlyList<MessageToolCallResponse>? ToolCalls,
+    string? AnswerSource)
 {
     public static MessageResponse From(Message message) =>
         new(
@@ -53,7 +59,8 @@ internal sealed record MessageResponse(
             message.CreatedAt,
             message.Stats is null ? null : GenerationStatsResponse.From(message.Stats),
             MessageSourceResponse.FromAll(message.Sources),
-            message.ToolCalls is null ? null : [.. message.ToolCalls.Select(MessageToolCallResponse.From)]);
+            message.ToolCalls is null ? null : [.. message.ToolCalls.Select(MessageToolCallResponse.From)],
+            message.AnswerSource is { } source ? AnswerSourceNames.Of(source) : null);
 }
 
 /// <summary>

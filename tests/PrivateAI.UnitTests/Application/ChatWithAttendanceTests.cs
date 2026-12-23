@@ -95,7 +95,7 @@ public sealed class ChatWithAttendanceTests
         Assert.Contains("<employee_data>", system, StringComparison.Ordinal);
         Assert.Contains("Siti Aminah (NIK K-002), Produksi", system, StringComparison.Ordinal);
         Assert.DoesNotContain("<attendance_data>", system, StringComparison.Ordinal);
-        var used = Assert.IsType<ReplyToolCalled>(updates[0]).ToolCall;
+        var used = Assert.IsType<ReplyToolCalled>(updates[1]).ToolCall;
         Assert.Equal((EmployeeToolbox.EmployeesToolName, true, 1), (used.Name, used.Succeeded, used.RecordCount));
     }
 
@@ -129,7 +129,7 @@ public sealed class ChatWithAttendanceTests
         Assert.Contains("- 2026-12-02: Budi Santoso (K-001, Produksi) Hadir, terlambat; masuk 08:25, pulang 17:20", system, StringComparison.Ordinal);
         Assert.DoesNotContain("Examples:", system, StringComparison.Ordinal);
 
-        var used = Assert.IsType<ReplyToolCalled>(updates[0]).ToolCall;
+        var used = Assert.IsType<ReplyToolCalled>(updates[1]).ToolCall;
         Assert.Equal((AttendanceToolbox.DataToolName, true, 1), (used.Name, used.Succeeded, used.RecordCount));
         Assert.Equal("K-001", used.Arguments["karyawan"]);
         Assert.Equal(["Budi masuk 08:25, ", "terlambat."], updates.OfType<ReplyText>().Select(text => text.Text));
@@ -148,7 +148,7 @@ public sealed class ChatWithAttendanceTests
 
         var updates = await CollectAsync(await StartAsync(model, "Buat pie chart status absensi Desember 2026"));
 
-        var reported = Assert.IsType<ReplyToolCalled>(updates[0]).ToolCall.Chart;
+        var reported = Assert.IsType<ReplyToolCalled>(updates[1]).ToolCall.Chart;
         Assert.Equal([1, 1], Assert.Single(reported!.Series).Values);
         Assert.Same(reported, Assert.Single(SavedReply().ToolCalls!).Chart);
         Assert.Contains("- Sakit: 1", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
@@ -180,7 +180,7 @@ public sealed class ChatWithAttendanceTests
 
         var updates = await CollectAsync(await StartAsync(model, "Siapa yang sakit tanggal 2?"));
 
-        Assert.False(Assert.IsType<ReplyToolCalled>(updates[0]).ToolCall.Succeeded);
+        Assert.False(Assert.IsType<ReplyToolCalled>(updates[1]).ToolCall.Succeeded);
         Assert.Contains("not reachable", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
         Assert.Equal("Data absensi sedang tidak tersedia.", SavedReply().Content);
     }
@@ -638,8 +638,10 @@ public sealed class ChatWithAttendanceTests
         double? temperature = null,
         bool useEmployees = false)
     {
+        // Each test names its answer source, so no picker round runs before the reply.
+        var source = useAttendance ? "attendance" : useEmployees ? "employees" : "chat";
         var outcome = await CreateHandler(model, thinkingOff, temperature).StartAsync(
-            new SendChatMessageCommand(conversationId, message, null, UseAttendance: useAttendance, UseEmployees: useEmployees), Ct);
+            new SendChatMessageCommand(conversationId, message, null, Source: source), Ct);
         return Assert.IsType<ReplyStarted>(outcome).Reply;
     }
 
@@ -650,6 +652,7 @@ public sealed class ChatWithAttendanceTests
             new ChatActivity(),
             new SearchKnowledgeHandler(
                 new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
+            new InMemoryKnowledgeDocumentRepository(),
             AttendanceTools.Create(_hr, _employees, _clock),
             EmployeeTools.Create(_employees, _clock),
             new ChatOptions

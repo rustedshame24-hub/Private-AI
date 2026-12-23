@@ -48,14 +48,16 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
-        Assert.Equal(["conversation", "toolCall", "delta", "delta", "done"], events.Select(sse => sse.Name));
-        var toolCall = events[1].Data;
+        Assert.Equal(["conversation", "source", "toolCall", "delta", "delta", "done"], events.Select(sse => sse.Name));
+        Assert.Equal("attendance", events[1].Data.GetProperty("source").GetString());
+        var toolCall = events[2].Data;
         Assert.Equal(SearchTool, toolCall.GetProperty("name").GetString());
         Assert.Equal("K-001", toolCall.GetProperty("arguments").GetProperty("karyawan").GetString());
         Assert.True(toolCall.GetProperty("succeeded").GetBoolean());
         Assert.Equal(1, toolCall.GetProperty("recordCount").GetInt32());
-        Assert.Equal("Budi masuk 08:25, terlambat.", events[4].Data.GetProperty("content").GetString());
-        Assert.Equal(1, events[4].Data.GetProperty("toolCalls").GetArrayLength());
+        Assert.Equal("Budi masuk 08:25, terlambat.", events[5].Data.GetProperty("content").GetString());
+        Assert.Equal(1, events[5].Data.GetProperty("toolCalls").GetArrayLength());
+        Assert.Equal("attendance", events[5].Data.GetProperty("answerSource").GetString());
 
         Assert.Equal([(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31))], hr.Fetches); // the whole month, kept for the day
         Assert.Equal(2, model.Requests.Count);
@@ -91,8 +93,8 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
             "/api/chat", new { message = "Buat pie chart status absensi Desember 2026", useAttendance = true }, Ct);
 
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
-        Assert.Equal(["conversation", "toolCall", "delta", "done"], events.Select(sse => sse.Name));
-        AssertPieOfOnePresentAndOneSick(events[1].Data.GetProperty("chart"));
+        Assert.Equal(["conversation", "source", "toolCall", "delta", "done"], events.Select(sse => sse.Name));
+        AssertPieOfOnePresentAndOneSick(events[2].Data.GetProperty("chart"));
 
         var conversationId = events[0].Data.GetProperty("conversationId").GetGuid();
         var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
@@ -113,7 +115,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Absensi K-001?", useAttendance = true }, Ct);
 
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
-        Assert.Equal(JsonValueKind.Null, events[1].Data.GetProperty("chart").ValueKind);
+        Assert.Equal(JsonValueKind.Null, events[2].Data.GetProperty("chart").ValueKind);
     }
 
     [Fact]
@@ -133,14 +135,14 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
-        Assert.Equal(["conversation", "toolCall", "delta", "done"], events.Select(sse => sse.Name));
-        Assert.False(events[1].Data.GetProperty("succeeded").GetBoolean());
-        Assert.Equal(0, events[1].Data.GetProperty("recordCount").GetInt32());
+        Assert.Equal(["conversation", "source", "toolCall", "delta", "done"], events.Select(sse => sse.Name));
+        Assert.False(events[2].Data.GetProperty("succeeded").GetBoolean());
+        Assert.Equal(0, events[2].Data.GetProperty("recordCount").GetInt32());
         Assert.Contains("do not guess", model.Requests[1].Messages[0].Content, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task Without_useAttendance_no_tools_are_offered_and_the_reply_has_no_tool_calls()
+    public async Task Plain_chat_offers_no_tools_and_the_reply_has_no_tool_calls()
     {
         postgres.SkipIfUnavailable();
         var hr = new FixedAttendanceFeed([BudiLate]);
@@ -148,11 +150,11 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         await using var api = CreateApi(model, hr);
         using var client = api.CreateClient();
 
-        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo" }, Ct);
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo", source = "chat" }, Ct);
 
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
-        Assert.Equal(["conversation", "delta", "done"], events.Select(sse => sse.Name));
-        Assert.Equal(JsonValueKind.Null, events[2].Data.GetProperty("toolCalls").ValueKind);
+        Assert.Equal(["conversation", "source", "delta", "done"], events.Select(sse => sse.Name));
+        Assert.Equal(JsonValueKind.Null, events[3].Data.GetProperty("toolCalls").ValueKind);
         Assert.Null(model.LastRequest!.Tools);
         Assert.Empty(hr.Fetches);
     }

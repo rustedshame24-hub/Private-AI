@@ -31,12 +31,11 @@ public sealed class ChatWithKnowledgeTests
     {
         var model = ScriptedChatModel.Replying(ReplyStats, "Halo!");
 
-        var reply = await StartAsync(model, "Halo", useKnowledge: false);
-        await CollectAsync(reply);
+        var updates = await CollectAsync(await StartAsync(model, "Halo", useKnowledge: false));
 
         Assert.Empty(_embedder.Queries);
         Assert.Equal(SystemPrompt, model.LastRequest!.Messages[0].Content);
-        Assert.Null(reply.Sources);
+        Assert.Empty(updates.OfType<ReplySourcesFound>());
         Assert.Null(SavedReply().Sources);
     }
 
@@ -52,8 +51,7 @@ public sealed class ChatWithKnowledgeTests
         ];
         var model = ScriptedChatModel.Replying(ReplyStats, "12 hari [1].");
 
-        var reply = await StartAsync(model, "Berapa hari cuti tahunan?");
-        await CollectAsync(reply);
+        var updates = await CollectAsync(await StartAsync(model, "Berapa hari cuti tahunan?"));
 
         var system = model.LastRequest!.Messages[0];
         Assert.Equal(ChatRole.System, system.Role);
@@ -66,7 +64,7 @@ public sealed class ChatWithKnowledgeTests
             new(1, policy.Id, "kebijakan-cuti.pdf", 2, 4, "Karyawan tetap mendapat 12 hari cuti tahunan.", 0.648),
             new(2, faq.Id, "faq.md", null, 0, "Cuti diajukan lewat atasan langsung.", 0.552),
         ];
-        Assert.Equal(expected, reply.Sources);
+        Assert.Equal(expected, Found(updates));
         Assert.Equal(expected, SavedReply().Sources);
     }
 
@@ -75,14 +73,13 @@ public sealed class ChatWithKnowledgeTests
     {
         var model = ScriptedChatModel.Replying(ReplyStats, "Informasi itu tidak ditemukan di dokumen.");
 
-        var reply = await StartAsync(model, "Bagaimana resep rendang padang?");
-        await CollectAsync(reply);
+        var updates = await CollectAsync(await StartAsync(model, "Bagaimana resep rendang padang?"));
 
         var system = model.LastRequest!.Messages[0].Content;
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
         Assert.Contains("not found in the documents", system, StringComparison.Ordinal);
         Assert.DoesNotContain("[1]", system, StringComparison.Ordinal);
-        Assert.Empty(reply.Sources!);
+        Assert.Empty(Found(updates));
         Assert.Empty(SavedReply().Sources!);
     }
 
@@ -134,29 +131,29 @@ public sealed class ChatWithKnowledgeTests
             MaxMessageLength = 100,
         };
 
-        var reply = await StartAsync(model, "Apa isi panduan?", chatOptions: smallWindow);
-        await CollectAsync(reply);
+        var updates = await CollectAsync(await StartAsync(model, "Apa isi panduan?", chatOptions: smallWindow));
 
         // 1536 tokens for the prompt: room for two 500-token passages next to the instructions, not three.
-        Assert.Equal([0.9, 0.8], reply.Sources!.Select(source => source.Score));
+        Assert.Equal([0.9, 0.8], Found(updates).Select(source => source.Score));
         Assert.DoesNotContain("C" + longText, model.LastRequest!.Messages[0].Content, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_search_outage_stops_before_anything_is_saved()
+    public async Task A_search_outage_ends_the_reply_after_the_question_is_saved()
     {
+        // The documents are searched once the answer source is known, so the question is already saved.
         _embedder.QueryFailure = new EmbeddingModelException(EmbeddingModelError.Unavailable, "Ollama is not reachable.");
         var model = ScriptedChatModel.Replying(ReplyStats, "Tidak terpakai.");
+        var reply = await StartAsync(model, "Berapa hari cuti?");
 
-        await Assert.ThrowsAsync<EmbeddingModelException>(() => StartAsync(model, "Berapa hari cuti?"));
+        await Assert.ThrowsAsync<EmbeddingModelException>(() => CollectAsync(reply));
 
-        Assert.Equal(0, _conversations.SaveCount);
-        Assert.Empty(_conversations.Conversations);
+        Assert.Single(_conversations.Conversations.Single().Messages);
         Assert.Null(model.LastRequest);
     }
 
     [Fact]
-    public async Task A_question_that_leaves_no_room_for_any_passage_is_refused_before_saving()
+    public async Task A_question_that_leaves_no_room_for_any_passage_ends_the_reply_unanswered()
     {
         var document = SeedReadyDocument("buku-panduan.pdf");
         _index.SearchHits = [new KnowledgeIndexHit(document.Id, 0, 1, new string('x', 1500), 0.9)];
@@ -172,11 +169,10 @@ public sealed class ChatWithKnowledgeTests
         };
 
         // ~1200 tokens of question: the instructions still fit, a 500-token passage does not.
-        var outcome = await SendAsync(model, new string('q', 3600), chatOptions: smallWindow);
+        var reply = await StartAsync(model, new string('q', 3600), chatOptions: smallWindow);
 
-        var invalid = Assert.IsType<InvalidChatInput>(outcome);
-        Assert.Equal("message", invalid.Field);
-        Assert.Equal(0, _conversations.SaveCount);
+        await Assert.ThrowsAsync<MessageTooLongForDocumentsException>(() => CollectAsync(reply));
+        Assert.Single(_conversations.Conversations.Single().Messages);
         Assert.Null(model.LastRequest);
     }
 
@@ -244,6 +240,7 @@ public sealed class ChatWithKnowledgeTests
             model,
             new ChatActivity(),
             new SearchKnowledgeHandler(_documents, _embedder, _index, knowledgeOptions),
+            _documents,
             AttendanceTools.Empty(),
             EmployeeTools.Create(new FakeEmployeeFeed(), TimeProvider.System),
             chatOptions ?? new ChatOptions
@@ -258,15 +255,24 @@ public sealed class ChatWithKnowledgeTests
             knowledgeOptions,
             _clock);
 
-        return await handler.StartAsync(new SendChatMessageCommand(conversationId, message, null, useKnowledge), Ct);
+        return await handler.StartAsync(
+            new SendChatMessageCommand(conversationId, message, null, Source: useKnowledge ? "documents" : "chat"), Ct);
     }
 
     private Message SavedReply() => Assert.Single(_conversations.Conversations).Messages[^1];
 
-    private static async Task CollectAsync(PendingReply reply)
+    /// <summary>The passages the reply was given, as streamed before its text.</summary>
+    private static IReadOnlyList<MessageSource> Found(List<ReplyUpdate> updates) =>
+        Assert.Single(updates.OfType<ReplySourcesFound>()).Sources;
+
+    private static async Task<List<ReplyUpdate>> CollectAsync(PendingReply reply)
     {
-        await foreach (var _ in reply.StreamAsync(Ct))
+        var updates = new List<ReplyUpdate>();
+        await foreach (var update in reply.StreamAsync(Ct))
         {
+            updates.Add(update);
         }
+
+        return updates;
     }
 }
