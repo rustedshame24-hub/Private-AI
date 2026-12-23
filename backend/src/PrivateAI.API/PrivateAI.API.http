@@ -4,8 +4,13 @@
 
 @baseUrl = http://localhost:5080
 
-### Health check: "Healthy" when Ollama, PostgreSQL and Qdrant are reachable (and Qdrant accepts the API key)
+### Health check: "Healthy" when Ollama, PostgreSQL and Qdrant are reachable (and Qdrant accepts the API key);
+### "Degraded" while a connector is not connected (the chat still works)
 GET {{baseUrl}}/health
+
+### Connectors: each system of the Connectors folder, whether it is connected, and its tools: which are offered to the
+### model, why the others are not, and each tool's sha256 to copy into the connector file to pin it. Never a token.
+GET {{baseUrl}}/api/connectors
 
 ### Models the user can pick, and the default
 GET {{baseUrl}}/api/models

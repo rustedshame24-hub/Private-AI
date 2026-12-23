@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using PrivateAI.Application.Attendance;
@@ -57,6 +58,17 @@ internal static class ApiServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>
+    /// Reaches every connector once at the start and logs its state. Call after AddConnectors, which registers the
+    /// <see cref="ConnectorRegistry"/>.
+    /// </summary>
+    public static IServiceCollection AddConnectorStartup(this IServiceCollection services) =>
+        services.AddHostedService<ConnectorStartup>();
+
+    /// <summary>Adds a "connectors" entry to GET /health: degraded (still HTTP 200) while a connector is not connected.</summary>
+    public static IHealthChecksBuilder AddConnectors(this IHealthChecksBuilder builder) =>
+        builder.AddCheck<ConnectorsHealthCheck>("connectors", HealthStatus.Degraded, tags: []);
 
     /// <summary>
     /// Lets the chat UI (another origin) call the API: only the configured origins,

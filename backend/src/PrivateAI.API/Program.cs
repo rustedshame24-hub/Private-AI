@@ -26,6 +26,11 @@ builder.Services.AddChatDatabase(builder.Configuration);
 builder.Services.AddAttendanceUseCases(builder.Configuration);
 builder.Services.AddHrAttendanceApi(builder.Configuration);
 
+// Connectors: the systems in the Connectors folder (one JSON file each), reached over MCP with the token from
+// Connectors:{id}:Token. A file that cannot be used stops the start; a system that is down does not.
+builder.Services.AddConnectors(builder.Configuration, builder.Environment.ContentRootPath);
+builder.Services.AddConnectorStartup();
+
 // Knowledge base: use cases + background worker, document reading, embeddings (Ollama) and the vector index (Qdrant).
 builder.Services.AddKnowledgeUseCases(builder.Configuration);
 builder.Services.AddDocumentTextProcessing(builder.Configuration);
@@ -35,7 +40,8 @@ builder.Services.AddQdrantKnowledgeIndex(builder.Configuration);
 builder.Services.AddHealthChecks()
     .AddOllama()
     .AddChatDatabase()
-    .AddQdrant();
+    .AddQdrant()
+    .AddConnectors();
 
 var app = builder.Build();
 
@@ -59,5 +65,6 @@ app.MapHealthChecks("/health");
 app.MapChatEndpoints();
 app.MapConversationEndpoints();
 app.MapKnowledgeEndpoints();
+app.MapConnectorEndpoints();
 
 await app.RunAsync();

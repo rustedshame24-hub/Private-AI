@@ -2738,3 +2738,9 @@ Kalau alias `extern` bermasalah dengan `WebApplicationFactory`, jalan keluarnya:
 - Transport dibuat sekali di konstruktor dan memiliki `HttpClient`-nya (`ownsHttpClient: true`). Koneksi dibuka pada permintaan pertama, dijaga satu `SemaphoreSlim`, supaya dua pertanyaan bersamaan tidak membuka dua koneksi.
 - SDK melaporkan 401 sebagai `System.Net.Http.HttpRequestException` dengan `StatusCode`, jadi `Translate` cukup seperti di rencana.
 - `ConnectorFiles` juga menolak `Connectors:{id}:Url` yang bukan alamat http/https lengkap, dan menerima folder berupa path lengkap.
+
+**Task 20:**
+- `GET /api/connectors` mencoba dulu sistem yang belum tersambung (`ConnectAllAsync`, tetap paling sering sekali per 30 detik per sistem), baru menjawab. Tanpa ini, daftar yang dibaca tepat setelah API start masih "The system has not been reached yet.", padahal daftar itu dipakai untuk mengunci alat (Task 21 langkah 4). Health check tetap hanya membaca keadaan, supaya cepat.
+- Health check diuji lewat `HealthCheckService` dengan filter nama `connectors`, bukan `GET /health`: status keseluruhan di test ikut ditentukan Ollama dan Qdrant (yang sengaja tidak ada), jadi tidak pasti.
+- Test API memakai jalur yang sama dengan administrator: file `gudang.json` di folder sementara (`Connectors:Folder`) dan token di konfigurasi. Hanya `IRemoteToolServerFactory` yang diganti `ScriptedToolServer`.
+- `ConnectorStartup` dan `ConnectorsHealthCheck` juga punya unit test (`ConnectorStartupTests`), karena test integrasi dilewati kalau Docker tidak jalan.
