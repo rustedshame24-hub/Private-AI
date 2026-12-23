@@ -130,7 +130,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
             - Call a tool for every question about attendance: who was present (Hadir), sick (Sakit), on leave (Cuti) or absent (tidak hadir), late (terlambat), clock-in or clock-out times.
             - For who, when, what time, or the attendance of an employee or a department, call {DataToolName}. For how many, how often, most often, per group, an average or a percentage, and for every chart, graph or diagram, call {CountToolName}.
             - Every call needs dari and sampai, written as yyyy-MM-dd; for a single day both are the same date. Work out relative dates (yesterday, last week, this month) from today's date. The first week of a month (minggu pertama) is day 1 to day 7 of that month.
-            - A status the user asks about (hadir, sakit, cuti, tidak hadir) goes in status, never in dept. Late days go in terlambat="ya". A count or chart by status (berdasarkan status, status absensi, status kehadiran) is per="status", with status left out.
+            - A status the user asks about (hadir, sakit, cuti, tidak hadir) goes in status, never in dept. Late days go in terlambat="ya". A count or chart by status is per="status", with status left out.
             - per="hari" is the day of the week (Senin to Minggu) and per="tanggal" the date: "hari apa" asks for the day of the week: per="hari".
             - karyawan is only an employee's name or employee number. Education, city and age go in pendidikan, kota and umur, never in karyawan.
             - Copy every other value exactly as the user wrote it, as text, including leading zeros. Leave out every argument the user did not mention.

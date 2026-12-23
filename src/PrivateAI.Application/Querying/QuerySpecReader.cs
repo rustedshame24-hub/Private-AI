@@ -190,7 +190,8 @@ internal static partial class QuerySpecReader
             return false;
         }
 
-        // "per departemen", and as measured with the attendance tools "per-departemen" and "perdepartment".
+        // "per departemen", and as measured with the attendance tools "per-departemen", "perdepartment" and status =
+        // "berdasarkan status" (llama3.1:8b, 2 of 2).
         var words = QueryText.Words(value);
         var withoutPer = LeadingPer().Replace(words, string.Empty);
         return catalog.Fields.Any(any => any.Words.Contains(words, StringComparer.Ordinal) || any.Words.Contains(withoutPer, StringComparer.Ordinal));
@@ -325,7 +326,7 @@ internal static partial class QuerySpecReader
     [GeneratedRegex(@"^(?:yang|yng)\s+")]
     private static partial Regex LeadingWhich();
 
-    [GeneratedRegex(@"^per[\s-]*")]
+    [GeneratedRegex(@"^(?:per[\s-]*|(?:berdasarkan|menurut|by)\s+)")]
     private static partial Regex LeadingPer();
 
     [GeneratedRegex(@"\s*(?:,|;|/|&|\+|\bdan\b|\band\b|\batau\b|\bper\b|\bx\b)\s*")]

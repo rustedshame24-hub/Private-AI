@@ -110,7 +110,9 @@ public sealed class AttendanceToolboxTests
         var instructions = Toolbox.Instructions(Today);
 
         // Measured with llama3.1:8b: "pie chart karyawan … berdasarkan status absensi" was split per karyawan (2 of 2).
-        Assert.Contains("A count or chart by status (berdasarkan status, status absensi, status kehadiran) is per=\"status\"", instructions, StringComparison.Ordinal);
+        Assert.Contains("A count or chart by status is per=\"status\", with status left out", instructions, StringComparison.Ordinal);
+        // Measured with llama3.1:8b (2 of 2): the words quoted in the rule were copied into status="berdasarkan status".
+        Assert.DoesNotContain("berdasarkan", instructions, StringComparison.Ordinal);
         Assert.Contains("\"hari apa\" asks for the day of the week: per=\"hari\"", instructions, StringComparison.Ordinal);
         Assert.Contains("Education, city and age go in pendidikan, kota and umur, never in karyawan", instructions, StringComparison.Ordinal);
     }
@@ -189,6 +191,7 @@ public sealed class AttendanceToolboxTests
     [InlineData("per departemen")]
     [InlineData("perdepartment")]
     [InlineData("per karyawan")]
+    [InlineData("berdasarkan departemen")]
     [InlineData("pegawai")]
     public async Task Placeholder_values_the_model_makes_up_are_ignored(string placeholder)
     {

@@ -540,6 +540,19 @@ Catatan memilih GPU:
 - **Kartu GeForce** (mis. RTX 4090 24 GB, ±1 TB/s) murah dan cepat, tapi tanpa ECC dan pendinginannya tidak dirancang untuk rak 24/7. Lisensi driver GeForce juga membatasi pemakaian di datacenter. Cek dulu ke tim legal/IT; kartu workstation atau data-center lebih aman.
 - Setup dan test project ini memakai **NVIDIA** + NVIDIA Container Toolkit.
 
+**Kandidat workstation: RTX 4070 Ti SUPER 16 GB, RAM 64 GB (bisa 128 GB)** (ditambahkan 2026-12-23 dari [framework evaluasi model](docs/enterprise_ai_model_evaluation_framework.md); target 10–20 pengguna, harus dibuktikan dengan uji beban 10.5). Menurut rumus 10.2:
+
+| Konfigurasi di 16 GB | Perkiraan VRAM | Muat? |
+|---|---|---|
+| 8B q4 + 4 chat × 8K + bge-m3 | ±12 GB | Ya |
+| 14B q4 + 2 chat × 8K + bge-m3 | ±15 GB | Pas-pasan |
+| 14B q4 + 4 chat × 8K + bge-m3 | ±18 GB | Tidak; bisa dengan `OLLAMA_KV_CACHE_TYPE=q8_0` (±15 GB), perlu diukur |
+| 32B q4 | ±20 GB untuk bobotnya saja | Tidak |
+
+- Artinya: di kartu ini kandidat model utamanya **qwen3:14b** (atau 8B), bukan qwen3:32b yang sekarang ada di `appsettings.Production.json`. Ini keputusan terbuka (11.10).
+- Ini kartu GeForce, jadi catatan lisensi driver dan pendinginan di atas berlaku. Untuk workstation di kantor (bukan rak datacenter), tetap cek ke tim legal/IT.
+- Dengan asumsi 10% pengguna aktif, 10–20 pengguna berarti 1–2 chat bersamaan. Angka ini asumsi sampai uji beban membuktikannya.
+
 **RAM:** Qdrant menyimpan vektor di RAM. Satu chunk bge-m3 (1024 dimensi) butuh ±6–8 KB termasuk index dan teksnya, jadi 1 juta chunk ≈ 6–8 GB. Phase 4 (indexing repository kode) bisa menghasilkan ratusan ribu sampai jutaan chunk. RAM juga dipakai PostgreSQL, cache file model, dan OS. RAM yang penuh membuat model dimuat ulang dari disk, seperti yang terjadi di laptop dev.
 
 **Disk:** NVMe, karena memuat model dari disk lambat memperpanjang jawaban pertama. Satu model berukuran 5–45 GB. Sisakan ruang untuk beberapa model, volume Docker, dan backup.
@@ -564,6 +577,9 @@ Lain-lain: Ubuntu Server LTS + driver NVIDIA + NVIDIA Container Toolkit, UPS, ba
    - `ModelSwapMeasurementTests`: tidak ada waktu *loading* setelah pemanasan; batch embedding GPU vs CPU; kecepatan chat saat indexing harus ≈ chat sendirian.
    - `RagAnswerQualityTests`: kualitas dan waktu jawaban dengan model asli.
 3. **Uji beban** N chat bersamaan. Belum ada; ditambahkan di build baru, E6 (test explicit atau k6).
+   - Tingkat: 1, 2, 5, 10, dan 20 request bersamaan, dengan pertanyaan yang menyerupai pemakaian nyata (absensi, karyawan, dokumen), bukan satu prompt pendek.
+   - Yang diukur: waktu token pertama (TTFT), latency total P50 dan P95, token/detik per request, throughput total, VRAM dan RAM puncak, jumlah error dan timeout, serta **kualitas jawaban saat beban** (quality tests dijalankan bersamaan).
+   - Kriteria lulus ditetapkan **sebelum** tes. Jumlah akun pengguna tidak sama dengan jumlah inference bersamaan, jadi kapasitas "10–20 pengguna" tidak boleh disimpulkan dari satu request yang berhasil.
 4. Target yang diusulkan:
    - ≥ 20 token/detik **per pengguna** pada jumlah chat bersamaan sesuai tingkatnya.
    - Embedding + pencarian per pertanyaan < 0,5 detik; jawaban pertama setelah server lama diam tidak memuat ulang model.
@@ -765,6 +781,35 @@ Melanjutkan quality tests yang sudah ada, tambahkan dataset yang bisa diulang un
 - *Prompt injection* di dokumen, halaman Notion, kode sumber, dan hasil API.
 - Hitungan dan agregasi. Angka tetap dihitung kode atau sistem sumber, bukan model.
 
+Ditambahkan 2026-12-23 dari [framework evaluasi model](docs/enterprise_ai_model_evaluation_framework.md):
+
+- **Reasoning.** Contoh untuk pilot maintenance: "mesin overheating tiga hari berturut-turut", dengan histori maintenance dan data temperatur yang disediakan. Lulus kalau model membedakan fakta dari dugaan, menyebut bukti tiap kemungkinan dan informasi yang belum ada, menyarankan pemeriksaan yang aman sesuai SOP, dan tidak mengarang angka.
+- **Structured output.** JSON valid sesuai schema, field wajib ada, enum hanya dari nilai yang diizinkan, tanpa teks di luar JSON. Aplikasi tetap memvalidasi dan menangani output yang tidak valid. Contoh pertama di PoC: pemilih sumber otomatis, yang hanya boleh menjawab satu label dari daftar tertutup.
+- **RAG lanjutan.** Membandingkan beberapa dokumen; memilih SOP yang masih berlaku, bukan versi lama (butuh metadata versi dan tanggal berlaku per dokumen); tidak menggabungkan instruksi yang bertentangan tanpa penjelasan; dan apakah *reranking* menaikkan ketepatan.
+- **Tool calling lanjutan.** Parameter wajib yang belum disebut ditanyakan ke pengguna, bukan ditebak (absensi sudah begini untuk periode); beberapa alat berurutan; dan model tidak mengklaim aksi berhasil sebelum backend mengonfirmasi (11.5).
+
+**Scorecard pemilihan model.** Setiap kandidat dinilai 1–5 per area, dengan bukti dari quality tests, bukan kesan:
+
+| Area | Bobot awal |
+|---|---|
+| Reasoning | 15% |
+| Tool calling (pilihan alat dan argumen) | 15% |
+| RAG: ketepatan dan sitasi | 15% |
+| Bahasa Indonesia | 10% |
+| Structured output | 10% |
+| Tahan halusinasi | 10% |
+| Performa dan konkurensi | 10% |
+| Perilaku keamanan | 5% |
+| Bantuan coding, SQL, API | 5% |
+| Lisensi dan kesesuaian komersial | 5% |
+
+- Nilai akhir = Σ(bobot × skor) / 5. Bobotnya titik awal: untuk aplikasi yang banyak memanggil API, bobot tool calling, keamanan, dan ketepatan dinaikkan.
+- Kandidat awal: qwen3:8b (baseline), **qwen3:14b q4** (kandidat utama untuk GPU 16 GB), llama3.1:8b (pembanding), qwen3:32b (hanya kalau VRAM cukup). Model coder dinilai terpisah.
+- Lisensi tiap kandidat (Qwen3, Llama 3.1, bge-m3) dicek dari model card resminya, termasuk syarat pemakaian komersial.
+- Prinsip dari hasil ukur PoC tetap berlaku di atas framework: angka dihitung kode, dan hasil alat ditaruh di instruksi ronde menjawab ([ADR-0012](docs/adr/0012-attendance-via-tool-calling.md), [ADR-0018](docs/adr/0018-employee-data-daily-cache-and-query-engine.md)).
+
+**Routing model** (mis. 8B untuk pertanyaan rutin, 14B untuk analisis rumit) belum direncanakan. Di GPU 16 GB, dua model chat tidak bisa terus dimuat bersamaan. Hasil ukur PoC: model yang saling usir dari GPU menambah 12–15 detik per pertanyaan (10.1). Routing model baru masuk akal di GPU yang memuat keduanya, dan harus diukur dulu.
+
 Yang dicatat per model: ketepatan jawaban, ketepatan sitasi, keberhasilan pemanggilan alat, akses tak sah yang diblokir, latensi, token/detik, dan feedback pengguna. Model dipilih berdasarkan hasil ukur ini ditambah VRAM, panjang konteks, konkurensi, dan lisensi, bukan jumlah parameter saja. Layanan model eksternal tetap mati kecuali administrator menyalakan dan menyetujuinya.
 
 ### 11.8 Arsitektur target
@@ -829,7 +874,9 @@ Batas keamanan:
 - Build baru di repository baru, atau di folder baru dalam repository ini. Repository PoC disimpan sebagai arsip dan referensi.
 - Apakah API CMMS/ERP sungguhan tersedia untuk pilot, atau mulai dengan tiruan.
 - Memori percakapan (11.11): posisi modulnya terhadap E3–E4, dan apakah memori otomatis ikut dibuat atau cukup pencarian percakapan lama dan memori eksplisit.
-- Pemilih sumber otomatis dan API tiruan kedua (11.12): diuji di PoC sebelum ditutup, atau baru di E3.
+- API tiruan kedua (11.12): diuji di PoC sebelum ditutup, atau baru di E3. Pemilih sumber otomatis sudah diputuskan 2026-12-23: dikerjakan di PoC setelah query absensi, dengan satu ronde pemilih sumber sebelum alat ditawarkan (11.12).
+- **Hardware target dan model produksi** (ditambahkan 2026-12-23): workstation RTX 4070 Ti SUPER 16 GB dengan qwen3:14b (atau 8B), atau server 24–32 GB VRAM dengan qwen3:32b seperti di `appsettings.Production.json` sekarang. Diputuskan dari scorecard (11.7) dan uji beban (10.5), bukan dari jumlah parameter.
+- **Vision dan audio** (foto mesin, diagram, instruksi suara): masuk scope pilot maintenance atau tidak. Keduanya butuh model dan komponen tambahan, jadi masuk rumus VRAM.
 
 ### 11.11 Memori percakapan dan personalisasi
 
@@ -889,7 +936,7 @@ Batas keamanan:
 | 4 | Menambah API berarti menulis kode | Adapter, toolbox, prompt, dan katalog field dibuat per sistem | E3: connector generik dan katalog alat |
 | 5 | API tiruan terlalu bersih | Tanpa login, paginasi, dan retry; hanya GET | E3. Sinkronisasi Notion di PoC menjadi API sungguhan pertama (token, paginasi, batas laju) |
 | 6 | Identitas pengguna tidak diteruskan ke API | Semua orang melihat semua data HR | E1 |
-| 7 | Semua pengukuran memakai model 8B | qwen3:32b belum diukur, padahal ketepatan memilih alat bergantung pada ukuran model | Diukur di server calon (section 10.5) |
+| 7 | Semua pengukuran memakai model 8B | qwen3:14b dan qwen3:32b belum diukur, padahal ketepatan memilih alat bergantung pada ukuran model | Diukur di hardware calon (section 10.5), dinilai dengan scorecard (11.7) |
 
 **Pemilih sumber otomatis (pengganti dropdown)**
 
@@ -902,6 +949,7 @@ Batas keamanan:
 - **Harga:** satu panggilan model tambahan. Tulis-ulang menambah 3,5–5 detik di laptop dev.
 - **Cara ukur sebelum dibuat:** pertanyaan di quality tests yang ada sudah punya sumber yang benar (dokumen, absensi, karyawan). Pakai sebagai dataset ketepatan pemilih sumber untuk `llama3.1:8b` dan `qwen3:8b`.
 - **Kalau model 8B tidak cukup tepat,** itu tetap hasil PoC: server butuh model lebih besar, atau pemilihan dibuat bertahap.
+- **Keputusan 2026-12-23:** cara A disetujui (satu ronde pemilih sumber, lalu hanya alat sumber itu yang ditawarkan). Cara B (semua alat dalam satu menu) hanya diukur sebagai pembanding untuk model yang lebih besar. Tampilan dropdown diputuskan di rancangan; usulnya dropdown dihapus dan sumber yang dipakai ditampilkan di bawah jawaban.
 
 **Untuk ADR Integration Engine di E0:** pertimbangkan impor definisi connector dari OpenAPI/Swagger, dan MCP (standar terbuka untuk menghubungkan model ke alat) sebagai alternatif connector buatan sendiri.
 
@@ -927,7 +975,7 @@ Fine-tuning tidak dipakai untuk pengetahuan perusahaan: data yang masuk ke bobot
 **Usulan uji sebelum PoC ditutup** (butuh persetujuan; belum masuk urutan 11.4):
 
 1. API tiruan kedua yang bentuknya berbeda (mis. CMMS), untuk membuktikan polanya generik dan bukan khusus HR.
-2. Pemilih sumber otomatis, diukur dengan dataset di atas.
+2. Pemilih sumber otomatis, diukur dengan dataset di atas. **Disetujui 2026-12-23** (cara A, lihat di atas); dikerjakan setelah query absensi.
 3. Opsional: satu skenario berantai (hasil API A dipakai untuk API B).
 
 ## 12. Ringkasan Hasil PoC (Penutup Tahap Fondasi)

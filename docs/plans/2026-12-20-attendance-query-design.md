@@ -434,6 +434,7 @@ Batas yang disepakati: **paling banyak 2 putaran perbaikan**, lalu dilaporkan ap
 | 1 | — | 13 | 5 |
 | 2 | Putaran 1: filter status yang menyebut semua status tidak dianggap menyaring (kode); aturan "berdasarkan status" → `per="status"` dan "hari apa" → `per="hari"`; contoh "kemarin" dan "hari apa"; pemeriksa tes mengenal "tidak ada absensi" | 14 | 3 |
 | 3 | Putaran 2: pie `hitung="persen hadir"` digambar sebagai pie per status (kode); aturan `karyawan` hanya nama atau NIK; contoh "lulusan SMA" | 13 | 4 |
+| 4 | Perbaikan kecil (disetujui pemilik project setelah 2 putaran): nilai filter "berdasarkan/menurut/by X" dibaca seperti "per X" dan diabaikan sebagai filter (kode); kata "berdasarkan status" dibuang dari aturan | 6 | 8 |
 
 Per pertanyaan (ronde gagal dari 2, run 1 / 2 / 3):
 
@@ -442,13 +443,15 @@ Per pertanyaan (ronde gagal dari 2, run 1 / 2 / 3):
 | Kemarin siapa yang cuti? | 1 / 0 / 0 | Run 1: "kemarin" dicari untuk hari ini. Beres setelah contoh "kemarin" |
 | Di hari apa paling banyak karyawan yang tidak masuk? | 2 / 1 / 0 | Run 1: `per="tanggal"`. Run 2: alat benar, jawaban salah membaca data. Beres di run 3 |
 | Absensi karyawan berpendidikan S1 yang terlambat | 1 / 2 / 0 | Run 1: jawaban melewatkan Andi. Run 2: `karyawan="berpendidikan S1"`. Beres setelah aturan dan contoh "lulusan SMA" |
-| Pie chart karyawan … berdasarkan status absensi | 2 / 2 / 2 | **Belum beres.** Penyebabnya berbeda tiap run: run 1 `per="karyawan"` dengan `status` berisi semua status atau `status="hadir"`; run 2 `hitung="persen hadir"` dan sekali JSON rusak sebagai teks; run 3 `status="berdasarkan status"`, yaitu kata dari aturan baru yang disalin ke argumen |
+| Pie chart karyawan … berdasarkan status absensi | 2 / 2 / 2 / 1 | Run 4: lolos 1 dari 2 (`status="status"` diabaikan, pie per status benar); ronde lain `status="hadir"`, jadi pie hari hadir per karyawan. Sebelumnya **belum beres**: Penyebabnya berbeda tiap run: run 1 `per="karyawan"` dengan `status` berisi semua status atau `status="hadir"`; run 2 `hitung="persen hadir"` dan sekali JSON rusak sebagai teks; run 3 `status="berdasarkan status"`, yaitu kata dari aturan baru yang disalin ke argumen |
 | Siapa yang paling sering terlambat | 1 / 0 / 0 | Jawaban hanya menyebut nama, tanpa "2 kali" |
 | Cek absensi NIK 0098383 | 1 / 0 / 0 | Jawaban benar ("Tidak ada absensi yang ditemukan"), pemeriksa belum mengenal frasanya |
 | Pie per department | 0 / 0 / 1 | Model menambah `hitung="jumlah absen"`, sehingga yang digambar hari tidak hadir |
 | Pie hari tidak hadir per departemen | 0 / 0 / 1 | Jawaban benar, tapi menambah "Maaf, data tidak menyebutkan … setelah 2026-12-18" |
-| Lanjutan: "bikin pie untuk november 2026" setelah K-002 Desember | 2 / 2 / 2 | **Belum beres.** Penulisan ulang mengganti November dengan Desember atau membuangnya, sehingga penjaga menolak dan pesan asli dipakai tanpa K-002. Kode penulisan ulang tidak diubah di pekerjaan ini |
+| Lanjutan: "bikin pie untuk november 2026" setelah K-002 Desember | 2 / 2 / 2 / 2 | **Belum beres.** Penulisan ulang mengganti November dengan Desember atau membuangnya, sehingga penjaga menolak dan pesan asli dipakai tanpa K-002. Kode penulisan ulang tidak diubah di pekerjaan ini |
 | Lanjutan lain ("bikin pie", "mksdnya … yng tidak hadir", "terima kasih", "kalau Produksi?") | masing-masing 1 dari 6 ronde | Model meleset sesekali; tidak berulang |
+
+Run 4: gagal lain di absensi masing-masing 1 dari 2 ronde (paling sering terlambat tanpa nama, grafik yang tidak diminta untuk "hari apa", "tidak bisa menampilkan" di bawah grafik batang). Di pertanyaan lanjutan, "mksdnya per status kehadiran perdepartment yng tidak hadir" gagal 1 dari 2: penulisan ulang membuang "pie" dan model menjawab "tidak ada data" padahal datanya ada. Langkah penulisan ulang tidak diubah. Hasil pertanyaan lanjutan antar run 5 / 3 / 4 / 8, jadi satu run belum bisa menunjukkan perbaikan atau kemunduran di sana.
 
 Kesimpulan:
 
@@ -465,6 +468,6 @@ Pilihan lanjutan, belum dikerjakan karena batas 2 putaran sudah tercapai:
 2. Perbaikan kecil di kode: "berdasarkan X" dibaca seperti "per X" di semua filter (pembaca generik), lalu kata "berdasarkan status" dibuang dari aturan instruksi karena tersalin ke argumen.
 3. Diterima apa adanya untuk PoC.
 
-Test otomatis di akhir batch 4: build bersih 0 warning; unit test 862 (27 gagal = 26 `CodebaseTests` WIP Phase 4 + 1 `ChatModelSettingsTests` karena setelan model lokal, keduanya sudah gagal sebelumnya); integration test 133, 0 gagal (14 tes eksplisit model asli tidak ikut); MockHrApi 49 lulus. UI tidak berubah sejak batch 3 (150 lulus).
+Test otomatis di akhir batch 4: build bersih 0 warning; unit test 864 setelah perbaikan kecil (27 gagal = 26 `CodebaseTests` WIP Phase 4 + 1 `ChatModelSettingsTests` karena setelan model lokal, keduanya sudah gagal sebelumnya); integration test 133, 0 gagal (14 tes eksplisit model asli tidak ikut); MockHrApi 49 lulus. UI tidak berubah sejak batch 3 (150 lulus).
 
 Dokumen yang diperbarui: [ADR-0019](../adr/0019-attendance-monthly-cache-and-query-engine.md) (baru), catatan di ADR-0012, ADR-0015, dan ADR-0018, `cara-kerja-ai.md`, `cara-kerja-ai-teknis.md`, README, rencana project, step baru [25b](../../steps/step25b-attendance-query-engine/README.md), dan catatan "digantikan sebagian" di step 22 dan 25.

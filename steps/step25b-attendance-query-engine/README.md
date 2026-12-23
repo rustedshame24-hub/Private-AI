@@ -129,7 +129,7 @@ Untuk model lain, set dulu `$env:PRIVATEAI_TEST_CHAT_MODEL = "qwen3:8b"`.
 
 **Test otomatis (tanpa model):**
 
-- Unit test: 862 total. Yang gagal hanya 27 test lama yang memang sudah gagal sebelumnya (26 `CodebaseTests` Phase 4 yang sedang dikerjakan, 1 `ChatModelSettingsTests` karena setelan model lokal).
+- Unit test: 864 total. Yang gagal hanya 27 test lama yang memang sudah gagal sebelumnya (26 `CodebaseTests` Phase 4 yang sedang dikerjakan, 1 `ChatModelSettingsTests` karena setelan model lokal).
 - Integration test (tanpa uji kualitas model asli): 133 total, 0 gagal.
 - MockHrApi: 49 lulus. UI: 150 lulus, type check dan lint bersih. Build: 0 warning.
 - Uji kualitas karyawan (cek regresi mesin bersama): llama3.1:8b 2 dan 22 cek gagal (belum ada baseline llama), qwen3:8b 6 cek gagal (baseline 2, pada pertanyaan lain). Semua kegagalan berasal dari argumen atau jawaban model; hasil kode untuk argumen itu benar.
@@ -141,10 +141,11 @@ Untuk model lain, set dulu `$env:PRIVATEAI_TEST_CHAT_MODEL = "qwen3:8b"`.
 | 1 | 13 | 5 |
 | 2 (setelah perbaikan putaran 1) | 14 | 3 |
 | 3 (setelah perbaikan putaran 2) | 13 | 4 |
+| 4 (setelah perbaikan kecil "berdasarkan X") | 6 | 8 |
 
 - **Beres:** "kemarin siapa yang cuti?", "di hari apa paling banyak yang tidak masuk?" (Jumat), dan "absensi lulusan S1 yang terlambat" (lolos 2 dari 2 di run 3).
 - **Belum beres:**
-  - "Buatkan pie chart karyawan … berdasarkan status absensi" gagal di semua run. Llama mengisi argumen yang tidak diminta (`hitung`, `status`).
+  - "Buatkan pie chart karyawan … berdasarkan status absensi" gagal di run 1–3, lolos 1 dari 2 di run 4. Llama mengisi argumen yang tidak diminta (`hitung`, `status`).
   - "bikin pie untuk november 2026" setelah pertanyaan K-002 Desember gagal di semua run. Langkah penulisan ulang mengganti bulannya, dan kode langkah itu tidak diubah di step ini.
 - Rinciannya per pertanyaan ada di [rancangan, bagian 12 Batch 4](../../docs/plans/2026-12-20-attendance-query-design.md).
 - Baseline alat lama: 0 gagal, dengan set pertanyaan yang lebih kecil (4 pertanyaan baru ditambahkan di step ini).

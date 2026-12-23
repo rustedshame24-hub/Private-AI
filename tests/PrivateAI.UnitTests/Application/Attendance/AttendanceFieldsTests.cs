@@ -318,6 +318,16 @@ public sealed class AttendanceFieldsTests
     }
 
     [Fact]
+    public void D6_a_status_written_as_berdasarkan_status_does_not_narrow_the_pie()
+    {
+        // Measured with llama3.1:8b for "pie chart karyawan … berdasarkan status absensi" (2 of 2): status="berdasarkan status".
+        var (chart, _) = ChartWithNote(("per", "karyawan"), ("jenis", "pie"), ("status", "berdasarkan status"));
+
+        Assert.Equal(["Hadir", "Sakit", "Cuti"], chart!.Categories);
+        Assert.Equal([79, 2, 3], Assert.Single(chart.Series).Values);
+    }
+
+    [Fact]
     public void D6_a_pie_of_the_share_present_per_employee_is_the_pie_per_status()
     {
         // Measured with llama3.1:8b for "pie chart karyawan … berdasarkan status absensi" (1 of 2): hitung="persen hadir"
