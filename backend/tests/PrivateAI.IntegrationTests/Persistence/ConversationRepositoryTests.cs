@@ -112,6 +112,24 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_connector_of_a_reply_survives_the_round_trip()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("stok kardus tinggal berapa?", T0);
+        conversation.AddAssistantMessage(
+            "Kardus tinggal 40.", ChatModel, Stats(), T0.AddSeconds(3), answerSource: AnswerSource.Connector, answerConnector: "gudang");
+        conversation.AddUserMessage("siapa yang cuti kemarin?", T0.AddSeconds(5));
+        conversation.AddAssistantMessage("Rina cuti.", ChatModel, Stats(), T0.AddSeconds(6), answerSource: AnswerSource.Attendance);
+        await SaveNewAsync(conversation);
+
+        var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages;
+
+        Assert.Equal(
+            [(null, null), (AnswerSource.Connector, "gudang"), (null, null), (AnswerSource.Attendance, null)],
+            reloaded.Select(message => (message.AnswerSource, message.AnswerConnector)));
+    }
+
+    [Fact]
     public async Task A_chart_drawn_by_a_tool_survives_the_round_trip()
     {
         postgres.SkipIfUnavailable();
