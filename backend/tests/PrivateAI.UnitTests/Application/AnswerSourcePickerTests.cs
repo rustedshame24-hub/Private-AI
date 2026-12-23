@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
 
@@ -226,11 +229,98 @@ public sealed class AnswerSourcePickerTests
         Assert.Equal(ChatModelError.Unavailable, error.Error);
     }
 
+    [Theory]
+    [InlineData(true, "997ea8564f61cfef5df3d4e2b90743734fa760712dd31fe4989456934f686302")]
+    [InlineData(false, "0e0e0e9567e4a7856530c1153b7dba610d4d6f1f684232497b920510f4bcec92")]
+    public async Task Without_connectors_the_measured_instructions_are_unchanged(bool documentsReady, string sha256)
+    {
+        // The picker's accuracy was measured with exactly these instructions (98% on 228 questions). Adding connectors
+        // must not change a single character of them when no connector is registered.
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "biasa"}""");
+
+        await Picker(model).PickAsync("halo", previous: null, documentsReady, Model, Ct);
+
+        var instructions = Assert.Single(model.Requests).Messages[0].Content;
+        var actual = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(instructions)));
+        Assert.True(sha256 == actual, $"The picker's instructions changed: their SHA-256 is now {actual}.");
+    }
+
+    // --- Connectors: systems registered by a connector file ---
+
+    private static readonly ConnectorSource Warehouse = new(
+        "gudang", "Gudang", "Stock of goods in the warehouse, goods in and out.", ["stok kardus tinggal berapa?", "barang masuk minggu ini"]);
+
+    [Fact]
+    public async Task A_connector_is_one_more_choice_described_by_its_file()
+    {
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "gudang"}""");
+
+        var pick = await PickerWith(model, Warehouse).PickAsync("stok kardus tinggal berapa?", previous: null, documentsReady: false, Model, Ct);
+
+        Assert.Equal(new AnswerSourcePick(AnswerSource.Connector, AnswerSourceChosenBy.Picker, Stats, "gudang"), pick);
+        var request = Assert.Single(model.Requests);
+        Assert.Equal(["absensi", "karyawan", "gudang", "biasa"], request.Choice!.Values);
+        var instructions = request.Messages[0].Content;
+        Assert.Contains("\n- gudang: Stock of goods in the warehouse, goods in and out.\n", instructions, StringComparison.Ordinal);
+        Assert.Contains("\n- \"stok kardus tinggal berapa?\" -> gudang\n- \"barang masuk minggu ini\" -> gudang\n", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_connector_comes_after_the_documents()
+    {
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "biasa"}""");
+
+        await PickerWith(model, Warehouse).PickAsync("halo", previous: null, documentsReady: true, Model, Ct);
+
+        var request = Assert.Single(model.Requests);
+        Assert.Equal(["absensi", "karyawan", "dokumen", "gudang", "biasa"], request.Choice!.Values);
+        var instructions = request.Messages[0].Content;
+        Assert.True(
+            instructions.IndexOf("\n- dokumen:", StringComparison.Ordinal) < instructions.IndexOf("\n- gudang:", StringComparison.Ordinal),
+            "The connector should be described after the documents.");
+    }
+
+    [Fact]
+    public async Task The_previous_connector_is_named_to_the_picker()
+    {
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "gudang"}""");
+
+        await PickerWith(model, Warehouse).PickAsync(
+            new PickerQuestion("kalau lakban?", AnswerSource.Connector, "gudang", DocumentsReady: false, ClosestPassages: null), Model, Ct);
+
+        Assert.Equal("Previous answer source: gudang\nMessage: kalau lakban?", Assert.Single(model.Requests).Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task An_unusable_reply_keeps_the_previous_connector()
+    {
+        var model = ScriptedChatModel.Replying(Stats, "tidak tahu");
+
+        var pick = await PickerWith(model, Warehouse).PickAsync(
+            new PickerQuestion("kalau lakban?", AnswerSource.Connector, "gudang", DocumentsReady: false, ClosestPassages: null), Model, Ct);
+
+        Assert.Equal(new AnswerSourcePick(AnswerSource.Connector, AnswerSourceChosenBy.Fallback, Stats, "gudang"), pick);
+    }
+
+    [Fact]
+    public async Task A_previous_connector_that_is_no_longer_registered_falls_back_to_plain_chat()
+    {
+        var model = ScriptedChatModel.Replying(Stats, "tidak tahu");
+
+        var pick = await Picker(model).PickAsync(
+            new PickerQuestion("kalau lakban?", AnswerSource.Connector, "gudang", DocumentsReady: false, ClosestPassages: null), Model, Ct);
+
+        Assert.Equal(new AnswerSourcePick(AnswerSource.Chat, AnswerSourceChosenBy.Fallback, Stats), pick);
+    }
+
     private static ChatOptions Options() =>
         new() { DefaultModel = Model, AllowedModels = [Model], ModelsWithThinkingOff = [Model], SystemPrompt = "Kamu asisten." };
 
     private static AnswerSourcePicker Picker(ScriptedChatModel model, ChatOptions? options = null) =>
         new(model, options ?? Options());
+
+    private static AnswerSourcePicker PickerWith(ScriptedChatModel model, params ConnectorSource[] connectors) =>
+        new(model, Options(), connectors);
 
     private static KnowledgeSearchResult Passage(string fileName, string text, double score) =>
         new(Guid.NewGuid(), fileName, PageNumber: null, ChunkIndex: 0, text, score);
