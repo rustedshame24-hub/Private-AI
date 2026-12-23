@@ -12,7 +12,8 @@ public sealed record ChatRequest
         int? contextWindowTokens = null,
         IReadOnlyList<ChatTool>? tools = null,
         bool? think = null,
-        double? temperature = null)
+        double? temperature = null,
+        ChatReplyChoice? choice = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentNullException.ThrowIfNull(messages);
@@ -37,6 +38,7 @@ public sealed record ChatRequest
         Tools = tools;
         Think = think;
         Temperature = temperature;
+        Choice = choice;
     }
 
     /// <summary>Tools the model may ask for in this reply; <c>null</c> when none are offered.</summary>
@@ -66,4 +68,10 @@ public sealed record ChatRequest
 
     /// <summary>How freely the model picks its words (0 = always the likeliest); <c>null</c> keeps the model's own.</summary>
     public double? Temperature { get; }
+
+    /// <summary>
+    /// When set, the model replies with one of a fixed list instead of free text; <c>null</c> for a normal reply.
+    /// Not carried into <see cref="Continue"/>: an answer round after tools is always written.
+    /// </summary>
+    public ChatReplyChoice? Choice { get; }
 }

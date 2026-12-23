@@ -57,6 +57,11 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AnswerSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("answer_source");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("text")

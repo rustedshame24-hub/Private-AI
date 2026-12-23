@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
@@ -89,6 +90,26 @@ public sealed class OllamaChatModelIntegrationTests
         var (reply, _) = await AskAsync(services.GetRequiredService<IChatModel>(), request);
 
         Assert.False(string.IsNullOrWhiteSpace(reply));
+    }
+
+    [Fact]
+    public async Task Real_ollama_replies_with_one_of_the_choices_even_when_asked_to_explain()
+    {
+        // The instruction tempts the model into prose; the JSON schema leaves it only the listed values.
+        await SkipUnlessOllamaIsRunningAsync();
+        using var services = BuildServices();
+        string[] sources = ["absensi", "karyawan", "dokumen", "biasa"];
+        var request = new ChatRequest(FastModel,
+            [new ChatTurn(ChatRole.User, "Jelaskan panjang lebar, dari mana jawaban untuk 'siapa yang cuti kemarin?' sebaiknya diambil?")],
+            temperature: 0, choice: new ChatReplyChoice("sumber", sources));
+
+        var (reply, _) = await AskAsync(services.GetRequiredService<IChatModel>(), request);
+
+        TestContext.Current.TestOutputHelper?.WriteLine(reply);
+        using var json = JsonDocument.Parse(reply);
+        var property = Assert.Single(json.RootElement.EnumerateObject());
+        Assert.Equal("sumber", property.Name);
+        Assert.Contains(property.Value.GetString(), sources);
     }
 
     /// <summary>

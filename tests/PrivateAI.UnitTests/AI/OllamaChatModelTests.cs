@@ -192,6 +192,37 @@ public sealed class OllamaChatModelTests
         Assert.Equal(new ChatTextDelta("Halo!"), Assert.Single(updates.OfType<ChatTextDelta>()));
     }
 
+    // --- Choosing from a list ---
+
+    [Fact]
+    public async Task A_reply_choice_is_sent_as_a_json_schema_that_only_allows_its_values()
+    {
+        // Ollama holds the model to the schema while it writes, so the reply cannot name another value.
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+        var choice = new ChatReplyChoice("sumber", ["absensi", "karyawan", "biasa"]);
+
+        await CollectAsync(CreateModel(handler), new ChatRequest(Model, [new ChatTurn(ChatRole.User, "bikin pie")], choice: choice));
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        var format = body.RootElement.GetProperty("format");
+        Assert.Equal("object", format.GetProperty("type").GetString());
+        var source = format.GetProperty("properties").GetProperty("sumber");
+        Assert.Equal("string", source.GetProperty("type").GetString());
+        Assert.Equal(["absensi", "karyawan", "biasa"], source.GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
+        Assert.Equal(["sumber"], format.GetProperty("required").EnumerateArray().Select(name => name.GetString()));
+    }
+
+    [Fact]
+    public async Task A_normal_reply_is_free_text_without_a_format()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+
+        await CollectAsync(CreateModel(handler), SimpleRequest);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.False(body.RootElement.TryGetProperty("format", out _), "No format should be sent.");
+    }
+
     // --- Tool calling ---
 
     [Fact]

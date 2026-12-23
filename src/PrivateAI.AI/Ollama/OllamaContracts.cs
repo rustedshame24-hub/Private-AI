@@ -8,7 +8,8 @@ namespace PrivateAI.AI.Ollama;
 
 /// <summary>
 /// Body of POST /api/chat. Options are left out when null, so Ollama uses its own settings;
-/// tools are left out when null, so the model can only answer in text.
+/// tools are left out when null, so the model can only answer in text; format is left out when null,
+/// so the text is free.
 /// </summary>
 internal sealed record OllamaChatRequest(
     [property: JsonPropertyName("model")] string Model,
@@ -19,7 +20,22 @@ internal sealed record OllamaChatRequest(
     [property: JsonPropertyName("tools"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<OllamaTool>? Tools = null,
     [property: JsonPropertyName("think"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    bool? Think = null);
+    bool? Think = null,
+    [property: JsonPropertyName("format"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    OllamaFormat? Format = null);
+
+/// <summary>
+/// Structured output: a JSON schema Ollama holds the model to while it writes. Only the shape this application
+/// asks for is declared: an object with text properties, each limited to a list of values.
+/// </summary>
+internal sealed record OllamaFormat(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("properties")] IReadOnlyDictionary<string, OllamaFormatProperty> Properties,
+    [property: JsonPropertyName("required")] IReadOnlyList<string> Required);
+
+internal sealed record OllamaFormatProperty(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("enum")] IReadOnlyList<string> Values);
 
 /// <summary>
 /// Model settings for one request: num_ctx is the context window in tokens, temperature how freely the model picks

@@ -19,7 +19,8 @@ public sealed class Message
         GenerationStats? stats,
         DateTimeOffset createdAt,
         IReadOnlyList<MessageSource>? sources,
-        IReadOnlyList<MessageToolCall>? toolCalls)
+        IReadOnlyList<MessageToolCall>? toolCalls,
+        AnswerSource? answerSource)
     {
         Id = Guid.CreateVersion7(createdAt);
         ConversationId = conversationId;
@@ -31,6 +32,7 @@ public sealed class Message
         CreatedAt = createdAt;
         Sources = sources;
         ToolCalls = toolCalls;
+        AnswerSource = answerSource;
     }
 
     public Guid Id { get; private set; }
@@ -63,4 +65,11 @@ public sealed class Message
     /// used; <c>null</c> for user messages and replies written without tools.
     /// </summary>
     public IReadOnlyList<MessageToolCall>? ToolCalls { get; private set; }
+
+    /// <summary>
+    /// Where a reply's answer came from, shown with the reply and given to the next question's answer source picker;
+    /// <c>null</c> for user messages and replies saved before it was stored. It cannot be told from
+    /// <see cref="Sources"/> and <see cref="ToolCalls"/>: tools offered but unused leave no trace of whose tools they were.
+    /// </summary>
+    public AnswerSource? AnswerSource { get; private set; }
 }

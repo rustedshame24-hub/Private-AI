@@ -9,6 +9,7 @@ using PrivateAI.AI;
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
 using PrivateAI.Application.Employees;
+using PrivateAI.Domain.Conversations;
 using PrivateAI.IntegrationTests.Api;
 using PrivateAI.IntegrationTests.Ollama;
 using PrivateAI.IntegrationTests.Persistence;
@@ -17,12 +18,11 @@ using static PrivateAI.IntegrationTests.Chat.AnswerSourcePickerDataset;
 namespace PrivateAI.IntegrationTests.Chat;
 
 /// <summary>
-/// Measures, before anything is built, how well the chat model picks the answer source of a message
-/// (docs/plans/2026-12-23-answer-source-picker-design.md, section 4): approach A, one round that only names the
-/// source, in three variants, and approach B, every tool in one menu, for comparison. Nothing here is product code:
-/// the picker's instructions are a draft, sent straight to Ollama.
-/// Explicit because it needs Ollama and loads the model. Run it with:
-/// tests/PrivateAI.IntegrationTests/bin/Debug/net10.0/PrivateAI.IntegrationTests.exe -class "PrivateAI.IntegrationTests.Chat.AnswerSourcePickerQualityTests" -explicit only -showLiveOutput
+/// Measures how well the chat model picks the answer source of a message with <see cref="AnswerSourcePicker"/>
+/// (docs/plans/2026-12-23-answer-source-picker-design.md, sections 4 and 7), and, for comparison, approach B: every
+/// tool in one menu. Run it before and after changing the picker's instructions, or for another model.
+/// Explicit because it needs Ollama and loads the model (±1.5 minutes). Run it with:
+/// .cache/artifacts/bin/PrivateAI.IntegrationTests/debug/PrivateAI.IntegrationTests.exe -method "PrivateAI.IntegrationTests.Chat.AnswerSourcePickerQualityTests.The_picker_chooses_the_answer_source_of_each_question" -explicit only -showLiveOutput
 /// and PRIVATEAI_TEST_CHAT_MODEL=qwen3:8b for another model.
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
@@ -30,10 +30,16 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres)
 {
     // The picker runs at temperature 0, so one round is the answer it always gives.
     private const int Rounds = 1;
-    private const double PickerTemperature = 0;
     private const int ContextWindowTokens = 4096;
-    private const string SourceProperty = "sumber";
     private const string SearchToolName = "cari_dokumen";
+
+    private static readonly Dictionary<string, AnswerSource> SourceOfLabel = new()
+    {
+        [ChatSource] = AnswerSource.Chat,
+        [DocumentsSource] = AnswerSource.Documents,
+        [AttendanceSource] = AnswerSource.Attendance,
+        [EmployeesSource] = AnswerSource.Employees,
+    };
 
     // Approach B is slow (every tool and both instructions in each request), so it runs on every third question.
     private const int ComparisonSampleEvery = 3;
@@ -51,16 +57,24 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres)
     public async Task The_picker_chooses_the_answer_source_of_each_question()
     {
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
-        var report = Header("Cara A: satu ronde yang hanya memilih sumber");
-        using var client = new HttpClient { BaseAddress = new Uri(OllamaTestServer.Url), Timeout = TimeSpan.FromMinutes(5) };
+        var report = Header("Cara A: AnswerSourcePicker");
+        using var models = BuildRealChatModel();
+        var picker = new AnswerSourcePicker(models.GetRequiredService<IChatModel>(), await PickerOptionsAsync());
 
-        var canThink = await CanThinkAsync(client);
+        async Task<Pick> PickAsync(PickerCase one)
+        {
+            var previous = one.Previous is { } label ? SourceOfLabel[label] : (AnswerSource?)null;
+            var watch = Stopwatch.StartNew();
+            var pick = await picker.PickAsync(one.Message, previous, one.DocumentsReady, QualityTestModel.Name, Ct);
+            var chosen = SourceOfLabel.Single(source => source.Value == pick.Source).Key;
+            return new Pick(chosen, Valid: pick.ChosenBy == AnswerSourceChosenBy.Picker, watch.Elapsed);
+        }
 
         // Loads the model, so the first measured question is not slower than the rest.
-        await PickAsync(client, Cases[0], canThink);
+        await PickAsync(Cases[0]);
 
         // Plain text and leaving out the previous source were measured once and were worse (design doc, section 7).
-        var main = await MeasureAsync(report, "A1: JSON schema + sumber sebelumnya, suhu 0", Cases, one => PickAsync(client, one, canThink));
+        var main = await MeasureAsync(report, "A1: JSON schema + sumber sebelumnya, suhu 0", Cases, PickAsync);
 
         var failures = Criteria(main);
         report.AppendLine(CultureInfo.InvariantCulture, $"=== Kriteria A1: {failures.Count} tidak terpenuhi");
@@ -133,124 +147,33 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres)
         TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
     }
 
-    // --- Approach A: the picker round ---
+    // --- Approach A: the picker ---
 
-    private static async Task<bool> CanThinkAsync(HttpClient client)
+    /// <summary>
+    /// The chat settings the picker reads: the context window, and thinking off for a model that can think (qwen3),
+    /// as ModelsWithThinkingOff does in appsettings.
+    /// </summary>
+    private static async Task<ChatOptions> PickerOptionsAsync()
     {
+        var model = QualityTestModel.Name;
+        return new ChatOptions
+        {
+            DefaultModel = model,
+            AllowedModels = [model],
+            ModelsWithThinkingOff = await CanThinkAsync() ? [model] : [],
+            ContextWindowTokens = ContextWindowTokens,
+            SystemPrompt = "-",
+        };
+    }
+
+    private static async Task<bool> CanThinkAsync()
+    {
+        using var client = new HttpClient { BaseAddress = new Uri(OllamaTestServer.Url) };
         using var response = await client.PostAsJsonAsync("api/show", new { model = QualityTestModel.Name }, Ct);
         response.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
         return json.RootElement.TryGetProperty("capabilities", out var capabilities)
                && capabilities.EnumerateArray().Any(capability => capability.GetString() == "thinking");
-    }
-
-    private static async Task<Pick> PickAsync(HttpClient client, PickerCase one, bool canThink)
-    {
-        var offered = Offered(one);
-        var body = new Dictionary<string, object>
-        {
-            ["model"] = QualityTestModel.Name,
-            ["stream"] = false,
-            ["messages"] = new[]
-            {
-                new { role = "system", content = PickerInstructions(offered, one.DocumentsReady) },
-                new { role = "user", content = UserTurn(one) },
-            },
-            ["options"] = new Dictionary<string, object> { ["num_ctx"] = ContextWindowTokens, ["temperature"] = PickerTemperature },
-            ["format"] = new
-            {
-                type = "object",
-                properties = new Dictionary<string, object> { [SourceProperty] = new { type = "string", @enum = offered } },
-                required = new[] { SourceProperty },
-            },
-        };
-
-        // Thinking only slows a one-word choice down, so a model that can think (qwen3) is told not to.
-        if (canThink)
-        {
-            body["think"] = false;
-        }
-
-        var watch = Stopwatch.StartNew();
-        using var response = await client.PostAsJsonAsync("api/chat", body, Ct);
-        response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
-        var content = json.RootElement.GetProperty("message").GetProperty("content").GetString() ?? string.Empty;
-        var elapsed = watch.Elapsed;
-
-        var chosen = FromJson(content, offered);
-        return chosen is null
-            ? new Pick(one.Previous ?? ChatSource, Valid: false, elapsed)
-            : new Pick(chosen, Valid: true, elapsed);
-    }
-
-    private static string[] Offered(PickerCase one) =>
-        one.DocumentsReady ? [AttendanceSource, EmployeesSource, DocumentsSource, ChatSource] : [AttendanceSource, EmployeesSource, ChatSource];
-
-    private static string PickerInstructions(string[] offered, bool documentsReady)
-    {
-        var jsonExample = $"{{\"{SourceProperty}\": \"{AttendanceSource}\"}}";
-        var documents = documentsReady
-            ? """
-              - dokumen: the company's documents: rules, policies, SOPs and procedures, such as leave entitlement, overtime rules, allowances (meals, transport, business trips), safety, machines and materials, and how to use the company's own systems and accounts.
-              """
-            : string.Empty;
-        var documentRules = documentsReady
-            ? """
-              - Leave or absence of employees on dates is absensi; how many leave days the rules give is dokumen.
-              - What this company gives, allows or requires, and how things are done here, is dokumen; the same question about the world in general is biasa.
-              """
-            : "- There are no company documents: questions about rules, policies or procedures are biasa.";
-        var documentExamples = documentsReady
-            ? """
-              - "berapa hari izin menikah menurut peraturan perusahaan?" -> dokumen
-              - "langkah aman sebelum membersihkan mesin press?" -> dokumen
-              """
-            : string.Empty;
-        return $"""
-            You choose where a company assistant gets the answer to the user's message. Reply with JSON only, such as {jsonExample}; "{SourceProperty}" is one of: {string.Join(", ", offered)}.
-            - absensi: attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times, and counts, percentages and charts of attendance.
-            - karyawan: the employees in the HR system: name, employee number (NIK), department, education (pendidikan, lulusan), city, address, age, birthday, join date and years of service; and lists, summaries, counts, averages and charts of employees.
-            {documents}
-            - biasa: everything else: greetings and thanks, writing help (emails, announcements, greetings, translations, summarising a text the user gives), calculations, general knowledge, and what the assistant can do.
-            Rules:
-            {documentRules}
-            - How many employees there are, by any property (department, city, education, age, years of service, or one the data may not have), is karyawan; how many were present, absent or late is absensi.
-            - Writing a text (an email, an announcement, a greeting card) is biasa, even about employees. A summary, list, count or chart of employees or attendance is not writing: it is karyawan or absensi.
-            - "masuk" with a year, or "terakhir masuk" and "pertama masuk", is the day an employee joined: karyawan. "masuk" on a day or date is attendance: absensi.
-            - A short message that continues the previous question ("bikin grafiknya", "kalau bulan lalu?", "yang SMA saja") keeps the previous answer source. A message that clearly asks about something else takes its own source. Thanks and greetings are always biasa.
-            Examples:
-            - "siapa yang izin sakit hari Senin?" -> absensi
-            - "grafik keterlambatan per departemen bulan lalu" -> absensi
-            - "berapa orang lulusan SMK di bagian QC?" -> karyawan
-            - "daftar karyawan yang tinggal di Bandung" -> karyawan
-            - "siapa yang berulang tahun bulan ini?" -> karyawan
-            - "rekap karyawan per kota dalam bentuk grafik" -> karyawan
-            {documentExamples}
-            - "tolong buatkan ucapan selamat ulang tahun untuk rekan kerja" -> biasa
-            - previous answer source karyawan, "yang di QC saja" -> karyawan
-            - previous answer source absensi, "oke makasih" -> biasa
-            """;
-    }
-
-    private static string UserTurn(PickerCase one) =>
-        one.Previous is { } previous
-            ? $"Previous answer source: {previous}\nMessage: {one.Message}"
-            : $"Previous answer source: none (first message)\nMessage: {one.Message}";
-
-    private static string? FromJson(string content, string[] offered)
-    {
-        try
-        {
-            using var json = JsonDocument.Parse(content);
-            return json.RootElement.TryGetProperty(SourceProperty, out var source) && source.GetString() is { } named && offered.Contains(named)
-                ? named
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 
     // --- Measuring and reporting ---

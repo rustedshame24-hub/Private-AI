@@ -1,0 +1,147 @@
+using PrivateAI.Application.Chat;
+using PrivateAI.Domain.Conversations;
+
+namespace PrivateAI.UnitTests.Application;
+
+public sealed class AnswerSourcePickerTests
+{
+    private const string Model = "qwen3:8b";
+
+    private static readonly GenerationStats Stats = new(900, 8, TimeSpan.FromMilliseconds(400));
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData("""{"sumber": "biasa"}""", AnswerSource.Chat)]
+    [InlineData("""{"sumber": "dokumen"}""", AnswerSource.Documents)]
+    [InlineData("""{"sumber": "absensi"}""", AnswerSource.Attendance)]
+    [InlineData("""{"sumber": "karyawan"}""", AnswerSource.Employees)]
+    public async Task Picks_the_source_the_model_names(string reply, AnswerSource expected)
+    {
+        var model = ScriptedChatModel.Replying(Stats, reply);
+
+        var pick = await Picker(model).PickAsync("siapa yang cuti kemarin?", previous: null, documentsReady: true, Model, Ct);
+
+        Assert.Equal(new AnswerSourcePick(expected, AnswerSourceChosenBy.Picker, Stats), pick);
+    }
+
+    [Fact]
+    public async Task Asks_without_tools_at_temperature_0_for_one_of_the_sources()
+    {
+        // Measured at temperature 0, so the same question always gets the same source.
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "absensi"}""");
+        var options = Options();
+
+        await Picker(model, options).PickAsync("siapa yang cuti kemarin?", previous: null, documentsReady: true, Model, Ct);
+
+        var request = Assert.Single(model.Requests);
+        Assert.Equal(Model, request.Model);
+        Assert.Null(request.Tools);
+        Assert.Equal(0, request.Temperature);
+        Assert.Equal(options.ContextWindowTokens, request.ContextWindowTokens);
+        Assert.False(request.Think);
+        Assert.Equal("sumber", request.Choice!.Field);
+        Assert.Equal(["absensi", "karyawan", "dokumen", "biasa"], request.Choice.Values);
+        Assert.Equal(ChatRole.System, request.Messages[0].Role);
+    }
+
+    [Fact]
+    public async Task Without_documents_ready_the_documents_are_not_offered()
+    {
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "biasa"}""");
+
+        await Picker(model).PickAsync("berapa hari cuti tahunan?", previous: null, documentsReady: false, Model, Ct);
+
+        var request = Assert.Single(model.Requests);
+        Assert.Equal(["absensi", "karyawan", "biasa"], request.Choice!.Values);
+        Assert.DoesNotContain("- dokumen:", request.Messages[0].Content, StringComparison.Ordinal);
+        Assert.Contains("There are no company documents", request.Messages[0].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Tells_the_model_the_previous_answer_source_with_the_message()
+    {
+        // Measured: without it, short follow-ups such as "kalau umurnya?" fell to plain chat (A3, 67%).
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "karyawan"}""");
+
+        await Picker(model).PickAsync("yang di QC saja", AnswerSource.Employees, documentsReady: true, Model, Ct);
+
+        Assert.Equal("Previous answer source: karyawan\nMessage: yang di QC saja", Assert.Single(model.Requests).Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task A_first_message_has_no_previous_answer_source()
+    {
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "biasa"}""");
+
+        await Picker(model).PickAsync("halo", previous: null, documentsReady: true, Model, Ct);
+
+        Assert.Equal("Previous answer source: none (first message)\nMessage: halo", Assert.Single(model.Requests).Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task A_long_message_is_cut_so_the_instructions_still_fit()
+    {
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "biasa"}""");
+        var message = "ringkas teks ini: " + new string('x', 5000);
+
+        await Picker(model).PickAsync(message, previous: null, documentsReady: true, Model, Ct);
+
+        var sent = Assert.Single(model.Requests).Messages[^1].Content;
+        Assert.StartsWith("Previous answer source: none (first message)\nMessage: ringkas teks ini: xxx", sent, StringComparison.Ordinal);
+        Assert.True(sent.Length < 1200, $"The message should be cut, but {sent.Length} characters were sent.");
+    }
+
+    [Theory]
+    [InlineData("absensi")]
+    [InlineData("""{"sumber": "gudang"}""")]
+    [InlineData("""{"source": "absensi"}""")]
+    [InlineData("""{"sumber": 3}""")]
+    [InlineData("""["absensi"]""")]
+    [InlineData("")]
+    public async Task An_unusable_reply_keeps_the_previous_answer_source(string reply)
+    {
+        var model = ScriptedChatModel.Replying(Stats, reply);
+
+        var pick = await Picker(model).PickAsync("lanjut", AnswerSource.Employees, documentsReady: true, Model, Ct);
+
+        Assert.Equal(new AnswerSourcePick(AnswerSource.Employees, AnswerSourceChosenBy.Fallback, Stats), pick);
+    }
+
+    [Fact]
+    public async Task An_unusable_reply_to_a_first_message_is_plain_chat()
+    {
+        var model = ScriptedChatModel.Replying(Stats, "bukan json");
+
+        var pick = await Picker(model).PickAsync("halo", previous: null, documentsReady: true, Model, Ct);
+
+        Assert.Equal(new AnswerSourcePick(AnswerSource.Chat, AnswerSourceChosenBy.Fallback, Stats), pick);
+    }
+
+    [Fact]
+    public async Task The_documents_named_when_none_are_ready_is_an_unusable_reply()
+    {
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "dokumen"}""");
+
+        var pick = await Picker(model).PickAsync("berapa hari cuti tahunan?", AnswerSource.Attendance, documentsReady: false, Model, Ct);
+
+        Assert.Equal(new AnswerSourcePick(AnswerSource.Attendance, AnswerSourceChosenBy.Fallback, Stats), pick);
+    }
+
+    [Fact]
+    public async Task A_model_failure_is_not_hidden_by_the_fallback()
+    {
+        var model = ScriptedChatModel.Failing(new ChatModelException(ChatModelError.Unavailable, "Ollama is not reachable."));
+
+        var error = await Assert.ThrowsAsync<ChatModelException>(
+            () => Picker(model).PickAsync("halo", previous: null, documentsReady: true, Model, Ct));
+
+        Assert.Equal(ChatModelError.Unavailable, error.Error);
+    }
+
+    private static ChatOptions Options() =>
+        new() { DefaultModel = Model, AllowedModels = [Model], ModelsWithThinkingOff = [Model], SystemPrompt = "Kamu asisten." };
+
+    private static AnswerSourcePicker Picker(ScriptedChatModel model, ChatOptions? options = null) =>
+        new(model, options ?? Options());
+}

@@ -63,6 +63,8 @@ public sealed class Conversation
     /// Passages from the knowledge base the reply was based on, numbered 1, 2, 3 like its citations; empty when
     /// the search found nothing; <c>null</c> when the knowledge base was not used.
     /// </param>
+    /// <param name="toolCalls">Tools the model used, in order; empty when offered but unused; <c>null</c> when none were offered.</param>
+    /// <param name="answerSource">Where the answer came from; <c>null</c> when not known.</param>
     /// <exception cref="InvalidOperationException">The latest message is already a reply.</exception>
     public Message AddAssistantMessage(
         string content,
@@ -70,7 +72,8 @@ public sealed class Conversation
         GenerationStats stats,
         DateTimeOffset now,
         IReadOnlyList<MessageSource>? sources = null,
-        IReadOnlyList<MessageToolCall>? toolCalls = null)
+        IReadOnlyList<MessageToolCall>? toolCalls = null,
+        AnswerSource? answerSource = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -87,8 +90,21 @@ public sealed class Conversation
         }
 
         return Append(
-            MessageRole.Assistant, content, model, stats, now, sources is null ? null : [.. sources], toolCalls is null ? null : [.. toolCalls]);
+            MessageRole.Assistant,
+            content,
+            model,
+            stats,
+            now,
+            sources is null ? null : [.. sources],
+            toolCalls is null ? null : [.. toolCalls],
+            answerSource);
     }
+
+    /// <summary>
+    /// The answer source of the latest reply: a short follow-up such as "bikin pie" usually continues it.
+    /// <c>null</c> before the first reply, or when that reply was saved without one.
+    /// </summary>
+    public AnswerSource? PreviousAnswerSource => _messages.LastOrDefault(message => message.Role == MessageRole.Assistant)?.AnswerSource;
 
     private Message Append(
         MessageRole role,
@@ -97,9 +113,10 @@ public sealed class Conversation
         GenerationStats? stats,
         DateTimeOffset now,
         IReadOnlyList<MessageSource>? sources = null,
-        IReadOnlyList<MessageToolCall>? toolCalls = null)
+        IReadOnlyList<MessageToolCall>? toolCalls = null,
+        AnswerSource? answerSource = null)
     {
-        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls);
+        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource);
         _messages.Add(message);
         UpdatedAt = now;
         return message;

@@ -155,7 +155,14 @@ internal sealed partial class OllamaChatModel(HttpClient httpClient, ILogger<Oll
             // prompt first). Sending the window the history was trimmed for keeps both sides in step.
             request is { ContextWindowTokens: null, Temperature: null } ? null : new OllamaChatOptions(request.ContextWindowTokens, request.Temperature),
             request.Tools is { } tools ? [.. tools.Select(ToOllama)] : null,
-            request.Think);
+            request.Think,
+            request.Choice is { } choice ? ToOllama(choice) : null);
+
+    private static OllamaFormat ToOllama(ChatReplyChoice choice) =>
+        new(
+            ObjectType,
+            new Dictionary<string, OllamaFormatProperty> { [choice.Field] = new(TextType, choice.Values) },
+            [choice.Field]);
 
     private static OllamaMessage ToOllama(ChatTurn turn) => new(ToOllamaRole(turn.Role), turn.Content);
 

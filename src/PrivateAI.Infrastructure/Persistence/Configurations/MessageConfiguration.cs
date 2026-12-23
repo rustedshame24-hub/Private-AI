@@ -12,6 +12,7 @@ namespace PrivateAI.Infrastructure.Persistence.Configurations;
 internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
 {
     private const int RoleMaxLength = 16;
+    private const int AnswerSourceMaxLength = 16;
     private const int ModelMaxLength = 200;
 
     // Enums by name ("pie", not 0), so reordering an enum can never change what an old row means.
@@ -78,6 +79,13 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasColumnName("tool_calls")
             .HasColumnType("jsonb")
             .HasConversion(ToolCallsConverter, ToolCallsComparer);
+
+        // Where a reply's answer came from, by name ("Attendance") like the role: readable in psql, and reordering
+        // the enum can never change what an old row means. NULL for user messages and replies saved before it existed.
+        builder.Property(message => message.AnswerSource)
+            .HasColumnName("answer_source")
+            .HasConversion<string>()
+            .HasMaxLength(AnswerSourceMaxLength);
 
         // One message per position in a conversation. If two requests append at the same moment,
         // the database rejects the second one instead of mixing their messages.
