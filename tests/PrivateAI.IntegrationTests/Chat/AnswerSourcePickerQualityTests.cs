@@ -9,10 +9,14 @@ using PrivateAI.AI;
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
 using PrivateAI.Application.Employees;
+using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.IntegrationTests.Api;
+using PrivateAI.IntegrationTests.Knowledge;
 using PrivateAI.IntegrationTests.Ollama;
 using PrivateAI.IntegrationTests.Persistence;
+using PrivateAI.RAG.Qdrant;
+using static PrivateAI.IntegrationTests.Api.KnowledgeApiCalls;
 using static PrivateAI.IntegrationTests.Chat.AnswerSourcePickerDataset;
 
 namespace PrivateAI.IntegrationTests.Chat;
@@ -21,12 +25,13 @@ namespace PrivateAI.IntegrationTests.Chat;
 /// Measures how well the chat model picks the answer source of a message with <see cref="AnswerSourcePicker"/>
 /// (docs/plans/2026-12-23-answer-source-picker-design.md, sections 4 and 7), and, for comparison, approach B: every
 /// tool in one menu. Run it before and after changing the picker's instructions, or for another model.
-/// Explicit because it needs Ollama and loads the model (±1.5 minutes). Run it with:
+/// Explicit because it needs Ollama, Docker (PostgreSQL and Qdrant for the document search) and loads the models
+/// (±6 minutes: the handbook is indexed, then every question is asked without and with the closest passage). Run it with:
 /// .cache/artifacts/bin/PrivateAI.IntegrationTests/debug/PrivateAI.IntegrationTests.exe -method "PrivateAI.IntegrationTests.Chat.AnswerSourcePickerQualityTests.The_picker_chooses_the_answer_source_of_each_question" -explicit only -showLiveOutput
 /// and PRIVATEAI_TEST_CHAT_MODEL=qwen3:8b for another model.
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
-public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres)
+public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, QdrantFixture qdrant) : IClassFixture<QdrantFixture>
 {
     // The picker runs at temperature 0, so one round is the answer it always gives.
     private const int Rounds = 1;
@@ -53,31 +58,66 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres)
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    /// <summary>
+    /// A1 without and A2 with the closest passage (step 4c, section 3.9 of the design). For A2 the handbook and
+    /// <see cref="OtherDocuments"/> are indexed (bge-m3 on the CPU, Qdrant), and each question with ready documents is
+    /// searched first, as the chat does. The criteria hold for A2, which is what the chat runs; A1 is the comparison.
+    /// </summary>
     [Fact(Explicit = true)]
     public async Task The_picker_chooses_the_answer_source_of_each_question()
     {
+        postgres.SkipIfUnavailable();
+        qdrant.SkipIfUnavailable();
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
         var report = Header("Cara A: AnswerSourcePicker");
-        using var models = BuildRealChatModel();
+        using var models = RagAnswerQualityTests.BuildRealModels();
         var picker = new AnswerSourcePicker(models.GetRequiredService<IChatModel>(), await PickerOptionsAsync());
+        await using var api = new ApiTestHost(
+            (await postgres.CreateIsolatedDatabaseAsync(Ct))!,
+            models.GetRequiredService<IChatModel>(),
+            new Dictionary<string, string?>(qdrant.Settings($"picker_{Guid.NewGuid():N}", new QdrantOptions().VectorSize)
+                .Concat(QualityTestModel.Settings())),
+            models.GetRequiredService<ITextEmbedder>());
+        using var client = api.CreateClient();
+        client.Timeout = TimeSpan.FromMinutes(5);
+        await RagAnswerQualityTests.UploadHandbookAsync(client);
+        foreach (var (fileName, text) in OtherDocuments)
+        {
+            await WaitForStatusAsync(client, await UploadReadyOrNotAsync(client, fileName, Encoding.UTF8.GetBytes(text)), "ready");
+        }
 
-        async Task<Pick> PickAsync(PickerCase one)
+        using var scope = api.Services.CreateScope();
+        var search = scope.ServiceProvider.GetRequiredService<SearchKnowledgeHandler>();
+
+        async Task<Pick> PickAsync(PickerCase one, bool withClosestPassage)
         {
             var previous = one.Previous is { } label ? SourceOfLabel[label] : (AnswerSource?)null;
             var watch = Stopwatch.StartNew();
-            var pick = await picker.PickAsync(one.Message, previous, one.DocumentsReady, QualityTestModel.Name, Ct);
+            IReadOnlyList<KnowledgeSearchResult>? passages = null;
+            if (withClosestPassage && one.DocumentsReady)
+            {
+                var outcome = await search.SearchAsync(new SearchKnowledgeQuery(one.Message, Limit: null), Ct);
+                passages = Assert.IsType<KnowledgeSearchCompleted>(outcome).Results;
+            }
+
+            var pick = await picker.PickAsync(one.Message, previous, one.DocumentsReady, passages, QualityTestModel.Name, Ct);
             var chosen = SourceOfLabel.Single(source => source.Value == pick.Source).Key;
-            return new Pick(chosen, Valid: pick.ChosenBy == AnswerSourceChosenBy.Picker, watch.Elapsed);
+            var closest = passages is null ? null
+                : passages.MaxBy(passage => passage.Score) is { } best
+                    ? string.Create(CultureInfo.InvariantCulture, $"{best.FileName} {best.Score:0.00}")
+                    : "tidak ada yang mirip";
+            return new Pick(chosen, Valid: pick.ChosenBy == AnswerSourceChosenBy.Picker, watch.Elapsed, closest);
         }
 
-        // Loads the model, so the first measured question is not slower than the rest.
-        await PickAsync(Cases[0]);
+        // Loads the models, so the first measured question is not slower than the rest.
+        await PickAsync(Cases[0], withClosestPassage: true);
 
         // Plain text and leaving out the previous source were measured once and were worse (design doc, section 7).
-        var main = await MeasureAsync(report, "A1: JSON schema + sumber sebelumnya, suhu 0", Cases, PickAsync);
+        await MeasureAsync(report, "A1: JSON schema + sumber sebelumnya, suhu 0, tanpa potongan terdekat", Cases, one => PickAsync(one, false));
+        var main = await MeasureAsync(report, "A2: seperti A1 + potongan dokumen terdekat (langkah 4c)", Cases, one => PickAsync(one, true));
 
         var failures = Criteria(main);
-        report.AppendLine(CultureInfo.InvariantCulture, $"=== Kriteria A1: {failures.Count} tidak terpenuhi");
+        report.AppendLine(CultureInfo.InvariantCulture, $"=== Kriteria A2: {failures.Count} tidak terpenuhi");
         failures.ForEach(failure => report.AppendLine(failure));
         TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
         Assert.Empty(failures);
@@ -215,8 +255,9 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres)
         {
             var previous = wrong.Key.Previous is { } source ? $", sebelumnya {source}" : string.Empty;
             var documents = wrong.Key.DocumentsReady ? string.Empty : ", tanpa dokumen";
+            var closest = wrong.First().Pick.Closest is { } passage ? $", terdekat: {passage}" : string.Empty;
             report.AppendLine(CultureInfo.InvariantCulture,
-                $"    - [{wrong.Key.Group}] \"{wrong.Key.Message}\"{previous}{documents} -> {string.Join(", ", wrong.Select(outcome => outcome.Pick.Chosen))} (benar: {wrong.Key.Expected})");
+                $"    - [{wrong.Key.Group}] \"{wrong.Key.Message}\"{previous}{documents}{closest} -> {string.Join(", ", wrong.Select(outcome => outcome.Pick.Chosen))} (benar: {wrong.Key.Expected})");
         }
 
         return outcomes;
@@ -296,7 +337,8 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres)
             .BuildServiceProvider(validateScopes: true);
     }
 
-    private sealed record Pick(string Chosen, bool Valid, TimeSpan Elapsed);
+    /// <param name="Closest">The closest passage the picker was told about, for the report; <c>null</c> when none was searched.</param>
+    private sealed record Pick(string Chosen, bool Valid, TimeSpan Elapsed, string? Closest = null);
 
     private sealed record Outcome(PickerCase Case, Pick Pick)
     {

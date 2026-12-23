@@ -111,6 +111,11 @@ internal static partial class ChatEndpoints
                     LogPickerFallback(logger, reply.ConversationId, AnswerSourceNames.Of(fallback.Source));
                 }
 
+                if (updates.Current is ReplySourceChosen { DocumentSearchFailure: { } searchFailure })
+                {
+                    LogDocumentSearchBeforePickerFailed(logger, reply.ConversationId, searchFailure);
+                }
+
                 yield return ToEvent(updates.Current);
 
                 // The 200 status is already sent, so failures from here on travel as an "error" event.
@@ -174,4 +179,9 @@ internal static partial class ChatEndpoints
         Level = LogLevel.Information,
         Message = "The answer source picker's reply for conversation {ConversationId} was unusable; answering from {AnswerSource}")]
     private static partial void LogPickerFallback(ILogger logger, Guid conversationId, string answerSource);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The documents could not be searched before the answer source picker for conversation {ConversationId}; it chose without the closest passage")]
+    private static partial void LogDocumentSearchBeforePickerFailed(ILogger logger, Guid conversationId, Exception exception);
 }

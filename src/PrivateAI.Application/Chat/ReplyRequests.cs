@@ -32,14 +32,23 @@ internal sealed class ReplyRequests(
     /// <summary>Whether any document can be searched; when not, the answer source picker does not offer them.</summary>
     public Task<bool> DocumentsReadyAsync(CancellationToken cancellationToken) => documents.AnyReadyAsync(cancellationToken);
 
+    /// <param name="searched">
+    /// The passages <see cref="SearchDocumentsAsync"/> already found for the last message, for the answer source picker;
+    /// <c>null</c> to search the documents here when the answer comes from them.
+    /// </param>
     /// <exception cref="MessageTooLongForDocumentsException">Passages were found, but none fits next to the message.</exception>
     /// <exception cref="EmbeddingModelException">The question could not be turned into a search vector.</exception>
     /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
     public async Task<PreparedReply> PrepareAsync(
-        Conversation conversation, string model, AnswerSource source, CancellationToken cancellationToken)
+        Conversation conversation,
+        string model,
+        AnswerSource source,
+        IReadOnlyList<KnowledgeSearchResult>? searched,
+        CancellationToken cancellationToken)
     {
+        var message = conversation.Messages[^1].Content;
         var knowledge = source == AnswerSource.Documents
-            ? await KnowledgePromptAsync(conversation.Messages[^1].Content, cancellationToken)
+            ? KnowledgePrompt(message, searched ?? await SearchDocumentsAsync(message, cancellationToken))
             : null;
         var tools = ToolboxFor(source) is { } toolbox
             ? new ToolUse(toolbox, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
@@ -60,8 +69,13 @@ internal sealed class ReplyRequests(
     private async Task<string> PlainChatPromptAsync(CancellationToken cancellationToken) =>
         $"{options.SystemPrompt}\n\n{ChatCapabilities.Describe(await DocumentsReadyAsync(cancellationToken))}";
 
-    /// <summary>Searches the documents for the message and builds the system prompt with what was found.</summary>
-    private async Task<KnowledgePrompt> KnowledgePromptAsync(string message, CancellationToken cancellationToken)
+    /// <summary>
+    /// The passages of the ready documents closest to a message, most similar first; empty when none is similar
+    /// enough. Run before the answer source picker, and reused for the answer when it picks the documents.
+    /// </summary>
+    /// <exception cref="EmbeddingModelException">The message could not be turned into a search vector.</exception>
+    /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
+    public async Task<IReadOnlyList<KnowledgeSearchResult>> SearchDocumentsAsync(string message, CancellationToken cancellationToken)
     {
         var question = message.Trim();
         if (question.Length > knowledgeOptions.MaxQueryLength)
@@ -71,10 +85,14 @@ internal sealed class ReplyRequests(
 
         // The message was already checked and cut to the query limit, so the search cannot refuse it.
         var outcome = await knowledgeSearch.SearchAsync(new SearchKnowledgeQuery(question, Limit: null), cancellationToken);
-        var results = outcome is KnowledgeSearchCompleted completed
+        return outcome is KnowledgeSearchCompleted completed
             ? completed.Results
             : throw new InvalidOperationException($"The chat message was refused as a search query: {outcome}");
+    }
 
+    /// <summary>The system prompt with the passages found for the message.</summary>
+    private KnowledgePrompt KnowledgePrompt(string message, IReadOnlyList<KnowledgeSearchResult> results)
+    {
         var prompt = KnowledgeContext.Build(
             options.SystemPrompt, results, options.HistoryTokenBudget - ChatContext.EstimateTokens(message));
         return results.Count > 0 && prompt.Sources.Count == 0 ? throw new MessageTooLongForDocumentsException() : prompt;

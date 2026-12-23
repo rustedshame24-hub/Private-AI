@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
 
 namespace PrivateAI.Application.Chat;
@@ -25,14 +27,16 @@ public sealed record AnswerSourcePick(AnswerSource Source, AnswerSourceChosenBy 
 
 /// <summary>
 /// Chooses the answer source of a question in a round before the answer that is not shown: the model gets the
-/// message, the previous answer source and descriptions of the sources, and may only reply
-/// <c>{"sumber": "..."}</c> with one of them (docs/plans/2026-12-23-answer-source-picker-design.md).
+/// message, the previous answer source, descriptions of the sources and, when documents are ready, the passage
+/// closest to the message, and may only reply <c>{"sumber": "..."}</c> with one of them
+/// (docs/plans/2026-12-23-answer-source-picker-design.md; the closest passage is step 4c, section 3.9).
 /// </summary>
 /// <remarks>
 /// Measured on 128 questions with these instructions, at temperature 0: llama3.1:8b chose right 98% of the time,
-/// qwen3:8b 97%, in 0.6 and 0.8 seconds on average. The examples are not questions of that dataset, so the result is
-/// not learnt by heart. Change the instructions only with the explicit
-/// <c>AnswerSourcePickerQualityTests</c> run before and after.
+/// qwen3:8b 97%, in 0.6 and 0.8 seconds on average. With the closest passage (2026-12-24, 228 questions, llama3.1:8b):
+/// 98% against 95% without it, and every document question right (14 of 21 without it), in 0.7 seconds including
+/// the search. The examples are not questions of that dataset, so the result is not learnt by heart. Change the
+/// instructions only with the explicit <c>AnswerSourcePickerQualityTests</c> run before and after.
 /// </remarks>
 public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options)
 {
@@ -47,6 +51,11 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
     /// next to the instructions could outgrow the context window.
     /// </summary>
     private const int MaxMessageCharacters = 1000;
+
+    /// <summary>Enough of a passage to tell its topic, without crowding the instructions.</summary>
+    private const int MaxPassageCharacters = 200;
+
+    private const string ClosestDocumentLabel = "Closest company document";
 
     private static readonly Dictionary<AnswerSource, string> Labels = new()
     {
@@ -64,8 +73,23 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
     /// <param name="documentsReady">Whether any document can be searched; when not, the documents are not offered.</param>
     /// <param name="model">The model that answers, which also chooses.</param>
     /// <exception cref="ChatModelException">The model failed; the fallback is only for a reply that cannot be read.</exception>
+    public Task<AnswerSourcePick> PickAsync(
+        string message, AnswerSource? previous, bool documentsReady, string model, CancellationToken cancellationToken) =>
+        PickAsync(message, previous, documentsReady, closestPassages: null, model, cancellationToken);
+
+    /// <inheritdoc cref="PickAsync(string, AnswerSource?, bool, string, CancellationToken)"/>
+    /// <param name="closestPassages">
+    /// The passages a search found for the message; the most similar one is given to the model. Empty when none was
+    /// similar enough, and <c>null</c> when no search ran (or it failed): then nothing is said about the documents.
+    /// Only used with <paramref name="documentsReady"/>.
+    /// </param>
     public async Task<AnswerSourcePick> PickAsync(
-        string message, AnswerSource? previous, bool documentsReady, string model, CancellationToken cancellationToken)
+        string message,
+        AnswerSource? previous,
+        bool documentsReady,
+        IReadOnlyList<KnowledgeSearchResult>? closestPassages,
+        string model,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -75,7 +99,10 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
             : [AnswerSource.Attendance, AnswerSource.Employees, AnswerSource.Chat];
         var request = new ChatRequest(
             model,
-            [new ChatTurn(ChatRole.System, Instructions(offered, documentsReady)), new ChatTurn(ChatRole.User, Question(message, previous))],
+            [
+                new ChatTurn(ChatRole.System, Instructions(offered, documentsReady)),
+                new ChatTurn(ChatRole.User, Question(message, previous, documentsReady ? closestPassages : null)),
+            ],
             options.ContextWindowTokens,
             tools: null,
             options.ThinkFor(model),
@@ -107,7 +134,7 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
             : new AnswerSourcePick(previous ?? AnswerSource.Chat, AnswerSourceChosenBy.Fallback, stats);
     }
 
-    private static string Question(string message, AnswerSource? previous)
+    private static string Question(string message, AnswerSource? previous, IReadOnlyList<KnowledgeSearchResult>? closestPassages)
     {
         var text = message.Trim();
         if (text.Length > MaxMessageCharacters)
@@ -116,7 +143,24 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
         }
 
         var source = previous is { } earlier ? Labels[earlier] : "none (first message)";
-        return $"Previous answer source: {source}\nMessage: {text}";
+        var closest = closestPassages?.MaxBy(passage => passage.Score) is { } best ? $"{ClosestDocument(best)}\n" : string.Empty;
+        return $"Previous answer source: {source}\n{closest}Message: {text}";
+    }
+
+    /// <summary>
+    /// The passage most similar to the message, on one line and cut short. Said only when one is similar enough:
+    /// measured with llama3.1:8b, a line saying none was sent "bikin pie" after an attendance answer, and four more
+    /// data questions, to biasa.
+    /// </summary>
+    private static string ClosestDocument(KnowledgeSearchResult best)
+    {
+        var text = string.Join(' ', best.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length > MaxPassageCharacters)
+        {
+            text = $"{text[..MaxPassageCharacters]}…";
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"{ClosestDocumentLabel}: {best.FileName} (similarity {best.Score:0.00}): \"{text}\"");
     }
 
     /// <summary>The source the reply names, if it is a JSON object naming one of <paramref name="offered"/>.</summary>
@@ -154,6 +198,7 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
             ? """
               - Leave or absence of employees on dates is absensi; how many leave days the rules give is dokumen.
               - What this company gives, allows or requires, and how things are done here, is dokumen; the same question about the world in general is biasa.
+              - "Closest company document", when given, is the passage of the company's documents most similar to the message, found by a search. When that passage is about what the message asks, the answer is dokumen, even for a topic not listed above. A similar passage alone does not make attendance or employee data dokumen.
               """
             : "- There are no company documents: questions about rules, policies or procedures are biasa.";
         var documentExamples = documentsReady

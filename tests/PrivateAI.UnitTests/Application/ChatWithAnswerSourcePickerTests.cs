@@ -141,6 +141,76 @@ public sealed class ChatWithAnswerSourcePickerTests
         Assert.Equal(AnswerSource.Documents, SavedReply().AnswerSource);
     }
 
+    // --- The documents searched before the picker (step 4c of the design, section 3.9) ---
+
+    [Fact]
+    public async Task With_ready_documents_the_picker_is_told_the_closest_passage()
+    {
+        var document = TestDocuments.Ready("reset-kata-sandi.pdf");
+        _documents.Seed(document);
+        _index.SearchHits = [new KnowledgeIndexHit(document.Id, 0, 1, "Reset kata sandi lewat portal IT.", 0.7)];
+        var model = ScriptedChatModel.Rounds(Picked("dokumen"), Reply("Lewat portal IT [1]."));
+
+        await CollectAsync(await StartAsync(model, "cara reset password kantor?"));
+
+        Assert.Contains(
+            "Closest company document: reset-kata-sandi.pdf (similarity 0.70): \"Reset kata sandi lewat portal IT.\"",
+            model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Documents_picked_are_answered_from_the_search_done_for_the_picker()
+    {
+        var document = TestDocuments.Ready("kebijakan-cuti.pdf");
+        _documents.Seed(document);
+        _index.SearchHits = [new KnowledgeIndexHit(document.Id, 0, 1, "Cuti tahunan 12 hari.", 0.7)];
+        var model = ScriptedChatModel.Rounds(Picked("dokumen"), Reply("12 hari [1]."));
+
+        await CollectAsync(await StartAsync(model, "berapa hari cuti tahunan?"));
+
+        Assert.Equal("berapa hari cuti tahunan?", Assert.Single(_embedder.Queries));
+        Assert.Contains("Cuti tahunan 12 hari.", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_failed_search_before_the_picker_does_not_stop_the_reply()
+    {
+        // The documents may be down while the HR data is not: a question about employees must still be answered.
+        _documents.Seed(TestDocuments.Ready("kebijakan-cuti.pdf"));
+        var outage = new EmbeddingModelException(EmbeddingModelError.Unavailable, "Ollama is not reachable.");
+        _embedder.QueryFailure = outage;
+        var model = ScriptedChatModel.Rounds(Picked("karyawan"), Reply("Ada 12 karyawan di Gudang."));
+
+        var updates = await CollectAsync(await StartAsync(model, "berapa karyawan di Gudang?"));
+
+        var chosen = Assert.IsType<ReplySourceChosen>(updates[0]);
+        Assert.Equal(AnswerSource.Employees, chosen.Source);
+        Assert.Same(outage, chosen.DocumentSearchFailure);
+        Assert.DoesNotContain("Closest company document", model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
+        Assert.Equal("Ada 12 karyawan di Gudang.", SavedReply().Content);
+    }
+
+    [Fact]
+    public async Task Without_ready_documents_nothing_is_searched_before_the_picker()
+    {
+        var model = ScriptedChatModel.Rounds(Picked("karyawan"), Reply("Ada 12 karyawan di Gudang."));
+
+        await CollectAsync(await StartAsync(model, "berapa karyawan di Gudang?"));
+
+        Assert.Empty(_embedder.Queries);
+    }
+
+    [Fact]
+    public async Task A_source_named_in_the_request_is_not_searched_for_a_picker()
+    {
+        _documents.Seed(TestDocuments.Ready("kebijakan-cuti.pdf"));
+        var model = ScriptedChatModel.Replying(ReplyStats, "Ada 12 karyawan di Gudang.");
+
+        await CollectAsync(await StartAsync(model, "berapa karyawan di Gudang?", source: "employees"));
+
+        Assert.Empty(_embedder.Queries);
+    }
+
     [Fact]
     public async Task An_unusable_pick_keeps_the_previous_answer_source()
     {

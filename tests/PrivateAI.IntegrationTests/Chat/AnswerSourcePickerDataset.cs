@@ -175,6 +175,38 @@ internal static class AnswerSourcePickerDataset
     ];
 
     /// <summary>
+    /// Company documents whose topics the picker's description of "dokumen" (rules, policies, SOPs, allowances,
+    /// safety, machines, materials, accounts) does not name, uploaded next to the handbook for step 4c of the design
+    /// (section 3.9): only the search tells the picker they exist.
+    /// </summary>
+    public static IReadOnlyList<(string FileName, string Text)> OtherDocuments { get; } =
+    [
+        ("notulen-rapat-produksi.md",
+            "# Notulen rapat produksi, 10 Desember 2026\n\nHadir: kepala produksi, kepala QC, kepala gudang.\n\n" +
+            "Keputusan rapat:\n1. Target line 2 naik menjadi 1.200 unit per shift mulai 4 Januari 2027.\n" +
+            "2. Uji coba shift malam di line 3 dimulai 11 Januari 2027.\n3. Pembelian dua unit forklift baru untuk gudang disetujui."),
+        ("jadwal-bus-karyawan.md",
+            "# Jadwal bus antar-jemput karyawan\n\nRute Bekasi: berangkat pukul 06.15 dari Terminal Bekasi.\n" +
+            "Rute Cikarang: berangkat pukul 06.30 dari Stasiun Cikarang.\n" +
+            "Bus pulang berangkat pukul 17.15 dari lobi pabrik, dan pukul 20.15 untuk yang lembur."),
+        ("spesifikasi-pompa-pa200.md",
+            "# Spesifikasi pompa air seri PA-200\n\nDaya listrik 250 watt. Debit maksimal 30 liter per menit. " +
+            "Daya dorong 25 meter. Berat 6,5 kg. Garansi resmi 2 tahun."),
+    ];
+
+    /// <summary>Questions answered only by <see cref="OtherDocuments"/>.</summary>
+    private static readonly PickerCase[] AboutOtherDocuments =
+    [
+        .. First(DocumentsSource, "dokumen lain",
+            "apa saja keputusan rapat produksi tanggal 10 Desember?",
+            "target line 2 jadi berapa mulai Januari?",
+            "jam berapa bus karyawan rute Bekasi berangkat?",
+            "bus pulang berangkat jam berapa?",
+            "berapa debit pompa PA-200?",
+            "garansi pompa PA-200 berapa lama?"),
+    ];
+
+    /// <summary>
     /// Every question above, and every attendance and employee question again without a ready document: the
     /// picker's instructions then leave out the documents rules. Measured end to end before this was added:
     /// four attendance questions naming karyawan or pegawai went to karyawan only when no document was ready.
@@ -182,6 +214,7 @@ internal static class AnswerSourcePickerDataset
     public static IReadOnlyList<PickerCase> Cases { get; } =
     [
         .. AskedWithDocuments,
+        .. AboutOtherDocuments,
         .. AskedWithDocuments
             .Where(one => one.DocumentsReady && one.Previous != DocumentsSource && one.Expected is AttendanceSource or EmployeesSource)
             .Select(one => one with { DocumentsReady = false, Group = $"{one.Group}, tanpa dokumen" }),

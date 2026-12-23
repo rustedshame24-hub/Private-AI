@@ -1,6 +1,6 @@
 # Rancangan: pemilih sumber jawaban otomatis (pengganti dropdown)
 
-Tanggal: 2026-12-23. Status: **disetujui 2026-12-23** ("setuju semua": semua usul di bagian 8). `qwen3:14b` tidak diunduh dulu; pengukuran memakai llama3.1:8b dan qwen3:8b. Pengukuran (bagian 4) selesai 2026-12-23 dan memenuhi kriteria (bagian 7). Langkah implementasi 1–6 (bagian 6) selesai 2026-12-23; hasil end-to-end di 7.6. Langkah berikutnya: dokumentasi (langkah 7).
+Tanggal: 2026-12-23. Status: **disetujui 2026-12-23** ("setuju semua": semua usul di bagian 8). `qwen3:14b` tidak diunduh dulu; pengukuran memakai llama3.1:8b dan qwen3:8b. Pengukuran (bagian 4) selesai 2026-12-23 dan memenuhi kriteria (bagian 7). Langkah implementasi 1–6 (bagian 6) selesai 2026-12-23; hasil end-to-end di 7.6, termasuk perbaikan S13 (diterima 2026-12-24). Sinyal pencarian dokumen (langkah 4c, bagian 3.9) selesai 2026-12-24; hasilnya di 7.7. Langkah berikutnya: dokumentasi (langkah 7).
 
 Terkait: [rencana project, 11.12 "Pemilih sumber otomatis"](../../PRIVATE_AI_PROJECT_PLAN.md), [ADR-0016](../adr/0016-follow-up-questions-rewritten-before-tools.md) (ronde tersembunyi untuk tulis-ulang), [ADR-0018](../adr/0018-employee-data-daily-cache-and-query-engine.md) dan [ADR-0019](../adr/0019-attendance-monthly-cache-and-query-engine.md) (menu Karyawan dan Absensi), [framework evaluasi model](../enterprise_ai_model_evaluation_framework.md) (structured output, routing).
 
@@ -166,7 +166,7 @@ Karena itu pemilih bisa salah pada pertanyaan yang jawabannya ada di dokumen tap
 **Usul: sinyal pencarian (langkah 4c, setelah 4b).**
 
 1. Dalam mode `auto` dan kalau ada dokumen siap, pencarian embedding dijalankan **sebelum** pemilih (±50 ms; waktunya tidak bertambah dengan jumlah dokumen).
-2. Pemilih mendapat satu baris tambahan, misalnya: `Closest company documents: "Panduan IT – reset password" (score 0.71)`, atau `none above the relevance threshold`. Batasnya memakai batas skor yang sudah ada di `KnowledgeOptions`.
+2. Pemilih mendapat satu baris tambahan, misalnya: `Closest company documents: "Panduan IT – reset password" (score 0.71)`, atau `none above the relevance threshold`. Batasnya memakai batas skor yang sudah ada di `KnowledgeOptions`. **Setelah diukur (7.7):** baris "none" membuat pertanyaan absensi lanjutan jatuh ke `biasa`, jadi baris hanya dikirim kalau ada potongan yang mirip.
 3. Kalau pemilih memilih `dokumen`, hasil pencarian itu **dipakai ulang** untuk menjawab, jadi tidak ada pencarian kedua.
 4. Diukur dengan quality test yang sama, ditambah dokumen contoh yang terindeks dan pertanyaan dengan topik di luar deskripsi (IT, catatan rapat, halaman Notion contoh). Kriterianya tetap; yang terutama dilihat adalah pertanyaan dokumen yang jatuh ke `biasa`, dan pertanyaan absensi yang kebetulan mirip dokumen (misalnya "siapa yang cuti kemarin?" dekat dengan peraturan cuti), yang harus tetap `absensi`.
 
@@ -399,7 +399,22 @@ Hasil pemilih: **218/222 (98%)**, semua kriteria terpenuhi, rata-rata 632 ms.
    - Di satu putaran, model memanggil `jumlah_absensi` tanpa tanggal, bukan `bantuan_absensi`.
    - Di putaran berikutnya, alat bantuan dipanggil, tetapi jawabannya diawali data absensi K-002 tanggal 19 Desember yang dikarang ("Jam Masuk 08:00:00, Hadir"), padahal alat bantuan tidak mengembalikan data.
    - Di putaran ketiga, jawabannya diawali tabel absensi 1–5 Desember yang seluruhnya dikarang, termasuk karyawan "Joko" yang tidak ada.
-   - Ini bukan akibat pemilih. Ini kelemahan ronde jawaban absensi setelah alat bantuan: model mengisi data dari percakapan sebelumnya. **Perlu diperbaiki tersendiri**, misalnya instruksi jawaban setelah bantuan: "the help text has no attendance data; do not show any".
+   - Ini bukan akibat pemilih. Ini kelemahan ronde jawaban absensi setelah alat bantuan: model mengisi data dari percakapan sebelumnya.
+   - **Diperbaiki tersendiri, satu ronde perbaikan:**
+     - Tulis-ulang pertanyaan lanjutan (`FollowUpQuestion`) mendapat aturan dan contoh baru: pertanyaan tentang apa yang bisa ditanyakan atau chart apa saja yang ada tidak berkaitan dengan data sebelumnya, jadi dikembalikan apa adanya.
+     - Kalau semua hasil alat hanya teks bantuan, ronde jawaban absensi tidak lagi membungkusnya sebagai `<attendance_data>`. Teks bantuan dibungkus `<attendance_help>` dengan kalimat "There is no attendance data in it", dan model dilarang menampilkan atau mengarang data.
+     - Test explicit baru `Asking_which_charts_exist_after_an_attendance_answer_shows_no_attendance_data`: absensi K-002 1–5 Desember, lalu "ada pilihan chart apa aja?" di percakapan yang sama.
+   - **Hasil, 3 ronde dengan llama3.1:8b:**
+
+     | | Sebelum | Sesudah |
+     |---|---|---|
+     | Benar penuh (alat bantuan, pie dan bar, tanpa data) | 0/3 | 1/3 |
+     | Data absensi dikarang | ya (di test skenario) | **0/3** |
+     | Tulis-ulang mempertahankan pertanyaan | 0/3 | 1/3 |
+
+     - Di 2 dari 3 ronde, tulis-ulang masih menggabungkan pertanyaan dengan permintaan data sebelumnya. Di satu ronde, alat bantuan tetap dipanggil dan jawabannya "tidak ada data absensi", tanpa mengarang. Di ronde lain, `data_absensi` dipanggil dan menampilkan data K-002 yang asli.
+     - **Diterima (2026-12-24):** data karangan sudah hilang, dan sisanya hanya jawaban yang kurang tepat sasaran. Pengaman di kode (melewati tulis-ulang untuk pertanyaan bantuan) tidak dikerjakan.
+     - Test pertanyaan lanjutan, 3 ronde: 16 cek gagal. Semuanya karena tulis-ulang masih membawa siapa/kapan, jadi dinilai sebagai variasi lama. Belum dibandingkan dengan baseline 3 ronde tanpa aturan baru.
 
 Cek gagal lain di tabel adalah mutu jawaban yang sudah ada sebelum pemilih: nama terlewat, grafik tak diminta, bulan tertukar pada pertanyaan lanjutan.
 
@@ -413,6 +428,63 @@ PRIVATEAI_TEST_ANSWER_SOURCE=auto PRIVATEAI_TEST_ROUNDS=1 \
 ```
 
 `-class` dan `-method` di xUnit v3 digabung dengan AND, jadi untuk beberapa test cukup pakai beberapa `-method`.
+
+### 7.7 Langkah 4c: potongan dokumen terdekat untuk pemilih
+
+Diukur 2026-12-24 dengan llama3.1:8b, 1 ronde, suhu 0.
+
+**Yang dibangun (bagian 3.9):**
+
+- Dalam mode `auto`, kalau ada dokumen siap, dokumen dicari **sebelum** pemilih (`ReplyRequests.SearchDocumentsAsync`).
+- Pemilih mendapat satu baris tambahan di antara sumber sebelumnya dan pesan, misalnya: `Closest company document: reset-kata-sandi.md (similarity 0.71): "Untuk reset kata sandi …"`. Teks potongan dirapikan jadi satu baris dan dipotong 200 karakter.
+- Instruksi pemilih mendapat satu aturan: kalau potongan itu membahas yang ditanyakan, sumbernya `dokumen`, walaupun topiknya tidak disebut di deskripsi. Potongan yang mirip saja tidak membuat data absensi atau karyawan menjadi `dokumen`.
+- Kalau pemilih memilih `dokumen`, hasil pencarian itu dipakai ulang, jadi tidak ada pencarian kedua.
+- **Kalau pencarian gagal** (bge-m3 atau Qdrant mati), pemilih tetap jalan tanpa baris itu, jadi pertanyaan HR tetap terjawab. Kegagalannya dibawa event `source` (`ReplySourceChosen.DocumentSearchFailure`), lalu dicatat endpoint sebagai warning. Kalau pemilih tetap memilih `dokumen`, pencarian diulang dan kegagalannya mengakhiri jawaban seperti sebelumnya.
+- Kalau sumber disebut di request, atau belum ada dokumen siap, tidak ada pencarian sebelum pemilih.
+
+**Cara ukur:** `AnswerSourcePickerQualityTests` kini meng-index handbook ditambah tiga dokumen yang topiknya **di luar** deskripsi `dokumen` (notulen rapat produksi, jadwal bus karyawan, spesifikasi pompa PA-200), lewat bge-m3 dan Qdrant sungguhan. Dataset ditambah 6 pertanyaan tentang ketiganya (228 pertanyaan). Setiap pertanyaan ditanyakan dua kali: A1 tanpa potongan terdekat sebagai pembanding, dan A2 dengan potongan terdekat seperti di chat. Kriteria bagian 4.2 berlaku untuk A2. Lama test ±5,5 menit.
+
+**Putaran 1:** baris tetap dikirim walau tidak ada yang mirip (`none similar enough to the message`).
+
+| | A1 | A2 |
+|---|---|---|
+| Benar | 217/228 (95%) | 218/228 (96%) |
+| Pertanyaan dokumen | 14/21 (7 ke `biasa`) | **21/21** |
+| Dokumen di luar deskripsi | 1/6 | **6/6** |
+| Lanjutan absensi | 6/6 | **3/6** |
+| Rata-rata | 633 ms | 700 ms |
+
+Lima pertanyaan non-dokumen yang benar di A1 jatuh ke `biasa` atau `karyawan`, semuanya dengan baris "none", misalnya "bikin pie" dan "ada pilihan chart apa aja?" setelah absensi. Model membaca baris itu sebagai "tidak ada data perusahaan".
+
+**Perbaikan 1:** baris hanya dikirim kalau ada potongan di atas batas skor (`Knowledge:MinRelevanceScore`). Pertanyaan tanpa dokumen yang mirip mendapat masukan yang persis sama seperti A1.
+
+**Putaran 2:**
+
+| | A1 | A2 |
+|---|---|---|
+| Benar | 216/228 (95%) | **223/228 (98%)** ✅ |
+| Pertanyaan dokumen | 14/21 | **21/21** |
+| Dokumen di luar deskripsi | 1/6 | **6/6** |
+| Lanjutan absensi | 6/6 | **6/6** |
+| Data jatuh ke `biasa` | — | 1 ✅ |
+| Rata-rata (termasuk pencarian) | 660 ms | **676 ms** ✅ (terlama 1,1 dtk) |
+
+Semua kriteria terpenuhi. A1 sedikit berubah dari putaran 1 (217 → 216) walau suhunya 0. Ini variasi kecil dari Ollama, bukan dari perubahan kode, karena A1 tidak memakai potongan.
+
+Yang masih salah di A2 adalah kasus lama yang tidak berkaitan dengan dokumen:
+
+- "Siapa karyawan yang paling sering datang terlambat di bulan Desember 2026?" → `karyawan`.
+- "Buatkan pie chart karyawan … berdasarkan status absensi" (tanpa dokumen) → `karyawan`.
+- "mksdnya per status kehadiran perdepartment yng tidak hadir" setelah karyawan (tanpa dokumen) → `karyawan`.
+- "yang masuk sebelum 2018" → `absensi`.
+- "ulang tahun karyawan minggu depan" (tanpa dokumen) → `biasa`.
+
+**End-to-end S1–S16 sesudahnya** (alur chat sungguhan, 3 menit):
+- Semua sumber benar. S16 dijawab dari 1 potongan yang dipakai ulang dari pencarian sebelum pemilih.
+- 2 cek gagal, keduanya di S14 ("ada pilihan chart apa aja?" sebagai pesan pertama, sumber `biasa`, benar). Jawabannya "Pilihan chart yang tersedia adalah pie chart dan bar chart." benar, tetapi kali ini tidak menyebut absensi dan karyawan. Ini variasi jawaban chat biasa, bukan pemilih.
+- S13 berlaku seperti yang sudah diterima di 7.6: tulis-ulang menggabungkan pertanyaan, jadi `data_absensi` dipanggil dan data K-002 yang asli ditampilkan, tanpa data karangan.
+
+Satu ronde perbaikan terpakai dari batas dua. Pengukuran ini juga menjadi bukti untuk 3.9: tanpa potongan terdekat, dokumen yang topiknya tidak disebut di deskripsi hampir selalu jatuh ke `biasa` (1/6).
 
 ## 8. Keputusan yang perlu dijawab
 

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using PrivateAI.Application.Conversations;
+using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
 
 namespace PrivateAI.Application.Chat;
@@ -57,8 +58,9 @@ public sealed class PendingReply
     /// </summary>
     /// <remarks>
     /// First the answer source: the one the request named, or the one the model picks in a round that is not shown
-    /// (<see cref="AnswerSourcePicker"/>), reported as <see cref="ReplySourceChosen"/>. The documents are then
-    /// searched (<see cref="ReplySourcesFound"/>), or the source's tools offered.
+    /// (<see cref="AnswerSourcePicker"/>), reported as <see cref="ReplySourceChosen"/>. When documents are ready, they
+    /// are searched before the picker, which is told the closest passage; that search is reused if it picks them.
+    /// The documents' passages are then sent (<see cref="ReplySourcesFound"/>), or the source's tools offered.
     /// With tools the reply may take two rounds. In the first the model may call them; each call is run and
     /// reported as <see cref="ReplyToolCalled"/>. The second offers no tools: the same question with the
     /// results in the system prompt (see <see cref="IChatToolbox.AnswerInstructions"/>), and the model answers.
@@ -78,15 +80,16 @@ public sealed class PendingReply
 
         // Disposed however the stream ends: finished, failed, or abandoned by the caller.
         using var busy = _chatActivity.BeginReply();
-        var pick = await ChooseSourceAsync(cancellationToken);
+        var choice = await ChooseSourceAsync(cancellationToken);
+        var pick = choice.Pick;
         if (pick.Stats is { } pickStats)
         {
             rounds.Add(pickStats);
         }
 
-        yield return new ReplySourceChosen(pick.Source, pick.ChosenBy);
+        yield return new ReplySourceChosen(pick.Source, pick.ChosenBy, choice.SearchFailure);
 
-        var prepared = await _requests.PrepareAsync(_conversation, Model, pick.Source, cancellationToken);
+        var prepared = await _requests.PrepareAsync(_conversation, Model, pick.Source, choice.Passages, cancellationToken);
         if (prepared.Sources is { } sources)
         {
             yield return new ReplySourcesFound(sources);
@@ -120,17 +123,37 @@ public sealed class PendingReply
         yield return new ReplyFinished(await SaveAnswerAsync(answer.ToString(), Total(rounds), prepared.Sources, used, pick.Source));
     }
 
-    /// <summary>The source the request named, or the one the model picks from the question and the previous reply's source.</summary>
-    private async Task<AnswerSourcePick> ChooseSourceAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// The source the request named, or the one the model picks from the question, the previous reply's source and,
+    /// when documents are ready, the passage closest to the question.
+    /// </summary>
+    private async Task<SourceChoice> ChooseSourceAsync(CancellationToken cancellationToken)
     {
         if (_requestedSource is { } requested)
         {
-            return new AnswerSourcePick(requested, AnswerSourceChosenBy.Request, Stats: null);
+            return new SourceChoice(new AnswerSourcePick(requested, AnswerSourceChosenBy.Request, Stats: null), Passages: null, SearchFailure: null);
         }
 
+        var message = _conversation.Messages[^1].Content;
         var documentsReady = await _requests.DocumentsReadyAsync(cancellationToken);
-        return await _picker.PickAsync(
-            _conversation.Messages[^1].Content, _conversation.PreviousAnswerSource, documentsReady, Model, cancellationToken);
+        IReadOnlyList<KnowledgeSearchResult>? passages = null;
+        Exception? searchFailure = null;
+        if (documentsReady)
+        {
+            try
+            {
+                passages = await _requests.SearchDocumentsAsync(message, cancellationToken);
+            }
+            catch (Exception exception) when (exception is EmbeddingModelException or KnowledgeIndexException)
+            {
+                // The picker chooses without the closest passage, so HR questions are still answered. If it picks the
+                // documents, they are searched again and that failure ends the reply. The caller logs this one.
+                searchFailure = exception;
+            }
+        }
+
+        var pick = await _picker.PickAsync(message, _conversation.PreviousAnswerSource, documentsReady, passages, Model, cancellationToken);
+        return new SourceChoice(pick, passages, searchFailure);
     }
 
     /// <summary>
@@ -209,6 +232,9 @@ public sealed class PendingReply
                 rounds.Sum(stats => stats.PromptTokens),
                 rounds.Sum(stats => stats.CompletionTokens),
                 TimeSpan.FromTicks(rounds.Sum(stats => stats.Duration.Ticks)));
+
+    /// <summary>The answer source, the passages searched for the picker (reused if it picks the documents), and why that search failed.</summary>
+    private sealed record SourceChoice(AnswerSourcePick Pick, IReadOnlyList<KnowledgeSearchResult>? Passages, Exception? SearchFailure);
 
     private async Task<Message> SaveAnswerAsync(
         string answer,

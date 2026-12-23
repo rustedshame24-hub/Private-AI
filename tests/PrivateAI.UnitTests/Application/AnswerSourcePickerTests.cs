@@ -1,4 +1,5 @@
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
 
 namespace PrivateAI.UnitTests.Application;
@@ -108,6 +109,76 @@ public sealed class AnswerSourcePickerTests
         Assert.True(sent.Length < 1200, $"The message should be cut, but {sent.Length} characters were sent.");
     }
 
+    // --- The closest document passage (step 4c of the design, section 3.9) ---
+
+    [Fact]
+    public async Task The_closest_document_passage_is_given_with_the_message()
+    {
+        // Measured: "Bagaimana cara reset kata sandi akun kantor?" fell to biasa, as the picker only knew the
+        // description of the documents, not what they hold.
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "dokumen"}""");
+        KnowledgeSearchResult[] passages =
+        [
+            Passage("reset-kata-sandi.md", "Untuk reset kata sandi akun kantor,\nbuka portal IT.", 0.712),
+            Passage("kebijakan-cuti.md", "Cuti tahunan 12 hari.", 0.55),
+        ];
+
+        await Picker(model).PickAsync("cara reset password kantor?", previous: null, documentsReady: true, passages, Model, Ct);
+
+        Assert.Equal(
+            "Previous answer source: none (first message)\n" +
+            "Closest company document: reset-kata-sandi.md (similarity 0.71): \"Untuk reset kata sandi akun kantor, buka portal IT.\"\n" +
+            "Message: cara reset password kantor?",
+            Assert.Single(model.Requests).Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task When_no_passage_is_similar_enough_nothing_is_said_about_the_documents()
+    {
+        // Measured with llama3.1:8b: a line saying no passage was similar sent "bikin pie" after an attendance answer,
+        // and four more attendance and employee questions, to biasa (A2, 5 questions that were right without it).
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "absensi"}""");
+
+        await Picker(model).PickAsync("bikin pie", AnswerSource.Attendance, documentsReady: true, [], Model, Ct);
+
+        Assert.Equal("Previous answer source: absensi\nMessage: bikin pie", Assert.Single(model.Requests).Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task A_long_passage_is_cut_so_the_instructions_still_fit()
+    {
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "dokumen"}""");
+
+        await Picker(model).PickAsync(
+            "apa isi SOP ini?", previous: null, documentsReady: true, [Passage("sop.md", new string('x', 3000), 0.6)], Model, Ct);
+
+        var line = Assert.Single(model.Requests).Messages[^1].Content.Split('\n')[1];
+        Assert.EndsWith("…\"", line, StringComparison.Ordinal);
+        Assert.True(line.Length < 300, $"The passage should be cut, but the line has {line.Length} characters.");
+    }
+
+    [Fact]
+    public async Task Without_a_search_no_document_line_is_given()
+    {
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "biasa"}""");
+
+        await Picker(model).PickAsync("halo", previous: null, documentsReady: true, closestPassages: null, Model, Ct);
+
+        Assert.DoesNotContain("Closest company document", Assert.Single(model.Requests).Messages[^1].Content, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_instructions_explain_the_closest_document_only_when_documents_are_ready(bool documentsReady)
+    {
+        var model = ScriptedChatModel.Replying(Stats, """{"sumber": "biasa"}""");
+
+        await Picker(model).PickAsync("halo", previous: null, documentsReady, Model, Ct);
+
+        Assert.Equal(documentsReady, Assert.Single(model.Requests).Messages[0].Content.Contains("Closest company document", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("absensi")]
     [InlineData("""{"sumber": "gudang"}""")]
@@ -160,4 +231,7 @@ public sealed class AnswerSourcePickerTests
 
     private static AnswerSourcePicker Picker(ScriptedChatModel model, ChatOptions? options = null) =>
         new(model, options ?? Options());
+
+    private static KnowledgeSearchResult Passage(string fileName, string text, double score) =>
+        new(Guid.NewGuid(), fileName, PageNumber: null, ChunkIndex: 0, text, score);
 }
