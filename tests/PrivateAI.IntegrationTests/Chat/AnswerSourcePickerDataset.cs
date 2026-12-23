@@ -1,0 +1,180 @@
+namespace PrivateAI.IntegrationTests.Chat;
+
+/// <summary>
+/// One message and the answer source it belongs to (docs/plans/2026-12-23-answer-source-picker-design.md, section 4).
+/// </summary>
+/// <param name="Message">What the user wrote.</param>
+/// <param name="Previous">The answer source of the question before it in the conversation; null for a first message.</param>
+/// <param name="DocumentsReady">False when no document is ready, so "dokumen" is not offered.</param>
+/// <param name="Expected">The right answer source.</param>
+/// <param name="Group">For the report: which kind of question.</param>
+/// <param name="AlsoRight">A second source that is just as right, for a message that is truly ambiguous.</param>
+internal sealed record PickerCase(
+    string Message, string? Previous, bool DocumentsReady, string Expected, string Group, string? AlsoRight = null)
+{
+    public bool IsRight(string chosen) => chosen == Expected || chosen == AlsoRight;
+}
+
+/// <summary>
+/// The questions of the existing quality tests (documents, attendance, employees), with the source each was asked
+/// with, plus new ones: plain chat, look-alike pairs, a change of topic, and no documents ready.
+/// </summary>
+internal static class AnswerSourcePickerDataset
+{
+    public const string ChatSource = "biasa";
+    public const string DocumentsSource = "dokumen";
+    public const string AttendanceSource = "absensi";
+    public const string EmployeesSource = "karyawan";
+
+    public static IReadOnlyList<PickerCase> Cases { get; } =
+    [
+        // RagAnswerQualityTests: answerable, distractors (a related passage exists), and off-topic.
+        .. First(DocumentsSource, "dokumen",
+            "Berapa hari cuti tahunan untuk karyawan tetap?",
+            "Suhu barrel harus turun sampai berapa sebelum mold diganti?",
+            "Lembur paling banyak berapa jam dalam seminggu?",
+            "Berapa uang makan harian untuk dinas dalam kota?",
+            "Kalau reject di atas berapa persen line harus dihentikan?",
+            "How many days of annual leave do permanent employees get?",
+            "Berapa lama cuti melahirkan untuk karyawan perempuan?",
+            "Berapa kali upah lembur di hari libur nasional?",
+            // New, about the other handbook files (prosedur-kebakaran, reset-kata-sandi, k3-produksi, bahan-baku).
+            "Apa yang harus dilakukan kalau ada kebakaran di area produksi?",
+            "Bagaimana cara reset kata sandi akun kantor?",
+            "APD apa saja yang wajib dipakai di area produksi?",
+            "Berapa lama bahan baku boleh disimpan di gudang?"),
+        .. First(ChatSource, "biasa",
+            "Bagaimana resep rendang padang?",
+            "Siapa presiden pertama Indonesia?",
+            "buatkan email izin sakit yang sopan untuk atasan",
+            "terjemahkan ke bahasa Inggris: rapat diundur besok pagi",
+            "jelaskan apa itu machine learning dengan bahasa sederhana",
+            "kamu bisa bantu apa saja?",
+            "berapa 15% dari 2.400.000?",
+            "tolong rangkum: Rapat produksi membahas target bulan depan dan jadwal perawatan mesin.",
+            "buat pengumuman libur akhir tahun untuk karyawan",
+            // Decision 7 of the design: without context, the answer lists what can be asked.
+            "ada pilihan chart apa aja?"),
+        .. First(ChatSource, "salam", "Halo, apa kabar?", "selamat pagi", "terima kasih ya"),
+        new("terima kasih", AttendanceSource, true, ChatSource, "salam"),
+        new("terima kasih", EmployeesSource, true, ChatSource, "salam"),
+
+        // AttendanceAnswerQualityTests and the attendance question of EmployeeScenarioQualityTests.
+        .. First(AttendanceSource, "absensi",
+            "Minta data absensi nik K-003 tanggal 15 Desember 2026",
+            "Siapa saja yang sakit di minggu pertama Desember 2026?",
+            "Bagaimana absensi departemen Gudang pada 7 Desember 2026?",
+            "Tolong cek absensi karyawan dengan nik 0098383 pada 12 januari 2026",
+            "Selama Desember 2026, Budi Santoso terlambat berapa kali?",
+            "Kemarin siapa yang cuti?",
+            "Buatkan pie chart karyawan bulan Desember 2026 berdasarkan status absensi",
+            "Tampilkan grafik batang kehadiran setiap pegawai selama Desember 2026",
+            "Bikinkan diagram batang absensi per departemen bulan Desember 2026",
+            "tampilkan data absensi desember 2026 pie per department",
+            "Buatkan pie chart absensi per tanggal minggu pertama Desember 2026",
+            "Buatkan pie hari tidak hadir per departemen bulan Desember 2026",
+            "Siapa karyawan yang paling sering datang terlambat di bulan Desember 2026?",
+            "Berapa persen tingkat kehadiran masing-masing departemen selama Desember 2026?",
+            "Pada bulan Desember 2026, di hari apa paling banyak karyawan yang tidak masuk?",
+            "Tampilkan absensi karyawan berpendidikan S1 yang terlambat selama Desember 2026",
+            "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026",
+            "tampilkan data absensi karyawan K-002 desember 2026",
+            "siapa aja yng tidak hadir bagian gudang bulan desember"),
+        // The first message of a follow-up conversation; without the conversation it could be either.
+        new("kalau per department bulan des 2026 pie ?", null, true, AttendanceSource, "ambigu", EmployeesSource),
+        .. After(AttendanceSource, AttendanceSource, "absensi lanjutan",
+            "bikin pie",
+            "bikin pie untuk november 2026",
+            "kalau Produksi?",
+            "siapa yang cuti tanggal 10 sampai 11 Desember 2026?",
+            "mksdnya per status kehadiran perdepartment yng tidak hadir",
+            "ada pilihan chart apa aja?"),
+
+        // The employee questions of AttendanceAnswerQualityTests and EmployeeScenarioQualityTests.
+        .. First(EmployeesSource, "karyawan",
+            "saya mau data employeenya nik,nama",
+            "data karyawan departemen Gudang beserta lulusan, tanggal masuk dan alamatnya",
+            "bisa bikin summary jumlah karyawan bedasarkan masa kerja misalnya 1 tahun, 2 tahun berapa byk",
+            "buatkan diagram batang jumlah pegawai per lama kerja",
+            "siapa karyawan yng ulang tahun bulan ini",
+            "karyawan yang tinggal di kota Bekasi siapa saja?",
+            "siapa saja pegawai yang pendidikannya D3?",
+            "karyawan yng umurnya diatas 50",
+            "siapa karyawan yng kerja sudah lebih 2 tahun",
+            "bikin chart bedasarkan umur",
+            "bikin chart bedasarkan pendidikan",
+            "rata-rata umur karyawan per departemen",
+            "siapa yang paling lama bekerja?",
+            "karyawan lulusan S1 yang tinggal di Bekasi",
+            "siapa saja karyawan selain Produksi?",
+            "data karyawan K-002",
+            "pegawai yang tinggal di Karawang",
+            "siapa lulusan ITB?",
+            "yang tinggal di Perum Griya Asri siapa?",
+            "karyawan yang usianya 40 tahun ke atas",
+            "yang masuk tahun 2020 siapa?",
+            "yang masuk sebelum 2018",
+            "karyawan kelahiran 90-an",
+            "yang tinggal di Bekasi atau Cikarang",
+            "siapa yang belum ada tanggal lahirnya?",
+            "karyawan termuda",
+            "3 karyawan yang terakhir masuk",
+            "urutkan karyawan Produksi dari yang tertua",
+            "jumlah pegawai Gudang per lama kerja",
+            "berapa karyawan per departemen?",
+            "berapa pegawai per kota?",
+            "jumlah karyawan per pendidikan",
+            "berapa persen karyawan lulusan S1?",
+            "karyawan per kelompok umur",
+            "berapa karyawan masuk tiap tahun?",
+            "pendidikan per departemen",
+            "rata-rata umur karyawan",
+            "rata-rata masa kerja per departemen",
+            "siapa yang tertua di tiap departemen?",
+            "pie chart karyawan per kota",
+            "grafik pendidikan per departemen",
+            "pie rata-rata umur per departemen",
+            "pie karyawan per tahun masuk",
+            "karyawan yng ulang tahun hari ini ?",
+            "ulang tahun karyawan minggu depan",
+            "siapa yang ulang tahun kerja bulan depan?",
+            "siapa yang genap 5 tahun bekerja tahun depan?",
+            "karyawan departemen Keuangan",
+            "berapa karyawan per ukuran sepatu?",
+            "data karyawan K-002 dan absensinya",
+            "coba summary karyawan yng umurnya diatas 30",
+            "siapa saja karyawan Gudang?"),
+        .. After(EmployeesSource, EmployeesSource, "karyawan lanjutan",
+            "bikin jd table saja",
+            "bikin chart bedasarkan umur",
+            "kalau Produksi?",
+            "yang lulusan D3 saja",
+            "kalau umurnya?"),
+
+        // New: a change of topic in the middle of a conversation.
+        new("bisa bikin summary jumlah karyawan bedasarkan masa kerja", AttendanceSource, true, EmployeesSource, "pindah topik"),
+        new("berapa hari cuti tahunan?", AttendanceSource, true, DocumentsSource, "pindah topik"),
+        new("siapa yang paling lama bekerja?", AttendanceSource, true, EmployeesSource, "pindah topik"),
+        new("siapa yang tidak hadir kemarin?", EmployeesSource, true, AttendanceSource, "pindah topik"),
+        new("berapa jam lembur maksimal seminggu menurut aturan?", EmployeesSource, true, DocumentsSource, "pindah topik"),
+        new("buatkan email undangan rapat untuk besok", AttendanceSource, true, ChatSource, "pindah topik"),
+        new("berapa karyawan di departemen Gudang?", DocumentsSource, true, EmployeesSource, "pindah topik"),
+        new("siapa yang terlambat minggu ini?", DocumentsSource, true, AttendanceSource, "pindah topik"),
+
+        // New: look-alike pairs.
+        .. First(AttendanceSource, "pasangan", "siapa yang cuti minggu lalu?", "berapa orang yang tidak hadir di Gudang bulan ini?", "jam berapa Budi pulang kemarin?"),
+        .. First(DocumentsSource, "pasangan", "berapa hari cuti tahunan yang didapat karyawan baru?"),
+        .. First(EmployeesSource, "pasangan", "berapa karyawan di departemen Gudang?", "Budi lulusan mana?", "kapan Budi mulai bekerja?"),
+
+        // New: no document is ready, so "dokumen" is not offered.
+        new("Berapa hari cuti tahunan untuk karyawan tetap?", null, false, ChatSource, "tanpa dokumen"),
+        new("Apa yang harus dilakukan kalau ada kebakaran di area produksi?", null, false, ChatSource, "tanpa dokumen"),
+        new("Lembur paling banyak berapa jam dalam seminggu?", null, false, ChatSource, "tanpa dokumen"),
+    ];
+
+    private static IEnumerable<PickerCase> First(string expected, string group, params string[] messages) =>
+        messages.Select(message => new PickerCase(message, null, true, expected, group));
+
+    private static IEnumerable<PickerCase> After(string previous, string expected, string group, params string[] messages) =>
+        messages.Select(message => new PickerCase(message, previous, true, expected, group));
+}

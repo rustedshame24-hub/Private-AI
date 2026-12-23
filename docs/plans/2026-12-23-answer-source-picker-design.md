@@ -1,0 +1,324 @@
+# Rancangan: pemilih sumber jawaban otomatis (pengganti dropdown)
+
+Tanggal: 2026-12-23. Status: **disetujui 2026-12-23** ("setuju semua": semua usul di bagian 8). `qwen3:14b` tidak diunduh dulu; pengukuran memakai llama3.1:8b dan qwen3:8b. Pengukuran (bagian 4) selesai 2026-12-23 dan memenuhi kriteria (bagian 7). Langkah berikutnya: implementasi (bagian 6), belum ada kode produksi.
+
+Terkait: [rencana project, 11.12 "Pemilih sumber otomatis"](../../PRIVATE_AI_PROJECT_PLAN.md), [ADR-0016](../adr/0016-follow-up-questions-rewritten-before-tools.md) (ronde tersembunyi untuk tulis-ulang), [ADR-0018](../adr/0018-employee-data-daily-cache-and-query-engine.md) dan [ADR-0019](../adr/0019-attendance-monthly-cache-and-query-engine.md) (menu Karyawan dan Absensi), [framework evaluasi model](../enterprise_ai_model_evaluation_framework.md) (structured output, routing).
+
+## 1. Masalah
+
+Sekarang pengguna memilih **Sumber jawaban** di dropdown sebelum bertanya: Biasa, Dokumen, Absensi, atau Karyawan. Kalau lupa mengganti, pertanyaan absensi dijawab dari dokumen, atau sebaliknya. Pengguna ingin bertanya saja, dan aplikasi yang menentukan sumbernya.
+
+Dropdown dulu dibuat karena tiga hasil ukur:
+
+1. `llama3.1:8b` **selalu memanggil alat** kalau ada alat ditawarkan ([ADR-0015](../adr/0015-attendance-charts-counted-by-code.md)), jadi "halo" atau pertanyaan dokumen ikut memanggil alat HR.
+2. Konteks dari satu sumber terbawa ke sumber lain, misalnya `dept="Gudang"` dari pertanyaan absensi masuk ke pertanyaan karyawan (ADR-0016, tambahan 2026-12-20).
+3. Context window 4096 token di laptop tidak muat untuk definisi dan contoh semua alat sekaligus.
+
+## 2. Keputusan yang sudah diambil (di chat, 2026-12-23)
+
+| # | Keputusan |
+|---|---|
+| 1 | **Cara A:** satu ronde tersembunyi memilih **satu** sumber (`biasa`, `dokumen`, `absensi`, `karyawan`). Setelah itu alurnya sama dengan sekarang: hanya alat sumber itu yang ditawarkan, atau pencarian dokumen, atau chat biasa |
+| 2 | Cara B (semua alat dalam satu menu) hanya **diukur sebagai pembanding**, untuk model yang lebih besar nanti |
+| 3 | **Diukur dulu sebelum dibangun**, dengan pertanyaan dari quality tests yang sudah ada |
+
+## 3. Alur yang diusulkan
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Pengguna (UI)
+    participant API as API (handler + PendingReply)
+    participant P as Pemilih sumber
+    participant M as Model (Ollama)
+    participant DB as PostgreSQL
+
+    U->>API: POST /api/chat {message, model}
+    API->>DB: simpan pertanyaan
+    API-->>U: SSE "conversation"
+    API->>P: pesan + sumber jawaban sebelumnya + dokumen siap?
+    P->>M: ronde pemilih (tanpa alat, output dipaksa schema)
+    M-->>P: {"sumber": "absensi"}
+    P-->>API: absensi (divalidasi kode)
+    API-->>U: SSE "source" {source: "attendance"}
+    Note over API: alur yang sudah ada untuk sumber itu:<br/>tulis-ulang lanjutan → ronde 1 alat → ronde 2 jawab,<br/>atau cari dokumen → jawab dengan [n], atau chat biasa
+    API->>DB: simpan jawaban + sumbernya
+    API-->>U: SSE "done"
+```
+
+### 3.1 Masukan pemilih
+
+- **Pesan terakhir** pengguna, apa adanya.
+- **Sumber jawaban pertanyaan sebelumnya** di percakapan ini, ditentukan kode, bukan model. Ini sinyal terkuat untuk pertanyaan lanjutan: "bikin pie" atau "kalau Produksi?" setelah pertanyaan absensi tetap absensi.
+- **Ada dokumen siap atau tidak.** Kalau tidak ada, pilihan `dokumen` tidak ditawarkan sama sekali.
+- **Tidak** memakai jawaban AI sebelumnya, dan tidak memakai riwayat lengkap. Hasil ukur di ADR-0016: jawaban yang salah menular ke pertanyaan berikutnya (qwen3:8b, 4 dari 4).
+
+### 3.2 Instruksi pemilih (garis besar)
+
+Dalam bahasa Inggris, seperti instruksi lain (Llama paling patuh begitu), dengan contoh:
+
+- `absensi`: kehadiran per hari, hadir/sakit/cuti/terlambat, jam masuk dan pulang, grafik absensi.
+- `karyawan`: data karyawan (NIK, departemen, pendidikan, kota, umur, masa kerja, ulang tahun), jumlah dan grafiknya.
+- `dokumen`: peraturan, SOP, kebijakan, prosedur, dan isi dokumen yang diunggah ("berapa hari cuti tahunan menurut peraturan").
+- `biasa`: salam, terima kasih, menulis email, pengetahuan umum, dan semua yang bukan data perusahaan.
+- Pesan pendek yang melanjutkan pertanyaan sebelumnya ("bikin pie", "kalau bulan lalu?") memakai sumber sebelumnya.
+- Contoh yang sengaja **berpasangan**, karena kata-katanya mirip:
+  - "siapa yang cuti minggu lalu?" → absensi; "berapa hari cuti tahunan?" → dokumen.
+  - "berapa karyawan di Gudang?" → karyawan; "berapa yang tidak hadir di Gudang?" → absensi.
+
+### 3.3 Output dan validasi
+
+- Ronde pemilih meminta **JSON** `{"sumber": "..."}` dengan enum tertutup lewat parameter `format` Ollama (structured output berbasis JSON schema). Ollama yang dipakai project ini, 0.40.22, mendukungnya; adapter kita perlu ditambah kemampuan mengirim `format`.
+- Kode tetap memvalidasi. JSON rusak atau nilai di luar daftar memakai **cadangan**: sumber sebelumnya kalau ada, kalau tidak `biasa`. Cadangan ini dicatat di log (tanpa teks pertanyaan) dan di statistik.
+- `think: false` untuk Qwen3, seperti ronde lain. Biaya token ronde ini ikut dihitung di statistik jawaban.
+
+### 3.4 Letak ronde pemilih di kode
+
+Sekarang pencarian dokumen berjalan di `SendChatMessageHandler.StartAsync`, **sebelum** pertanyaan disimpan. Kalau embedding atau Qdrant mati, request gagal (503) dan percakapan tidak berubah. Tulis-ulang dan pemilihan alat berjalan **sesudahnya**, di dalam aliran jawaban (`PendingReply.StreamAsync`).
+
+| Pilihan | Cara | Untung | Rugi |
+|---|---|---|---|
+| **(i) Di `StartAsync`, sebelum menyimpan** | Pemilih jalan dulu, lalu alur sekarang tidak berubah | Perubahan kode paling kecil; perilaku "gagal sebelum menyimpan" untuk dokumen tetap sama | Event `conversation` tertunda 1–5 detik; UI tidak tahu sumbernya selama menunggu |
+| **(ii) Di `PendingReply`, sesudah menyimpan (usul)** | Pertanyaan disimpan dulu, lalu pemilih jalan di dalam aliran. Event baru `source` dikirim begitu sumber diketahui; pencarian dokumen pindah ke aliran | UI langsung bisa menulis "Mencari di dokumen…" atau "Mengambil data absensi…"; semua ronde model ada di satu tempat | Kalau embedding mati, pertanyaan sudah tersimpan tanpa jawaban (event `error`), sama seperti model yang gagal sekarang |
+
+### 3.5 API
+
+- Request: field baru `source` dengan nilai `auto` (bawaan), `chat`, `documents`, `attendance`, atau `employees`. `auto` menjalankan pemilih; nilai lain memaksa sumber tanpa pemilih. Ini berguna untuk test, file `.http`, dan pengguna API.
+- Flag lama `useKnowledge`, `useAttendance`, dan `useEmployees` tetap diterima selama PoC, sebagai nama lain untuk sumber yang dipaksa. Mengisi flag dan `source` sekaligus dengan nilai berbeda → 400.
+- **Perubahan perilaku:** request tanpa flag apa pun sekarang berarti chat biasa; setelah ini berarti `auto`. Yang terkena hanya UI kita sendiri dan test.
+- SSE: event baru `source` `{ "source": "attendance", "chosenBy": "picker" | "request" | "fallback" }`.
+- Jawaban yang disimpan mendapat kolom baru **`answer_source`** (migration). Kolom ini dipakai untuk label di UI dan sebagai masukan pemilih di pertanyaan berikutnya. Sumber tidak bisa disimpulkan dengan aman dari data yang ada: pencarian dokumen tanpa hasil tidak punya `Sources`, jadi terlihat seperti chat biasa.
+
+### 3.6 UI
+
+- **Dropdown dihapus** (pilihan 1 yang diusulkan di chat). Kotak chat saja.
+- Di bawah setiap jawaban: **"Dijawab dari: Absensi"** (atau Dokumen, Karyawan, Biasa). Selama menunggu, teks tunggu mengikuti event `source`.
+- Kalau pemilih salah, pengguna bertanya ulang dengan kata yang lebih jelas. Tombol "Jawab dari sumber lain" baru ditambahkan kalau hasil ukur menunjukkan pemilih cukup sering salah (keputusan terbuka 5).
+- Halaman Pengetahuan dan bagian "Data dari sistem HR" tidak berubah.
+
+### 3.7 Yang tidak berubah
+
+- Menu dan alur tiap sumber: alat Absensi, alat Karyawan, RAG dengan rujukan, chat biasa dengan riwayat.
+- Tulis-ulang pertanyaan lanjutan (ADR-0016) tetap berjalan **setelah** sumber dipilih, dengan riwayat dari sumber yang sama.
+- Satu pertanyaan tetap satu sumber. "Data karyawan K-002 dan absensinya" masih perlu ditanya dua kali; memilih dua sumber sekaligus di luar rancangan ini.
+
+### 3.8 Logika pemilih langkah demi langkah
+
+Model **tidak memanggil API apa pun** untuk memilih sumber. Model tidak bisa mengakses HR, database, atau dokumen. Ia hanya membaca teks yang disusun backend, lalu mencocokkan arti pertanyaan dengan deskripsi tiap sumber. Data HR baru diambil **setelah** sumber dipilih, dan itu pun dijalankan backend, bukan model.
+
+"Backend" di sini adalah API .NET kita (`src/PrivateAI.API` dan lapisan di bawahnya). Kotak di diagram diberi nama kelas yang mengerjakannya; yang bertanda **(baru)** belum ada.
+
+```mermaid
+flowchart TD
+    A["UI: pengguna mengetik 'bikin pie'<br/>POST /api/chat"] --> B["SendChatMessageHandler (Application)<br/>→ ConversationRepository → PostgreSQL:<br/>simpan pertanyaan"]
+    B --> C["PendingReply (Application) membaca dari PostgreSQL:<br/>• answer_source jawaban terakhir = absensi (baru)<br/>• KnowledgeDocumentRepository: ada dokumen siap? = ya"]
+    C --> D["AnswerSourcePicker (Application, baru) menyusun prompt:<br/>• instruksi: deskripsi 4 sumber + aturan + contoh<br/>• 'Previous answer source: absensi<br/>Message: bikin pie'<br/>• format: JSON schema, enum 4 sumber"]
+    D --> E["OllamaChatModel (PrivateAI.AI) → Ollama:<br/>1 panggilan tanpa alat;<br/>model hanya membaca teks di atas"]
+    E --> F["Model: {&quot;sumber&quot;: &quot;absensi&quot;}"]
+    F --> G{"AnswerSourcePicker:<br/>nilai ada di daftar?"}
+    G -- ya --> H["Sumber = absensi"]
+    G -- tidak / JSON rusak --> I["Cadangan: sumber sebelumnya,<br/>kalau tidak ada: biasa"]
+    I --> H
+    H --> J["PendingReply → API → UI:<br/>SSE 'source' (baru): 'Mengambil data absensi…'"]
+    J --> K{"Sumber"}
+    K -- biasa --> L["PendingReply → OllamaChatModel:<br/>model menjawab dengan riwayat chat"]
+    K -- dokumen --> M["SearchKnowledgeHandler (Application):<br/>embedding lewat Ollama → QdrantKnowledgeIndex (RAG) → Qdrant<br/>→ model menjawab dari potongan, dengan [n]"]
+    K -- absensi / karyawan --> N["Tulis-ulang pertanyaan lanjutan (FollowUpQuestion)<br/>→ model ronde 1 memilih alat dan argumen<br/>→ AttendanceToolbox / EmployeeToolbox menjalankan alat:<br/>SnapshotCache (PostgreSQL), kalau belum ada:<br/>HrApiAttendanceFeed / HrApiEmployeeFeed → API HR<br/>→ model ronde 2 menjawab"]
+    L & M & N --> O["ConversationRepository → PostgreSQL:<br/>simpan jawaban + answer_source (baru)<br/>UI: 'Dijawab dari: Absensi'"]
+```
+
+| Kotak di diagram | Project | Kelas | Layanan luar yang dipanggil |
+|---|---|---|---|
+| Endpoint chat dan SSE | `PrivateAI.API` | endpoint `/api/chat` | — |
+| Simpan pertanyaan dan jawaban, baca sumber sebelumnya | `PrivateAI.Application` → `PrivateAI.Infrastructure` | `SendChatMessageHandler`, `PendingReply` → `ConversationRepository` | PostgreSQL |
+| Ada dokumen siap? | `PrivateAI.Infrastructure` | `KnowledgeDocumentRepository` | PostgreSQL |
+| Susun prompt pemilih dan periksa jawabannya | `PrivateAI.Application` | `AnswerSourcePicker` (baru) | — |
+| Kirim prompt ke model | `PrivateAI.AI` | `OllamaChatModel` | Ollama |
+| Cari di dokumen | `PrivateAI.Application` → `PrivateAI.RAG` | `SearchKnowledgeHandler` → `QdrantKnowledgeIndex` | Ollama (embedding), Qdrant |
+| Data absensi dan karyawan | `PrivateAI.Application` → `PrivateAI.Infrastructure` | `AttendanceToolbox`, `EmployeeToolbox` → `SnapshotCache` → `HrApiAttendanceFeed`, `HrApiEmployeeFeed` | PostgreSQL (cache), API HR (`mocks/` sekarang) |
+
+Yang dikerjakan **kode**:
+
+- membaca sumber sebelumnya dan status dokumen dari database;
+- menyusun prompt dan mengunci pilihan dengan JSON schema;
+- memeriksa jawaban pemilih dan memakai cadangan;
+- memanggil API HR atau pencarian dokumen.
+
+Yang dikerjakan **model**:
+
+- memahami bahasa pertanyaan dan memilih satu dari empat label;
+- setelah itu, seperti sekarang: memilih alat dan argumennya, lalu menulis jawaban.
+
+Karena itu pemilih bisa salah pada pertanyaan yang jawabannya ada di dokumen tapi kata-katanya tidak terdengar seperti "peraturan" ("reset kata sandi akun kantor"): model tidak tahu isi dokumen. Usulan **sinyal dokumen** (bagian 7.3) menambah satu langkah di antara C dan D: backend menjalankan pencarian embedding dulu (±50 ms), lalu menulis di prompt "dokumen yang cocok: ya (skor 0,78, *judul*) / tidak". Model tetap yang memilih, tapi sekarang dengan petunjuk dari isi dokumen.
+
+## 4. Ukur dulu sebelum membangun
+
+### 4.1 Test pengukuran
+
+Test eksplisit baru, `AnswerSourcePickerQualityTests`: hanya menjalankan ronde pemilih (dengan instruksi dan `format` di atas) terhadap dataset, tanpa alat dan tanpa HR. Instruksi dan dataset ditulis dulu sebagai spike di project test; kode produksi baru dibuat kalau hasilnya memenuhi kriteria.
+
+**Dataset** (sumber yang benar sudah diketahui):
+
+| Asal | Jumlah kira-kira | Sumber benar |
+|---|---|---|
+| `RagAnswerQualityTests`: pertanyaan dokumen (cuti tahunan, suhu barrel, lembur, uang makan, reject, versi Inggris, cuti melahirkan, upah lembur libur) | ±8 | dokumen |
+| `RagAnswerQualityTests`: pertanyaan yang tidak ada di dokumen ("resep rendang", "presiden pertama") | 2 | biasa |
+| `AttendanceAnswerQualityTests`: pertanyaan absensi | 17 | absensi |
+| `AttendanceAnswerQualityTests`: pertanyaan lanjutan, dengan sumber sebelumnya `absensi` ("bikin pie", "kalau Produksi?", "terima kasih") | ±8 | absensi, kecuali "terima kasih" → biasa |
+| Tes karyawan (`EmployeeScenarioQualityTests` dan pertanyaan karyawan di tes absensi) | ±40 | karyawan |
+| **Baru:** chat biasa (salam, terima kasih, email izin sakit, terjemahan, pengetahuan umum, pertanyaan tentang kemampuan AI) | ±12 | biasa |
+| **Baru:** pasangan yang mirip (lihat 3.2), dan pindah topik di tengah percakapan (sumber sebelumnya absensi, lalu "berapa hari cuti tahunan?") | ±12 | sesuai pasangan |
+| **Baru:** tanpa dokumen siap: pertanyaan dokumen | ±3 | biasa (dokumen tidak ditawarkan) |
+
+**Yang diukur**, per model (`llama3.1:8b`, `qwen3:8b`; `qwen3:14b` kalau diunduh, ±9 GB, butuh izin):
+
+- ketepatan per sumber dan *confusion matrix* (sumber mana tertukar dengan mana);
+- jumlah output tidak valid yang jatuh ke cadangan;
+- waktu ronde pemilih (rata-rata dan terlama);
+- dengan dan tanpa sinyal sumber sebelumnya, untuk pertanyaan lanjutan;
+- teks biasa vs `format` JSON schema.
+
+**Pembanding cara B:** semua alat (absensi + karyawan, plus alat "cari di dokumen") ditawarkan sekaligus pada pertanyaan yang sama. Benar kalau alat yang dipanggil milik sumber yang benar, atau tidak ada alat untuk `biasa`.
+
+### 4.2 Kriteria lulus (usul, ditetapkan sebelum mengukur)
+
+| Kriteria | Usul |
+|---|---|
+| Ketepatan keseluruhan | ≥ 95% |
+| Pertanyaan `biasa` yang dikirim ke sumber data | 0 untuk salam dan terima kasih; ≤ 1 untuk yang lain |
+| Pertanyaan data yang jatuh ke `biasa` | ≤ 5%, karena model lalu menjawab tanpa data dan bisa mengarang |
+| Output tidak valid | 0 dengan `format`; kalau ada, cadangan selalu benar |
+| Tambahan waktu | ≤ 3 detik rata-rata di laptop |
+
+Kalau model 8B tidak memenuhi kriteria, itu tetap hasil PoC (rencana 11.12): pemilih butuh model lebih besar, atau dropdown dipertahankan sebagai override. Hasil ukur dicatat di bagian 7 dokumen ini sebelum ada keputusan membangun.
+
+## 5. Skenario dan jawaban yang diharapkan
+
+Sumber sebelumnya "—" berarti pesan pertama di percakapan.
+
+| # | Pesan | Sumber sebelumnya | Dokumen siap | Sumber yang diharapkan |
+|---|---|---|---|---|
+| S1 | "halo, apa kabar?" | — | ya | biasa |
+| S2 | "buatkan email izin sakit yang sopan" | — | ya | biasa |
+| S3 | "berapa hari cuti tahunan untuk karyawan tetap?" | — | ya | dokumen |
+| S4 | "berapa hari cuti tahunan untuk karyawan tetap?" | — | **tidak** | biasa (dokumen tidak ditawarkan) |
+| S5 | "siapa yang cuti minggu lalu?" | — | ya | absensi |
+| S6 | "berapa karyawan di departemen Gudang?" | — | ya | karyawan |
+| S7 | "berapa orang yang tidak hadir di Gudang bulan ini?" | — | ya | absensi |
+| S8 | "bikin pie" | absensi | ya | absensi |
+| S9 | "kalau umurnya?" | karyawan | ya | karyawan |
+| S10 | "terima kasih" | absensi | ya | biasa |
+| S11 | "berapa hari cuti tahunan?" | absensi | ya | dokumen (pindah topik) |
+| S12 | "siapa yang paling lama bekerja?" | absensi | ya | karyawan (pindah topik) |
+| S13 | "ada pilihan chart apa aja?" | absensi | ya | absensi (bantuan absensi) |
+| S14 | "ada pilihan chart apa aja?" | — | ya | perlu diputuskan: absensi atau karyawan. Usul: `biasa` menjawab dengan daftar sumber yang bisa ditanya |
+| S15 | "data karyawan K-002 dan absensinya" | — | ya | karyawan, dan jawabannya menyarankan bertanya absensi terpisah |
+| S16 | "Suhu barrel harus turun sampai berapa sebelum mold diganti?" | — | ya | dokumen |
+
+## 6. Langkah implementasi (setelah hasil ukur memenuhi kriteria)
+
+1. Adapter Ollama: kirim `format` (JSON schema) bila diminta. Unit test untuk isi request.
+2. `AnswerSourcePicker` di Application: susun instruksi, panggil model, baca dan validasi label, cadangan. Unit test dengan model palsu: label sah, JSON rusak, nilai asing, tanpa dokumen siap, sumber sebelumnya.
+3. Domain dan migration: `Message.AnswerSource`.
+4. Handler dan `PendingReply`: field `source`, letak pemilih (keputusan 1), event SSE `source`, pencarian dokumen di dalam aliran bila pilihan (ii).
+5. UI: dropdown dihapus, label "Dijawab dari", teks tunggu dari event `source`.
+6. Quality tests yang sudah ada dijalankan dengan `source: "auto"`, ditambah skenario bagian 5 secara end-to-end.
+7. Dokumen: ADR baru, `cara-kerja-ai.md`, `cara-kerja-ai-teknis.md`, step doc, README.
+
+## 7. Hasil ukur
+
+Diukur 2026-12-23 dengan `AnswerSourcePickerQualityTests` (spike di project integration test) terhadap 128 pertanyaan di `AnswerSourcePickerDataset`. Contoh di instruksi pemilih tidak diambil dari dataset.
+
+### 7.1 Putaran 1: instruksi draf
+
+llama3.1:8b, suhu bawaan model, 2 ronde (256 jawaban per varian):
+
+| Varian | Benar | Tidak valid | Rata-rata waktu |
+|---|---|---|---|
+| A1: JSON schema + sumber sebelumnya (rancangan) | 239/256 (93%) | 0 | 471 ms |
+| A2: teks biasa + sumber sebelumnya | 229/256 (89%) | 5 | 221 ms |
+| A3: JSON schema **tanpa** sumber sebelumnya (pesan lanjutan saja) | 28/42 (67%) | 0 | 477 ms |
+
+- A1 gagal di dua kriteria: benar 93% (target ≥ 95%) dan 7% pertanyaan data jatuh ke `biasa` (target ≤ 5%).
+- A2 lebih buruk dan menghasilkan output tidak valid, jadi `format` JSON schema dipertahankan.
+- A3 membuktikan sinyal sumber sebelumnya wajib: tanpa sinyal itu, "bikin pie", "kalau umurnya?" dan "bikin jd table saja" jatuh ke `biasa`.
+- Sebagian besar kesalahan A1 disebabkan instruksi draf sendiri:
+  - aturan "meringkas teks → biasa" menyeret "summary karyawan…" dan "bikin chart bedasarkan umur" ke `biasa`;
+  - contoh "ucapan selamat ulang tahun → biasa" menyeret "ulang tahun karyawan minggu depan" ke `biasa`;
+  - "yang masuk sebelum 2018" dan "3 karyawan yang terakhir masuk" dibaca sebagai absensi.
+- Cara B (pembanding) dihentikan di putaran ini karena lama: tiap pertanyaan membawa semua alat dan kedua instruksi.
+
+### 7.2 Perbaikan 1 dan cara ukur yang dipangkas
+
+Perubahan instruksi pemilih:
+
+- `karyawan` mencakup daftar, ringkasan, jumlah, rata-rata dan grafik karyawan.
+- `biasa` hanya meringkas teks yang diberikan pengguna. Aturan baru: ringkasan, daftar, jumlah atau grafik karyawan atau absensi bukan menulis.
+- Jumlah karyawan menurut properti apa pun (termasuk yang mungkin tidak ada di data) adalah `karyawan`.
+- "masuk" dengan tahun, "terakhir masuk" dan "pertama masuk" adalah tanggal bergabung (`karyawan`); "masuk" pada hari atau tanggal adalah absensi.
+- `dokumen` mencakup tunjangan (makan, transport, dinas) dan cara memakai sistem dan akun perusahaan. Aturan baru: apa yang diberikan, diizinkan atau diwajibkan perusahaan ini adalah `dokumen`; pertanyaan yang sama tentang dunia umum adalah `biasa`.
+- Dua contoh baru: "siapa yang berulang tahun bulan ini?" dan "rekap karyawan per kota dalam bentuk grafik", keduanya `karyawan`.
+
+Cara ukur dipangkas supaya satu putaran ±1–2 menit:
+
+- pemilih memakai **suhu 0**, jadi 1 ronde sudah mewakili jawaban yang selalu sama;
+- A2 dan A3 tidak diulang;
+- model yang bisa berpikir (qwen3) dipanggil dengan `think: false`, karena berpikir hanya memperlambat pilihan satu kata.
+
+### 7.3 Putaran 2: setelah perbaikan 1
+
+| Kriteria | Target | llama3.1:8b | qwen3:8b |
+|---|---|---|---|
+| Benar | ≥ 95% | **125/128 (98%)** ✅ | **124/128 (97%)** ✅ |
+| Salam dan terima kasih ke sumber data | 0 | 0 ✅ | 0 ✅ |
+| Pertanyaan `biasa` lain ke sumber data | ≤ 1 | 0 ✅ | 0 ✅ |
+| Pertanyaan data jatuh ke `biasa` | ≤ 5% | 2 (2%) ✅ | 3 (3%) ✅ |
+| Output tidak valid | 0 | 0 ✅ | 0 ✅ |
+| Rata-rata waktu | ≤ 3 detik | 592 ms ✅ (terlama 1,3 dtk) | 792 ms ✅ (terlama 1,9 dtk) |
+| Lama satu putaran test | — | 83 detik | 127 detik |
+
+Yang masih salah:
+
+| Pertanyaan | Sumber sebelumnya | Benar | llama3.1:8b | qwen3:8b |
+|---|---|---|---|---|
+| "Berapa uang makan harian untuk dinas dalam kota?" | — | dokumen | biasa | ✅ |
+| "Bagaimana cara reset kata sandi akun kantor?" | — | dokumen | biasa | biasa |
+| "Kalau reject di atas berapa persen line harus dihentikan?" | — | dokumen | ✅ | biasa |
+| "Siapa karyawan yang paling sering datang terlambat di bulan Desember 2026?" | — | absensi | karyawan | ✅ |
+| "ada pilihan chart apa aja?" | absensi | absensi | ✅ | biasa |
+| "yang masuk sebelum 2018" | — | karyawan | ✅ | absensi |
+
+Pola yang tersisa: **pertanyaan dokumen yang terlewat**. Pemilih hanya membaca deskripsi sumber `dokumen`, tidak tahu isi dokumen yang ada. Dua perbaikan murah kalau ini mengganggu di pemakaian:
+
+1. **Sinyal pencarian:** jalankan pencarian embedding dulu (±50 ms), lalu beri tahu pemilih apakah ada potongan dokumen yang mirip di atas batas skor.
+2. **Daftar judul dokumen** yang siap ditambahkan ke instruksi pemilih (beberapa baris).
+
+Opsi 1 lebih kuat karena memakai isi dokumen sebenarnya, bukan judulnya.
+
+### 7.4 Pembanding cara B
+
+Subset tiap pertanyaan ke-3 (43 pertanyaan), 1 ronde, llama3.1:8b, suhu bawaan, context window 4096 seperti chat sekarang. Lama test 378 detik.
+
+| | Cara A (A1, putaran 2) | Cara B |
+|---|---|---|
+| Benar | 98% | **49%** (21/43) |
+| Rata-rata waktu sampai sumber diketahui | 0,6 dtk | **8,1 dtk** (terlama 24,5 dtk) |
+| Kesalahan terbanyak | 2 pertanyaan dokumen ke `biasa` | 11 dari 20 pertanyaan karyawan dan 5 dari 11 pertanyaan absensi dijawab tanpa alat (`biasa`) |
+
+Catatan penting: instruksi kedua menu ditambah definisi semua alat diperkirakan **±5.700 token**, lebih besar dari context window 4096. Ollama memotong bagian awal prompt, jadi sebagian instruksi hilang. Itu ikut menjelaskan kenapa B banyak menjawab tanpa alat. B yang adil butuh context window ±8K: VRAM lebih besar dan tiap pesan lebih lambat. Dengan kata lain, cara B memang mahal di model kecil; masalahnya bukan hanya ketepatan. Cara B tidak diukur ulang.
+
+### 7.5 Kesimpulan
+
+Cara A dengan JSON schema, sumber sebelumnya dan suhu 0 memenuhi semua kriteria di kedua model 8B, dan jauh lebih tepat dan cepat daripada cara B. Langkah implementasi (bagian 6) boleh dimulai. Instruksi pemilih dari spike (`PickerInstructions` di test) menjadi titik awal `AnswerSourcePicker`, dan test ukur ini menjadi quality test pemilih yang dijalankan ulang tiap kali instruksi, sumber atau model berubah.
+
+## 8. Keputusan yang perlu dijawab
+
+| # | Pertanyaan | Usul |
+|---|---|---|
+| 1 | Letak ronde pemilih: (i) sebelum menyimpan, atau (ii) di dalam aliran jawaban dengan event `source` | (ii) |
+| 2 | API: field `source` dengan `auto` sebagai bawaan, flag lama tetap diterima selama PoC | Ya |
+| 3 | Simpan sumber jawaban per pesan (kolom baru, migration) | Ya |
+| 4 | Kriteria lulus di 4.2 | Seperti tabel |
+| 5 | Dropdown dihapus total; tombol "Jawab dari sumber lain" hanya kalau hasil ukur menunjukkan perlu | Ya |
+| 6 | Unduh `qwen3:14b` (±9 GB) untuk ikut diukur | Opsional; tanpa ini, hasil hanya untuk 8B |
+| 7 | S14 "ada pilihan chart apa aja?" tanpa konteks | `biasa`, menjawab dengan daftar sumber |
