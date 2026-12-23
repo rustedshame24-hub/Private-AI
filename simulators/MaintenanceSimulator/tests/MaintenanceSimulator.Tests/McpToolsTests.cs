@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -111,12 +110,5 @@ public sealed class McpToolsTests(SimulatorFactory factory) : IClassFixture<Simu
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    private async Task<McpClient> ConnectAsync()
-    {
-        var http = factory.CreateClient();
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", SimulatorFactory.Token);
-        var transport = new HttpClientTransport(
-            new() { Endpoint = new Uri(http.BaseAddress!, "/mcp"), Name = "simulator tests" }, http, NullLoggerFactory.Instance, ownsHttpClient: true);
-        return await McpClient.CreateAsync(transport, cancellationToken: Ct);
-    }
+    private Task<McpClient> ConnectAsync() => McpTestClient.ConnectAsync(factory, Ct);
 }

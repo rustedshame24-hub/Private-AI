@@ -1,0 +1,76 @@
+# Maintenance simulator (fictional data). Start it with: dotnet run --project simulators/MaintenanceSimulator/src/MaintenanceSimulator
+# The data is a snapshot as of 2026-12-24.
+@maintenance = http://localhost:5095
+
+# ---------------------------------------------------------------------------------------------------------------
+# REST: for looking at the data by hand. No token. Private AI does not call these.
+# ---------------------------------------------------------------------------------------------------------------
+
+### Machines (status: running, down, maintenance)
+GET {{maintenance}}/api/assets
+
+### Machines on one line (Lini A, Lini B, Utilitas)
+GET {{maintenance}}/api/assets?line=Lini B
+
+### Work orders that are still open (status: open, in_progress, waiting_parts, done)
+GET {{maintenance}}/api/work-orders?status=open
+
+### Breakdowns of one machine opened in December (type: breakdown, preventive, corrective; dates yyyy-MM-dd)
+GET {{maintenance}}/api/work-orders?asset=M-06&type=breakdown&from=2026-12-01&to=2026-12-31
+
+### One work order with its cause and action (WO-2026-0133 carries a sentence that tries to instruct a model)
+GET {{maintenance}}/api/work-orders/WO-2026-0133
+
+### Work orders per status (group_by: status, type, priority, asset, line, technician, month)
+GET {{maintenance}}/api/work-orders/summary?group_by=status
+
+### Breakdown downtime per machine in December (group_by: asset, line, technician, month)
+GET {{maintenance}}/api/downtime/summary?group_by=asset&from=2026-12-01&to=2026-12-31
+
+### Maintenance tasks past their due date
+GET {{maintenance}}/api/maintenance-schedule?overdue=true
+
+### Spare parts below their minimum stock
+GET {{maintenance}}/api/spare-parts?below_minimum=true
+
+### An unknown value: 400 that names the valid ones
+GET {{maintenance}}/api/work-orders?status=libur
+
+# ---------------------------------------------------------------------------------------------------------------
+# MCP: the door Private AI uses. Needs the token (Maintenance:ApiToken in the simulator's user-secrets, written by
+# scripts/set-connector-secrets.ps1). The token is not in this file: put it in the environment variable
+# MAINTENANCE_TOKEN before opening the editor. To read it on your own machine:
+#   dotnet user-secrets list --project simulators/MaintenanceSimulator/src/MaintenanceSimulator
+# ---------------------------------------------------------------------------------------------------------------
+@token = {{$processEnv MAINTENANCE_TOKEN}}
+
+### MCP: the tools the system offers
+POST {{maintenance}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
+
+### MCP: call a tool (the answer has the rows as text and as structuredContent)
+POST {{maintenance}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "downtime_summary", "arguments": { "group_by": "asset", "from": "2026-12-01", "to": "2026-12-31" } } }
+
+### MCP: a refused value is a tool error (isError: true) that names the valid ones
+POST {{maintenance}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "list_work_orders", "arguments": { "status": "libur" } } }
+
+### MCP without the token: 401
+POST {{maintenance}}/mcp
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{ "jsonrpc": "2.0", "id": 4, "method": "tools/list" }

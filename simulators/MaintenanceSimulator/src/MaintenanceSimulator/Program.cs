@@ -18,7 +18,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddMcpServer()
     .WithHttpTransport(options => options.Stateless = true) // every call stands alone: no session to keep
     .WithTools<MaintenanceTools>()
-    .WithRequestFilters(filters => filters.AddCallToolFilter(RefusedToolCalls.Filter));
+    .WithRequestFilters(filters => filters.AddCallToolFilter(ToolCallLog.Filter));
 builder.Logging.AddSimpleConsole(options =>
 {
     options.SingleLine = true;
@@ -26,6 +26,8 @@ builder.Logging.AddSimpleConsole(options =>
 });
 
 var app = builder.Build();
+
+app.UseCallLog();
 
 // The MCP door needs the token; the REST endpoints do not (they show fictional data on localhost).
 app.UseWhen(

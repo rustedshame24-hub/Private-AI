@@ -6,7 +6,7 @@ namespace MaintenanceSimulator;
 /// <summary>
 /// The vendor's MCP tools. Described for any customer, not for Private AI: in English, with no examples in Indonesian.
 /// Parameter names are the vendor's wire names (group_by, below_minimum). A refused request throws
-/// <see cref="MaintenanceQueryException"/>, which <see cref="RefusedToolCalls"/> turns into a tool error.
+/// <see cref="MaintenanceQueryException"/>, which <see cref="ToolCallLog"/> turns into a tool error.
 /// </summary>
 [McpServerToolType]
 internal sealed class MaintenanceTools
