@@ -1,5 +1,6 @@
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
@@ -688,7 +689,8 @@ public sealed class ChatWithAttendanceTests
                 MaxMessageLength = 100,
             },
             new KnowledgeOptions(),
-            _clock);
+            _clock,
+            NoConnectors.Instance);
 
     private Message SavedReply() => _conversations.Conversations.Single().Messages[^1];
 

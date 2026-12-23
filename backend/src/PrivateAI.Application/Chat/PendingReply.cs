@@ -14,6 +14,7 @@ public sealed class PendingReply
 {
     private readonly Conversation _conversation;
     private readonly AnswerSource? _requestedSource;
+    private readonly string? _requestedConnector;
     private readonly ReplyRequests _requests;
     private readonly AnswerSourcePicker _picker;
     private readonly IChatModel _chatModel;
@@ -25,6 +26,7 @@ public sealed class PendingReply
         Conversation conversation,
         string model,
         AnswerSource? requestedSource,
+        string? requestedConnector,
         ReplyRequests requests,
         AnswerSourcePicker picker,
         IChatModel chatModel,
@@ -35,6 +37,7 @@ public sealed class PendingReply
         _conversation = conversation;
         Model = model;
         _requestedSource = requestedSource;
+        _requestedConnector = requestedConnector;
         _requests = requests;
         _picker = picker;
         _chatModel = chatModel;
@@ -87,9 +90,9 @@ public sealed class PendingReply
             rounds.Add(pickStats);
         }
 
-        yield return new ReplySourceChosen(pick.Source, pick.ChosenBy, choice.SearchFailure);
+        yield return new ReplySourceChosen(pick.Source, pick.ChosenBy, choice.SearchFailure, pick.ConnectorId);
 
-        var prepared = await _requests.PrepareAsync(_conversation, Model, pick.Source, choice.Passages, cancellationToken);
+        var prepared = await _requests.PrepareAsync(_conversation, Model, pick.Source, pick.ConnectorId, choice.Passages, cancellationToken);
         if (prepared.Sources is { } sources)
         {
             yield return new ReplySourcesFound(sources);
@@ -120,7 +123,7 @@ public sealed class PendingReply
             }
         }
 
-        yield return new ReplyFinished(await SaveAnswerAsync(answer.ToString(), Total(rounds), prepared.Sources, used, pick.Source));
+        yield return new ReplyFinished(await SaveAnswerAsync(answer.ToString(), Total(rounds), prepared.Sources, used, pick));
     }
 
     /// <summary>
@@ -131,7 +134,8 @@ public sealed class PendingReply
     {
         if (_requestedSource is { } requested)
         {
-            return new SourceChoice(new AnswerSourcePick(requested, AnswerSourceChosenBy.Request, Stats: null), Passages: null, SearchFailure: null);
+            return new SourceChoice(
+                new AnswerSourcePick(requested, AnswerSourceChosenBy.Request, Stats: null, _requestedConnector), Passages: null, SearchFailure: null);
         }
 
         var message = _conversation.Messages[^1].Content;
@@ -152,7 +156,9 @@ public sealed class PendingReply
             }
         }
 
-        var pick = await _picker.PickAsync(message, _conversation.PreviousAnswerSource, documentsReady, passages, Model, cancellationToken);
+        var question = new PickerQuestion(
+            message, _conversation.PreviousAnswerSource, _conversation.PreviousAnswerConnector, documentsReady, passages);
+        var pick = await _picker.PickAsync(question, Model, cancellationToken);
         return new SourceChoice(pick, passages, searchFailure);
     }
 
@@ -241,14 +247,15 @@ public sealed class PendingReply
         GenerationStats stats,
         IReadOnlyList<MessageSource>? sources,
         IReadOnlyList<MessageToolCall>? toolCalls,
-        AnswerSource answerSource)
+        AnswerSourcePick pick)
     {
         if (string.IsNullOrWhiteSpace(answer))
         {
             throw new ChatModelException(ChatModelError.Failed, "The model finished without writing a reply.");
         }
 
-        var message = _conversation.AddAssistantMessage(answer, Model, stats, _timeProvider.GetUtcNow(), sources, toolCalls, answerSource);
+        var message = _conversation.AddAssistantMessage(
+            answer, Model, stats, _timeProvider.GetUtcNow(), sources, toolCalls, pick.Source, pick.ConnectorId);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await _repository.SaveChangesAsync(CancellationToken.None);
