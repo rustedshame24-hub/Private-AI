@@ -65,12 +65,12 @@
 |---|---|
 | `PrivateAI.sln`, `Directory.Build.props`, `Directory.Packages.props`, `nuget.config`, `.config/dotnet-tools.json` | Solution, aturan build (nullable, analyzer `latest-recommended`, warning = error), versi paket terpusat, tool `dotnet-ef` |
 | `global.json`, `.editorconfig`, `.gitignore` | **Diubah:** runner test MTP; aturan gaya C# (termasuk pengecualian untuk migration dan test); abaikan setting lokal Claude Code |
-| `src/PrivateAI.Domain/` | Percakapan, pesan, judul, statistik generasi |
-| `src/PrivateAI.Application/` | Use case kirim pesan, pemangkasan konteks, port `IChatModel` / `IConversationRepository` |
-| `src/PrivateAI.AI/` | Adapter + health check Ollama |
-| `src/PrivateAI.Infrastructure/` | `ChatDbContext`, repository, migration `InitialCreate`, health check database |
-| `src/PrivateAI.API/` | Endpoint, kontrak JSON, penanganan error, CORS, OpenAPI/Swagger, `PrivateAI.API.http` |
-| `tests/PrivateAI.UnitTests/`, `tests/PrivateAI.IntegrationTests/` | 68 unit + 36 integration test |
+| `backend/src/PrivateAI.Domain/` | Percakapan, pesan, judul, statistik generasi |
+| `backend/src/PrivateAI.Application/` | Use case kirim pesan, pemangkasan konteks, port `IChatModel` / `IConversationRepository` |
+| `backend/src/PrivateAI.AI/` | Adapter + health check Ollama |
+| `backend/src/PrivateAI.Infrastructure/` | `ChatDbContext`, repository, migration `InitialCreate`, health check database |
+| `backend/src/PrivateAI.API/` | Endpoint, kontrak JSON, penanganan error, CORS, OpenAPI/Swagger, `PrivateAI.API.http` |
+| `backend/tests/PrivateAI.UnitTests/`, `backend/tests/PrivateAI.IntegrationTests/` | 68 unit + 36 integration test |
 | `frontend/private-ai-web/` | UI Next.js: `src/lib` (logika + 58 test), `src/components`, `src/hooks`, `src/app` |
 | `scripts/set-api-secrets.ps1` | `.env` ke user-secrets tanpa menampilkan password (step 12) |
 | `scripts/verify-chat.ps1` | **Baru di step 15:** verifikasi live kriteria Phase 2 |

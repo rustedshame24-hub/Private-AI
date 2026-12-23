@@ -56,25 +56,25 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Komponen | Peran | Lokasi |
 |---|---|---|
 | UI (Next.js) | Kotak chat, pilihan model, menampilkan jawaban dengan label "Dijawab dari: …", daftar "Data dari sistem HR", dan grafik. Tidak ada pilihan sumber jawaban | `frontend/private-ai-web/` |
-| Endpoint chat | `POST /api/chat`, mengirim jawaban sebagai aliran SSE (`text/event-stream`) | `src/PrivateAI.API/Endpoints/ChatEndpoints.cs` |
-| Use case | Validasi, menyimpan pertanyaan, menyiapkan permintaan ke model | `src/PrivateAI.Application/Chat/SendChatMessageHandler.cs` |
-| Alur ronde | Pencarian dokumen → pemilih sumber → rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `src/PrivateAI.Application/Chat/PendingReply.cs` |
-| Pemilih sumber | Ronde yang tidak ditampilkan: memilih `biasa`, `dokumen`, `absensi`, atau `karyawan` | `src/PrivateAI.Application/Chat/AnswerSourcePicker.cs` |
-| Permintaan per sumber | System prompt, riwayat, dan alat untuk sumber yang terpilih; pencarian dokumen | `src/PrivateAI.Application/Chat/ReplyRequests.cs` |
-| Kemampuan chat biasa | Daftar singkat sumber lain dan jenis grafik untuk sumber Biasa | `src/PrivateAI.Application/Chat/ChatCapabilities.cs` |
-| Alat absensi | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Absensi) | `src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` |
-| Alat karyawan | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Karyawan) | `src/PrivateAI.Application/Employees/EmployeeToolbox.cs` |
-| Bagian bersama | Aturan grafik ronde 2 dan hasil gagal, dipakai kedua menu | `src/PrivateAI.Application/Attendance/HrToolParts.cs` |
+| Endpoint chat | `POST /api/chat`, mengirim jawaban sebagai aliran SSE (`text/event-stream`) | `backend/src/PrivateAI.API/Endpoints/ChatEndpoints.cs` |
+| Use case | Validasi, menyimpan pertanyaan, menyiapkan permintaan ke model | `backend/src/PrivateAI.Application/Chat/SendChatMessageHandler.cs` |
+| Alur ronde | Pencarian dokumen → pemilih sumber → rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `backend/src/PrivateAI.Application/Chat/PendingReply.cs` |
+| Pemilih sumber | Ronde yang tidak ditampilkan: memilih `biasa`, `dokumen`, `absensi`, atau `karyawan` | `backend/src/PrivateAI.Application/Chat/AnswerSourcePicker.cs` |
+| Permintaan per sumber | System prompt, riwayat, dan alat untuk sumber yang terpilih; pencarian dokumen | `backend/src/PrivateAI.Application/Chat/ReplyRequests.cs` |
+| Kemampuan chat biasa | Daftar singkat sumber lain dan jenis grafik untuk sumber Biasa | `backend/src/PrivateAI.Application/Chat/ChatCapabilities.cs` |
+| Alat absensi | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Absensi) | `backend/src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` |
+| Alat karyawan | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Karyawan) | `backend/src/PrivateAI.Application/Employees/EmployeeToolbox.cs` |
+| Bagian bersama | Aturan grafik ronde 2 dan hasil gagal, dipakai kedua menu | `backend/src/PrivateAI.Application/Attendance/HrToolParts.cs` |
 | Pembaca argumen | Membersihkan argumen dari model menjadi `QuerySpec` (filter, `per`, `hitung`, `urut`, `jenis`); periode dibaca `PeriodReader` | `Querying/QuerySpecReader.cs`, `Querying/PeriodReader.cs`, `Querying/QueryText.cs` |
 | Mesin query | Menyaring, mengurutkan, mengelompokkan, menghitung (jumlah, persen, rata-rata, tertinggi) | `Querying/QueryEngine.cs` |
 | Penulis data untuk model | Teks hasil (satu kalimat per baris) dan data grafik | `Querying/QueryResultWriter.cs`, `Querying/QueryResultChart.cs` |
 | Data karyawan | Salinan harian + katalog field karyawan | `Snapshots/SnapshotCache.cs`, `Employees/EmployeeService.cs`, `Employees/EmployeeFields.cs` |
 | Data absensi | Salinan per bulan (diambil sekali sehari) + katalog field absensi per hari dan ringkasan HR | `Attendance/AttendanceService.cs`, `AttendanceFields.cs`, `AttendanceSummaryFields.cs`, `AttendanceCatalogParts.cs` |
-| Adapter model | `POST /api/chat` ke Ollama, streaming | `src/PrivateAI.AI/Ollama/OllamaChatModel.cs` |
-| Adapter HR | `GET api/attendance` (semua absensi satu bulan), `GET api/attendance/summary` (jumlah hari per bulan, departemen, dan status) dan `GET api/employees` (semua karyawan). Hanya periode yang dikirim, tanpa filter lain | `src/PrivateAI.Infrastructure/HrApi/HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs` |
-| HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090 | `mocks/MockHrApi/` |
-| PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik) | `src/PrivateAI.Infrastructure/Persistence/` |
-| Qdrant + bge-m3 | Pencarian dokumen (mode Dokumen) | `src/PrivateAI.Infrastructure/` |
+| Adapter model | `POST /api/chat` ke Ollama, streaming | `backend/src/PrivateAI.AI/Ollama/OllamaChatModel.cs` |
+| Adapter HR | `GET api/attendance` (semua absensi satu bulan), `GET api/attendance/summary` (jumlah hari per bulan, departemen, dan status) dan `GET api/employees` (semua karyawan). Hanya periode yang dikirim, tanpa filter lain | `backend/src/PrivateAI.Infrastructure/HrApi/HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs` |
+| HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090 | `simulators/HrSimulator/src/HrSimulator/` |
+| PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik) | `backend/src/PrivateAI.Infrastructure/Persistence/` |
+| Qdrant + bge-m3 | Pencarian dokumen (mode Dokumen) | `backend/src/PrivateAI.Infrastructure/` |
 
 ---
 
@@ -607,7 +607,7 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
 > **Untuk pertanyaan karyawan atau absensi yang baru** (kolom baru dari HR, atau nilai turunan seperti "usia pensiun" atau "pulang cepat"): cukup satu entri field di `EmployeeFields` atau `AttendanceFields` (jenis teks, kategori, angka, tanggal, ya/tidak, atau ulang tahun) plus test skenario. Mesin query, pembaca argumen, penulis teks, dan grafik tidak berubah. Checklist di bawah untuk sumber data baru.
 
 1. **Sumber data**
-   - Endpoint HR (`mocks/MockHrApi`: data dummy).
+   - Endpoint HR (`simulators/HrSimulator/src/HrSimulator`: data dummy).
    - Interface *feed* di Application (seperti `IAttendanceFeed`, `IEmployeeFeed`) yang hanya mengambil data per periode atau semuanya.
    - Adapter di `Infrastructure/HrApi` (seperti `HrApiAttendanceFeed`) + kontrak JSON di `HrApiContracts.cs`.
    - Service dengan salinan harian di `SnapshotCache` (seperti `AttendanceService`), dan katalog field untuk `QueryEngine`.
@@ -711,15 +711,15 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 
 | Lokasi | Isi | Dibaca oleh | Masuk git? |
 |---|---|---|---|
-| `src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `SystemPrompt`, `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi, ukuran vektor<br>• `Attendance`: `LateAfter`, `SummaryFromMonths` (4), `MaxRangeMonths` (24), `Max…ForModel`<br>• `Snapshots`: `RetryAfter` (jeda sebelum HR dicoba lagi setelah gagal; data karyawan dan absensi per bulan diambil sekali sehari)<br>• `HrApi`: alamat, timeout<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
-| `src/PrivateAI.API/appsettings.Development.json` | **Laptop**: `Chat:DefaultModel`, `Chat:AllowedModels`, `Chat:ModelsWithThinkingOff`, `Chat:Temperature` (bila diisi), logging lebih rinci | API dengan `ASPNETCORE_ENVIRONMENT=Development` (bawaan `dotnet run`) | Ya |
-| `src/PrivateAI.API/appsettings.Production.json` | **Server**: qwen3:32b, thinking mati, `ContextWindowTokens` 8192, `Chat:Temperature` (bila diisi) | API dengan `ASPNETCORE_ENVIRONMENT=Production` | Ya |
+| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `SystemPrompt`, `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi, ukuran vektor<br>• `Attendance`: `LateAfter`, `SummaryFromMonths` (4), `MaxRangeMonths` (24), `Max…ForModel`<br>• `Snapshots`: `RetryAfter` (jeda sebelum HR dicoba lagi setelah gagal; data karyawan dan absensi per bulan diambil sekali sehari)<br>• `HrApi`: alamat, timeout<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
+| `backend/src/PrivateAI.API/appsettings.Development.json` | **Laptop**: `Chat:DefaultModel`, `Chat:AllowedModels`, `Chat:ModelsWithThinkingOff`, `Chat:Temperature` (bila diisi), logging lebih rinci | API dengan `ASPNETCORE_ENVIRONMENT=Development` (bawaan `dotnet run`) | Ya |
+| `backend/src/PrivateAI.API/appsettings.Production.json` | **Server**: qwen3:32b, thinking mati, `ContextWindowTokens` 8192, `Chat:Temperature` (bila diisi) | API dengan `ASPNETCORE_ENVIRONMENT=Production` | Ya |
 | **user-secrets** API (di `%APPDATA%\Microsoft\UserSecrets\`, bukan di repo) | `ConnectionStrings:ChatDb` (koneksi PostgreSQL) dan `Qdrant:ApiKey` | API, hanya di Development | **Tidak.** Diisi `scripts/set-api-secrets.ps1` dari `infrastructure/.env` |
 | `infrastructure/.env` (contoh: `infrastructure/env.template`) | Docker: versi image, port, `OLLAMA_CONTEXT_LENGTH`, `OLLAMA_KEEP_ALIVE`, nama model yang di-pull, user dan password PostgreSQL, `QDRANT_API_KEY` | `docker compose` | `.env` **tidak**; `env.template` ya |
 | Modelfile tiap model, di dalam Ollama | Default model sendiri, misalnya temperature qwen3 0.6. Dipakai bila API tidak mengirim nilai | Ollama | — (lihat dengan `docker exec privateai-ollama-1 ollama show qwen3:8b --parameters`) |
-| `src/PrivateAI.API/Properties/launchSettings.json`, `mocks/MockHrApi/Properties/launchSettings.json` | Port lokal: API 5080, HR tiruan 5090 | `dotnet run` | Ya |
+| `backend/src/PrivateAI.API/Properties/launchSettings.json`, `simulators/HrSimulator/src/HrSimulator/Properties/launchSettings.json` | Port lokal: API 5080, HR tiruan 5090 | `dotnet run` | Ya |
 | `frontend/private-ai-web/src/lib/config.ts` | Alamat API untuk UI. Bawaannya `http://localhost:5080`; bisa diganti dengan variabel `NEXT_PUBLIC_API_BASE_URL` | UI | Ya |
-| `mocks/MockHrApi/DummyHrData.cs` | Data dummy HR (6 karyawan, absensi 1–18 Des 2026) | HR tiruan | Ya |
+| `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` | Data dummy HR (6 karyawan, absensi 1–18 Des 2026) | HR tiruan | Ya |
 | **Konstanta di kode** (bukan file setelan) | Perilaku yang diuji unit test:<br>• instruksi dan contoh untuk model (`AttendanceToolbox.Instructions`, `AnswerInstructions`, `HelpText`)<br>• aturan rewrite (`FollowUpQuestion`)<br>• nilai karangan (`QueryText`) dan kata permintaan (`EmployeeFields`)<br>• field karyawan, sinonimnya, dan urutan jenjang pendidikan (`EmployeeFields`)<br>• field absensi, sinonim status, dan aturan grafik absensi (`AttendanceFields`, `AttendanceSummaryFields`, `AttendanceCatalogParts`)<br>• maksimal 6 irisan pie (`QueryResultChart.MaxPieSlices`)<br>• instruksi RAG (`KnowledgeContext`) | Dikompilasi | Ya |
 | Variabel lingkungan quality test | `PRIVATEAI_TEST_CHAT_MODEL`, `PRIVATEAI_TEST_CHAT_THINK`, `PRIVATEAI_TEST_CHAT_TEMPERATURE` | Quality test eksplisit saja | — |
 
@@ -731,7 +731,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 2. `appsettings.{Environment}.json`
 3. user-secrets (hanya Development)
 4. variabel lingkungan, dengan `__` sebagai pemisah. Contoh: `Chat__Temperature=0.2`
-5. argumen command line. Contoh: `dotnet run --project src/PrivateAI.API -- --Chat:Temperature=0.2`
+5. argumen command line. Contoh: `dotnet run --project backend/src/PrivateAI.API -- --Chat:Temperature=0.2`
 
 **Catatan:**
 
@@ -746,7 +746,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 | Disimpan di mana? | `Chat:Temperature` di `appsettings.Development.json` (laptop) dan `appsettings.Production.json` (server) |
 | Nilainya sekarang? | **Belum diisi** (2026-12-19, menunggu hasil pengukuran). Semua model memakai default Modelfile-nya: llama3.1 0.8, qwen3 0.6 |
 | Dibaca oleh? | `ChatOptions.Temperature`, lalu `SendChatMessageHandler`, lalu `ChatRequest.Temperature` (setiap ronde), lalu `OllamaChatModel`, yang mengirimnya sebagai `options.temperature` |
-| Mencoba nilai lain tanpa mengubah file? | `dotnet run --project src/PrivateAI.API -- --Chat:Temperature=0.2` |
+| Mencoba nilai lain tanpa mengubah file? | `dotnet run --project backend/src/PrivateAI.API -- --Chat:Temperature=0.2` |
 | Mengukur dampaknya? | Quality test dengan `PRIVATEAI_TEST_CHAT_TEMPERATURE=0.2` (bagian 14) |
 
 ---
@@ -795,9 +795,9 @@ Urutan pemeriksaan:
 5. **Rewrite tidak terlihat di log** (sengaja, demi privasi). Untuk melihatnya, jalankan quality test pertanyaan lanjutan. Test itu mencetak hasil rewrite (`RewriteRecorder` di `AttendanceAnswerQualityTests`).
 6. **Jalankan quality test eksplisit** (butuh Ollama dan model yang sudah di-pull). Pakai `PRIVATEAI_TEST_CHAT_MODEL` untuk menguji model lain, misalnya `qwen3:8b`:
    ```bash
-   dotnet build tests/PrivateAI.IntegrationTests
-   PRIVATEAI_TEST_CHAT_MODEL=qwen3:8b tests/PrivateAI.IntegrationTests/bin/Debug/net10.0/PrivateAI.IntegrationTests.exe \
-     -class "PrivateAI.IntegrationTests.Attendance.AttendanceAnswerQualityTests" -explicit only -showLiveOutput
+   dotnet build backend/tests/PrivateAI.QualityTests
+   PRIVATEAI_TEST_CHAT_MODEL=qwen3:8b backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe \
+     -class "PrivateAI.QualityTests.Attendance.AttendanceAnswerQualityTests" -explicit only -showLiveOutput
    ```
    - Tambahkan `PRIVATEAI_TEST_CHAT_THINK=true` untuk mengukur dengan thinking hidup.
    - Tambahkan `PRIVATEAI_TEST_CHAT_TEMPERATURE=0.2` (misalnya) untuk mengukur temperature tertentu.
@@ -833,5 +833,5 @@ Urutan pemeriksaan:
 | Teks data untuk model | `Querying/QueryResultWriter.cs`, `AttendanceFields.cs` (baris absensi dan rincian per karyawan) |
 | Cache harian dan mesin query karyawan | [ADR-0018](adr/0018-employee-data-daily-cache-and-query-engine.md), `Snapshots/`, `Querying/`, `Employees/EmployeeFields.cs` |
 | Absensi per bulan dan mesin query yang sama | [ADR-0019](adr/0019-attendance-monthly-cache-and-query-engine.md), `Attendance/AttendanceService.cs`, `AttendanceFields.cs`, `AttendanceSummaryFields.cs` |
-| Adapter dan HR tiruan | `HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs`, `HrApiContracts.cs`, `mocks/MockHrApi/` |
-| Uji | `tests/PrivateAI.UnitTests/Application/Attendance/`, `tests/PrivateAI.UnitTests/Application/ChatWithAttendanceTests.cs`, `tests/PrivateAI.IntegrationTests/Attendance/AttendanceAnswerQualityTests.cs` |
+| Adapter dan HR tiruan | `HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs`, `HrApiContracts.cs`, `simulators/HrSimulator/src/HrSimulator/` |
+| Uji | `backend/tests/PrivateAI.UnitTests/Application/Attendance/`, `backend/tests/PrivateAI.UnitTests/Application/ChatWithAttendanceTests.cs`, `backend/tests/PrivateAI.QualityTests/Attendance/AttendanceAnswerQualityTests.cs` |

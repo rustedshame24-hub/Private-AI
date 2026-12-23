@@ -47,7 +47,7 @@ Koki (Application) tidak peduli kulkasnya merek apa (PostgreSQL) atau bahannya d
 | `Directory.Build.props` | Setting bersama semua project: `net10.0`, nullable, **warning = error**, code analyzer |
 | `Directory.Packages.props` | **Semua versi paket NuGet dicatat di satu tempat** (central package management) |
 | `nuget.config` | Paket NuGet diunduh ke `D:\Development\Private-AI\.cache\nuget`, bukan ke C: |
-| `.editorconfig` | Gaya penulisan kode. Aturan CA1707 dimatikan khusus di `tests/` supaya nama test boleh pakai underscore |
+| `.editorconfig` | Gaya penulisan kode. Aturan CA1707 dimatikan khusus di folder `tests/` setiap komponen (`backend/tests/`, `simulators/*/tests/`) supaya nama test boleh pakai underscore |
 
 ### Keamanan yang sudah aktif
 
@@ -61,7 +61,7 @@ Kenapa host filtering penting? Ada serangan bernama **DNS rebinding**: website j
 
 ### Test arsitektur
 
-`tests/PrivateAI.UnitTests/Architecture/DependencyRuleTests.cs` mengecek 4 aturan:
+`backend/tests/PrivateAI.UnitTests/Architecture/DependencyRuleTests.cs` mengecek 4 aturan:
 
 - Domain tidak mengenal layer lain
 - Application tidak mengenal Infrastructure, AI, atau API
@@ -91,8 +91,8 @@ xUnit v3 versi terbaru berjalan di atas **Microsoft Testing Platform** (MTP), pe
 ```powershell
 cd D:\Development\Private-AI
 dotnet sln list
-dotnet list src/PrivateAI.API reference      # API mengenal 3 project
-dotnet list src/PrivateAI.Domain reference   # Domain tidak mengenal siapa pun
+dotnet list backend/src/PrivateAI.API reference      # API mengenal 3 project
+dotnet list backend/src/PrivateAI.Domain reference   # Domain tidak mengenal siapa pun
 ```
 
 ### 2. Build dan test
@@ -105,7 +105,7 @@ dotnet test       # harus: total 4, succeeded 4
 ### 3. Jalankan API
 
 ```powershell
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 # Tunggu sampai muncul: Now listening on: http://localhost:5080
 ```
 
@@ -119,7 +119,7 @@ curl.exe -i -H "Host: evil.example" http://localhost:5080/health  # 400 Bad Requ
 
 Kembali ke terminal pertama dan tekan **Ctrl+C** untuk menghentikan API.
 
-Kalau memakai VS Code (extension REST Client), Visual Studio, atau Rider: buka `src/PrivateAI.API/PrivateAI.API.http` lalu klik **Send Request**.
+Kalau memakai VS Code (extension REST Client), Visual Studio, atau Rider: buka `backend/src/PrivateAI.API/PrivateAI.API.http` lalu klik **Send Request**.
 
 ## Jalan pintas
 
@@ -137,19 +137,19 @@ dotnet test
 
 ```powershell
 dotnet new sln -n PrivateAI
-dotnet new classlib -n PrivateAI.Domain         -o src/PrivateAI.Domain         --no-restore
-dotnet new classlib -n PrivateAI.Application    -o src/PrivateAI.Application    --no-restore
-dotnet new classlib -n PrivateAI.Infrastructure -o src/PrivateAI.Infrastructure --no-restore
-dotnet new classlib -n PrivateAI.AI             -o src/PrivateAI.AI             --no-restore
-dotnet new webapi   -n PrivateAI.API            -o src/PrivateAI.API --no-https --no-restore
-dotnet new xunit    -n PrivateAI.UnitTests      -o tests/PrivateAI.UnitTests    --no-restore
+dotnet new classlib -n PrivateAI.Domain         -o backend/src/PrivateAI.Domain         --no-restore
+dotnet new classlib -n PrivateAI.Application    -o backend/src/PrivateAI.Application    --no-restore
+dotnet new classlib -n PrivateAI.Infrastructure -o backend/src/PrivateAI.Infrastructure --no-restore
+dotnet new classlib -n PrivateAI.AI             -o backend/src/PrivateAI.AI             --no-restore
+dotnet new webapi   -n PrivateAI.API            -o backend/src/PrivateAI.API --no-https --no-restore
+dotnet new xunit    -n PrivateAI.UnitTests      -o backend/tests/PrivateAI.UnitTests    --no-restore
 
-dotnet sln PrivateAI.sln add --solution-folder src src/PrivateAI.Domain src/PrivateAI.Application src/PrivateAI.Infrastructure src/PrivateAI.AI src/PrivateAI.API
-dotnet sln PrivateAI.sln add --solution-folder tests tests/PrivateAI.UnitTests
+dotnet sln PrivateAI.sln add --solution-folder src backend/src/PrivateAI.Domain backend/src/PrivateAI.Application backend/src/PrivateAI.Infrastructure backend/src/PrivateAI.AI backend/src/PrivateAI.API
+dotnet sln PrivateAI.sln add --solution-folder tests backend/tests/PrivateAI.UnitTests
 
-dotnet add src/PrivateAI.API package Microsoft.AspNetCore.OpenApi
-dotnet add tests/PrivateAI.UnitTests package xunit.v3
-dotnet add tests/PrivateAI.UnitTests package Microsoft.Testing.Extensions.CodeCoverage
+dotnet add backend/src/PrivateAI.API package Microsoft.AspNetCore.OpenApi
+dotnet add backend/tests/PrivateAI.UnitTests package xunit.v3
+dotnet add backend/tests/PrivateAI.UnitTests package Microsoft.Testing.Extensions.CodeCoverage
 ```
 
 Setelah itu file template dirapikan secara manual: file contoh (`Class1.cs`, `UnitTest1.cs`, WeatherForecast) dihapus, setting bersama dipindah ke `Directory.Build.props`, dan versi paket dipindah ke `Directory.Packages.props`.
@@ -160,7 +160,7 @@ Setelah itu file template dirapikan secara manual: file contoh (`Class1.cs`, `Un
 
 ### Eksperimen 1: warning = error
 
-1. Buka `src/PrivateAI.API/Program.cs`, tambahkan baris `var unused = 1;` di bawah baris pertama.
+1. Buka `backend/src/PrivateAI.API/Program.cs`, tambahkan baris `var unused = 1;` di bawah baris pertama.
 2. Jalankan `dotnet build`. Build **gagal** dengan `error CS0219` (variabel tidak dipakai).
 3. Hapus baris itu lagi. Build kembali hijau.
 
@@ -177,7 +177,7 @@ Setelah itu file template dirapikan secara manual: file contoh (`Class1.cs`, `Un
 ### Eksperimen 3: aturan arsitektur
 
 ```powershell
-dotnet add src/PrivateAI.Application reference src/PrivateAI.Infrastructure
+dotnet add backend/src/PrivateAI.Application reference backend/src/PrivateAI.Infrastructure
 dotnet build
 # error MSB4006: There is a circular dependency ...
 ```
@@ -185,7 +185,7 @@ dotnet build
 Build ditolak karena **referensi melingkar**: Infrastructure sudah mengenal Application, jadi Application tidak boleh mengenal Infrastructure. Batalkan dengan perintah berikut. Path-nya harus lengkap sampai file `.csproj`:
 
 ```powershell
-dotnet remove src/PrivateAI.Application reference src/PrivateAI.Infrastructure/PrivateAI.Infrastructure.csproj
+dotnet remove backend/src/PrivateAI.Application reference backend/src/PrivateAI.Infrastructure/PrivateAI.Infrastructure.csproj
 dotnet build   # hijau lagi
 ```
 
@@ -208,7 +208,7 @@ dotnet build   # hijau lagi
 |---|---|
 | `Testing with VSTest target is no longer supported` | `global.json` belum punya bagian `"test": { "runner": "Microsoft.Testing.Platform" }` |
 | `error NU1903 ... vulnerability` | Ada paket dengan celah keamanan. Naikkan versinya di `Directory.Packages.props` ke patch terbaru |
-| `error CA1707 ... underscores` | Aturan nama tanpa underscore. Di `tests/` sudah dimatikan lewat `.editorconfig`, di `src/` memang dilarang |
+| `error CA1707 ... underscores` | Aturan nama tanpa underscore. Di folder `tests/` sudah dimatikan lewat `.editorconfig`, di `src/` memang dilarang |
 | `address already in use` di port 5080 | Cari prosesnya: `netstat -ano \| findstr :5080`, lalu hentikan dengan `taskkill /PID <pid> /F`, atau ganti port di `Properties/launchSettings.json` |
 | Paket NuGet malah masuk ke C: | Jalankan perintah dari dalam `D:\Development\Private-AI` supaya `nuget.config` terbaca |
 | **Runtime .NET 10 di laptop masih versi lama** | Saat step ini dibuat, laptop memakai runtime **10.0.1**, padahal patch terbaru sudah **10.0.16** dan banyak patch berisi perbaikan keamanan. Update .NET 10 SDK lewat Visual Studio Installer (kalau .NET terpasang bersama Visual Studio), `winget upgrade Microsoft.DotNet.SDK.10`, atau unduh dari dot.net. Cek hasilnya dengan `dotnet --list-runtimes` |

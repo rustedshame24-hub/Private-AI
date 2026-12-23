@@ -213,20 +213,22 @@ Baris yang belum teruji di adapter Qdrant hanya cabang pengaman: `QdrantExceptio
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.AI/Ollama/OllamaTextEmbedder.cs` | Adapter embedding |
-| `src/PrivateAI.AI/Ollama/OllamaEmbedContracts.cs`, `EmbeddingOptions.cs` | Bentuk JSON `/api/embed` (termasuk `options.num_gpu`), setting `Embedding` |
-| `src/PrivateAI.AI/AiServiceCollectionExtensions.cs` | + `AddOllamaTextEmbedder` (alamat/timeout sama dengan chat) |
-| `src/PrivateAI.RAG/Qdrant/QdrantKnowledgeIndex.cs` | Adapter Qdrant |
-| `src/PrivateAI.RAG/Qdrant/QdrantOptions.cs`, `QdrantPointId.cs` | Setting `Qdrant`, ID titik tetap |
-| `src/PrivateAI.RAG/RagServiceCollectionExtensions.cs` | `AddQdrantKnowledgeIndex` |
-| `src/PrivateAI.Infrastructure/Persistence/KnowledgeDocumentRepository.cs` | Repository |
-| `src/PrivateAI.Infrastructure/Persistence/Configurations/KnowledgeDocumentConfiguration.cs` | Pemetaan tabel (jsonb, unique index) |
-| `src/PrivateAI.Infrastructure/Persistence/Migrations/*AddKnowledgeDocuments*` | Migration |
+| `backend/src/PrivateAI.AI/Ollama/OllamaTextEmbedder.cs` | Adapter embedding |
+| `backend/src/PrivateAI.AI/Ollama/OllamaEmbedContracts.cs`, `EmbeddingOptions.cs` | Bentuk JSON `/api/embed` (termasuk `options.num_gpu`), setting `Embedding` |
+| `backend/src/PrivateAI.AI/AiServiceCollectionExtensions.cs` | + `AddOllamaTextEmbedder` (alamat/timeout sama dengan chat) |
+| `backend/src/PrivateAI.RAG/Qdrant/QdrantKnowledgeIndex.cs` | Adapter Qdrant |
+| `backend/src/PrivateAI.RAG/Qdrant/QdrantOptions.cs`, `QdrantPointId.cs` | Setting `Qdrant`, ID titik tetap |
+| `backend/src/PrivateAI.RAG/RagServiceCollectionExtensions.cs` | `AddQdrantKnowledgeIndex` |
+| `backend/src/PrivateAI.Infrastructure/Persistence/KnowledgeDocumentRepository.cs` | Repository |
+| `backend/src/PrivateAI.Infrastructure/Persistence/Configurations/KnowledgeDocumentConfiguration.cs` | Pemetaan tabel (jsonb, unique index) |
+| `backend/src/PrivateAI.Infrastructure/Persistence/Migrations/*AddKnowledgeDocuments*` | Migration |
 | `scripts/set-api-secrets.ps1` | + `Qdrant:ApiKey` dari `QDRANT_API_KEY` (dijalankan di step 19) |
-| `tests/PrivateAI.UnitTests/AI/OllamaTextEmbedderTests.cs`, `RAG/QdrantSettingsTests.cs` | 24 test unit |
-| `tests/PrivateAI.IntegrationTests/Knowledge/*` | Fixture Qdrant (Testcontainers), 15 test Qdrant, uji kualitas, pengukuran GPU (`ModelSwapMeasurementTests`, hanya jalan kalau diminta) |
-| `tests/PrivateAI.IntegrationTests/Persistence/KnowledgeDocumentRepositoryTests.cs` | 12 test repository |
-| `tests/PrivateAI.IntegrationTests/Ollama/OllamaTextEmbedderIntegrationTests.cs` | 4 test dengan Ollama asli, termasuk "model tetap di CPU" |
+| `backend/tests/PrivateAI.UnitTests/AI/OllamaTextEmbedderTests.cs`, `RAG/QdrantSettingsTests.cs` | 24 test unit |
+| `backend/tests/PrivateAI.TestSupport/QdrantFixture.cs` | Fixture Qdrant (Testcontainers), dipakai bersama integration dan quality test |
+| `backend/tests/PrivateAI.IntegrationTests/Knowledge/*` | 15 test Qdrant |
+| `backend/tests/PrivateAI.QualityTests/Knowledge/*` | Uji kualitas retrieval, pengukuran GPU (`ModelSwapMeasurementTests`, hanya jalan kalau diminta) |
+| `backend/tests/PrivateAI.IntegrationTests/Persistence/KnowledgeDocumentRepositoryTests.cs` | 12 test repository |
+| `backend/tests/PrivateAI.QualityTests/Ollama/OllamaTextEmbedderIntegrationTests.cs` | 4 test dengan Ollama asli, termasuk "model tetap di CPU" |
 | `infrastructure/env.template` | `OLLAMA_EMBEDDING_MODEL=bge-m3:567m` |
 | `docs/adr/0011-embedding-model-bge-m3-on-cpu.md` | Keputusan model embedding |
 
@@ -236,7 +238,7 @@ Baris yang belum teruji di adapter Qdrant hanya cabang pengaman: `QdrantExceptio
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet test --project tests/PrivateAI.IntegrationTests --filter-class "*IndonesianRetrievalQualityTests" --output Detailed
+dotnet test --project backend/tests/PrivateAI.QualityTests --filter-class "*IndonesianRetrievalQualityTests" --output Detailed
 ```
 
 Bandingkan baris `=== bge-m3:567m, configured` dengan `=== nomic-embed-text:v1.5, ...`. Lihat "Score of the right passage" dan "Best score of unanswerable questions". Pada nomic rentangnya bertumpuk, pada bge-m3 ada celah.
@@ -248,19 +250,19 @@ Di `IndonesianRetrievalQualityTests.cs`, tambahkan satu baris ke `Answerable`, m
 ### 3. Lihat SQL migration tanpa menyentuh database
 
 ```powershell
-dotnet ef migrations script InitialCreate AddKnowledgeDocuments --project src/PrivateAI.Infrastructure --startup-project src/PrivateAI.Infrastructure
+dotnet ef migrations script InitialCreate AddKnowledgeDocuments --project backend/src/PrivateAI.Infrastructure --startup-project backend/src/PrivateAI.Infrastructure
 ```
 
 ### 4. Lihat Qdrant sementara saat test berjalan
 
-Jalankan `dotnet test --project tests/PrivateAI.IntegrationTests --filter-class "*QdrantKnowledgeIndexTests"`. Saat test berjalan, `docker ps` di terminal lain menampilkan container `qdrant/qdrant:v1.20.4` kedua dengan port acak. Container itu dihapus otomatis setelah test selesai. Qdrant aslimu (`privateai-qdrant-1`) tidak tersentuh.
+Jalankan `dotnet test --project backend/tests/PrivateAI.IntegrationTests --filter-class "*QdrantKnowledgeIndexTests"`. Saat test berjalan, `docker ps` di terminal lain menampilkan container `qdrant/qdrant:v1.20.4` kedua dengan port acak. Container itu dihapus otomatis setelah test selesai. Qdrant aslimu (`privateai-qdrant-1`) tidak tersentuh.
 
 ### 5. Lihat sendiri model berebut GPU
 
 Test ini memuat Llama 8B dan mengubah isi GPU (±3 menit). Jalankan saat tidak sedang chat:
 
 ```powershell
-dotnet test --project tests/PrivateAI.IntegrationTests --filter-class "*ModelSwapMeasurementTests" --explicit only --output Detailed
+dotnet test --project backend/tests/PrivateAI.QualityTests --filter-class "*ModelSwapMeasurementTests" --explicit only --output Detailed
 docker exec privateai-ollama-1 ollama ps
 ```
 

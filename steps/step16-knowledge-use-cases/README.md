@@ -158,28 +158,28 @@ Baris yang belum teruji: konstruktor kosong `KnowledgeDocument` (khusus EF Core,
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.Domain/Knowledge/KnowledgeDocument.cs` | Aggregate: upload, `MarkReady`, `MarkFailed` |
-| `src/PrivateAI.Domain/Knowledge/DocumentSection.cs` | Potongan teks + nomor halaman (opsional) |
-| `src/PrivateAI.Domain/Knowledge/DocumentKind.cs`, `DocumentStatus.cs` | Enum jenis file dan status |
-| `src/PrivateAI.Application/Knowledge/UploadDocumentHandler.cs` | Use case upload (+ `UploadDocumentCommand`, `UploadDocumentOutcome`) |
-| `src/PrivateAI.Application/Knowledge/ProcessDocumentHandler.cs` | Use case proses (+ `ProcessDocumentOutcome`) |
-| `src/PrivateAI.Application/Knowledge/SearchKnowledgeHandler.cs` | Use case cari (+ `SearchKnowledgeQuery`, `SearchKnowledgeOutcome`) |
-| `src/PrivateAI.Application/Knowledge/DeleteDocumentHandler.cs` | Use case hapus |
-| `src/PrivateAI.Application/Knowledge/UploadText.cs` | Pembersih nama file dan teks (internal) |
-| `src/PrivateAI.Application/Knowledge/DocumentFileTypes.cs` | Ekstensi yang didukung (internal) |
-| `src/PrivateAI.Application/Knowledge/I*.cs` | 6 port (lihat tabel di atas) |
-| `src/PrivateAI.Application/Knowledge/*Exception.cs` | Exception untuk layanan yang mati dan bentrok antar-request |
-| `src/PrivateAI.Application/Knowledge/KnowledgeOptions.cs` | Pengaturan |
-| `src/PrivateAI.Application/Knowledge/KnowledgeDocumentSummary.cs` | Read model untuk daftar dokumen (tanpa teks) |
-| `tests/PrivateAI.UnitTests/Domain/KnowledgeDocumentTests.cs` | 28 test |
-| `tests/PrivateAI.UnitTests/Application/Knowledge/*Tests.cs` | 66 test |
-| `tests/PrivateAI.UnitTests/Application/Knowledge/KnowledgeFakes.cs` | Pengganti port untuk test (pembaca palsu, index di memori, dan sebagainya) |
+| `backend/src/PrivateAI.Domain/Knowledge/KnowledgeDocument.cs` | Aggregate: upload, `MarkReady`, `MarkFailed` |
+| `backend/src/PrivateAI.Domain/Knowledge/DocumentSection.cs` | Potongan teks + nomor halaman (opsional) |
+| `backend/src/PrivateAI.Domain/Knowledge/DocumentKind.cs`, `DocumentStatus.cs` | Enum jenis file dan status |
+| `backend/src/PrivateAI.Application/Knowledge/UploadDocumentHandler.cs` | Use case upload (+ `UploadDocumentCommand`, `UploadDocumentOutcome`) |
+| `backend/src/PrivateAI.Application/Knowledge/ProcessDocumentHandler.cs` | Use case proses (+ `ProcessDocumentOutcome`) |
+| `backend/src/PrivateAI.Application/Knowledge/SearchKnowledgeHandler.cs` | Use case cari (+ `SearchKnowledgeQuery`, `SearchKnowledgeOutcome`) |
+| `backend/src/PrivateAI.Application/Knowledge/DeleteDocumentHandler.cs` | Use case hapus |
+| `backend/src/PrivateAI.Application/Knowledge/UploadText.cs` | Pembersih nama file dan teks (internal) |
+| `backend/src/PrivateAI.Application/Knowledge/DocumentFileTypes.cs` | Ekstensi yang didukung (internal) |
+| `backend/src/PrivateAI.Application/Knowledge/I*.cs` | 6 port (lihat tabel di atas) |
+| `backend/src/PrivateAI.Application/Knowledge/*Exception.cs` | Exception untuk layanan yang mati dan bentrok antar-request |
+| `backend/src/PrivateAI.Application/Knowledge/KnowledgeOptions.cs` | Pengaturan |
+| `backend/src/PrivateAI.Application/Knowledge/KnowledgeDocumentSummary.cs` | Read model untuk daftar dokumen (tanpa teks) |
+| `backend/tests/PrivateAI.UnitTests/Domain/KnowledgeDocumentTests.cs` | 28 test |
+| `backend/tests/PrivateAI.UnitTests/Application/Knowledge/*Tests.cs` | 66 test |
+| `backend/tests/PrivateAI.UnitTests/Application/Knowledge/KnowledgeFakes.cs` | Pengganti port untuk test (pembaca palsu, index di memori, dan sebagainya) |
 
 ## Hands-on
 
 ### 1. Baca test sebagai spesifikasi
 
-Buka `tests/PrivateAI.UnitTests/Application/Knowledge/ProcessDocumentHandlerTests.cs`. Nama test-nya bercerita, misalnya:
+Buka `backend/tests/PrivateAI.UnitTests/Application/Knowledge/ProcessDocumentHandlerTests.cs`. Nama test-nya bercerita, misalnya:
 
 - *"Cancellation leaves the document processing so it can resume later"*
 - *"Document deleted during processing has its new chunks removed"*
@@ -190,9 +190,9 @@ Coba jelaskan dengan kata-katamu sendiri kenapa setiap aturan itu perlu.
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet test --project tests/PrivateAI.UnitTests                                                   # 162
-dotnet test --project tests/PrivateAI.UnitTests --filter-namespace PrivateAI.UnitTests.Application.Knowledge   # 66
-dotnet test --project tests/PrivateAI.UnitTests --filter-class "*KnowledgeDocumentTests"          # 28
+dotnet test --project backend/tests/PrivateAI.UnitTests                                                   # 162
+dotnet test --project backend/tests/PrivateAI.UnitTests --filter-namespace PrivateAI.UnitTests.Application.Knowledge   # 66
+dotnet test --project backend/tests/PrivateAI.UnitTests --filter-class "*KnowledgeDocumentTests"          # 28
 ```
 
 ### 3. Lihat fake: port tanpa server sungguhan
@@ -214,7 +214,7 @@ Belum ada script khusus. Step ini hanya berisi kode dan test, belum ada yang bis
 
 ## Eksperimen
 
-> ⚠️ Perubahan step 16 mungkin **belum di-commit**. Setelah eksperimen, kembalikan dengan **Ctrl+Z** di editor, atau dengan `git checkout -- <file>` kalau sudah di-commit. Lalu pastikan `dotnet test --project tests/PrivateAI.UnitTests` kembali 162/162.
+> ⚠️ Perubahan step 16 mungkin **belum di-commit**. Setelah eksperimen, kembalikan dengan **Ctrl+Z** di editor, atau dengan `git checkout -- <file>` kalau sudah di-commit. Lalu pastikan `dotnet test --project backend/tests/PrivateAI.UnitTests` kembali 162/162.
 
 ### Eksperimen 1: hapus filter "hanya dokumen Siap"
 
@@ -253,7 +253,7 @@ Belum ada script khusus. Step ini hanya berisi kode dan test, belum ada yang bis
 
 | Masalah | Penyebab dan solusi |
 |---|---|
-| `Specifying a directory for 'dotnet test' should be via '--project' or '--solution'` | Di Microsoft Testing Platform, folder project ditulis dengan `--project tests/PrivateAI.UnitTests` |
+| `Specifying a directory for 'dotnet test' should be via '--project' or '--solution'` | Di Microsoft Testing Platform, folder project ditulis dengan `--project backend/tests/PrivateAI.UnitTests` |
 | `CS9113: Parameter '...' is unread` saat membuat kerangka kosong | Warning dianggap error. Di kerangka TDD, tulis `_ = (param1, param2);` sebelum `throw new NotImplementedException()` |
 | `CA1711: Rename type name ... so that it does not end in 'Queue'` | Aturan penamaan .NET. Pilih nama yang menggambarkan peran, misalnya `...Scheduler` |
 | `CA1861: Prefer 'static readonly' fields over constant array arguments` | Array literal di argumen dibuat ulang setiap panggilan. Pindahkan ke field `private static readonly` |

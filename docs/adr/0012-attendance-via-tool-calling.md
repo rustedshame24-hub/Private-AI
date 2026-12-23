@@ -5,7 +5,7 @@
 
 ## Konteks
 
-Pengguna ingin bertanya soal absensi lewat chat, misalnya "absensi nik K-001 tanggal 2 Desember" atau "siapa yang sakit minggu lalu". Datanya ada di **sistem HR internal**, yang punya API JSON di LAN. Datanya diambil langsung saat chat, tanpa salinan di database Private AI (step 21; HR API tiruan: `mocks/MockHrApi`).
+Pengguna ingin bertanya soal absensi lewat chat, misalnya "absensi nik K-001 tanggal 2 Desember" atau "siapa yang sakit minggu lalu". Datanya ada di **sistem HR internal**, yang punya API JSON di LAN. Datanya diambil langsung saat chat, tanpa salinan di database Private AI (step 21; HR API tiruan: `simulators/HrSimulator/src/HrSimulator`).
 
 Data ini terstruktur (baris per karyawan per hari), jadi pencarian makna ala RAG tidak cocok. Modelnya kecil (`llama3.1:8b`) dan berjalan di laptop 6 GB GPU. Data absensi adalah data pribadi, dan status "Sakit" termasuk data kesehatan.
 

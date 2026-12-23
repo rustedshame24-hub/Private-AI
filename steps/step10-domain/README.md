@@ -63,19 +63,19 @@ Kenapa harus melihat test gagal dulu? Test yang langsung lulus belum tentu mengu
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.Domain/Conversations/Conversation.cs` | Aggregate root: mulai percakapan, tambah pesan, aturan giliran |
-| `src/PrivateAI.Domain/Conversations/Message.cs` | Satu pesan (hanya bisa dibuat oleh `Conversation`) |
-| `src/PrivateAI.Domain/Conversations/MessageRole.cs` | `User` atau `Assistant` |
-| `src/PrivateAI.Domain/Conversations/GenerationStats.cs` | Token prompt, token jawaban, durasi, token/detik |
-| `src/PrivateAI.Domain/Conversations/ConversationTitle.cs` | Aturan pembuatan judul (internal) |
-| `tests/PrivateAI.UnitTests/Domain/ConversationTests.cs` | 21 test |
-| `tests/PrivateAI.UnitTests/Domain/GenerationStatsTests.cs` | 5 test |
+| `backend/src/PrivateAI.Domain/Conversations/Conversation.cs` | Aggregate root: mulai percakapan, tambah pesan, aturan giliran |
+| `backend/src/PrivateAI.Domain/Conversations/Message.cs` | Satu pesan (hanya bisa dibuat oleh `Conversation`) |
+| `backend/src/PrivateAI.Domain/Conversations/MessageRole.cs` | `User` atau `Assistant` |
+| `backend/src/PrivateAI.Domain/Conversations/GenerationStats.cs` | Token prompt, token jawaban, durasi, token/detik |
+| `backend/src/PrivateAI.Domain/Conversations/ConversationTitle.cs` | Aturan pembuatan judul (internal) |
+| `backend/tests/PrivateAI.UnitTests/Domain/ConversationTests.cs` | 21 test |
+| `backend/tests/PrivateAI.UnitTests/Domain/GenerationStatsTests.cs` | 5 test |
 
 ## Hands-on
 
 ### 1. Baca test sebagai "spesifikasi"
 
-Buka `tests/PrivateAI.UnitTests/Domain/ConversationTests.cs`. Nama-nama test-nya bisa dibaca seperti daftar aturan: *"Model cannot reply twice in a row"*, *"User can send again when the previous message got no reply"*. Inilah salah satu manfaat TDD: test sekaligus menjadi dokumentasi.
+Buka `backend/tests/PrivateAI.UnitTests/Domain/ConversationTests.cs`. Nama-nama test-nya bisa dibaca seperti daftar aturan: *"Model cannot reply twice in a row"*, *"User can send again when the previous message got no reply"*. Inilah salah satu manfaat TDD: test sekaligus menjadi dokumentasi.
 
 ### 2. Jalankan test
 
@@ -92,7 +92,7 @@ Project test xUnit v3 adalah file `.exe` biasa yang bisa dijalankan langsung:
 
 ```powershell
 dotnet build
-.\tests\PrivateAI.UnitTests\bin\Debug\net10.0\PrivateAI.UnitTests.exe -method "*Title*"
+.\backend\tests\PrivateAI.UnitTests\bin\Debug\net10.0\PrivateAI.UnitTests.exe -method "*Title*"
 # Total: 4  (semua test yang namanya mengandung "Title")
 ```
 
@@ -102,7 +102,7 @@ Perhatikan: filter di `.exe` memakai `-method`, sedangkan di `dotnet test` memak
 
 ```powershell
 dotnet test --coverage --coverage-output-format cobertura --coverage-output coverage.xml
-# Laporan: tests\PrivateAI.UnitTests\bin\Debug\net10.0\TestResults\coverage.xml
+# Laporan: backend\tests\PrivateAI.UnitTests\bin\Debug\net10.0\TestResults\coverage.xml
 # Cari baris: <package ... name="PrivateAI.Domain" line-rate="1" ...>   (1 = 100%)
 ```
 

@@ -299,7 +299,7 @@ Model tidak pernah melihat exception. Log tanpa data pribadi: key cache, jumlah 
 | `QuerySpecReader` | semua bentuk nilai argumen di Bagian 6, termasuk salah ketik dan nilai karangan ("semua", "-", nama parameter) | unit test |
 | `SnapshotCache<T>` | refresh harian saat tanggal berganti, data lama saat sumber gagal, jeda coba lagi, single-flight, error tanpa snapshot | unit test dengan `FakeTimeProvider` dan feed palsu yang bisa disuruh gagal |
 | `EmployeeToolbox` + `EmployeeService` | tiap skenario A–I dengan HR palsu di memori: alat → argumen → teks untuk model → grafik | unit test (menggantikan `EmployeeToolboxTests` sekarang) |
-| Adapter `HrApiEmployeeFeed` | kontrak JSON terhadap HR tiruan | integration test (`MockHrApi.Tests`) |
+| Adapter `HrApiEmployeeFeed` | kontrak JSON terhadap HR tiruan | integration test (`HrSimulator.Tests`) |
 | API | `useEmployees` end-to-end dengan model palsu | integration test |
 | Kualitas dengan model asli | skenario A–I sebagai pertanyaan nyata ke qwen3:8b, dicek: alat dan argumen yang dipilih, isi jawaban | explicit test, 2 run berturut-turut, dilaporkan apa adanya |
 | Verifikasi manual | `scripts/verify-knowledge.ps1` ditambah 2–3 pertanyaan Karyawan | skrip |

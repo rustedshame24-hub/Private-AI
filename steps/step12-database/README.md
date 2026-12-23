@@ -62,7 +62,7 @@ PrivateAI.Infrastructure:  ConversationRepository      ← versi PostgreSQL (EF 
 
 ### Migration: riwayat versi struktur database
 
-- **Migration** = skrip versi untuk membuat atau mengubah tabel. Disimpan sebagai kode di `src/PrivateAI.Infrastructure/Persistence/Migrations/` dan ikut masuk git.
+- **Migration** = skrip versi untuk membuat atau mengubah tabel. Disimpan sebagai kode di `backend/src/PrivateAI.Infrastructure/Persistence/Migrations/` dan ikut masuk git.
 - Database mencatat migration mana yang sudah dijalankan di tabel `__EFMigrationsHistory`.
 - Di mode Development, **API menjalankan migration otomatis saat start**. Clone baru cukup `dotnet run` dan tabelnya langsung dibuat. Di production, migration seharusnya jadi langkah deploy terpisah yang di-review (Phase 6).
 - Saat start **pertama kali**, log menampilkan baris `fail` tentang `__EFMigrationsHistory`. Itu normal: EF mencari tabel riwayat yang memang belum ada, lalu membuatnya. Start berikutnya bersih.
@@ -126,17 +126,17 @@ ID pesan dibuat oleh domain (GUID v7), bukan oleh database. Tanpa `ValueGenerate
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.Application/Conversations/IConversationRepository.cs` | Port repository |
-| `src/PrivateAI.Application/Conversations/ConversationSummary.cs` | Read model untuk daftar |
-| `src/PrivateAI.Application/Conversations/ConversationConflictException.cs` | Error "dua tab" |
-| `src/PrivateAI.Infrastructure/Persistence/ChatDbContext.cs` | Sesi EF Core |
-| `src/PrivateAI.Infrastructure/Persistence/Configurations/*.cs` | Pemetaan class ke tabel dan kolom |
-| `src/PrivateAI.Infrastructure/Persistence/ConversationRepository.cs` | Adapter repository |
-| `src/PrivateAI.Infrastructure/Persistence/ChatDatabaseHealthCheck.cs` | Cek PostgreSQL untuk `/health` |
-| `src/PrivateAI.Infrastructure/Persistence/Migrations/*` | Migration `InitialCreate` (hasil generate) |
-| `src/PrivateAI.Infrastructure/InfrastructureServiceCollectionExtensions.cs` | Pendaftaran DI + migrate saat start |
+| `backend/src/PrivateAI.Application/Conversations/IConversationRepository.cs` | Port repository |
+| `backend/src/PrivateAI.Application/Conversations/ConversationSummary.cs` | Read model untuk daftar |
+| `backend/src/PrivateAI.Application/Conversations/ConversationConflictException.cs` | Error "dua tab" |
+| `backend/src/PrivateAI.Infrastructure/Persistence/ChatDbContext.cs` | Sesi EF Core |
+| `backend/src/PrivateAI.Infrastructure/Persistence/Configurations/*.cs` | Pemetaan class ke tabel dan kolom |
+| `backend/src/PrivateAI.Infrastructure/Persistence/ConversationRepository.cs` | Adapter repository |
+| `backend/src/PrivateAI.Infrastructure/Persistence/ChatDatabaseHealthCheck.cs` | Cek PostgreSQL untuk `/health` |
+| `backend/src/PrivateAI.Infrastructure/Persistence/Migrations/*` | Migration `InitialCreate` (hasil generate) |
+| `backend/src/PrivateAI.Infrastructure/InfrastructureServiceCollectionExtensions.cs` | Pendaftaran DI + migrate saat start |
 | `scripts/set-api-secrets.ps1` | `.env` ke user-secrets, tanpa menampilkan password |
-| `tests/PrivateAI.IntegrationTests/Persistence/*` | Fixture Testcontainers + 8 test database |
+| `backend/tests/PrivateAI.IntegrationTests/Persistence/*` | Fixture Testcontainers + 8 test database |
 
 ## Hands-on
 
@@ -152,14 +152,14 @@ powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
 Cek bahwa key-nya tersimpan, **tanpa** menampilkan isinya:
 
 ```powershell
-dotnet user-secrets list --project src\PrivateAI.API | ForEach-Object { ($_ -split "=")[0] }
+dotnet user-secrets list --project backend\src\PrivateAI.API | ForEach-Object { ($_ -split "=")[0] }
 # ConnectionStrings:ChatDb
 ```
 
 ### 2. Jalankan API: tabel dibuat otomatis
 
 ```powershell
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 # di log: Applying migration '..._InitialCreate'
 # terminal kedua:
 curl.exe http://localhost:5080/health      # Healthy (Ollama + PostgreSQL)
@@ -185,13 +185,13 @@ SELECT * FROM "__EFMigrationsHistory";
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet ef migrations script --project src/PrivateAI.Infrastructure
+dotnet ef migrations script --project backend/src/PrivateAI.Infrastructure
 ```
 
 ### 5. Jalankan test database dan intip container sementaranya
 
 ```powershell
-dotnet test --project tests/PrivateAI.IntegrationTests --filter-namespace PrivateAI.IntegrationTests.Persistence
+dotnet test --project backend/tests/PrivateAI.IntegrationTests --filter-namespace PrivateAI.IntegrationTests.Persistence
 ```
 
 Selama test berjalan, jalankan `docker ps` di terminal lain. Kamu akan melihat container `postgres:18.7` dengan nama acak dan `testcontainers/ryuk`. Setelah selesai, container PostgreSQL itu hilang.
@@ -221,15 +221,15 @@ docker compose start postgres
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet user-secrets remove "ConnectionStrings:ChatDb" --project src/PrivateAI.API
-dotnet run --project src/PrivateAI.API
+dotnet user-secrets remove "ConnectionStrings:ChatDb" --project backend/src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 # InvalidOperationException: Connection string 'ConnectionStrings:ChatDb' is missing ... run scripts/set-api-secrets.ps1
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1   # pulihkan
 ```
 
 ### Eksperimen 4: baca test "dua tab"
 
-Buka `tests/PrivateAI.IntegrationTests/Persistence/ConversationRepositoryTests.cs`, cari `Two_requests_adding_to_the_same_conversation_at_once_conflict_and_the_first_wins`. Ikuti langkahnya sambil membaca bagian "Dua tab" di atas.
+Buka `backend/tests/PrivateAI.IntegrationTests/Persistence/ConversationRepositoryTests.cs`, cari `Two_requests_adding_to_the_same_conversation_at_once_conflict_and_the_first_wins`. Ikuti langkahnya sambil membaca bagian "Dua tab" di atas.
 
 ## Checklist
 

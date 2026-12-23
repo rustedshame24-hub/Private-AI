@@ -12,7 +12,7 @@ Di Phase 2 baru ada **satu** use case yang benar-benar punya alur ("kirim pesan"
 ## Keputusan
 
 - Kode dibagi menjadi **5 project**: `Domain`, `Application`, `Infrastructure` (PostgreSQL), `AI` (Ollama), dan `API` (HTTP, merakit semuanya).
-- Arah ketergantungan dijaga oleh `tests/PrivateAI.UnitTests/Architecture/DependencyRuleTests.cs` (4 aturan). Test ini membaca referensi yang benar-benar dipakai kode, jadi pelanggaran langsung membuat test merah.
+- Arah ketergantungan dijaga oleh `backend/tests/PrivateAI.UnitTests/Architecture/DependencyRuleTests.cs` (4 aturan). Test ini membaca referensi yang benar-benar dipakai kode, jadi pelanggaran langsung membuat test merah.
 - `Application` hanya mengenal **port** (interface): `IChatModel` dan `IConversationRepository`. Implementasinya (**adapter**) ada di `AI` dan `Infrastructure`.
 - Use case "kirim pesan" adalah class biasa, `SendChatMessageHandler`, yang didaftarkan lewat DI. **Tidak memakai library mediator** (MediatR dan sejenisnya).
 - **CQRS ringan:** perubahan data lewat use case. Bacaan sederhana (daftar, detail, hapus) langsung memakai repository dari endpoint. Daftar memakai *read model* `ConversationSummary` supaya isi pesan tidak ikut dimuat.

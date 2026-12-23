@@ -154,10 +154,10 @@ Totalnya 351 paket dengan **0 kerentanan** (`npm audit`). `node_modules` berukur
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.API/ChatUiCorsOptions.cs` | Setting `Cors:AllowedOrigins` + validasi (tolak `*`) |
-| `src/PrivateAI.API/ApiServiceCollectionExtensions.cs` | `AddChatUiCors`: kebijakan CORS |
-| `src/PrivateAI.API/Program.cs`, `appsettings.json` | `UseCors()`, daftar origin |
-| `tests/PrivateAI.IntegrationTests/Api/CorsTests.cs` | 9 tes CORS (tanpa database) |
+| `backend/src/PrivateAI.API/ChatUiCorsOptions.cs` | Setting `Cors:AllowedOrigins` + validasi (tolak `*`) |
+| `backend/src/PrivateAI.API/ApiServiceCollectionExtensions.cs` | `AddChatUiCors`: kebijakan CORS |
+| `backend/src/PrivateAI.API/Program.cs`, `appsettings.json` | `UseCors()`, daftar origin |
+| `backend/tests/PrivateAI.IntegrationTests/Api/CorsTests.cs` | 9 tes CORS (tanpa database) |
 | `frontend/private-ai-web/src/lib/sse.ts` | Parser Server-Sent Events |
 | `frontend/private-ai-web/src/lib/chat-api.ts`, `api-types.ts` | Klien API bertipe + `ApiError` |
 | `frontend/private-ai-web/src/lib/chat-state.ts` | Reducer state chat |
@@ -198,7 +198,7 @@ npx next telemetry disable
 ```powershell
 # Terminal 1 – API
 cd D:\Development\Private-AI
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 ```
 
 ```powershell
@@ -251,7 +251,7 @@ dotnet test          # 104 tes .NET (termasuk 9 tes CORS)
 
 ```powershell
 # Terminal 1
-cd D:\Development\Private-AI; dotnet run --project src/PrivateAI.API
+cd D:\Development\Private-AI; dotnet run --project backend/src/PrivateAI.API
 # Terminal 2
 $env:npm_config_cache="D:\Development\Private-AI\.cache\npm"; $env:NEXT_TELEMETRY_DISABLED="1"
 cd D:\Development\Private-AI\frontend\private-ai-web; npm ci; npm run dev
@@ -297,7 +297,7 @@ Kirim: `Tulis persis teks ini tanpa penjelasan: <img src=x onerror=alert(1)>`. T
 
 ### Eksperimen 4: CORS menolak origin lain
 
-Ubah `Cors:AllowedOrigins` di `src/PrivateAI.API/appsettings.json` menjadi `http://localhost:3001`, lalu restart API. UI langsung gagal. Di Console (F12) muncul pesan "*blocked by CORS policy*". Coba juga isi `*`: API **menolak start**. Kembalikan ke `http://localhost:3000`.
+Ubah `Cors:AllowedOrigins` di `backend/src/PrivateAI.API/appsettings.json` menjadi `http://localhost:3001`, lalu restart API. UI langsung gagal. Di Console (F12) muncul pesan "*blocked by CORS policy*". Coba juga isi `*`: API **menolak start**. Kembalikan ke `http://localhost:3000`.
 
 ### Eksperimen 5: ganti warna aksen
 

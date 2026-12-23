@@ -108,7 +108,7 @@ Logika tanpa React di `src/lib/`, semuanya diuji dengan `node --test`. Komponen 
 | `components/answer-source-picker.tsx` | Radio button sumber jawaban |
 | `components/message-list.tsx` | Data dari sistem HR, teks dengan link kutipan, daftar Sumber |
 | `components/knowledge-page.tsx`, `app/pengetahuan/page.tsx` | Halaman Pengetahuan |
-| `src/PrivateAI.Application/Attendance/AttendanceArguments.cs` | Departemen yang diulang sebagai karyawan diabaikan |
+| `backend/src/PrivateAI.Application/Attendance/AttendanceArguments.cs` | Departemen yang diulang sebagai karyawan diabaikan |
 
 Tidak ada library baru di frontend maupun backend.
 
@@ -165,11 +165,11 @@ Docker (Ollama, PostgreSQL, Qdrant) harus menyala. Lalu buka tiga terminal:
 ```powershell
 # Terminal 1: HR API tiruan
 cd D:\Development\Private-AI
-dotnet run --project mocks/MockHrApi
+dotnet run --project simulators/HrSimulator/src/HrSimulator
 
 # Terminal 2: Private AI API
 cd D:\Development\Private-AI
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 
 # Terminal 3: UI
 cd D:\Development\Private-AI\frontend\private-ai-web
@@ -182,7 +182,7 @@ Buka **http://localhost:3000**.
 > **Port 3000 sudah dipakai aplikasi lain?** Next.js otomatis pindah ke 3001, tapi API hanya mengizinkan `http://localhost:3000` (CORS), jadi UI tampil "API tidak bisa dihubungi". Tanpa mengubah file, jalankan API dengan origin tambahan:
 >
 > ```powershell
-> $env:Cors__AllowedOrigins__1="http://localhost:3001"; dotnet run --project src/PrivateAI.API
+> $env:Cors__AllowedOrigins__1="http://localhost:3001"; dotnet run --project backend/src/PrivateAI.API
 > ```
 >
 > Saat verifikasi step ini, port 3000 sedang dipakai aplikasi lain, jadi UI dijalankan di 3001 dengan cara di atas.
@@ -241,7 +241,7 @@ npm run lint
 npm run build
 
 cd D:\Development\Private-AI
-dotnet test --project tests/PrivateAI.UnitTests -- --filter-class "*AttendanceToolboxTests"
+dotnet test --project backend/tests/PrivateAI.UnitTests -- --filter-class "*AttendanceToolboxTests"
 ```
 
 ## Eksperimen
@@ -265,7 +265,7 @@ Salin `kebijakan-cuti-uji.md` menjadi `salinan.md` (isi sama), lalu unggah. Pesa
 ### Eksperimen 4: tanpa perbaikan departemen
 
 1. Di `AttendanceArguments.cs`, beri komentar pada blok `if` yang mengosongkan `employeeName` saat sama dengan departemen.
-2. Jalankan `dotnet test --project tests/PrivateAI.UnitTests -- --filter-method "*department_again*"`: 2 test gagal.
+2. Jalankan `dotnet test --project backend/tests/PrivateAI.UnitTests -- --filter-method "*department_again*"`: 2 test gagal.
 3. Tanya Hands-on 4 nomor 2 beberapa kali. Apakah model kadang mengulang "Gudang" sebagai karyawan, sehingga hasilnya 0 catatan?
 
 ### Eksperimen 5: lihat event mentahnya

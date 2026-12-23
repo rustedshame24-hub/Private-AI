@@ -4,7 +4,7 @@
 
 ## Ringkasan
 
-Data absensi karyawan nanti **diambil dari sistem HR internal lewat API JSON**, tepat saat chat membutuhkannya. Sistem HR asli belum tersedia, jadi step ini membuat **tiruannya**: `mocks/MockHrApi`, sebuah API kecil yang berjalan sebagai **proses terpisah** di `http://localhost:5090` dengan data dummy di memori.
+Data absensi karyawan nanti **diambil dari sistem HR internal lewat API JSON**, tepat saat chat membutuhkannya. Sistem HR asli belum tersedia, jadi step ini membuat **tiruannya**: `simulators/HrSimulator/src/HrSimulator`, sebuah API kecil yang berjalan sebagai **proses terpisah** di `http://localhost:5090` dengan data dummy di memori.
 
 | Endpoint | Isi |
 |---|---|
@@ -26,7 +26,7 @@ Setiap panggilan tercatat sebagai **satu baris di konsol**, sehingga di step 22 
 ```text
 Browser (UI :3000) ──► Private AI API (:5080) ──► Ollama (Llama memutuskan memanggil tool)   ← step 22
                                 │
-                                └──► HR API  ← sekarang: mocks/MockHrApi, http://localhost:5090
+                                └──► HR API  ← sekarang: simulators/HrSimulator/src/HrSimulator, http://localhost:5090
                                               nanti:    sistem HR asli di LAN, mis. http://hr.kantor.local/
 ```
 
@@ -34,7 +34,7 @@ Browser (UI :3000) ──► Private AI API (:5080) ──► Ollama (Llama memu
 - **Hanya server Private AI yang memanggilnya** (server ke server). Browser tidak pernah memanggil HR API langsung, jadi HR API cukup bisa dijangkau dari server Private AI, dan API key-nya (kalau ada) tetap di server.
 - **Di step 22 alamatnya menjadi setelan** `HrApi:BaseUrl` (default `http://localhost:5090/`, lihat [step 22](../step22-attendance-tool-calling/README.md)). Untuk sistem HR asli, cukup ganti URL itu di server on-prem (`appsettings.Production.json` atau environment variable `HrApi__BaseUrl`). API key disimpan di user-secrets atau environment variable.
 - **Kalau JSON sistem HR asli berbeda** (misalnya `employee_id`, bukan `nik`), yang diubah hanya adapter pemetaan di Private AI. Tool chat dan logikanya tetap sama.
-- **Pengaman arsitektur:** tidak ada project Private AI yang boleh mereferensikan `MockHrApi` (`DependencyRuleTests`), jadi komunikasinya pasti lewat HTTP.
+- **Pengaman arsitektur:** tidak ada project Private AI yang boleh mereferensikan `HrSimulator` (`DependencyRuleTests`), jadi komunikasinya pasti lewat HTTP.
 
 ### Filter `GET /api/attendance`
 
@@ -80,8 +80,8 @@ Enam karyawan **fiktif** di tiga departemen, selama 14 hari kerja 1–18 Desembe
 ### Log panggilan
 
 ```text
-00:58:05 info: MockHrApi.CallLog[1] GET /api/attendance?nama=budi&from=2026-12-01&to=2026-12-05 -> 200 in 21 ms
-00:58:06 info: MockHrApi.CallLog[1] GET /api/attendance?status=Libur -> 400 in 12 ms
+00:58:05 info: HrSimulator.CallLog[1] GET /api/attendance?nama=budi&from=2026-12-01&to=2026-12-05 -> 200 in 21 ms
+00:58:06 info: HrSimulator.CallLog[1] GET /api/attendance?status=Libur -> 400 in 12 ms
 ```
 
 Log bawaan ASP.NET (`HttpLogging`) sempat dicoba, tapi memakan 7 baris per panggilan, jadi diganti middleware kecil (`CallLog.cs`).
@@ -93,14 +93,14 @@ Log bawaan ASP.NET (`HttpLogging`) sempat dicoba, tapi memakan 7 baris per pangg
 | Bagian | 🔴 RED | 🟢 GREEN |
 |---|---|---|
 | Endpoint karyawan + absensi, filter, error 400 | 18 gagal (404, belum ada endpoint) | 18/18 |
-| Pengaman arsitektur (`MockHrApi` dilarang direferensikan) | Langsung lulus: ini batasan, bukan fitur | 6/6 |
+| Pengaman arsitektur (`HrSimulator` dilarang direferensikan) | Langsung lulus: ini batasan, bukan fitur | 6/6 |
 | Log satu baris per panggilan | Ditulis **setelah** kode → dibuktikan dengan mutasi: `UseCallLog` dimatikan → test gagal | 19/19 |
 
 ### Verifikasi langsung (2026-12-18)
 
 | Langkah | Hasil |
 |---|---|
-| `dotnet run --project mocks/MockHrApi` | Mendengarkan di `http://localhost:5090` |
+| `dotnet run --project simulators/HrSimulator/src/HrSimulator` | Mendengarkan di `http://localhost:5090` |
 | `GET /api/employees` | 6 karyawan |
 | `GET /api/attendance?status=Sakit` | 2 baris (K-002, 3 dan 4 Des), `in`/`out` = `null` |
 | `GET /api/attendance?nik=K-001&from=2026-12-01&to=2026-12-03` | 3 baris; 2 Des masuk 08:25 |
@@ -115,22 +115,22 @@ Log bawaan ASP.NET (`HttpLogging`) sempat dicoba, tapi memakan 7 baris per pangg
 | Test integrasi | 106 (+9 explicit) | 106 (+9 explicit) |
 | Test HR API tiruan | – | **19** |
 | Total | 409 | **429**, semua lulus |
-| Coverage total (baris / cabang) | 96,3% / 90,6% | **96,5% / 91,1%** (MockHrApi 100% baris) |
+| Coverage total (baris / cabang) | 96,3% / 90,6% | **96,5% / 91,1%** (HrSimulator 100% baris) |
 | Build | 0 warning | 0 warning, tidak ada paket rentan, **tidak ada library baru** |
 
 ### File
 
 | File | Isi |
 |---|---|
-| `mocks/MockHrApi/Program.cs` | Dua endpoint + log satu baris |
-| `mocks/MockHrApi/DummyHrData.cs` | Karyawan dan absensi fiktif di memori |
-| `mocks/MockHrApi/AttendanceQuery.cs` | Filter dan validasi parameter (400) |
-| `mocks/MockHrApi/HrRecords.cs` | Bentuk data dan JSON (`HH:mm`, `yyyy-MM-dd`) |
-| `mocks/MockHrApi/CallLog.cs` | Satu baris log per panggilan |
-| `mocks/MockHrApi/MockHrApi.http`, `appsettings.json`, `Properties/launchSettings.json` | Contoh request, setelan, port 5090 |
-| `tests/MockHrApi.Tests/*` | 19 test: endpoint, filter, error, log |
-| `tests/PrivateAI.UnitTests/Architecture/DependencyRuleTests.cs` | + larangan mereferensikan `MockHrApi` |
-| `PrivateAI.sln` | + folder solusi `mocks` dan project test-nya |
+| `simulators/HrSimulator/src/HrSimulator/Program.cs` | Dua endpoint + log satu baris |
+| `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` | Karyawan dan absensi fiktif di memori |
+| `simulators/HrSimulator/src/HrSimulator/AttendanceQuery.cs` | Filter dan validasi parameter (400) |
+| `simulators/HrSimulator/src/HrSimulator/HrRecords.cs` | Bentuk data dan JSON (`HH:mm`, `yyyy-MM-dd`) |
+| `simulators/HrSimulator/src/HrSimulator/CallLog.cs` | Satu baris log per panggilan |
+| `simulators/HrSimulator/src/HrSimulator/HrSimulator.http`, `appsettings.json`, `Properties/launchSettings.json` | Contoh request, setelan, port 5090 |
+| `simulators/HrSimulator/tests/HrSimulator.Tests/*` | 19 test: endpoint, filter, error, log |
+| `backend/tests/PrivateAI.UnitTests/Architecture/DependencyRuleTests.cs` | + larangan mereferensikan `HrSimulator` |
+| `PrivateAI.sln` | + folder solusi `simulators` dengan project dan test-nya |
 
 ## Hands-on
 
@@ -140,14 +140,14 @@ Log bawaan ASP.NET (`HttpLogging`) sempat dicoba, tapi memakan 7 baris per pangg
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet run --project mocks/MockHrApi
+dotnet run --project simulators/HrSimulator/src/HrSimulator
 ```
 
 Biarkan terminal ini terbuka; setiap panggilan muncul di sini.
 
 ### 2. Panggil endpoint-nya
 
-Di terminal lain (atau buka `mocks/MockHrApi/MockHrApi.http` di VS Code / Visual Studio):
+Di terminal lain (atau buka `simulators/HrSimulator/src/HrSimulator/HrSimulator.http` di VS Code / Visual Studio):
 
 ```powershell
 curl.exe http://localhost:5090/api/employees
@@ -175,8 +175,8 @@ Sebelum step 22 menyerahkannya ke AI, cari jawabannya sendiri lewat API: siapa y
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet test --project tests/MockHrApi.Tests
-dotnet run --project mocks/MockHrApi
+dotnet test --project simulators/HrSimulator/tests/HrSimulator.Tests
+dotnet run --project simulators/HrSimulator/src/HrSimulator
 ```
 
 ## Eksperimen
@@ -187,7 +187,7 @@ dotnet run --project mocks/MockHrApi
 
 1. Di `DummyHrData.cs`, tambahkan baris di `Exceptions`, misalnya `[("K-006", 14)] = (AttendanceRecord.Sick, null, null),`.
 2. Restart HR API, lalu panggil `?status=Sakit`. Ada 3 baris sekarang.
-3. Jalankan `dotnet test --project tests/MockHrApi.Tests`. Test mana yang gagal, dan kenapa? Petunjuk: test sakit mengharapkan tepat dua baris.
+3. Jalankan `dotnet test --project simulators/HrSimulator/tests/HrSimulator.Tests`. Test mana yang gagal, dan kenapa? Petunjuk: test sakit mengharapkan tepat dua baris.
 
 ### Eksperimen 2: kontrak JSON berubah
 
@@ -208,7 +208,7 @@ dotnet run --project mocks/MockHrApi
 
 ## Checklist
 
-- [x] `mocks/MockHrApi`: `GET /api/employees`, `GET /api/attendance` dengan filter dan error 400 (TDD)
+- [x] `simulators/HrSimulator/src/HrSimulator`: `GET /api/employees`, `GET /api/attendance` dengan filter dan error 400 (TDD)
 - [x] Data dummy fiktif di memori, dengan kejadian sakit, cuti, terlambat, dan lupa absen pulang
 - [x] Satu baris log per panggilan (mutation check)
 - [x] Private AI dilarang mereferensikan HR API (test arsitektur)
@@ -221,7 +221,7 @@ dotnet run --project mocks/MockHrApi
 
 | Masalah | Penyebab dan solusi |
 |---|---|
-| "address already in use" di port 5090 | HR API masih jalan di terminal lain. Tutup terminalnya (Ctrl+C), atau ubah port di `mocks/MockHrApi/Properties/launchSettings.json` |
+| "address already in use" di port 5090 | HR API masih jalan di terminal lain. Tutup terminalnya (Ctrl+C), atau ubah port di `simulators/HrSimulator/src/HrSimulator/Properties/launchSettings.json` |
 | 400 di parameter tanggal | Tulis `yyyy-MM-dd`, misalnya `2026-12-01`, bukan `01/12/2026` |
 | Hasil kosong | Data hanya ada untuk 1–18 Desember 2026 (hari kerja), NIK `K-001` sampai `K-006`. `nik` harus persis; untuk sebagian nama pakai `nama` |
 | Koneksi ditolak lewat IP / nama komputer | HR API hanya mendengarkan `localhost`. Sengaja begitu untuk laptop dev; lihat Eksperimen 4 |

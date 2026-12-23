@@ -183,17 +183,17 @@ Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dip
 
 | Mau mengubah | Tempatnya |
 |---|---|
-| Model yang dipakai di laptop | `src/PrivateAI.API/appsettings.Development.json` |
-| Model yang dipakai di server | `src/PrivateAI.API/appsettings.Production.json` |
+| Model yang dipakai di laptop | `backend/src/PrivateAI.API/appsettings.Development.json` |
+| Model yang dipakai di server | `backend/src/PrivateAI.API/appsettings.Production.json` |
 | Temperature (seberapa "acak" jawaban) | `Chat:Temperature` di dua file di atas. **Belum diisi**: masih menunggu hasil uji, jadi tiap model memakai nilai bawaannya |
-| Batas data (rincian sampai 3 bulan, ringkasan sampai 24 bulan, 40 baris, 20 karyawan), jam dianggap terlambat | `src/PrivateAI.API/appsettings.json`, bagian `Attendance` |
-| Alamat HR API | `src/PrivateAI.API/appsettings.json`, bagian `HrApi` |
+| Batas data (rincian sampai 3 bulan, ringkasan sampai 24 bulan, 40 baris, 20 karyawan), jam dianggap terlambat | `backend/src/PrivateAI.API/appsettings.json`, bagian `Attendance` |
+| Alamat HR API | `backend/src/PrivateAI.API/appsettings.json`, bagian `HrApi` |
 | Password database, key Qdrant | user-secrets (diisi dari `infrastructure/.env` oleh `scripts/set-api-secrets.ps1`). **Tidak masuk git** |
 | Ukuran ingatan model (context) | `infrastructure/.env` (`OLLAMA_CONTEXT_LENGTH`). Nilainya harus sama dengan `Chat:ContextWindowTokens` |
-| Contoh kalimat dan aturan untuk model | Kode: `src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` (Absensi) dan `src/PrivateAI.Application/Employees/EmployeeToolbox.cs` (Karyawan) |
-| Aturan dan contoh pemilih sumber | Kode: `src/PrivateAI.Application/Chat/AnswerSourcePicker.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
-| Batas kemiripan dokumen (untuk jawaban dan pemilih) | `src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
-| Data dummy HR | `mocks/MockHrApi/DummyHrData.cs` |
+| Contoh kalimat dan aturan untuk model | Kode: `backend/src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` (Absensi) dan `backend/src/PrivateAI.Application/Employees/EmployeeToolbox.cs` (Karyawan) |
+| Aturan dan contoh pemilih sumber | Kode: `backend/src/PrivateAI.Application/Chat/AnswerSourcePicker.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
+| Batas kemiripan dokumen (untuk jawaban dan pemilih) | `backend/src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
+| Data dummy HR | `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` |
 
 ---
 

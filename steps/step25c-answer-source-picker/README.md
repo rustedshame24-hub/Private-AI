@@ -58,8 +58,8 @@ Prasyarat:
 Masing-masing di terminal sendiri:
 
 ```powershell
-dotnet run --project mocks/MockHrApi
-dotnet run --project src/PrivateAI.API
+dotnet run --project simulators/HrSimulator/src/HrSimulator
+dotnet run --project backend/src/PrivateAI.API
 cd frontend/private-ai-web; npm run dev
 ```
 
@@ -119,16 +119,16 @@ Yang diharapkan: event `conversation`, lalu `source` dengan `{"source":"attendan
 **Ketepatan pemilih** (±5,5 menit; butuh Ollama dan Docker, karena handbook di-index ke PostgreSQL dan Qdrant sementara):
 
 ```powershell
-./.cache/artifacts/bin/PrivateAI.IntegrationTests/debug/PrivateAI.IntegrationTests.exe `
-  -method "PrivateAI.IntegrationTests.Chat.AnswerSourcePickerQualityTests.The_picker_chooses_the_answer_source_of_each_question" `
+./.cache/artifacts/bin/PrivateAI.QualityTests/debug/PrivateAI.QualityTests.exe `
+  -method "PrivateAI.QualityTests.Chat.AnswerSourcePickerQualityTests.The_picker_chooses_the_answer_source_of_each_question" `
   -explicit only -showLiveOutput
 ```
 
 **Skenario S1–S16 end-to-end** (±3 menit; butuh juga HR API tiruan):
 
 ```powershell
-./.cache/artifacts/bin/PrivateAI.IntegrationTests/debug/PrivateAI.IntegrationTests.exe `
-  -method "PrivateAI.IntegrationTests.Chat.AnswerSourceScenarioQualityTests.*" -explicit only -showLiveOutput
+./.cache/artifacts/bin/PrivateAI.QualityTests/debug/PrivateAI.QualityTests.exe `
+  -method "PrivateAI.QualityTests.Chat.AnswerSourceScenarioQualityTests.*" -explicit only -showLiveOutput
 ```
 
 **Quality test lain dengan pemilih:** set `$env:PRIVATEAI_TEST_ANSWER_SOURCE = "auto"`, sehingga test absensi, karyawan, dan RAG bertanya tanpa menyebut sumber. `$env:PRIVATEAI_TEST_ROUNDS = "1"` memangkas jumlah ronde.

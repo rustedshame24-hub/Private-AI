@@ -26,7 +26,7 @@ Belum ada: login dan izin, pemisahan data, katalog alat, connector generik, appr
 
 | Tahap | Isi | Status |
 |---|---|---|
-| 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, query absensi, source code (Phase 1–4), sinkronisasi Notion, connector generik REST/MCP dengan aplikasi maintenance tiruan | **Sedang berjalan**: Phase 1–3 selesai; query absensi belum; berikutnya persiapan struktur CI/CD, lalu connector generik; lalu Phase 4 (dijeda) dilanjutkan; Notion setelah Phase 4; CI/CD ke VPS di akhir |
+| 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, query absensi, source code (Phase 1–4), sinkronisasi Notion, connector generik REST/MCP dengan aplikasi maintenance tiruan | **Sedang berjalan**: Phase 1–3 selesai; query absensi belum; struktur folder untuk CI/CD selesai; berikutnya connector generik; lalu Phase 4 (dijeda) dilanjutkan; Notion setelah Phase 4; CI/CD ke VPS di akhir |
 | 2. Ringkasan hasil PoC | Dokumen penutup PoC (section 12) | Setelah query absensi, connector generik, Phase 4, dan sinkronisasi Notion |
 | 3. Keputusan dan rancangan produk | Scope, arsitektur, standar kode, threat model (E0) | Belum |
 | 4. Build baru dari awal | Fondasi dengan login, izin, tenant, audit sejak awal; Knowledge Engine (E1–E2) | Belum |
@@ -636,9 +636,9 @@ PoC (Phase 1–4 dan sinkronisasi Notion) hanya untuk menguji dan belajar. Setel
 | Urutan | Tahap | Phase | Isi |
 |---|---|---|---|
 | 1 | PoC | **Query absensi** (perluasan Phase 3) | Rancangan sudah ada (draft); polanya sama dengan data karyawan yang baru selesai |
-| 2 | PoC | **Persiapan struktur untuk CI/CD** | Keputusan 2026-12-24, setelah pemilih sumber selesai. Struktur per komponen (11.14): `backend/`, `frontend/`, `simulators/` (dulu `mocks/`), masing-masing dengan `src/` dan `tests/` sendiri; quality test dipisah ke proyek sendiri; folder `deploy/`; file WIP Phase 4 dirapikan supaya semua test hijau. Kode fitur tidak berubah |
+| 2 | PoC | **Persiapan struktur untuk CI/CD** | Keputusan 2026-12-24, setelah pemilih sumber selesai. Struktur per komponen (11.14): `backend/`, `frontend/`, `simulators/` (dulu `mocks/`), masing-masing dengan `src/` dan `tests/` sendiri; quality test dipisah ke proyek sendiri; folder `deploy/`; file WIP Phase 4 dirapikan supaya semua test hijau. Kode fitur tidak berubah. **Selesai 2026-12-24** (hasil di 11.14) |
 | 3 | PoC | **Connector generik REST dan MCP** + aplikasi maintenance tiruan sebagai sistem vendor | Keputusan 2026-12-23 (11.13). Rancangan dulu, lalu dikerjakan. Didahulukan sebelum Phase 4 dilanjutkan (2026-12-24) |
-| 4 | PoC | **Phase 4** – Source Code Intelligence | Sedang berjalan (dijeda) |
+| 4 | PoC | **Phase 4** – Source Code Intelligence | Sedang berjalan (dijeda). Pekerjaan yang belum selesai (domain `Codebase`, test-nya masih merah) disimpan di `git stash` "Phase 4 WIP" dan dikembalikan saat Phase 4 dilanjutkan (11.14) |
 | 5 | PoC | **Sinkronisasi Notion** | Catatan PoC di akhir Phase 3; workspace pribadi dengan halaman dummy |
 | 6 | PoC | **CI/CD GitHub ke VPS** | Keputusan 2026-12-24: dipasang di akhir PoC. Detail VPS menyusul. PoC belum punya login, jadi VPS tidak dibuka bebas ke internet (VPN, atau proxy dengan TLS, basic auth, dan IP allowlist); hanya data dummy |
 | 7 | PoC | **Penutup PoC** – Ringkasan hasil + review kode PoC | Section 12 |
@@ -1072,6 +1072,20 @@ Private-AI/
 - **Tetap di root:** `Directory.Build.props` dan `Directory.Packages.props` (aturan build dan versi paket berlaku untuk backend dan simulator), serta satu solution supaya CI cukup satu kali build dan test.
 - **Cara pindah:** `git mv`, supaya history file tetap ada. Referensi antar proyek di backend tidak berubah, karena `src/` dan `tests/` pindah bersama. Path lama di solution, README, `steps/`, `docs/`, scripts, dan beberapa test (±48 file) diperbarui. Build dan semua test dijalankan ulang sesudahnya.
 - **Struktur produk** diputuskan terpisah di E0.
+
+**Hasil (selesai 2026-12-24):**
+
+- Semua proyek dipindah dengan `git mv`. Folder `src/` di root dipindah per proyek, karena VS Code dan C# language server memegang folder itu sendiri.
+- `PrivateAI.IntegrationTests` dipecah tiga:
+  - **IntegrationTests** (113 test): PostgreSQL dan Qdrant sementara, tanpa model. Cukup Docker, jadi aman untuk CI.
+  - **QualityTests** (30 test, 18 explicit): semua test yang butuh model sungguhan, yaitu uji kualitas dan test adapter Ollama.
+  - **TestSupport** (library): fixture PostgreSQL dan Qdrant, `ApiTestHost`, pembaca SSE, helper upload, `KeywordEmbedder`. Definisi koleksi xUnit tetap ada di tiap proyek test, karena xUnit hanya mencarinya di assembly test itu sendiri.
+- `MockHrApi` → `HrSimulator` (namespace, proyek, dan test); `DependencyRuleTests` sekarang melarang referensi ke `HrSimulator`.
+- `.editorconfig`: aturan test berlaku untuk `**/tests/**.cs`, dan pengecualian migration untuk `backend/src/**/Migrations/**.cs`.
+- `scripts/coverage-summary.mjs` membaca laporan dari `backend/tests` dan `simulators/*/tests`.
+- `deploy/README.md` menjelaskan isi folder yang akan ditambahkan saat CI/CD.
+- File WIP Phase 4 (9 file) disimpan di `git stash` dengan pesan "Phase 4 WIP". Karena semuanya file baru, kembalikan dengan `git checkout "stash@{N}^3" -- backend/src/PrivateAI.Domain backend/tests/PrivateAI.UnitTests/Domain`, lalu `git stash drop`. Nomor N terlihat di `git stash list`.
+- Hasil test: unit 878, HrSimulator 49, integration 113, dan quality 12 (18 explicit tidak dijalankan), semuanya lulus.
 
 ## 12. Ringkasan Hasil PoC (Penutup Tahap Fondasi)
 

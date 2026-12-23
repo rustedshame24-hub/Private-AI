@@ -58,7 +58,7 @@ llama3.1:8b → "Budi Santoso (K-001) paling sering terlambat, 2 kali …"
 | 4–24 | Ringkasan HR per bulan, departemen, dan status | Hanya hitungan per bulan, departemen, dan status. Pertanyaan lain dijawab "persempit periodenya, paling lama 3 bulan" |
 | lebih dari 24 | — | Ditolak |
 
-Batasnya diatur di `src/PrivateAI.API/appsettings.json`, bagian `Attendance`: `SummaryFromMonths` (4) dan `MaxRangeMonths` (24).
+Batasnya diatur di `backend/src/PrivateAI.API/appsettings.json`, bagian `Attendance`: `SummaryFromMonths` (4) dan `MaxRangeMonths` (24).
 
 ### Salinan harian per bulan
 
@@ -74,7 +74,7 @@ Prasyarat: step 21, 22, dan 25 sudah jalan; Docker (PostgreSQL, Qdrant, Ollama) 
 ### 1. HR API tiruan
 
 ```powershell
-dotnet run --project mocks/MockHrApi
+dotnet run --project simulators/HrSimulator/src/HrSimulator
 ```
 
 Di terminal lain:
@@ -97,7 +97,7 @@ dotnet build --artifacts-path .cache/artifacts
 
 ### 3. Coba di UI
 
-Jalankan API (`dotnet run --project src/PrivateAI.API`) dan UI (`npm run dev` di `frontend/private-ai-web`), pilih sumber jawaban **Absensi**, lalu tanyakan:
+Jalankan API (`dotnet run --project backend/src/PrivateAI.API`) dan UI (`npm run dev` di `frontend/private-ai-web`), pilih sumber jawaban **Absensi**, lalu tanyakan:
 
 | Pertanyaan | Yang diharapkan (data dummy) |
 |---|---|
@@ -117,7 +117,7 @@ Perhatikan log HR API tiruan: pertanyaan kedua tentang Desember **tidak** memang
 Butuh Ollama dan HR API tiruan yang berjalan. Hasilnya dicetak per pertanyaan.
 
 ```powershell
-./.cache/artifacts/bin/PrivateAI.IntegrationTests/debug/PrivateAI.IntegrationTests.exe `
+./.cache/artifacts/bin/PrivateAI.QualityTests/debug/PrivateAI.QualityTests.exe `
   -method "*The_model_looks_up_attendance_with_the_right_arguments_and_answers_from_the_results" `
   -method "*Follow_up_questions_take_who_and_when_from_the_conversation" `
   -explicit only -showLiveOutput
@@ -131,7 +131,7 @@ Untuk model lain, set dulu `$env:PRIVATEAI_TEST_CHAT_MODEL = "qwen3:8b"`.
 
 - Unit test: 864 total. Yang gagal hanya 27 test lama yang memang sudah gagal sebelumnya (26 `CodebaseTests` Phase 4 yang sedang dikerjakan, 1 `ChatModelSettingsTests` karena setelan model lokal).
 - Integration test (tanpa uji kualitas model asli): 133 total, 0 gagal.
-- MockHrApi: 49 lulus. UI: 150 lulus, type check dan lint bersih. Build: 0 warning.
+- HrSimulator: 49 lulus. UI: 150 lulus, type check dan lint bersih. Build: 0 warning.
 - Uji kualitas karyawan (cek regresi mesin bersama): llama3.1:8b 2 dan 22 cek gagal (belum ada baseline llama), qwen3:8b 6 cek gagal (baseline 2, pada pertanyaan lain). Semua kegagalan berasal dari argumen atau jawaban model; hasil kode untuk argumen itu benar.
 
 **Uji kualitas dengan model asli** (llama3.1:8b, 2 ronde per run, maksimal 2 putaran perbaikan):
@@ -154,7 +154,7 @@ Untuk model lain, set dulu `$env:PRIVATEAI_TEST_CHAT_MODEL = "qwen3:8b"`.
 
 | Gejala | Penyebab | Solusi |
 |---|---|---|
-| "The attendance data is not available right now" | HR API tiruan tidak berjalan dan belum ada salinan | Jalankan `dotnet run --project mocks/MockHrApi` |
+| "The attendance data is not available right now" | HR API tiruan tidak berjalan dan belum ada salinan | Jalankan `dotnet run --project simulators/HrSimulator/src/HrSimulator` |
 | Absensi hari ini kosong | Disengaja: hari ini belum selesai | Tanya besok, atau tanya periode sampai kemarin |
 | Jawaban menyebut "Data as of" tanggal lama | HR gagal saat ambil ulang, salinan lama dipakai | Cek HR API; dicoba lagi setelah `Snapshots:RetryAfter` (5 menit) |
 | "ask for at most 24 months" | Periode lebih dari 24 bulan | Persempit periode, atau naikkan `Attendance:MaxRangeMonths` |

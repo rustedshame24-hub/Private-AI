@@ -54,13 +54,13 @@ flowchart LR
 | Ollama | Menjalankan model AI: LLM untuk menjawab (GPU) dan model embedding `bge-m3` (CPU) | 11434 |
 | PostgreSQL 18 | Riwayat chat, teks dan metadata dokumen | 5432 |
 | Qdrant | Vector database untuk mencari potongan dokumen berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
-| API .NET 10 (`src/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
+| API .NET 10 (`backend/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
 | UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …") dan halaman Pengetahuan untuk unggah dokumen | 3000 |
-| HR API tiruan (`mocks/MockHrApi`) | Data absensi fiktif, meniru sistem HR internal | 5090 |
+| HR API tiruan (`simulators/HrSimulator/src/HrSimulator`) | Data absensi fiktif, meniru sistem HR internal | 5090 |
 
 ### Lapisan backend (Clean Architecture)
 
-Ketergantungan hanya boleh mengarah **ke dalam**: Domain tidak tahu apa-apa tentang database atau Ollama. Aturan ini dicek otomatis oleh test di `tests/PrivateAI.UnitTests/Architecture`.
+Ketergantungan hanya boleh mengarah **ke dalam**: Domain tidak tahu apa-apa tentang database atau Ollama. Aturan ini dicek otomatis oleh test di `backend/tests/PrivateAI.UnitTests/Architecture`.
 
 ```mermaid
 flowchart TD
@@ -237,13 +237,13 @@ Buka tiga jendela PowerShell, lalu `cd` ke folder repo di masing-masing.
 ```powershell
 # Hanya kalau tanpa GPU NVIDIA: pakai model kecil sebagai default supaya tidak terlalu lambat
 # $env:Chat__DefaultModel = "llama3.2:3b-instruct-q4_K_M"
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 ```
 
 **Terminal 2 – HR API tiruan** (port 5090), untuk sumber jawaban Absensi dan Karyawan:
 
 ```powershell
-dotnet run --project mocks/MockHrApi
+dotnet run --project simulators/HrSimulator/src/HrSimulator
 ```
 
 **Terminal 3 – UI** (port 3000):
@@ -295,8 +295,8 @@ powershell -ExecutionPolicy Bypass -File scripts\pull-models.ps1
 powershell -ExecutionPolicy Bypass -File scripts\verify-infra.ps1
 dotnet tool restore; dotnet build
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
-dotnet run --project src/PrivateAI.API                  # terminal 1
-dotnet run --project mocks/MockHrApi                    # terminal 2
+dotnet run --project backend/src/PrivateAI.API                  # terminal 1
+dotnet run --project simulators/HrSimulator/src/HrSimulator                    # terminal 2
 $env:npm_config_cache = "$PWD\.cache\npm"; cd frontend\private-ai-web; npm ci; npm run dev   # terminal 3
 ```
 
@@ -324,19 +324,24 @@ Private-AI/
 │   ├── env.template                template .env: versi image, nama model, port
 │   ├── certs/                      sertifikat CA kantor (opsional, tidak di-commit)
 │   └── postgres/init/              script pembuat database + user aplikasi (hak terbatas)
-├── src/                            backend .NET 10
-│   ├── PrivateAI.Domain/           entity + aturan bisnis: Conversation, Message, KnowledgeDocument
-│   ├── PrivateAI.Application/      use case + port: Chat, Conversations, Knowledge, Attendance
-│   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository), adapter HR API
-│   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
-│   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
-│   └── PrivateAI.API/              minimal API: endpoint, SSE, Swagger, CORS/CSRF, worker pemrosesan dokumen
-├── mocks/
-│   └── MockHrApi/                  HR API tiruan dengan data absensi fiktif (port 5090)
-├── tests/
-│   ├── PrivateAI.UnitTests/        unit test per lapisan + aturan arsitektur
-│   ├── PrivateAI.IntegrationTests/ test terhadap PostgreSQL (Testcontainers), Ollama, Qdrant asli
-│   └── MockHrApi.Tests/            test HR API tiruan + contract test adapter HR
+├── backend/                        Private AI (.NET 10)
+│   ├── src/
+│   │   ├── PrivateAI.Domain/           entity + aturan bisnis: Conversation, Message, KnowledgeDocument
+│   │   ├── PrivateAI.Application/      use case + port: Chat, Conversations, Knowledge, Attendance, Employees
+│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository), adapter HR API
+│   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
+│   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
+│   │   └── PrivateAI.API/              minimal API: endpoint, SSE, Swagger, CORS/CSRF, worker pemrosesan dokumen
+│   └── tests/
+│       ├── PrivateAI.UnitTests/        unit test per lapisan + aturan arsitektur
+│       ├── PrivateAI.IntegrationTests/ PostgreSQL dan Qdrant sementara (Testcontainers), tanpa model; aman untuk CI
+│       ├── PrivateAI.QualityTests/     butuh Ollama: adapter Ollama + uji kualitas jawaban (kebanyakan explicit)
+│       └── PrivateAI.TestSupport/      fixture bersama: PostgreSQL, Qdrant, API di memori, pembaca SSE
+├── simulators/                     sistem luar yang ditiru (minimal API .NET), bukan bagian Private AI
+│   └── HrSimulator/
+│       ├── src/HrSimulator/            HR API tiruan dengan data absensi dan karyawan fiktif (port 5090)
+│       └── tests/HrSimulator.Tests/    test HR API tiruan + contract test adapter HR
+├── deploy/                         nanti: Dockerfile, compose produksi, reverse proxy (saat CI/CD)
 ├── frontend/
 │   └── private-ai-web/             UI Next.js
 │       └── src/
@@ -346,9 +351,9 @@ Private-AI/
 │           └── lib/                logika tanpa UI + test-nya (API client, SSE, kutipan, format)
 ├── scripts/                        PowerShell: init-env, pull-models, verify-infra, set-api-secrets,
 │                                   verify-chat, verify-knowledge, export-corporate-ca, coverage-summary
-├── steps/                          panduan belajar step 01–24 (konsep, hands-on, eksperimen, troubleshooting)
+├── steps/                          panduan belajar step 01–25c (konsep, hands-on, eksperimen, troubleshooting)
 ├── docs/
-│   ├── adr/                        ADR 0001–0016: catatan keputusan arsitektur
+│   ├── adr/                        ADR 0001–0020: catatan keputusan arsitektur
 │   ├── cara-kerja-ai.md            cara kerja AI, versi ringkas (mulai dari sini)
 │   ├── cara-kerja-ai-teknis.md     cara kerja AI, detail teknis
 │   ├── infrastructure.md           referensi service, model, dan perintah

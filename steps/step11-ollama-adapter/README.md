@@ -62,7 +62,7 @@ Perhatikan: kata "Jakarta" datang sebagai **"Jak" + "arta"**. Model berpikir dal
 
 ### Konfigurasi dan *fail fast*
 
-Di `src/PrivateAI.API/appsettings.json`:
+Di `backend/src/PrivateAI.API/appsettings.json`:
 
 ```json
 "Ollama": {
@@ -113,17 +113,17 @@ Integration test terhadap Llama asli: jawaban datang dalam **59 potongan**, **60
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.Application/Chat/IChatModel.cs` | Interface (port) model chat |
-| `src/PrivateAI.Application/Chat/ChatRequest.cs`, `ChatTurn.cs` | Apa yang dikirim ke model |
-| `src/PrivateAI.Application/Chat/ChatStreamUpdate.cs` | `ChatTextDelta` (potongan teks) dan `ChatCompleted` (selesai + statistik) |
-| `src/PrivateAI.Application/Chat/ChatModelException.cs` | Jenis-jenis masalah model |
-| `src/PrivateAI.AI/Ollama/OllamaChatModel.cs` | Adapter Ollama |
-| `src/PrivateAI.AI/Ollama/OllamaContracts.cs` | Bentuk JSON Ollama |
-| `src/PrivateAI.AI/Ollama/OllamaOptions.cs` | Setting + validasi |
-| `src/PrivateAI.AI/Ollama/OllamaHealthCheck.cs` | Cek Ollama untuk `/health` |
-| `src/PrivateAI.AI/AiServiceCollectionExtensions.cs` | Pendaftaran ke dependency injection |
-| `tests/PrivateAI.UnitTests/AI/*`, `Application/*` | Unit test + Ollama palsu |
-| `tests/PrivateAI.IntegrationTests/Ollama/*` | Integration test ke Ollama asli |
+| `backend/src/PrivateAI.Application/Chat/IChatModel.cs` | Interface (port) model chat |
+| `backend/src/PrivateAI.Application/Chat/ChatRequest.cs`, `ChatTurn.cs` | Apa yang dikirim ke model |
+| `backend/src/PrivateAI.Application/Chat/ChatStreamUpdate.cs` | `ChatTextDelta` (potongan teks) dan `ChatCompleted` (selesai + statistik) |
+| `backend/src/PrivateAI.Application/Chat/ChatModelException.cs` | Jenis-jenis masalah model |
+| `backend/src/PrivateAI.AI/Ollama/OllamaChatModel.cs` | Adapter Ollama |
+| `backend/src/PrivateAI.AI/Ollama/OllamaContracts.cs` | Bentuk JSON Ollama |
+| `backend/src/PrivateAI.AI/Ollama/OllamaOptions.cs` | Setting + validasi |
+| `backend/src/PrivateAI.AI/Ollama/OllamaHealthCheck.cs` | Cek Ollama untuk `/health` |
+| `backend/src/PrivateAI.AI/AiServiceCollectionExtensions.cs` | Pendaftaran ke dependency injection |
+| `backend/tests/PrivateAI.UnitTests/AI/*`, `Application/*` | Unit test + Ollama palsu |
+| `backend/tests/PrivateAI.QualityTests/Ollama/*` | Integration test ke Ollama asli (di proyek QualityTests, karena butuh model sungguhan) |
 
 ## Hands-on
 
@@ -141,14 +141,14 @@ Cari kata yang terpotong menjadi beberapa token, dan baris terakhir yang berisi 
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet test --project tests/PrivateAI.UnitTests --filter-namespace PrivateAI.UnitTests.AI
+dotnet test --project backend/tests/PrivateAI.UnitTests --filter-namespace PrivateAI.UnitTests.AI
 ```
 
 ### 3. Integration test (Ollama asli), lihat jawabannya
 
 ```powershell
 dotnet build
-.\tests\PrivateAI.IntegrationTests\bin\Debug\net10.0\PrivateAI.IntegrationTests.exe -showliveoutput
+.\backend\tests\PrivateAI.QualityTests\bin\Debug\net10.0\PrivateAI.QualityTests.exe -showliveoutput
 ```
 
 Kamu akan melihat jawaban Llama, jumlah potongan, dan kecepatannya (token/detik).
@@ -156,7 +156,7 @@ Kamu akan melihat jawaban Llama, jumlah potongan, dan kecepatannya (token/detik)
 ### 4. Health check
 
 ```powershell
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 # terminal kedua:
 curl.exe http://localhost:5080/health     # Healthy
 ```
@@ -165,7 +165,7 @@ curl.exe http://localhost:5080/health     # Healthy
 
 ### Eksperimen 1: 3B vs 8B lewat adapter
 
-Di `tests/PrivateAI.IntegrationTests/Ollama/OllamaChatModelIntegrationTests.cs`, ubah `FastModel` menjadi `"llama3.1:8b-instruct-q4_K_M"`, lalu jalankan hands-on 3 lagi. Bandingkan token/detik-nya (perkiraan: ±70 vs ±17). Kembalikan setelah selesai.
+Di `backend/tests/PrivateAI.QualityTests/Ollama/OllamaChatModelIntegrationTests.cs`, ubah `FastModel` menjadi `"llama3.1:8b-instruct-q4_K_M"`, lalu jalankan hands-on 3 lagi. Bandingkan token/detik-nya (perkiraan: ±70 vs ±17). Kembalikan setelah selesai.
 
 ### Eksperimen 2: matikan Ollama
 
@@ -182,7 +182,7 @@ Nyalakan lagi dengan `docker compose start ollama`.
 ### Eksperimen 3: konfigurasi salah → API menolak start
 
 ```powershell
-dotnet run --project src/PrivateAI.API -- --Ollama:RequestTimeout=00:00:01
+dotnet run --project backend/src/PrivateAI.API -- --Ollama:RequestTimeout=00:00:01
 ```
 
 API berhenti dengan `OptionsValidationException ... RequestTimeout must be between 00:00:05 and 00:30:00`. Ini contoh *fail fast*.
@@ -190,7 +190,7 @@ API berhenti dengan `OptionsValidationException ... RequestTimeout must be betwe
 ### Eksperimen 4: arahkan ke "Ollama" yang salah
 
 ```powershell
-dotnet run --project src/PrivateAI.API -- --Ollama:BaseUrl=http://127.0.0.1:11999/
+dotnet run --project backend/src/PrivateAI.API -- --Ollama:BaseUrl=http://127.0.0.1:11999/
 # terminal kedua:
 curl.exe -i http://localhost:5080/health   # 503 Unhealthy
 ```

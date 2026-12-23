@@ -370,7 +370,7 @@ Penyimpangan dari rancangan:
   - `QueryEngineTests`: 14 test baru.
   - Unit test: 941 total, 914 lulus. Yang gagal hanya 27 test yang memang sudah gagal sebelumnya: 26 `CodebaseTests` (Phase 4) dan 1 `ChatModelSettingsTests` (setelan lokal).
   - Integration test: 133 total, 0 gagal.
-  - MockHrApi: 52 lulus.
+  - HrSimulator: 52 lulus.
   - Build bersih: 0 warning.
 
 Penyimpangan dari rancangan:
@@ -406,7 +406,7 @@ Penyimpangan dari rancangan:
   - `ChatWithAttendanceTests`, test API (`FixedAttendanceFeed` menggantikan `FixedAttendanceSource`), test kontrak adapter, dan `AttendanceAnswerQualityTests` (nama alat dan harapan) disesuaikan.
   - Unit test: 855 total. Yang gagal hanya 27 test yang memang sudah gagal sebelumnya.
   - Integration test: 133 total, 0 gagal.
-  - MockHrApi: 49 lulus.
+  - HrSimulator: 49 lulus.
   - UI: 150 lulus, type check dan lint bersih.
   - Build bersih: 0 warning.
 - **UI** (`format.ts`): label `data_absensi` ("Absensi harian …, status tidak hadir") dan `jumlah_absensi` ("Persen hadir per dept, 1–31 Des 2026: 84 hari"). Label lama tetap dikenali.
@@ -468,6 +468,6 @@ Pilihan lanjutan, belum dikerjakan karena batas 2 putaran sudah tercapai:
 2. Perbaikan kecil di kode: "berdasarkan X" dibaca seperti "per X" di semua filter (pembaca generik), lalu kata "berdasarkan status" dibuang dari aturan instruksi karena tersalin ke argumen.
 3. Diterima apa adanya untuk PoC.
 
-Test otomatis di akhir batch 4: build bersih 0 warning; unit test 864 setelah perbaikan kecil (27 gagal = 26 `CodebaseTests` WIP Phase 4 + 1 `ChatModelSettingsTests` karena setelan model lokal, keduanya sudah gagal sebelumnya); integration test 133, 0 gagal (14 tes eksplisit model asli tidak ikut); MockHrApi 49 lulus. UI tidak berubah sejak batch 3 (150 lulus).
+Test otomatis di akhir batch 4: build bersih 0 warning; unit test 864 setelah perbaikan kecil (27 gagal = 26 `CodebaseTests` WIP Phase 4 + 1 `ChatModelSettingsTests` karena setelan model lokal, keduanya sudah gagal sebelumnya); integration test 133, 0 gagal (14 tes eksplisit model asli tidak ikut); HrSimulator 49 lulus. UI tidak berubah sejak batch 3 (150 lulus).
 
 Dokumen yang diperbarui: [ADR-0019](../adr/0019-attendance-monthly-cache-and-query-engine.md) (baru), catatan di ADR-0012, ADR-0015, dan ADR-0018, `cara-kerja-ai.md`, `cara-kerja-ai-teknis.md`, README, rencana project, step baru [25b](../../steps/step25b-attendance-query-engine/README.md), dan catatan "digantikan sebagian" di step 22 dan 25.

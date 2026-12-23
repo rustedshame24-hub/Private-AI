@@ -139,20 +139,20 @@ Coverage juga menemukan **kode mati**: cabang 415 buatan sendiri tidak pernah ja
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.API/Endpoints/KnowledgeEndpoints.cs` | Empat endpoint, membaca form sendiri |
-| `src/PrivateAI.API/AllowedOriginFilter.cs` | Perlindungan CSRF untuk upload |
-| `src/PrivateAI.API/Knowledge/DocumentProcessingChannel.cs` | Antrean di memori (`IDocumentProcessingScheduler`) |
-| `src/PrivateAI.API/Knowledge/DocumentProcessingWorker.cs` | Background worker |
-| `src/PrivateAI.API/Knowledge/KnowledgeServiceCollectionExtensions.cs` | `AddKnowledgeUseCases` |
-| `src/PrivateAI.API/Contracts/KnowledgeContracts.cs` | Bentuk JSON (`kind`: pdf/text/markdown/word, `status`: processing/ready/failed) |
-| `src/PrivateAI.API/ApiExceptionHandler.cs` | + embedding, Qdrant, `BadHttpRequestException` |
-| `src/PrivateAI.API/Program.cs`, `appsettings.json`, `PrivateAI.API.http` | Wiring, setelan, contoh request |
-| `src/PrivateAI.RAG/RagServiceCollectionExtensions.cs` | + `AddDocumentTextProcessing`, `AddQdrant` (health check) |
-| `src/PrivateAI.RAG/Qdrant/QdrantHealthCheck.cs`, `QdrantErrors.cs` | Health check; pesan error gRPC dipakai bersama dengan adapter |
-| `src/PrivateAI.Infrastructure/Persistence/KnowledgeDocumentRepository.cs` | + `ListProcessingIdsAsync` |
-| `tests/PrivateAI.IntegrationTests/Api/KnowledgeApiTests.cs`, `KeywordEmbedder.cs` | 24 test API end-to-end, embedder palsu berbasis kata kunci |
-| `tests/PrivateAI.IntegrationTests/Knowledge/QdrantHealthCheckTests.cs` | 3 test health check |
-| `tests/PrivateAI.UnitTests/Api/*`, `RAG/RagRegistrationTests.cs` | Worker, kontrak JSON, registrasi DI |
+| `backend/src/PrivateAI.API/Endpoints/KnowledgeEndpoints.cs` | Empat endpoint, membaca form sendiri |
+| `backend/src/PrivateAI.API/AllowedOriginFilter.cs` | Perlindungan CSRF untuk upload |
+| `backend/src/PrivateAI.API/Knowledge/DocumentProcessingChannel.cs` | Antrean di memori (`IDocumentProcessingScheduler`) |
+| `backend/src/PrivateAI.API/Knowledge/DocumentProcessingWorker.cs` | Background worker |
+| `backend/src/PrivateAI.API/Knowledge/KnowledgeServiceCollectionExtensions.cs` | `AddKnowledgeUseCases` |
+| `backend/src/PrivateAI.API/Contracts/KnowledgeContracts.cs` | Bentuk JSON (`kind`: pdf/text/markdown/word, `status`: processing/ready/failed) |
+| `backend/src/PrivateAI.API/ApiExceptionHandler.cs` | + embedding, Qdrant, `BadHttpRequestException` |
+| `backend/src/PrivateAI.API/Program.cs`, `appsettings.json`, `PrivateAI.API.http` | Wiring, setelan, contoh request |
+| `backend/src/PrivateAI.RAG/RagServiceCollectionExtensions.cs` | + `AddDocumentTextProcessing`, `AddQdrant` (health check) |
+| `backend/src/PrivateAI.RAG/Qdrant/QdrantHealthCheck.cs`, `QdrantErrors.cs` | Health check; pesan error gRPC dipakai bersama dengan adapter |
+| `backend/src/PrivateAI.Infrastructure/Persistence/KnowledgeDocumentRepository.cs` | + `ListProcessingIdsAsync` |
+| `backend/tests/PrivateAI.IntegrationTests/Api/KnowledgeApiTests.cs`, `backend/tests/PrivateAI.TestSupport/KeywordEmbedder.cs` | 24 test API end-to-end, embedder palsu berbasis kata kunci |
+| `backend/tests/PrivateAI.IntegrationTests/Knowledge/QdrantHealthCheckTests.cs` | 3 test health check |
+| `backend/tests/PrivateAI.UnitTests/Api/*`, `RAG/RagRegistrationTests.cs` | Worker, kontrak JSON, registrasi DI |
 
 ## Hands-on
 
@@ -163,7 +163,7 @@ Coverage juga menemukan **kode mati**: cabang 415 buatan sendiri tidak pernah ja
 ```powershell
 cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 ```
 
 Di terminal lain: `curl http://localhost:5080/health` harus menjawab `Healthy`.
@@ -179,7 +179,7 @@ curl.exe http://localhost:5080/api/knowledge/documents
 
 Lihat log API: `Document ... is ready: N chunks in X ms`. Berapa lama per chunk di laptop Anda?
 
-Cara lain: buka `http://localhost:5080/swagger`, atau file `src/PrivateAI.API/PrivateAI.API.http` di VS Code (ekstensi REST Client).
+Cara lain: buka `http://localhost:5080/swagger`, atau file `backend/src/PrivateAI.API/PrivateAI.API.http` di VS Code (ekstensi REST Client).
 
 ### 3. Cari
 
@@ -217,8 +217,8 @@ Upload dokumen yang agak panjang (puluhan halaman), lalu tekan **Ctrl+C** sebelu
 ```powershell
 cd D:\Development\Private-AI
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
-dotnet test --project tests/PrivateAI.IntegrationTests --filter-class "*KnowledgeApiTests"
-dotnet run --project src/PrivateAI.API
+dotnet test --project backend/tests/PrivateAI.IntegrationTests --filter-class "*KnowledgeApiTests"
+dotnet run --project backend/src/PrivateAI.API
 ```
 
 ## Eksperimen
@@ -228,13 +228,13 @@ dotnet run --project src/PrivateAI.API
 ### Eksperimen 1: tanpa filter Origin
 
 1. Di `KnowledgeEndpoints.cs`, hapus baris `.AddEndpointFilter<AllowedOriginFilter>()`.
-2. Jalankan `dotnet test --project tests/PrivateAI.IntegrationTests --filter-method "*Upload_from_another_website*"`. Test gagal: upload penyerang diterima (202).
+2. Jalankan `dotnet test --project backend/tests/PrivateAI.IntegrationTests --filter-method "*Upload_from_another_website*"`. Test gagal: upload penyerang diterima (202).
 3. **Pertanyaan:** kenapa test CORS tetap lulus walaupun upload penyerang diterima?
 
 ### Eksperimen 2: worker tanpa pengaman
 
 1. Di `DocumentProcessingWorker.cs`, ubah `catch (Exception exception)` (yang terakhir) menjadi `catch (Exception exception) when (exception is ArithmeticException)`.
-2. Jalankan `dotnet test --project tests/PrivateAI.UnitTests --filter-class "*DocumentProcessingWorkerTests"`. Test `A_crash_on_one_document_does_not_stop_the_worker` gagal setelah 10 detik.
+2. Jalankan `dotnet test --project backend/tests/PrivateAI.UnitTests --filter-class "*DocumentProcessingWorkerTests"`. Test `A_crash_on_one_document_does_not_stop_the_worker` gagal setelah 10 detik.
 3. **Pelajaran:** exception yang lolos dari `BackgroundService` menghentikan worker. Setelah itu semua upload berikutnya macet di "processing" selamanya, padahal API terlihat sehat.
 
 ### Eksperimen 3: bug 500 yang lama

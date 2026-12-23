@@ -108,7 +108,7 @@ Sekarang pencarian dokumen berjalan di `SendChatMessageHandler.StartAsync`, **se
 
 Model **tidak memanggil API apa pun** untuk memilih sumber. Model tidak bisa mengakses HR, database, atau dokumen. Ia hanya membaca teks yang disusun backend, lalu mencocokkan arti pertanyaan dengan deskripsi tiap sumber. Data HR baru diambil **setelah** sumber dipilih, dan itu pun dijalankan backend, bukan model.
 
-"Backend" di sini adalah API .NET kita (`src/PrivateAI.API` dan lapisan di bawahnya). Kotak di diagram diberi nama kelas yang mengerjakannya; yang bertanda **(baru)** belum ada.
+"Backend" di sini adalah API .NET kita (`backend/src/PrivateAI.API` dan lapisan di bawahnya). Kotak di diagram diberi nama kelas yang mengerjakannya; yang bertanda **(baru)** belum ada.
 
 ```mermaid
 flowchart TD
@@ -421,10 +421,10 @@ Cek gagal lain di tabel adalah mutu jawaban yang sudah ada sebelum pemilih: nama
 Menjalankan:
 
 ```bash
-dotnet run --project mocks/MockHrApi   # terminal lain
+dotnet run --project simulators/HrSimulator/src/HrSimulator   # terminal lain
 PRIVATEAI_TEST_ANSWER_SOURCE=auto PRIVATEAI_TEST_ROUNDS=1 \
-  ./.cache/artifacts/bin/PrivateAI.IntegrationTests/debug/PrivateAI.IntegrationTests.exe -explicit only -showLiveOutput \
-  -method "PrivateAI.IntegrationTests.Chat.AnswerSourceScenarioQualityTests.*"
+  ./.cache/artifacts/bin/PrivateAI.QualityTests/debug/PrivateAI.QualityTests.exe -explicit only -showLiveOutput \
+  -method "PrivateAI.QualityTests.Chat.AnswerSourceScenarioQualityTests.*"
 ```
 
 `-class` dan `-method` di xUnit v3 digabung dengan AND, jadi untuk beberapa test cukup pakai beberapa `-method`.

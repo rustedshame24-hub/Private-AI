@@ -195,16 +195,16 @@ Kecepatan biasanya 18–19 token/detik. Sekali terlihat 3,8–5 token/detik tepa
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.Application/Chat/ChatTools.cs` | `ChatTool`, `ChatToolCall`, `ChatToolResult`, `IChatToolbox` (`Instructions` + `AnswerInstructions`), `ToolUse` |
-| `src/PrivateAI.Application/Chat/PendingReply.cs` | Dua putaran: alat → jalankan → jawab dari data |
-| `src/PrivateAI.Application/Attendance/*` | `AttendanceToolbox` (alat + instruksi), `AttendanceArguments` (bersihkan argumen), `AttendanceReport` (kalimat + ringkasan), `IAttendanceSource`, `AttendanceOptions` |
-| `src/PrivateAI.Infrastructure/HrApi/*` | `HrApiAttendanceSource` (HttpClient), bentuk JSON HR, `HrApiOptions` |
-| `src/PrivateAI.AI/Ollama/*` | Kirim `tools`, baca `tool_calls` (semua argumen jadi teks) |
-| `src/PrivateAI.Domain/Conversations/MessageToolCall.cs` | Panggilan alat yang tersimpan di jawaban |
-| `src/PrivateAI.Infrastructure/Persistence/Migrations/*AddMessageToolCalls*` | Kolom `tool_calls` jsonb |
-| `src/PrivateAI.API/*` | `useAttendance`, event `toolCall`, `toolCalls`, Swagger, `.http`, setelan |
-| `tests/…/AttendanceAnswerQualityTests.cs` | Uji kualitas model asli (explicit) |
-| `tests/MockHrApi.Tests/HrAdapterContractTests.cs` | Adapter Private AI terhadap HR API tiruan |
+| `backend/src/PrivateAI.Application/Chat/ChatTools.cs` | `ChatTool`, `ChatToolCall`, `ChatToolResult`, `IChatToolbox` (`Instructions` + `AnswerInstructions`), `ToolUse` |
+| `backend/src/PrivateAI.Application/Chat/PendingReply.cs` | Dua putaran: alat → jalankan → jawab dari data |
+| `backend/src/PrivateAI.Application/Attendance/*` | `AttendanceToolbox` (alat + instruksi), `AttendanceArguments` (bersihkan argumen), `AttendanceReport` (kalimat + ringkasan), `IAttendanceSource`, `AttendanceOptions` |
+| `backend/src/PrivateAI.Infrastructure/HrApi/*` | `HrApiAttendanceSource` (HttpClient), bentuk JSON HR, `HrApiOptions` |
+| `backend/src/PrivateAI.AI/Ollama/*` | Kirim `tools`, baca `tool_calls` (semua argumen jadi teks) |
+| `backend/src/PrivateAI.Domain/Conversations/MessageToolCall.cs` | Panggilan alat yang tersimpan di jawaban |
+| `backend/src/PrivateAI.Infrastructure/Persistence/Migrations/*AddMessageToolCalls*` | Kolom `tool_calls` jsonb |
+| `backend/src/PrivateAI.API/*` | `useAttendance`, event `toolCall`, `toolCalls`, Swagger, `.http`, setelan |
+| `backend/tests/PrivateAI.QualityTests/Attendance/AttendanceAnswerQualityTests.cs` | Uji kualitas model asli (explicit) |
+| `simulators/HrSimulator/tests/HrSimulator.Tests/HrAdapterContractTests.cs` | Adapter Private AI terhadap HR API tiruan |
 | `docs/adr/0012-attendance-via-tool-calling.md` | Keputusan dan pengukurannya |
 
 ## Hands-on
@@ -218,16 +218,16 @@ Docker (Ollama, PostgreSQL, Qdrant) harus menyala. Lalu buka dua terminal:
 ```powershell
 # Terminal 1: HR API tiruan (biarkan terbuka, setiap panggilan tercatat di sini)
 cd D:\Development\Private-AI
-dotnet run --project mocks/MockHrApi
+dotnet run --project simulators/HrSimulator/src/HrSimulator
 
 # Terminal 2: Private AI API
 cd D:\Development\Private-AI
-dotnet run --project src/PrivateAI.API
+dotnet run --project backend/src/PrivateAI.API
 ```
 
 ### 2. Tanya absensi
 
-Cara paling mudah: buka `src/PrivateAI.API/PrivateAI.API.http` di VS Code (REST Client), lalu klik **Send Request** di atas "Chat with attendance data".
+Cara paling mudah: buka `backend/src/PrivateAI.API/PrivateAI.API.http` di VS Code (REST Client), lalu klik **Send Request** di atas "Chat with attendance data".
 
 Atau lewat PowerShell (terminal 3). Pakai file JSON supaya tanda kutip aman:
 
@@ -262,8 +262,8 @@ Pesan asisten punya `toolCalls`, sedangkan isi data HR-nya tidak ikut tersimpan.
 Dengan HR API tiruan tetap menyala:
 
 ```powershell
-dotnet build tests/PrivateAI.IntegrationTests
-tests/PrivateAI.IntegrationTests/bin/Debug/net10.0/PrivateAI.IntegrationTests.exe -class "PrivateAI.IntegrationTests.Attendance.AttendanceAnswerQualityTests" -explicit only -showLiveOutput
+dotnet build backend/tests/PrivateAI.QualityTests
+backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe -class "PrivateAI.QualityTests.Attendance.AttendanceAnswerQualityTests" -explicit only -showLiveOutput
 ```
 
 Laporannya menampilkan setiap pertanyaan, alat dan argumen yang dipilih model, jawaban, dan daftar pemeriksaan yang gagal.
@@ -272,9 +272,9 @@ Laporannya menampilkan setiap pertanyaan, alat dan argumen yang dipilih model, j
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet test --project tests/PrivateAI.UnitTests -- --filter-class "*Attendance*"
-dotnet test --project tests/MockHrApi.Tests
-dotnet test --project tests/PrivateAI.IntegrationTests -- --filter-class "*ChatWithAttendanceApiTests"
+dotnet test --project backend/tests/PrivateAI.UnitTests -- --filter-class "*Attendance*"
+dotnet test --project simulators/HrSimulator/tests/HrSimulator.Tests
+dotnet test --project backend/tests/PrivateAI.IntegrationTests -- --filter-class "*ChatWithAttendanceApiTests"
 ```
 
 ## Eksperimen
@@ -289,7 +289,7 @@ dotnet test --project tests/PrivateAI.IntegrationTests -- --filter-class "*ChatW
 
 ### Eksperimen 2: batas terlambat
 
-1. Di `src/PrivateAI.API/appsettings.json`, ubah `Attendance:LateAfter` menjadi `"07:50"` lalu restart API.
+1. Di `backend/src/PrivateAI.API/appsettings.json`, ubah `Attendance:LateAfter` menjadi `"07:50"` lalu restart API.
 2. Tanyakan "siapa yang terlambat tanggal 2 Desember 2026?". Sekarang lebih banyak nama muncul, padahal datanya sama. Yang menentukan "terlambat" adalah kode, bukan model.
 
 ### Eksperimen 3: tanpa toggle
@@ -333,7 +333,7 @@ Cari di mana definisi alat ditempel (`$.Tools`) dan bagaimana pesan `tool` ditam
 
 | Masalah | Penyebab dan solusi |
 |---|---|
-| `toolCall` dengan `succeeded: false`, jawaban "data tidak tersedia" | HR API tiruan tidak jalan, atau `HrApi:BaseUrl` salah. Jalankan `dotnet run --project mocks/MockHrApi` |
+| `toolCall` dengan `succeeded: false`, jawaban "data tidak tersedia" | HR API tiruan tidak jalan, atau `HrApi:BaseUrl` salah. Jalankan `dotnet run --project simulators/HrSimulator/src/HrSimulator` |
 | 400 `useAttendance` | `useKnowledge` dan `useAttendance` dinyalakan bersamaan. Pilih salah satu |
 | `recordCount: 0` padahal yakin ada | Data tiruan hanya ada untuk 1–18 Desember 2026 (hari kerja), NIK `K-001` sampai `K-006`. Periksa juga argumen di event `toolCall`: tanggal apa yang dipilih model? |
 | Tidak ada `toolCall`, model menjawab sendiri | Toggle tidak terkirim (`useAttendance: true`), atau pertanyaannya tidak jelas soal absensi. Sebut NIK, nama, atau departemen dan tanggalnya |

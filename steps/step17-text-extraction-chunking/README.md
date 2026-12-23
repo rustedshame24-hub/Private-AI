@@ -142,20 +142,20 @@ Baris yang belum teruji: satu pengaman `?? throw` untuk paket Word tanpa isi dok
 
 | File | Isi |
 |---|---|
-| `src/PrivateAI.RAG/PrivateAI.RAG.csproj` | Project baru: PdfPig, OpenXml, shared framework (logging) |
-| `src/PrivateAI.RAG/Extraction/DocumentTextExtractor.cs` | Implementasi port: pilih pembaca, ubah penolakan menjadi hasil + log |
-| `src/PrivateAI.RAG/Extraction/PdfTextReader.cs` | PDF per halaman |
-| `src/PrivateAI.RAG/Extraction/WordTextReader.cs` | DOCX streaming + cek zip bomb |
-| `src/PrivateAI.RAG/Extraction/PlainTextReader.cs` | TXT/MD: UTF-8 ketat, UTF-16 ber-BOM, tolak biner |
-| `src/PrivateAI.RAG/Extraction/ExtractionLimits.cs` | Batas keras (20 juta karakter, 200 MB setelah dibuka) |
-| `src/PrivateAI.RAG/Extraction/IFormatTextReader.cs`, `UnreadableFileException.cs` | Kontrak pembaca dan "file tidak bisa dibaca" |
-| `src/PrivateAI.RAG/Chunking/TextChunker.cs` | Implementasi port: per bagian → pecah → kemas |
-| `src/PrivateAI.RAG/Chunking/PieceSplitter.cs` | Paragraf, judul, blok kode, kalimat, potong paksa |
-| `src/PrivateAI.RAG/Chunking/ChunkPacker.cs` | Pengemasan, overlap, konteks judul |
-| `src/PrivateAI.RAG/Chunking/TextChunkerOptions.cs` | Setting chunking |
+| `backend/src/PrivateAI.RAG/PrivateAI.RAG.csproj` | Project baru: PdfPig, OpenXml, shared framework (logging) |
+| `backend/src/PrivateAI.RAG/Extraction/DocumentTextExtractor.cs` | Implementasi port: pilih pembaca, ubah penolakan menjadi hasil + log |
+| `backend/src/PrivateAI.RAG/Extraction/PdfTextReader.cs` | PDF per halaman |
+| `backend/src/PrivateAI.RAG/Extraction/WordTextReader.cs` | DOCX streaming + cek zip bomb |
+| `backend/src/PrivateAI.RAG/Extraction/PlainTextReader.cs` | TXT/MD: UTF-8 ketat, UTF-16 ber-BOM, tolak biner |
+| `backend/src/PrivateAI.RAG/Extraction/ExtractionLimits.cs` | Batas keras (20 juta karakter, 200 MB setelah dibuka) |
+| `backend/src/PrivateAI.RAG/Extraction/IFormatTextReader.cs`, `UnreadableFileException.cs` | Kontrak pembaca dan "file tidak bisa dibaca" |
+| `backend/src/PrivateAI.RAG/Chunking/TextChunker.cs` | Implementasi port: per bagian → pecah → kemas |
+| `backend/src/PrivateAI.RAG/Chunking/PieceSplitter.cs` | Paragraf, judul, blok kode, kalimat, potong paksa |
+| `backend/src/PrivateAI.RAG/Chunking/ChunkPacker.cs` | Pengemasan, overlap, konteks judul |
+| `backend/src/PrivateAI.RAG/Chunking/TextChunkerOptions.cs` | Setting chunking |
 | `scripts/pdf-text.cs` | Alat cek PDF (lihat Hands-on 3) |
-| `tests/PrivateAI.UnitTests/RAG/*Tests.cs` | 54 test |
-| `tests/PrivateAI.UnitTests/RAG/TestFiles.cs` | Pembuat PDF, DOCX, PDF berpassword, dan ZIP palsu untuk test |
+| `backend/tests/PrivateAI.UnitTests/RAG/*Tests.cs` | 54 test |
+| `backend/tests/PrivateAI.UnitTests/RAG/TestFiles.cs` | Pembuat PDF, DOCX, PDF berpassword, dan ZIP palsu untuk test |
 | `Directory.Packages.props`, `PrivateAI.sln`, `DependencyRuleTests.cs` | Versi paket, daftar project, aturan arsitektur |
 
 ## Hands-on
@@ -164,14 +164,14 @@ Baris yang belum teruji: satu pengaman `?? throw` untuk paket Word tanpa isi dok
 
 ```powershell
 cd D:\Development\Private-AI
-dotnet test --project tests/PrivateAI.UnitTests                                         # 217
-dotnet test --project tests/PrivateAI.UnitTests --filter-namespace PrivateAI.UnitTests.RAG   # 54
-dotnet test --project tests/PrivateAI.UnitTests --filter-class "*TextChunkerTests"      # 23
+dotnet test --project backend/tests/PrivateAI.UnitTests                                         # 217
+dotnet test --project backend/tests/PrivateAI.UnitTests --filter-namespace PrivateAI.UnitTests.RAG   # 54
+dotnet test --project backend/tests/PrivateAI.UnitTests --filter-class "*TextChunkerTests"      # 23
 ```
 
 ### 2. Baca test chunker sebagai spesifikasi
 
-Buka `tests/PrivateAI.UnitTests/RAG/TextChunkerTests.cs`. Perhatikan dua test "jaminan":
+Buka `backend/tests/PrivateAI.UnitTests/RAG/TextChunkerTests.cs`. Perhatikan dua test "jaminan":
 
 - `No_chunk_is_longer_than_the_maximum`
 - `Without_overlap_every_word_appears_exactly_once_and_in_order`
@@ -203,7 +203,7 @@ Di Word: sisipkan sebuah **gambar** berisi teks (misalnya screenshot), lalu **Sa
 
 ## Eksperimen
 
-> ⚠️ Kalau perubahan step 17 sudah di-commit, kembalikan eksperimen dengan `git checkout -- <file>`. Kalau belum, pakai **Ctrl+Z**. Lalu pastikan `dotnet test --project tests/PrivateAI.UnitTests` kembali 217/217.
+> ⚠️ Kalau perubahan step 17 sudah di-commit, kembalikan eksperimen dengan `git checkout -- <file>`. Kalau belum, pakai **Ctrl+Z**. Lalu pastikan `dotnet test --project backend/tests/PrivateAI.UnitTests` kembali 217/217.
 
 ### Eksperimen 1: hilangkan nomor halaman dari chunk
 
