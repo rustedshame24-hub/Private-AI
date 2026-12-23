@@ -10,7 +10,7 @@
 - Tanya isi dokumen (RAG) dengan sumber bernomor (Phase 3).
 - *Tool calling* read-only ke HR API tiruan: absensi, karyawan, grafik (Phase 3).
 - Query absensi lewat cache harian dan mesin query yang sama dengan data karyawan (perluasan Phase 3; rancangannya masih draft, belum dikerjakan).
-- Connector generik untuk REST API dan MCP, dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (belum dikerjakan, berikutnya sebelum Phase 4 dilanjutkan; section 11.13).
+- Connector MCP generik, dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (rancangan disetujui 2026-12-24, belum dikerjakan; berikutnya sebelum Phase 4 dilanjutkan; section 11.13). Connector REST generik dikerjakan di E3.
 - Pemahaman source code (Phase 4, sedang berjalan; dijeda).
 - Sinkronisasi knowledge dari Notion secara batch (setelah Phase 4, belum dikerjakan; rancangannya di catatan akhir Phase 3).
 
@@ -26,7 +26,7 @@ Belum ada: login dan izin, pemisahan data, katalog alat, connector generik, appr
 
 | Tahap | Isi | Status |
 |---|---|---|
-| 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, query absensi, source code (Phase 1–4), sinkronisasi Notion, connector generik REST/MCP dengan aplikasi maintenance tiruan | **Sedang berjalan**: Phase 1–3 selesai; query absensi belum; struktur folder untuk CI/CD selesai; berikutnya connector generik; lalu Phase 4 (dijeda) dilanjutkan; Notion setelah Phase 4; CI/CD ke VPS di akhir |
+| 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, query absensi, source code (Phase 1–4), sinkronisasi Notion, connector MCP generik dengan aplikasi maintenance tiruan | **Sedang berjalan**: Phase 1–3 selesai; query absensi belum; struktur folder untuk CI/CD selesai; berikutnya connector generik; lalu Phase 4 (dijeda) dilanjutkan; Notion setelah Phase 4; CI/CD ke VPS di akhir |
 | 2. Ringkasan hasil PoC | Dokumen penutup PoC (section 12) | Setelah query absensi, connector generik, Phase 4, dan sinkronisasi Notion |
 | 3. Keputusan dan rancangan produk | Scope, arsitektur, standar kode, threat model (E0) | Belum |
 | 4. Build baru dari awal | Fondasi dengan login, izin, tenant, audit sejak awal; Knowledge Engine (E1–E2) | Belum |
@@ -48,7 +48,7 @@ Tahap 1–2 adalah PoC. Tahap 3–8 adalah produk yang dibangun ulang; urutan de
 - Data terstruktur dijawab lewat alat terdaftar; angka dihitung kode, bukan model.
 - Repository kode bisa dipahami sebagai sumber pengetahuan (Phase 4).
 - Knowledge dari Notion masuk otomatis lewat sinkronisasi batch, bukan hanya unggah manual. Ini bukti pertama sumber knowledge yang ditarik dari sistem lain.
-- Sistem bisnis baru bisa ditambahkan lewat konfigurasi connector generik (REST atau MCP), tanpa mengubah kode backend. Dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (11.13).
+- Sistem bisnis baru yang menyediakan server MCP bisa ditambahkan lewat konfigurasi connector generik, tanpa mengubah kode backend. Dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (11.13). Hal yang sama untuk REST dibuktikan di E3.
 - Mengukur apa yang bisa dan tidak bisa dilakukan model lokal di hardware terbatas, sebagai bahan ringkasan hasil.
 - Menghasilkan pelajaran, keputusan, dan skenario uji (dengan jawaban yang diharapkan) untuk membangun produk dari awal.
 
@@ -637,7 +637,7 @@ PoC (Phase 1–4 dan sinkronisasi Notion) hanya untuk menguji dan belajar. Setel
 |---|---|---|---|
 | 1 | PoC | **Query absensi** (perluasan Phase 3) | Rancangan sudah ada (draft); polanya sama dengan data karyawan yang baru selesai |
 | 2 | PoC | **Persiapan struktur untuk CI/CD** | Keputusan 2026-12-24, setelah pemilih sumber selesai. Struktur per komponen (11.14): `backend/`, `frontend/`, `simulators/` (dulu `mocks/`), masing-masing dengan `src/` dan `tests/` sendiri; quality test dipisah ke proyek sendiri; folder `deploy/`; file WIP Phase 4 dirapikan supaya semua test hijau. Kode fitur tidak berubah. **Selesai 2026-12-24** (hasil di 11.14) |
-| 3 | PoC | **Connector generik REST dan MCP** + aplikasi maintenance tiruan sebagai sistem vendor | Keputusan 2026-12-23 (11.13). Rancangan dulu, lalu dikerjakan. Didahulukan sebelum Phase 4 dilanjutkan (2026-12-24) |
+| 3 | PoC | **Connector MCP generik** + aplikasi maintenance tiruan sebagai sistem vendor | Keputusan 2026-12-23 (11.13), cakupan dipersempit 2026-12-24: hanya MCP, REST generik di E3. Rancangan disetujui 2026-12-24: [docs/plans/2026-12-24-mcp-connector-design.md](docs/plans/2026-12-24-mcp-connector-design.md). Didahulukan sebelum Phase 4 dilanjutkan |
 | 4 | PoC | **Phase 4** – Source Code Intelligence | Sedang berjalan (dijeda). Pekerjaan yang belum selesai (domain `Codebase`, test-nya masih merah) disimpan di `git stash` "Phase 4 WIP" dan dikembalikan saat Phase 4 dilanjutkan (11.14) |
 | 5 | PoC | **Sinkronisasi Notion** | Catatan PoC di akhir Phase 3; workspace pribadi dengan halaman dummy |
 | 6 | PoC | **CI/CD GitHub ke VPS** | Keputusan 2026-12-24: dipasang di akhir PoC. Detail VPS menyusul. PoC belum punya login, jadi VPS tidak dibuka bebas ke internet (VPN, atau proxy dengan TLS, basic auth, dan IP allowlist); hanya data dummy |
@@ -693,7 +693,7 @@ PoC (Phase 1–4 dan sinkronisasi Notion) hanya untuk menguji dan belajar. Setel
   6. Model menjelaskan hasilnya, dengan sumber dan waktu data.
 - **Connector REST/JSON generik:** endpoint, metode, header, query, skema request dan response; adapter autentikasi (API key, OAuth 2.0 client credentials; lainnya hanya saat dibutuhkan); paginasi, timeout, retry, rate limit, circuit breaker, cancellation; mapping ke DTO internal; log eksekusi tanpa kredensial atau payload sensitif. Konfigurasi connector, autentikasi, definisi operasi, eksekusi, dan otorisasi dipisah.
 - **Connector MCP generik** (keputusan 2026-12-23, 11.13), untuk sistem yang menyediakan server MCP. Backend menjadi MCP client lewat Streamable HTTP. Yang dipakai hanya fitur *tools*, dengan allowlist alat. Definisi alat dikunci dengan hash; alat yang berubah dinonaktifkan sampai direview. Izin, validasi, dan audit tetap lewat katalog alat yang sama dengan connector REST.
-- **Bukti:** HR API tiruan (absensi, karyawan) menjadi connector pertama, dan jawabannya untuk skenario uji PoC minimal sama baiknya. Lalu aplikasi maintenance tiruan dari PoC (11.13) disambung lewat REST dan MCP **tanpa kode baru**, hanya konfigurasi.
+- **Bukti:** HR API tiruan (absensi, karyawan) menjadi connector pertama, dan jawabannya untuk skenario uji PoC minimal sama baiknya. Lalu aplikasi maintenance tiruan dari PoC (11.13) disambung lewat MCP dan lewat pintu REST-nya (di PoC pintu itu hanya untuk memeriksa data) **tanpa kode baru**, hanya konfigurasi.
 - Mulai dari REST/JSON dan MCP. Protokol enterprise lain (SOAP, SAP RFC/BAPI, OPC UA) nanti; masing-masing ditulis sekali sebagai jenis connector baru, lalu dipakai lewat konfigurasi.
 - Batasan PoC yang harus dijawab di fase ini (sumber dipilih manual, satu putaran alat, dokumen dan API belum bisa digabung) dicatat di 11.12.
 
@@ -880,7 +880,7 @@ Batas keamanan:
 - Build baru di repository baru, atau di folder baru dalam repository ini. Repository PoC disimpan sebagai arsip dan referensi.
 - Apakah API CMMS/ERP sungguhan tersedia untuk pilot, atau mulai dengan tiruan.
 - Memori percakapan (11.11): posisi modulnya terhadap E3–E4, dan apakah memori otomatis ikut dibuat atau cukup pencarian percakapan lama dan memori eksplisit.
-- ~~API tiruan kedua (11.12): diuji di PoC sebelum ditutup, atau baru di E3.~~ **Diputuskan 2026-12-23:** di PoC, sebagai aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor, disambung lewat connector generik REST dan MCP (11.13). Pemilih sumber otomatis sudah diputuskan 2026-12-23: dikerjakan di PoC setelah query absensi, dengan satu ronde pemilih sumber sebelum alat ditawarkan (11.12).
+- ~~API tiruan kedua (11.12): diuji di PoC sebelum ditutup, atau baru di E3.~~ **Diputuskan 2026-12-23:** di PoC, sebagai aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor, disambung lewat connector generik (11.13; sejak 2026-12-24 hanya lewat MCP di PoC). Pemilih sumber otomatis sudah diputuskan 2026-12-23: dikerjakan di PoC setelah query absensi, dengan satu ronde pemilih sumber sebelum alat ditawarkan (11.12).
 - **Hardware target dan model produksi** (ditambahkan 2026-12-23): workstation RTX 4070 Ti SUPER 16 GB dengan qwen3:14b (atau 8B), atau server 24–32 GB VRAM dengan qwen3:32b seperti di `appsettings.Production.json` sekarang. Diputuskan dari scorecard (11.7) dan uji beban (10.5), bukan dari jumlah parameter.
 - **Vision dan audio** (foto mesin, diagram, instruksi suara): masuk scope pilot maintenance atau tidak. Keduanya butuh model dan komponen tambahan, jadi masuk rumus VRAM.
 
@@ -939,7 +939,7 @@ Batas keamanan:
 | 1 | Sumber jawaban dipilih manual | Dropdown Biasa/Dokumen/Absensi/Karyawan, selalu satu per pertanyaan | Pemilih sumber otomatis (di bawah) |
 | 2 | Hanya satu putaran alat | Hasil API A tidak bisa menjadi masukan API B (mis. cari aset di CMMS, lalu stok suku cadangnya di ERP) | Belum ada; diputuskan di ADR orkestrasi (11.9 nomor 9) |
 | 3 | Dokumen dan API tidak bisa digabung dalam satu jawaban | Butuh dua pertanyaan | Sama dengan nomor 2 |
-| 4 | Menambah API berarti menulis kode | Adapter, toolbox, prompt, dan katalog field dibuat per sistem | Connector generik REST dan MCP, dicoba dulu di PoC (11.13), versi lengkapnya di E3 bersama katalog alat |
+| 4 | Menambah API berarti menulis kode | Adapter, toolbox, prompt, dan katalog field dibuat per sistem | Connector generik: MCP dicoba dulu di PoC (11.13); REST dan versi lengkapnya di E3 bersama katalog alat |
 | 5 | API tiruan terlalu bersih | Tanpa login, paginasi, dan retry; hanya GET | E3. Sinkronisasi Notion di PoC menjadi API sungguhan pertama (token, paginasi, batas laju). Aplikasi maintenance tiruan (11.13) memakai token |
 | 6 | Identitas pengguna tidak diteruskan ke API | Semua orang melihat semua data HR | E1 |
 | 7 | Semua pengukuran memakai model 8B | qwen3:14b dan qwen3:32b belum diukur, padahal ketepatan memilih alat bergantung pada ukuran model | Diukur di hardware calon (section 10.5), dinilai dengan scorecard (11.7) |
@@ -984,13 +984,15 @@ Fine-tuning tidak dipakai untuk pengetahuan perusahaan: data yang masuk ke bobot
 2. Pemilih sumber otomatis, diukur dengan dataset di atas. **Disetujui 2026-12-23** (cara A, lihat di atas); dikerjakan setelah query absensi.
 3. Opsional: satu skenario berantai (hasil API A dipakai untuk API B).
 
-### 11.13 Connector generik REST dan MCP, dibuktikan dengan aplikasi maintenance tiruan
+### 11.13 Connector generik (MCP di PoC, REST di E3), dibuktikan dengan aplikasi maintenance tiruan
 
 > Ditambahkan 2026-12-23. **Keputusan pemilik project:** integrasi memakai connector generik untuk REST API dan MCP, supaya sistem baru cukup ditambah lewat konfigurasi, tanpa mengubah kode backend. Di PoC dibuktikan dulu dengan aplikasi maintenance tiruan; versi lengkapnya dibangun ulang di E3. Rinciannya ditulis di dokumen rancangan lebih dulu, seperti query absensi dan pemilih sumber.
+>
+> **Diubah 2026-12-24 (keputusan pemilik project):** di PoC backend menyambung **hanya lewat connector MCP**. Intinya mensimulasikan vendor yang memberi server MCP. Aplikasi maintenance tiruan juga punya endpoint REST baca, tetapi hanya untuk memeriksa data dengan tangan; backend tidak memanggilnya. Connector REST generik dan pemindahan HR ke connector dikerjakan di E3. Alat vendor dipakai apa adanya; hitungan dan pengelompokan dikerjakan sistem vendor; grafik dibuat backend dari hasil terstruktur. Rancangan yang disetujui: [docs/plans/2026-12-24-mcp-connector-design.md](docs/plans/2026-12-24-mcp-connector-design.md). Butir di bawah yang menyebut REST dibaca sebagai rencana E3.
 
 **Tujuan**
 
-- Membuktikan sistem bisnis baru bisa ditambahkan lewat konfigurasi saja, baik lewat REST maupun MCP.
+- Membuktikan sistem bisnis baru bisa ditambahkan lewat konfigurasi saja. Di PoC lewat MCP; lewat REST di E3.
 - Menjawab usulan uji 11.12 nomor 1: API tiruan kedua yang bentuknya berbeda dari HR.
 - Mengukur apakah model 8B tetap memilih alat dan argumen dengan benar dari deskripsi alat buatan vendor, ditambah instruksi dan contoh dari konfigurasi kita.
 
@@ -998,8 +1000,8 @@ Fine-tuning tidak dipakai untuk pengetahuan perusahaan: data yang masuk ke bobot
 
 - Minimal API .NET terpisah, `simulators/MaintenanceSimulator` (struktur di 11.14), dengan proses dan port sendiri, data fiktif di memori. Seperti simulator HR, Private AI tidak boleh mereferensikan kodenya (dijaga `DependencyRuleTests`).
 - Walau kita yang membuat, Private AI hanya mengenalnya lewat protokol dan dokumentasi "vendor": daftar alat, autentikasi, dan batasan. Deskripsi alatnya ditulis umum seperti buatan vendor, tanpa contoh khusus untuk model kita.
-- Dua pintu ke data yang sama: REST API dan server MCP (Streamable HTTP). Keduanya butuh token.
-- Data secukupnya dari entitas 11.2 nomor 8: aset/mesin, lini produksi, work order, breakdown dan downtime, suku cadang dan stok.
+- Dua pintu ke data yang sama: server MCP (Streamable HTTP, bertoken), yang dipanggil backend, dan endpoint REST baca tanpa token untuk memeriksa data dengan tangan (hanya di localhost). Di PoC backend tidak memanggil pintu REST.
+- Data secukupnya dari entitas 11.2 nomor 8: mesin (dengan lini produksinya), work order (termasuk breakdown dan downtime), suku cadang dan stok, serta jadwal perawatan.
 - Read-only. Contoh pertanyaan dari 11.6: work order mana yang masih terbuka, breakdown serupa apa saja di satu aset, berapa downtime per mesin bulan ini, suku cadang mana yang tersedia.
 - HR tetap memakai adapter yang sekarang. Memindahkannya ke connector generik dikerjakan di E3.
 
@@ -1007,8 +1009,8 @@ Fine-tuning tidak dipakai untuk pengetahuan perusahaan: data yang masuk ke bobot
 
 | Jenis | Yang dikonfigurasi | Cara kerja |
 |---|---|---|
-| REST | Base URL, token, timeout; operasi (endpoint dan parameter, yang menjadi definisi alat); katalog field dari response JSON | Backend memanggil endpoint. Hasilnya dihitung `QueryEngine` dengan katalog field dari konfigurasi, jadi angka tidak dihitung model |
-| MCP | Alamat server, token, timeout; alat yang diaktifkan (allowlist) | Backend mengambil definisi alat (`tools/list`) lalu memanggilnya (`tools/call`) |
+| REST (E3) | Base URL, token, timeout; operasi (endpoint dan parameter, yang menjadi definisi alat); katalog field dari response JSON | Backend memanggil endpoint. Hasilnya dihitung `QueryEngine` dengan katalog field dari konfigurasi, jadi angka tidak dihitung model |
+| MCP (PoC) | Alamat server, token, timeout; alat yang diaktifkan (allowlist) dengan hash-nya; pemetaan grafik | Backend mengambil definisi alat (`tools/list`) lalu memanggilnya (`tools/call`) |
 
 Untuk keduanya juga dikonfigurasi: label dan deskripsi sumber untuk pemilih sumber, instruksi dan contoh per alat, dan cara hasil ditulis untuk putaran jawaban.
 
@@ -1030,9 +1032,9 @@ Untuk keduanya juga dikonfigurasi: label dan deskripsi sumber untuk pemilih sumb
 
 **Kriteria selesai di PoC**
 
-- Aplikasi maintenance tersambung lewat MCP dan lewat REST **tanpa kode C# khusus maintenance** di Private AI: hanya konfigurasi dan pertanyaan uji.
+- Aplikasi maintenance tersambung lewat MCP **tanpa kode C# khusus maintenance** di Private AI: hanya konfigurasi dan pertanyaan uji.
 - Uji kontrak terhadap simulator (`MaintenanceSimulator.Tests`, seperti test simulator HR), termasuk token salah, timeout, dan hasil kosong.
-- Pertanyaan uji maintenance dengan jawaban yang diharapkan lulus, lewat REST dan lewat MCP, lalu kualitas keduanya dibandingkan.
+- Pertanyaan uji maintenance dengan jawaban yang diharapkan lulus lewat MCP. Perbandingan kualitas REST dan MCP dikerjakan di E3.
 - Ketepatan pemilih sumber diukur ulang dengan 5 sumber (patokan ≥95% dari rancangan pemilih sumber).
 - Catatan untuk ringkasan PoC: apa saja yang ternyata masih butuh kode, dan apakah deskripsi alat "vendor" cukup untuk model 8B.
 
@@ -1056,7 +1058,7 @@ Private-AI/
 ├── frontend/private-ai-web/          Next.js
 ├── simulators/                       sistem luar yang ditiru, minimal API .NET (dulu mocks/)
 │   ├── HrSimulator/                  src/HrSimulator, tests/HrSimulator.Tests (dulu MockHrApi)
-│   └── MaintenanceSimulator/         src/MaintenanceSimulator (REST + MCP), tests/MaintenanceSimulator.Tests (11.13)
+│   └── MaintenanceSimulator/         src/MaintenanceSimulator (MCP + REST baca), tests/MaintenanceSimulator.Tests (11.13)
 ├── deploy/                           Dockerfile per aplikasi, docker-compose.prod.yml, Caddyfile
 ├── infrastructure/                   compose untuk dev: Postgres, Qdrant, Ollama
 ├── scripts/  docs/  steps/
