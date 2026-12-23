@@ -445,6 +445,8 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         if (answer.Source == ChatSource)
         {
             Check(failures, question, answer.Calls.Count == 0, "called a tool from Chat");
+            Check(failures, question, PieWord().IsMatch(answer.Content) && BarWord().IsMatch(answer.Content), "does not mention the pie and bar charts");
+            Check(failures, question, !OtherChartWord().IsMatch(answer.Content), "offers a chart the application cannot draw");
             return;
         }
 
@@ -789,6 +791,9 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 
     [GeneratedRegex(@"\b(bar|batang)\b", RegexOptions.IgnoreCase)]
     private static partial Regex BarWord();
+
+    [GeneratedRegex(@"\b(line\s*chart|grafik garis|diagram garis|histogram|timeline|scatter)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex OtherChartWord();
 
     [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*%")]
     private static partial Regex Percent();

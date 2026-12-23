@@ -38,7 +38,7 @@ public sealed class ChatWithAttendanceTests
         await CollectAsync(await StartAsync(model, "Halo", useAttendance: false));
 
         Assert.Null(model.LastRequest!.Tools);
-        Assert.Equal(SystemPrompt, model.LastRequest.Messages[0].Content);
+        Assert.StartsWith(SystemPrompt, model.LastRequest.Messages[0].Content, StringComparison.Ordinal);
         Assert.Null(SavedReply().ToolCalls);
     }
 

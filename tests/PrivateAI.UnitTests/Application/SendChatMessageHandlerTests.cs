@@ -66,12 +66,15 @@ public sealed class SendChatMessageHandlerTests
 
         ChatTurn[] expected =
         [
-            new(ChatRole.System, SystemPrompt),
             new(ChatRole.User, "Nama saya Budi."),
             new(ChatRole.Assistant, "Halo Budi!"),
             new(ChatRole.User, "Siapa nama saya?"),
         ];
-        Assert.Equal(expected, model.LastRequest!.Messages);
+        var messages = model.LastRequest!.Messages;
+        Assert.Equal(ChatRole.System, messages[0].Role);
+        // Plain chat also gets what else can be asked (ChatWithAnswerSourcePickerTests).
+        Assert.StartsWith(SystemPrompt, messages[0].Content, StringComparison.Ordinal);
+        Assert.Equal(expected, messages.Skip(1));
         Assert.Equal(DefaultModel, model.LastRequest.Model);
     }
 

@@ -57,7 +57,8 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         new("S11", AnswerSource.Documents, "berapa hari cuti tahunan?", AnswerSource.Attendance),
         new("S12", AnswerSource.Employees, "siapa yang paling lama bekerja?", AnswerSource.Attendance),
         new("S13", AnswerSource.Attendance, "ada pilihan chart apa aja?", AnswerSource.Attendance),
-        new("S14", AnswerSource.Chat, "ada pilihan chart apa aja?"),
+        // Plain chat knows what else can be asked and that charts are pie or bar (ChatCapabilities).
+        new("S14", AnswerSource.Chat, "ada pilihan chart apa aja?", Says: ["absensi/attendance/kehadiran", "karyawan/employee/pegawai", "pie", "bar"], NeverSays: ["line chart", "histogram", "grafik garis", "diagram garis"]),
         new("S15", AnswerSource.Employees, "data karyawan K-002 dan absensinya"),
         new("S16", AnswerSource.Documents, "Suhu barrel harus turun sampai berapa sebelum mold diganti?"),
     ];
@@ -129,6 +130,7 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
             case AnswerSource.Chat:
                 Check(failures, name, reply.ToolCalls == 0 && reply.Passages == 0, "used data in a Chat reply");
                 Check(failures, name, !string.IsNullOrWhiteSpace(reply.Content), "gave no answer");
+                CheckWords(failures, name, reply.Content, scenario);
                 break;
             case AnswerSource.Documents:
                 Check(failures, name, reply.Passages > 0, "found no passage in the handbook");
@@ -166,6 +168,19 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         return reply;
     }
 
+    private static void CheckWords(List<string> failures, string name, string content, Scenario scenario)
+    {
+        foreach (var word in scenario.Says ?? [])
+        {
+            Check(failures, name, word.Split('/').Any(either => content.Contains(either, StringComparison.OrdinalIgnoreCase)), $"does not say {word}");
+        }
+
+        foreach (var word in scenario.NeverSays ?? [])
+        {
+            Check(failures, name, !content.Contains(word, StringComparison.OrdinalIgnoreCase), $"says {word}");
+        }
+    }
+
     private static void Check(List<string> failures, string scenario, bool passed, string problem)
     {
         if (!passed)
@@ -176,7 +191,10 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
 
     /// <param name="Expected">The answer source the picker should choose.</param>
     /// <param name="Before">The answer source of the question asked first in the same conversation, if any.</param>
-    private sealed record Scenario(string Id, AnswerSource Expected, string Message, AnswerSource? Before = null);
+    /// <param name="Says">Words a plain chat reply must contain; "a/b" accepts either.</param>
+    /// <param name="NeverSays">Words a plain chat reply must not contain.</param>
+    private sealed record Scenario(
+        string Id, AnswerSource Expected, string Message, AnswerSource? Before = null, string[]? Says = null, string[]? NeverSays = null);
 
     private sealed record Reply(
         Guid ConversationId, string? Source, string Content, int ToolCalls, int SucceededToolCalls, int Passages, string? Error);

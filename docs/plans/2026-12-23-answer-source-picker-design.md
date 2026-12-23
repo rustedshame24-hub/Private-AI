@@ -390,11 +390,16 @@ Hasil pemilih: **218/222 (98%)**, semua kriteria terpenuhi, rata-rata 632 ms.
    - Bantuan `AttendanceToolbox` punya kalimat serupa untuk Karyawan.
    - Ketiganya kini berbunyi "is asked in a separate message", tanpa contoh, supaya model tidak menyalin NIK contoh.
    - S1–S16 diulang dengan 0 cek gagal. Jawaban S15 kini: "Untuk absensinya, … harus diminta dalam pesan yang terpisah."
-3. **S14 ("ada pilihan chart apa aja?" tanpa konteks)** dijawab `biasa` dengan jenis chart karangan (Line Chart, Histogram). Keputusan 7 ("`biasa` menjawab dengan daftar sumber") belum dibangun, karena instruksi chat biasa belum tahu sumber yang ada.
+3. **S14 ("ada pilihan chart apa aja?" tanpa konteks; sudah diperbaiki).** Pertanyaan ini dijawab `biasa` dengan jenis chart karangan (Line Chart, Histogram), karena instruksi chat biasa belum tahu sumber yang ada.
+   - Keputusan 7 kini dibangun: `ChatCapabilities` menambahkan ke instruksi chat biasa daftar singkat sumber lain (dokumen hanya kalau ada yang siap, absensi, karyawan) dan "pie atau bar saja".
+   - Daftar itu hanya disebut kalau pengguna menanyakan kemampuan atau jenis chart.
+   - Hasil S14 sesudahnya: "Kita hanya memiliki dua jenis chart yang tersedia: pie chart dan bar chart … data attendance dan karyawan."
+   - S1, S2 dan S10 tetap dijawab biasa, tanpa memamerkan daftar.
 4. **S13 setelah absensi:** sumbernya benar, tetapi mutu ronde jawabannya naik-turun.
    - Di satu putaran, model memanggil `jumlah_absensi` tanpa tanggal, bukan `bantuan_absensi`.
    - Di putaran berikutnya, alat bantuan dipanggil, tetapi jawabannya diawali data absensi K-002 tanggal 19 Desember yang dikarang ("Jam Masuk 08:00:00, Hadir"), padahal alat bantuan tidak mengembalikan data.
-   - Ini sejenis dengan kegagalan di test absensi sebelumnya, bukan akibat pemilih.
+   - Di putaran ketiga, jawabannya diawali tabel absensi 1–5 Desember yang seluruhnya dikarang, termasuk karyawan "Joko" yang tidak ada.
+   - Ini bukan akibat pemilih. Ini kelemahan ronde jawaban absensi setelah alat bantuan: model mengisi data dari percakapan sebelumnya. **Perlu diperbaiki tersendiri**, misalnya instruksi jawaban setelah bantuan: "the help text has no attendance data; do not show any".
 
 Cek gagal lain di tabel adalah mutu jawaban yang sudah ada sebelum pemilih: nama terlewat, grafik tak diminta, bulan tertukar pada pertanyaan lanjutan.
 

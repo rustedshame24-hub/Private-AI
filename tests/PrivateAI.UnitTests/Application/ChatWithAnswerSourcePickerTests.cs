@@ -55,8 +55,48 @@ public sealed class ChatWithAnswerSourcePickerTests
         var updates = await CollectAsync(await StartAsync(model, "halo", source: "auto"));
 
         Assert.Equal(new ReplySourceChosen(AnswerSource.Chat, AnswerSourceChosenBy.Picker), updates[0]);
-        Assert.Equal(SystemPrompt, model.Requests[1].Messages[0].Content);
+        Assert.StartsWith(SystemPrompt, model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
         Assert.Equal(AnswerSource.Chat, SavedReply().AnswerSource);
+    }
+
+    // --- Plain chat ---
+
+    [Fact]
+    public async Task A_plain_chat_reply_is_told_what_else_can_be_asked_and_that_charts_are_pie_or_bar()
+    {
+        // Measured end to end: "ada pilihan chart apa aja?" as a first message is plain chat (decision 7 of the
+        // design), and llama3.1:8b offered line charts and histograms the application cannot draw.
+        var model = ScriptedChatModel.Rounds(Picked("biasa"), Reply("Absensi dan karyawan, sebagai pie atau bar."));
+
+        await CollectAsync(await StartAsync(model, "ada pilihan chart apa aja?"));
+
+        var prompt = model.Requests[1].Messages[0].Content;
+        Assert.StartsWith(SystemPrompt, prompt, StringComparison.Ordinal);
+        Assert.Contains("- Attendance (absensi):", prompt, StringComparison.Ordinal);
+        Assert.Contains("- Employees (karyawan):", prompt, StringComparison.Ordinal);
+        Assert.Contains("a pie chart or a bar chart; there are no other kinds of chart", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("- Company documents", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task With_a_ready_document_plain_chat_also_names_the_documents()
+    {
+        _documents.Seed(TestDocuments.Ready("kebijakan-cuti.pdf"));
+        var model = ScriptedChatModel.Rounds(Picked("biasa"), Reply("Dokumen, absensi dan karyawan."));
+
+        await CollectAsync(await StartAsync(model, "kamu bisa bantu apa saja?"));
+
+        Assert.Contains("- Company documents", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Replies_from_a_data_source_are_not_given_the_list_of_what_else_can_be_asked()
+    {
+        var model = ScriptedChatModel.Rounds(Picked("karyawan"), Reply("Ada 12 karyawan di Gudang."));
+
+        await CollectAsync(await StartAsync(model, "berapa karyawan di Gudang?"));
+
+        Assert.DoesNotContain("- Attendance (absensi):", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
     }
 
     [Fact]

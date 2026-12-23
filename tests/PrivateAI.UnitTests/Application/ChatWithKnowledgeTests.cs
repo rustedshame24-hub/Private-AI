@@ -34,7 +34,7 @@ public sealed class ChatWithKnowledgeTests
         var updates = await CollectAsync(await StartAsync(model, "Halo", useKnowledge: false));
 
         Assert.Empty(_embedder.Queries);
-        Assert.Equal(SystemPrompt, model.LastRequest!.Messages[0].Content);
+        Assert.StartsWith(SystemPrompt, model.LastRequest!.Messages[0].Content, StringComparison.Ordinal);
         Assert.Empty(updates.OfType<ReplySourcesFound>());
         Assert.Null(SavedReply().Sources);
     }

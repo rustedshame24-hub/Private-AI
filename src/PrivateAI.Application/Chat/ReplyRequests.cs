@@ -17,7 +17,7 @@ public sealed class MessageTooLongForDocumentsException()
 
 /// <summary>
 /// Builds the model's first request for an answer source: the documents are searched and their passages put in the
-/// system prompt, a source with tools gets its toolbox, plain chat gets the system prompt alone. Each gets the history
+/// system prompt, a source with tools gets its toolbox, plain chat gets the system prompt and what else can be asked. Each gets the history
 /// that fits next to it.
 /// </summary>
 internal sealed class ReplyRequests(
@@ -44,7 +44,7 @@ internal sealed class ReplyRequests(
         var tools = ToolboxFor(source) is { } toolbox
             ? new ToolUse(toolbox, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
             : null;
-        var systemPrompt = knowledge?.SystemPrompt ?? tools?.ChoosingPrompt ?? options.SystemPrompt;
+        var systemPrompt = knowledge?.SystemPrompt ?? tools?.ChoosingPrompt ?? await PlainChatPromptAsync(cancellationToken);
         var historyBudget = options.HistoryTokenBudget - (tools?.Toolbox.ReservedTokens ?? 0);
         var request = new ChatRequest(
             model,
@@ -55,6 +55,10 @@ internal sealed class ReplyRequests(
             options.Temperature);
         return new PreparedReply(request, knowledge?.Sources, tools);
     }
+
+    /// <summary>The configured system prompt and what else can be asked (<see cref="ChatCapabilities"/>).</summary>
+    private async Task<string> PlainChatPromptAsync(CancellationToken cancellationToken) =>
+        $"{options.SystemPrompt}\n\n{ChatCapabilities.Describe(await DocumentsReadyAsync(cancellationToken))}";
 
     /// <summary>Searches the documents for the message and builds the system prompt with what was found.</summary>
     private async Task<KnowledgePrompt> KnowledgePromptAsync(string message, CancellationToken cancellationToken)
