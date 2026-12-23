@@ -2719,4 +2719,7 @@ Kalau alias `extern` bermasalah dengan `WebApplicationFactory`, jalan keluarnya:
 | 4. Hasil | Sesuai: `CallToolResult.Content`, `IsError`, `StructuredContent` |
 | 5. Skema di client | Sesuai: `McpClientTool.ProtocolTool` berisi `InputSchema` dan `OutputSchema` |
 | 6. Client di backend | `HttpClientTransport` ada di `ModelContextProtocol.Core`, jadi backend cukup memakai paket itu (bagian dari paket yang disetujui, tanpa hosting dan DI tambahan). Diputuskan di Task 19 |
-| 7, 8 | Diperiksa di Task 6 |
+| 7. Record `internal` | Bisa: hasil terstruktur dan skemanya terbentuk dari `Rows<T>` yang `internal` |
+| 8. Nama parameter | Nama parameter C# dipakai apa adanya (`group_by`). CA1707 tidak muncul karena kelasnya `internal`, jadi `#pragma` tidak perlu |
+
+**Task 6, menyimpang dari kode di rencana:** alat tidak lagi membungkus kesalahan dengan `McpException`. SDK mencatat `McpException` sebagai `fail` lengkap dengan stack trace, padahal nilai yang ditolak adalah kesalahan pemanggil yang memang diharapkan. Sekarang alat langsung melempar `MaintenanceQueryException`, dan satu filter (`RefusedToolCalls`, didaftarkan lewat `WithRequestFilters(… AddCallToolFilter …)`) mengubahnya menjadi `CallToolResult` dengan `IsError` dan mencatat satu baris `warn`. Hasil yang diterima client tetap sama.

@@ -15,6 +15,10 @@ if (string.IsNullOrWhiteSpace(token) || token.Length < MinimumTokenLength)
 }
 
 builder.Services.AddProblemDetails();
+builder.Services.AddMcpServer()
+    .WithHttpTransport(options => options.Stateless = true) // every call stands alone: no session to keep
+    .WithTools<MaintenanceTools>()
+    .WithRequestFilters(filters => filters.AddCallToolFilter(RefusedToolCalls.Filter));
 builder.Logging.AddSimpleConsole(options =>
 {
     options.SingleLine = true;
@@ -22,6 +26,23 @@ builder.Logging.AddSimpleConsole(options =>
 });
 
 var app = builder.Build();
+
+// The MCP door needs the token; the REST endpoints do not (they show fictional data on localhost).
+app.UseWhen(
+    context => context.Request.Path.StartsWithSegments("/mcp", StringComparison.OrdinalIgnoreCase),
+    mcp => mcp.Use(async (context, next) =>
+    {
+        if (!BearerToken.Matches(context.Request.Headers.Authorization, token))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.Headers.WWWAuthenticate = "Bearer";
+            return;
+        }
+
+        await next(context);
+    }));
+
+app.MapMcp("/mcp");
 
 // Read-only REST endpoints over the same data as the MCP tools, without a token, so the data can be looked at in a
 // browser. Private AI does not call these.
