@@ -125,4 +125,77 @@ public sealed class MaintenanceQueriesTests
     {
         Assert.Equal(["SP-004", "SP-010", "SP-011"], MaintenanceQueries.ListSpareParts("M-07", null).Select(part => part.Code));
     }
+
+    [Fact]
+    public void Work_orders_are_counted_per_status_and_the_counts_add_up_to_the_list()
+    {
+        var summary = MaintenanceQueries.WorkOrderSummary("status", null, null, null, null);
+
+        Assert.Equal(
+            [new CountRow("done", 34), new CountRow("in_progress", 3), new CountRow("open", 3), new CountRow("waiting_parts", 2)],
+            summary);
+        Assert.Equal(MaintenanceData.WorkOrders.Count, summary.Sum(row => row.Count));
+    }
+
+    [Theory]
+    [InlineData("type")]
+    [InlineData("priority")]
+    [InlineData("asset")]
+    [InlineData("line")]
+    [InlineData("technician")]
+    [InlineData("month")]
+    public void Every_grouping_counts_each_work_order_once(string groupBy)
+    {
+        var december = MaintenanceQueries.WorkOrderSummary(groupBy, "2026-12-01", "2026-12-31", null, null);
+
+        Assert.Equal(
+            MaintenanceQueries.ListWorkOrders(null, null, null, null, "2026-12-01", "2026-12-31").Count,
+            december.Sum(row => row.Count));
+    }
+
+    [Fact]
+    public void Work_orders_are_counted_only_for_the_type_and_status_asked_for()
+    {
+        var openBreakdowns = MaintenanceQueries.WorkOrderSummary("asset", null, null, "breakdown", "open");
+
+        Assert.Equal(
+            MaintenanceQueries.ListWorkOrders(null, "breakdown", "open", null, null, null).Count,
+            openBreakdowns.Sum(row => row.Count));
+    }
+
+    [Fact]
+    public void Downtime_is_added_up_per_machine_for_the_breakdowns_of_a_period()
+    {
+        var december = MaintenanceQueries.DowntimeSummary("asset", "2026-12-01", "2026-12-31");
+
+        Assert.Equal(
+            [new DowntimeRow("M-02", 1, 42, 42), new DowntimeRow("M-05", 1, 93, 93), new DowntimeRow("M-06", 1, 191, 191)],
+            december);
+    }
+
+    [Fact]
+    public void Downtime_per_month_matches_the_breakdowns_in_the_list()
+    {
+        var perMonth = MaintenanceQueries.DowntimeSummary("month", null, null);
+
+        Assert.Equal(["2026-10", "2026-11", "2026-12"], perMonth.Select(row => row.Group));
+        Assert.Equal(MaintenanceData.WorkOrders.Sum(order => order.DowntimeMinutes), perMonth.Sum(row => row.DowntimeMinutes));
+        Assert.Equal(14, perMonth.Sum(row => row.Breakdowns));
+    }
+
+    [Fact]
+    public void A_summary_needs_a_grouping()
+    {
+        var error = Assert.Throws<MaintenanceQueryException>(() => MaintenanceQueries.WorkOrderSummary(null, null, null, null, null));
+
+        Assert.Contains("group_by", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_summary_names_the_groupings_it_knows()
+    {
+        var error = Assert.Throws<MaintenanceQueryException>(() => MaintenanceQueries.DowntimeSummary("status", null, null));
+
+        Assert.Contains("technician", error.Message, StringComparison.Ordinal);
+    }
 }

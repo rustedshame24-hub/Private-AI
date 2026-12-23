@@ -14,6 +14,8 @@ internal static class MaintenanceQueries
     private static readonly string[] Types = ["breakdown", "preventive", "corrective"];
     private static readonly string[] Statuses = ["open", "in_progress", "waiting_parts", "done"];
     private static readonly string[] Priorities = ["high", "medium", "low"];
+    private static readonly string[] WorkOrderGroups = ["status", "type", "priority", "asset", "line", "technician", "month"];
+    private static readonly string[] DowntimeGroups = ["asset", "line", "technician", "month"];
 
     public static IReadOnlyList<Asset> ListAssets(string? line, string? status)
     {
@@ -56,6 +58,30 @@ internal static class MaintenanceQueries
             .Where(part => belowMinimum != true || part.Stock < part.Minimum)];
     }
 
+    /// <summary>Work orders counted per group, the grouping done here so the caller never has to count.</summary>
+    public static IReadOnlyList<CountRow> WorkOrderSummary(string? groupBy, string? from, string? to, string? type, string? status)
+    {
+        var key = GroupKey(groupBy, WorkOrderGroups);
+        return [.. Filter(null, type, status, null, from, to)
+            .GroupBy(key)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new CountRow(group.Key, group.Count()))];
+    }
+
+    /// <summary>Downtime added up per group. Breakdowns only: they are the work orders that stop a machine.</summary>
+    public static IReadOnlyList<DowntimeRow> DowntimeSummary(string? groupBy, string? from, string? to)
+    {
+        var key = GroupKey(groupBy, DowntimeGroups);
+        return [.. Filter(null, "breakdown", null, null, from, to)
+            .GroupBy(key)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new DowntimeRow(
+                group.Key,
+                group.Count(),
+                group.Sum(order => order.DowntimeMinutes),
+                Math.Round(group.Average(order => order.DowntimeMinutes), 1)))];
+    }
+
     /// <summary>The work orders a list or a summary is about, by the day they were opened.</summary>
     internal static IEnumerable<WorkOrder> Filter(string? asset, string? type, string? status, string? priority, string? from, string? to)
     {
@@ -88,6 +114,18 @@ internal static class MaintenanceQueries
         return allowed.FirstOrDefault(candidate => candidate.Equals(wanted, StringComparison.OrdinalIgnoreCase))
             ?? throw new MaintenanceQueryException($"Unknown {name} '{wanted}'. Use one of: {string.Join(", ", allowed)}.");
     }
+
+    private static Func<WorkOrder, string> GroupKey(string? groupBy, IReadOnlyList<string> allowed) =>
+        OneOf(Required(groupBy, "group_by"), "group_by", allowed) switch
+        {
+            "status" => order => order.Status,
+            "type" => order => order.Type,
+            "priority" => order => order.Priority,
+            "asset" => order => order.Asset,
+            "line" => order => MaintenanceData.Assets.First(asset => asset.Code == order.Asset).Line,
+            "technician" => order => order.Technician,
+            _ => order => order.Opened.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+        };
 
     private static string? AssetCode(string? value) =>
         OneOf(value, "asset", [.. MaintenanceData.Assets.Select(asset => asset.Code)]);

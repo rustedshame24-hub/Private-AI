@@ -2708,3 +2708,15 @@ Kalau alias `extern` bermasalah dengan `WebApplicationFactory`, jalan keluarnya:
 ## Catatan pelaksanaan
 
 (Diisi saat mengerjakan: nama API SDK yang berbeda dari perkiraan, penyimpangan dari rencana, dan alasannya.)
+
+**SDK MCP 2.5.0, diperiksa di dokumentasi XML paket yang terpasang (Task 1):**
+
+| Butir | Hasil |
+|---|---|
+| 1. Atribut alat | Sesuai: `Name`, `ReadOnly`, `UseStructuredContent` (ada juga `OutputSchemaType`, `Title`, `Idempotent`) |
+| 2. Error alat | Sesuai: `McpException` dari alat menjadi `CallToolResult` dengan `IsError`, dan pesannya diteruskan ke client |
+| 3. Tanpa sesi | `HttpServerTransportOptions.Stateless` ada, dan sejak revisi protokol 2026-07-28 sudah menjadi bawaan. Tetap ditulis supaya jelas |
+| 4. Hasil | Sesuai: `CallToolResult.Content`, `IsError`, `StructuredContent` |
+| 5. Skema di client | Sesuai: `McpClientTool.ProtocolTool` berisi `InputSchema` dan `OutputSchema` |
+| 6. Client di backend | `HttpClientTransport` ada di `ModelContextProtocol.Core`, jadi backend cukup memakai paket itu (bagian dari paket yang disetujui, tanpa hosting dan DI tambahan). Diputuskan di Task 19 |
+| 7, 8 | Diperiksa di Task 6 |
