@@ -14,10 +14,10 @@ public sealed class QueryEngineTests
 
     private static readonly Book[] Shelf =
     [
-        new("Atlas Dunia", "Sains", 320, new DateOnly(2019, 12, 24)),
-        new("Bintang Kecil", "Anak", 40, new DateOnly(2024, 1, 5)),
-        new("Cahaya Timur", "Novel", 410, new DateOnly(2021, 6, 1)),
-        new("Debu Kota", "Novel", 280, new DateOnly(2021, 12, 22)),
+        new("Atlas Dunia", "Sains", 320, new DateOnly(2019, 12, 24), Bestseller: true),
+        new("Bintang Kecil", "Anak", 40, new DateOnly(2024, 1, 5), Bestseller: false),
+        new("Cahaya Timur", "Novel", 410, new DateOnly(2021, 6, 1), Bestseller: true),
+        new("Debu Kota", "Novel", 280, new DateOnly(2021, 12, 22), Bestseller: false),
         new("Embun Pagi", null, 120, null),
     ];
 
@@ -192,7 +192,7 @@ public sealed class QueryEngineTests
     {
         var spec = Read(("warna", "merah"));
 
-        Assert.Equal("'warna' is not a filter and was ignored. The filters are: judul, genre, halaman, tahun_terbit, terbit, ulang_terbit.", Assert.Single(spec.Notes));
+        Assert.Equal("'warna' is not a filter and was ignored. The filters are: judul, genre, halaman, tahun_terbit, terbit, ulang_terbit, laris.", Assert.Single(spec.Notes));
     }
 
     [Theory]
@@ -221,6 +221,115 @@ public sealed class QueryEngineTests
     [InlineData("tiga", 3)]
     [InlineData("top 5", 5)]
     public void A_limit_is_read_from_digits_or_words(string value, int limit) => Assert.Equal(limit, Read(("teratas", value)).Limit);
+
+    // --- Yes-or-no fields, value aliases and conditions ---
+
+    [Theory]
+    [InlineData("ya", new[] { "Atlas Dunia", "Cahaya Timur" })]
+    [InlineData("laris", new[] { "Atlas Dunia", "Cahaya Timur" })]
+    [InlineData("tidak", new[] { "Bintang Kecil", "Debu Kota" })]
+    public void A_yes_or_no_field_is_read_from_ya_tidak_or_its_own_name(string asked, string[] titles) =>
+        Assert.Equal(titles, Titles(Run(("laris", asked))));
+
+    [Fact]
+    public void A_yes_or_no_value_that_cannot_be_read_stops_the_query()
+    {
+        var result = Run(("laris", "kadang"));
+
+        Assert.Contains("'laris' must be ya or tidak", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_category_value_can_have_another_name_that_stands_for_several_values()
+    {
+        Assert.Equal(["Cahaya Timur", "Debu Kota"], Titles(Run(("genre", "fiksi"))));
+        Assert.Equal(["Atlas Dunia", "Bintang Kecil"], Titles(Run(("genre", "non fiksi"))));
+    }
+
+    [Fact]
+    public void A_category_value_that_names_a_condition_on_another_field_is_read_as_that_condition()
+    {
+        var result = Run(("genre", "laris"));
+
+        Assert.Equal(["Atlas Dunia", "Cahaya Timur"], Titles(result));
+        Assert.Contains("'laris' is not a genre; it was read as laris.", result.Notes);
+    }
+
+    [Fact]
+    public void A_condition_is_counted_per_group_also_where_it_is_zero()
+    {
+        var table = Run(("per", "genre"), ("hitung", "jumlah laris")).Groups!;
+
+        Assert.Equal(["Anak", "Novel", "Sains"], table.Rows.Select(row => row.Label));
+        Assert.Equal([0d, 1d, 1d], table.Rows.Select(row => row.Value!.Value));
+    }
+
+    [Fact]
+    public void The_share_of_a_condition_is_worked_out_per_group_and_over_every_match()
+    {
+        var table = Run(("per", "genre"), ("hitung", "persen laris")).Groups!;
+
+        Assert.Equal([0d, 50d, 100d], table.Rows.Select(row => row.Value!.Value));
+        Assert.Equal(40, Run(("hitung", "persentase laris")).Overall!.Value);
+    }
+
+    [Fact]
+    public void A_condition_count_is_written_against_the_size_of_each_group()
+    {
+        var text = Write(Run(("per", "genre"), ("hitung", "jumlah laris")));
+
+        Assert.Contains("Laris per genre, 5 buku in total:", text, StringComparison.Ordinal);
+        Assert.Contains("- Anak: 0 of 1 buku laris", text, StringComparison.Ordinal);
+        Assert.Contains("- Novel: 1 of 2 buku laris (50% of all 2 buku laris): Cahaya Timur", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_share_is_written_with_the_count_it_comes_from()
+    {
+        Assert.Contains("- Novel: 50% laris (1 of 2 buku)", Write(Run(("per", "genre"), ("hitung", "persen laris"))), StringComparison.Ordinal);
+        Assert.Equal("Persen laris of the 5 books: 40% (2 of 5 buku).", Write(Run(("hitung", "persen laris"))));
+    }
+
+    [Fact]
+    public void A_condition_count_is_drawn_with_its_zeros_and_a_share_only_as_bars()
+    {
+        var (counted, _) = QueryResultChart.Build(BookFields.Instance, Run(("per", "genre"), ("hitung", "jumlah laris"), ("jenis", "bar")), maxCategories: 40);
+        var (share, note) = QueryResultChart.Build(BookFields.Instance, Run(("per", "genre"), ("hitung", "persen laris"), ("jenis", "pie")), maxCategories: 40);
+
+        Assert.Equal([0, 1, 1], Assert.Single(counted!.Series).Values);
+        Assert.Equal("Jumlah laris per genre", counted.Title);
+        Assert.Equal(ChartKind.Bar, share!.Kind);
+        Assert.Equal([0, 50, 100], Assert.Single(share.Series).Values);
+        Assert.Contains("A pie chart shows parts of a whole", note, StringComparison.Ordinal);
+    }
+
+    // --- Ordering groups by what was counted ---
+
+    [Fact]
+    public void Groups_are_ordered_by_their_count_and_the_first_kept_with_whoever_ties()
+    {
+        Book[] shelf = [.. Shelf, new("Fajar", "Sains", 90, null)];
+
+        Assert.Equal(["Novel"], Run(("per", "genre"), ("urut", "terbanyak"), ("teratas", "1")).Groups!.Rows.Select(row => row.Label));
+        Assert.Equal(["Novel", "Sains"], Run(shelf, ("per", "genre"), ("urut", "paling banyak"), ("teratas", "1")).Groups!.Rows.Select(row => row.Label));
+        Assert.Equal(["Anak", "Novel", "Sains"], Run(shelf, ("per", "genre"), ("urut", "tersedikit")).Groups!.Rows.Select(row => row.Label));
+    }
+
+    [Fact]
+    public void Groups_are_ordered_by_the_measure_when_one_is_asked()
+    {
+        var table = Run(("per", "genre"), ("hitung", "persen laris"), ("urut", "tertinggi"), ("teratas", "1")).Groups!;
+
+        Assert.Equal("Sains", Assert.Single(table.Rows).Label);
+    }
+
+    [Fact]
+    public void Ordered_groups_say_so_and_how_many_are_listed()
+    {
+        var text = Write(Run(("per", "genre"), ("urut", "terbanyak"), ("teratas", "1")));
+
+        Assert.StartsWith("Books per genre, 5 in total. Sorted from the most; only the first of 3 is listed:\n- Novel: 2 buku (40%)", text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
 
     // --- What the model and the user see ---
 
@@ -329,27 +438,33 @@ public sealed class QueryEngineTests
 }
 
 /// <summary>A book on a shelf: a data set that is not employees, to show the engine is generic.</summary>
-internal sealed record Book(string Title, string? Genre, int? Pages, DateOnly? Published);
+internal sealed record Book(string Title, string? Genre, int? Pages, DateOnly? Published, bool? Bestseller = null);
 
 internal sealed class BookFields : FieldCatalog<Book>
 {
     private BookFields()
     {
         Title = new TextField<Book>("judul", "judul", ["title"], book => book.Title, splitValues: true);
+        var bestseller = new FlagField<Book>("laris", "laris", ["bestseller", "terlaris"], (book, _) => book.Bestseller);
         Fields =
         [
             Title,
-            new CategoryField<Book>("genre", "genre", ["jenis buku"], book => book.Genre, rank: ["Anak", "Novel"]),
+            new CategoryField<Book>("genre", "genre", ["jenis buku"], book => book.Genre, rank: ["Anak", "Novel"],
+                aliases: new Dictionary<string, IReadOnlyList<string>> { ["fiksi"] = ["Novel"], ["non fiksi"] = ["Sains", "Anak"] }),
             new NumberField<Book>("halaman", "halaman", ["pages", "tebal"], (book, _) => book.Pages, "halaman", groupSize: 100, firstGroup: 0),
             new NumberField<Book>("tahun_terbit", "tahun terbit", [], (book, _) => book.Published?.Year, string.Empty),
             new DateField<Book>("terbit", "terbit", ["tanggal terbit"], book => book.Published),
             new AnniversaryField<Book>("ulang_terbit", "ulang terbit", [], book => book.Published, "ke-{0}"),
+            bestseller,
         ];
+        Conditions = [new Condition<Book>("laris", ["laris", "bestseller"], bestseller, "ya")];
     }
 
     public static BookFields Instance { get; } = new();
 
     public override IReadOnlyList<Field<Book>> Fields { get; }
+
+    public override IReadOnlyList<Condition<Book>> Conditions { get; }
 
     public override string Noun => "buku";
 

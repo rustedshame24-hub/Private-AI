@@ -12,12 +12,12 @@ namespace PrivateAI.IntegrationTests.Api;
 
 /// <summary>
 /// POST /api/chat with <c>useAttendance</c>: the real API and PostgreSQL; the chat model is scripted and
-/// <see cref="FixedAttendanceSource"/> stands in for the HR system. The data is fictional.
+/// <see cref="FixedAttendanceFeed"/> stands in for the HR system. The data is fictional.
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
 public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
 {
-    private const string SearchTool = "cari_absensi";
+    private const string SearchTool = "data_absensi";
 
     private static readonly GenerationStats Stats =
         new(promptTokens: 400, completionTokens: 10, duration: TimeSpan.FromSeconds(1));
@@ -36,7 +36,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     public async Task An_attendance_question_streams_the_tool_call_and_keeps_it_with_the_reply()
     {
         postgres.SkipIfUnavailable();
-        var hr = new FixedAttendanceSource([BudiLate]);
+        var hr = new FixedAttendanceFeed([BudiLate]);
         var model = ScriptedChatModel.Rounds(
             [new ChatToolCallRequested(AskForBudi), new ChatCompleted(Stats)],
             [new ChatTextDelta("Budi masuk 08:25, "), new ChatTextDelta("terlambat."), new ChatCompleted(Stats)]);
@@ -57,7 +57,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         Assert.Equal("Budi masuk 08:25, terlambat.", events[4].Data.GetProperty("content").GetString());
         Assert.Equal(1, events[4].Data.GetProperty("toolCalls").GetArrayLength());
 
-        Assert.Equal(new AttendanceLookup("K-001", null, null, December2, December2), Assert.Single(hr.Lookups));
+        Assert.Equal([(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31))], hr.Fetches); // the whole month, kept for the day
         Assert.Equal(2, model.Requests.Count);
         Assert.Contains(model.Requests[0].Tools!, tool => tool.Name == SearchTool);
         Assert.Null(model.Requests[1].Tools);
@@ -78,9 +78,9 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     {
         postgres.SkipIfUnavailable();
         var siti = new AttendanceRecord("K-002", "Siti Aminah", "Produksi", December2, null, null, AttendanceStatus.Sick);
-        var hr = new FixedAttendanceSource([BudiLate, siti]);
+        var hr = new FixedAttendanceFeed([BudiLate, siti]);
         var askForChart = new ChatToolCall(
-            "grafik_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-31", ["jenis"] = "pie" });
+            "jumlah_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-31", ["jenis"] = "pie" });
         var model = ScriptedChatModel.Rounds(
             [new ChatToolCallRequested(askForChart), new ChatCompleted(Stats)],
             [new ChatTextDelta("Satu hadir, satu sakit."), new ChatCompleted(Stats)]);
@@ -107,7 +107,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         var model = ScriptedChatModel.Rounds(
             [new ChatToolCallRequested(AskForBudi), new ChatCompleted(Stats)],
             [new ChatTextDelta("Budi terlambat."), new ChatCompleted(Stats)]);
-        await using var api = CreateApi(model, new FixedAttendanceSource([BudiLate]));
+        await using var api = CreateApi(model, new FixedAttendanceFeed([BudiLate]));
         using var client = api.CreateClient();
 
         using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Absensi K-001?", useAttendance = true }, Ct);
@@ -120,7 +120,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     public async Task An_unreachable_hr_system_becomes_a_failed_tool_call_and_the_model_is_told_not_to_guess()
     {
         postgres.SkipIfUnavailable();
-        var hr = new FixedAttendanceSource([], new AttendanceSourceException(
+        var hr = new FixedAttendanceFeed([], new AttendanceSourceException(
             AttendanceSourceError.Unavailable, "The HR API is not reachable at http://localhost:5090/."));
         var model = ScriptedChatModel.Rounds(
             [new ChatToolCallRequested(AskForBudi), new ChatCompleted(Stats)],
@@ -143,7 +143,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     public async Task Without_useAttendance_no_tools_are_offered_and_the_reply_has_no_tool_calls()
     {
         postgres.SkipIfUnavailable();
-        var hr = new FixedAttendanceSource([BudiLate]);
+        var hr = new FixedAttendanceFeed([BudiLate]);
         var model = ScriptedChatModel.Replying(Stats, "Halo!");
         await using var api = CreateApi(model, hr);
         using var client = api.CreateClient();
@@ -154,7 +154,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         Assert.Equal(["conversation", "delta", "done"], events.Select(sse => sse.Name));
         Assert.Equal(JsonValueKind.Null, events[2].Data.GetProperty("toolCalls").ValueKind);
         Assert.Null(model.LastRequest!.Tools);
-        Assert.Empty(hr.Lookups);
+        Assert.Empty(hr.Fetches);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     {
         postgres.SkipIfUnavailable();
         var model = ScriptedChatModel.Replying(Stats, "Tidak terpakai.");
-        await using var api = CreateApi(model, new FixedAttendanceSource([]));
+        await using var api = CreateApi(model, new FixedAttendanceFeed([]));
         using var client = api.CreateClient();
 
         using var response = await client.PostAsJsonAsync(
@@ -179,7 +179,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     {
         postgres.SkipIfUnavailable();
         var model = ScriptedChatModel.Replying(Stats, "Halo!");
-        await using var api = CreateApi(model, new FixedAttendanceSource([]));
+        await using var api = CreateApi(model, new FixedAttendanceFeed([]));
         using var client = api.CreateClient();
 
         using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo", useEmployees = true }, Ct);
@@ -193,7 +193,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     {
         postgres.SkipIfUnavailable();
         var model = ScriptedChatModel.Replying(Stats, "Tidak terpakai.");
-        await using var api = CreateApi(model, new FixedAttendanceSource([]));
+        await using var api = CreateApi(model, new FixedAttendanceFeed([]));
         using var client = api.CreateClient();
 
         using var response = await client.PostAsJsonAsync(
@@ -208,17 +208,17 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     private static void AssertPieOfOnePresentAndOneSick(JsonElement chart)
     {
         Assert.Equal("pie", chart.GetProperty("kind").GetString());
-        Assert.Equal("Jumlah hari per status", chart.GetProperty("title").GetString());
-        Assert.Equal(["Hadir", "Sakit", "Cuti"], chart.GetProperty("categories").EnumerateArray().Select(category => category.GetString()));
+        Assert.Equal("Jumlah hari per status (tanggal from 2026-12-01 to 2026-12-31)", chart.GetProperty("title").GetString());
+        Assert.Equal(["Hadir", "Sakit"], chart.GetProperty("categories").EnumerateArray().Select(category => category.GetString()));
         var series = Assert.Single(chart.GetProperty("series").EnumerateArray());
         Assert.Equal("Hari", series.GetProperty("name").GetString());
-        Assert.Equal([1, 1, 0], series.GetProperty("values").EnumerateArray().Select(value => value.GetInt32()));
+        Assert.Equal([1, 1], series.GetProperty("values").EnumerateArray().Select(value => value.GetInt32()));
     }
 
-    private ApiTestHost CreateApi(ScriptedChatModel model, FixedAttendanceSource hr) =>
+    private ApiTestHost CreateApi(ScriptedChatModel model, FixedAttendanceFeed hr) =>
         new(postgres.ConnectionString, model, configureServices: services =>
         {
-            services.RemoveAll<IAttendanceSource>();
-            services.AddSingleton<IAttendanceSource>(hr);
+            services.RemoveAll<IAttendanceFeed>();
+            services.AddSingleton<IAttendanceFeed>(hr);
         });
 }

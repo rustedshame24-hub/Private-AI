@@ -613,7 +613,7 @@ public sealed partial class EmployeeToolboxTests
     }
 
     [Theory]
-    [InlineData("cari_absensi")]
+    [InlineData("data_absensi")]
     [InlineData("ulang_tahun_karyawan")]
     public async Task Another_tool_is_unknown_here_and_the_employee_tools_are_named(string tool)
     {

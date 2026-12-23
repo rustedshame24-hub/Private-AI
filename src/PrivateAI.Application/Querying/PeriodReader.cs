@@ -27,7 +27,11 @@ internal static partial class PeriodReader
     };
 
     /// <summary>The first and last day of the period, or null when the text names none.</summary>
-    public static (DateOnly First, DateOnly Last)? Read(string text, DateOnly today)
+    /// <param name="past">
+    /// True when the period has been (attendance): a month without a year is its last occurrence, "Januari" asked in
+    /// December is the January before. False for what is still to come (birthdays): its next occurrence.
+    /// </param>
+    public static (DateOnly First, DateOnly Last)? Read(string text, DateOnly today, bool past = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         var words = QueryText.Words(text);
@@ -76,9 +80,9 @@ internal static partial class PeriodReader
 
         if (MonthAndYear().Match(words) is { Success: true } named && Months.TryGetValue(named.Groups["month"].Value, out var month))
         {
-            // Without a year, the month's next occurrence: "Januari" asked in December is next January.
-            var year = named.Groups["year"].Success
-                ? int.Parse(named.Groups["year"].Value, CultureInfo.InvariantCulture)
+            // Without a year, the month's next occurrence ("Januari" asked in December is next January), or its last.
+            var year = named.Groups["year"].Success ? int.Parse(named.Groups["year"].Value, CultureInfo.InvariantCulture)
+                : past ? (month <= today.Month ? today.Year : today.Year - 1)
                 : month >= today.Month ? today.Year : today.Year + 1;
             var first = new DateOnly(year, month, 1);
             return (first, first.AddMonths(1).AddDays(-1));

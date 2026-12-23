@@ -11,8 +11,6 @@ namespace PrivateAI.UnitTests.Infrastructure;
 
 public sealed class HrApiRegistrationTests
 {
-    private static readonly AttendanceLookup AnyDay = new(null, null, null, new(2026, 12, 2), new(2026, 12, 2));
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -21,7 +19,7 @@ public sealed class HrApiRegistrationTests
         var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, """{"records":[]}""");
         using var provider = BuildProvider(handler, ("HrApi:BaseUrl", "http://hr.example.internal:8080/"));
 
-        await provider.GetRequiredService<IAttendanceSource>().FindAsync(AnyDay, Ct);
+        await provider.GetRequiredService<IAttendanceFeed>().FetchAsync(new(2026, 12, 1), new(2026, 12, 31), Ct);
 
         Assert.Equal("hr.example.internal:8080", Assert.Single(handler.Requests).Uri!.Authority);
     }
@@ -32,7 +30,7 @@ public sealed class HrApiRegistrationTests
         var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, """{"records":[]}""");
         using var provider = BuildProvider(handler);
 
-        await provider.GetRequiredService<IAttendanceSource>().FindAsync(AnyDay, Ct);
+        await provider.GetRequiredService<IAttendanceFeed>().FetchAsync(new(2026, 12, 1), new(2026, 12, 31), Ct);
 
         Assert.Equal("localhost:5090", Assert.Single(handler.Requests).Uri!.Authority);
     }

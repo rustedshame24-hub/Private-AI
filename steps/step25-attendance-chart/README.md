@@ -2,6 +2,8 @@
 
 **Status:** Setup ✅ · Uji kualitas ✅ · Verifikasi di browser ✅ · Hands-on ⬜👤
 
+> **Digantikan sebagian (2026-12-23).** Alat absensi di step ini (`cari_absensi`, `ringkasan_absensi`, `grafik_absensi`) sudah diganti `data_absensi` dan `jumlah_absensi` yang memakai mesin query generik dan salinan absensi per bulan. Lihat [step 25b](../step25b-attendance-query-engine/README.md) dan [ADR-0019](../../docs/adr/0019-attendance-monthly-cache-and-query-engine.md). UI grafik, unduh PNG/CSV, `bantuan_absensi`, dan penulisan ulang pertanyaan lanjutan tetap dipakai. Step ini disimpan sebagai catatan proses belajar.
+
 ## Ringkasan
 
 Dengan sumber jawaban **Absensi**, pengguna kini bisa meminta grafik:

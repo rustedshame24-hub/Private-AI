@@ -20,57 +20,69 @@ public sealed class HrAdapterContractTests(WebApplicationFactory<Program> factor
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task A_late_arrival_is_read_with_its_times()
+    public async Task A_missing_clock_out_and_the_sick_and_leave_days_come_through()
     {
-        var day = new DateOnly(2026, 12, 2);
+        var records = await FeedAsync(feed => feed.FetchAsync(December1, December18, Ct));
 
-        var record = Assert.Single(await FindAsync(new AttendanceLookup("K-001", null, null, day, day)));
-
+        Assert.Null(records.Single(record => record is { EmployeeNumber: "K-005", Date.Day: 7 }).ClockOut);
         Assert.Equal(
-            new AttendanceRecord("K-001", "Budi Santoso", "Produksi", day, new(8, 25), new(17, 20), AttendanceStatus.Present),
-            record);
+            [("K-002", 3), ("K-002", 4)],
+            records.Where(record => record.Status == AttendanceStatus.Sick).Select(record => (record.EmployeeNumber, record.Date.Day)));
+        Assert.Equal(3, records.Count(record => record.Status == AttendanceStatus.Leave));
     }
 
     [Fact]
-    public async Task A_missing_clock_out_and_a_department_filter_come_through()
-    {
-        var day = new DateOnly(2026, 12, 7);
-
-        var records = await FindAsync(new AttendanceLookup(null, null, "Gudang", day, day));
-
-        Assert.Equal(["K-005", "K-006"], records.Select(record => record.EmployeeNumber));
-        Assert.Null(records[0].ClockOut);
-        Assert.NotNull(records[1].ClockOut);
-    }
-
-    [Fact]
-    public async Task Part_of_a_name_finds_the_sick_days()
-    {
-        var records = await FindAsync(new AttendanceLookup(null, "siti", null, December1, December18));
-
-        Assert.Equal(14, records.Count);
-        Assert.All(records, record => Assert.Equal("Siti Aminah", record.EmployeeName));
-        Assert.Equal(
-            [new DateOnly(2026, 12, 3), new DateOnly(2026, 12, 4)],
-            records.Where(record => record.Status == AttendanceStatus.Sick).Select(record => record.Date));
-    }
-
-    [Fact]
-    public async Task An_unknown_employee_number_finds_nothing()
+    public async Task A_period_without_attendance_reads_as_nothing()
     {
         var day = new DateOnly(2026, 1, 12);
 
-        Assert.Empty(await FindAsync(new AttendanceLookup("0098383", null, null, day, day)));
+        Assert.Empty(await FeedAsync(feed => feed.FetchAsync(day, day, Ct)));
     }
 
     [Fact]
-    public async Task Every_dummy_record_can_be_read()
+    public async Task The_feed_reads_every_dummy_record_of_a_month()
     {
-        var records = await FindAsync(new AttendanceLookup(null, null, null, December1, December18));
+        var records = await FeedAsync(feed => feed.FetchAsync(December1, new DateOnly(2026, 12, 31), Ct));
 
         Assert.Equal(6 * 14, records.Count);
-        Assert.Equal(2, records.Count(record => record.Status == AttendanceStatus.Sick));
-        Assert.Equal(3, records.Count(record => record.Status == AttendanceStatus.Leave));
+        Assert.Equal(
+            new AttendanceRecord("K-001", "Budi Santoso", "Produksi", new DateOnly(2026, 12, 2), new(8, 25), new(17, 20), AttendanceStatus.Present),
+            records.Single(record => record is { EmployeeNumber: "K-001", Date.Day: 2 }));
+    }
+
+    [Fact]
+    public async Task The_feed_reads_the_summary_per_month_department_and_status()
+    {
+        var rows = await FeedAsync(feed => feed.FetchSummaryAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31), Ct));
+
+        Assert.Equal(
+            [
+                new AttendanceSummaryRow(December1, "Gudang", AttendanceStatus.Present, 27),
+                new AttendanceSummaryRow(December1, "Gudang", AttendanceStatus.Leave, 1),
+                new AttendanceSummaryRow(December1, "Produksi", AttendanceStatus.Present, 26),
+                new AttendanceSummaryRow(December1, "Produksi", AttendanceStatus.Sick, 2),
+                new AttendanceSummaryRow(December1, "Quality Control", AttendanceStatus.Present, 26),
+                new AttendanceSummaryRow(December1, "Quality Control", AttendanceStatus.Leave, 2),
+            ],
+            rows);
+    }
+
+    /// <summary>
+    /// What Private AI reads from the summary equals what it counts from the day-by-day records. Run against the real
+    /// HR system, this shows whether its summary can be trusted for long periods.
+    /// </summary>
+    [Fact]
+    public async Task The_summary_read_by_the_feed_equals_counting_the_records_it_reads()
+    {
+        var (first, last) = (new DateOnly(2026, 12, 3), new DateOnly(2026, 12, 11));
+        var records = await FeedAsync(feed => feed.FetchAsync(first, last, Ct));
+
+        var summary = await FeedAsync(feed => feed.FetchSummaryAsync(first, last, Ct));
+
+        var counted = records
+            .GroupBy(record => (Month: new DateOnly(record.Date.Year, record.Date.Month, 1), record.Department, record.Status))
+            .Select(group => new AttendanceSummaryRow(group.Key.Month, group.Key.Department, group.Key.Status, group.Count()));
+        Assert.Equal(counted.OrderBy(row => row.ToString(), StringComparer.Ordinal), summary.OrderBy(row => row.ToString(), StringComparer.Ordinal));
     }
 
     [Fact]
@@ -94,10 +106,10 @@ public sealed class HrAdapterContractTests(WebApplicationFactory<Program> factor
         Assert.All(employees, employee => Assert.NotNull(employee.BirthDate));
     }
 
-    private async Task<IReadOnlyList<AttendanceRecord>> FindAsync(AttendanceLookup lookup)
+    private async Task<T> FeedAsync<T>(Func<IAttendanceFeed, Task<T>> fetch)
     {
         await using var provider = BuildServices();
-        return await provider.GetRequiredService<IAttendanceSource>().FindAsync(lookup, Ct);
+        return await fetch(provider.GetRequiredService<IAttendanceFeed>());
     }
 
     private async Task<IReadOnlyList<Employee>> FetchEmployeesAsync()

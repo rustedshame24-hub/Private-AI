@@ -71,7 +71,7 @@ public sealed partial class AttendanceAnswerQualityTests
     /// </summary>
     [Fact(Explicit = true)]
     public Task The_model_answers_every_other_employee_scenario_of_the_design() =>
-        AskAllAsync(async (client, report, failures) =>
+        AskAllAsync(EmployeesToday, async (client, report, failures) =>
         {
             foreach (var scenario in EmployeeScenarios)
             {

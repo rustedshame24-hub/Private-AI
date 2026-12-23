@@ -1,6 +1,6 @@
 # ADR-0015: Grafik absensi: angka dihitung kode, model hanya memilih dan menjelaskan
 
-- **Status:** Diterima
+- **Status:** Diterima; grafik sekarang dibuat oleh pembuat grafik generik, aturannya menjadi aturan katalog ([ADR-0019](0019-attendance-monthly-cache-and-query-engine.md), 2026-12-23)
 - **Tanggal:** 2026-12-19 (step 25)
 
 ## Konteks

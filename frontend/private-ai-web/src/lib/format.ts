@@ -63,13 +63,15 @@ export function describeSource(source: Pick<MessageSourceDto, "fileName" | "page
   return source.pageNumber === null ? source.fileName : `${source.fileName}, hlm. ${source.pageNumber}`;
 }
 
+// cari_absensi, ringkasan_absensi and grafik_absensi are earlier tools, still shown for replies saved with them.
 const toolLabels: Record<string, string> = {
+  data_absensi: "Absensi harian",
   cari_absensi: "Absensi harian",
   ringkasan_absensi: "Ringkasan absensi",
   grafik_absensi: "Grafik absensi",
 };
 
-// Values the model writes when it means "not given"; the API ignores them too (AttendanceArguments.cs).
+// Values the model writes when it means "not given"; the API ignores them too (QueryText.cs).
 const emptyValues = new Set([
   "",
   "-",
@@ -109,10 +111,14 @@ export function describeToolCall(call: ToolCallDto): string {
 
   const department = value("dept");
   const given = value("karyawan");
-  // The API ignores an employee that only repeats the department (AttendanceArguments.cs).
+  // The API ignores an employee that only repeats the department (QuerySpecReader.cs).
   const employee = given && department && given.toLowerCase() === department.toLowerCase() ? null : given;
-  // The employee filters, in the order of the tools' parameters (EmployeeToolbox.cs), as the model wrote them.
-  const employeeFilters: [string, string][] = [
+  // The other filters, in the order of the tools' parameters (AttendanceToolbox.cs, EmployeeToolbox.cs), as the model wrote them.
+  const otherFilters: [string, string][] = [
+    ["status", "status"],
+    ["terlambat", "terlambat"],
+    ["tanpa_absen_pulang", "tanpa absen pulang"],
+    ["hari", "hari"],
     ["kota", "kota"],
     ["pendidikan", "pendidikan"],
     ["lulusan", "lulusan"],
@@ -129,7 +135,7 @@ export function describeToolCall(call: ToolCallDto): string {
   const named = [
     employee,
     department && `dept. ${department}`,
-    ...employeeFilters.map(([key, label]) => {
+    ...otherFilters.map(([key, label]) => {
       const given = value(key);
       return given && `${label} ${given}`;
     }),
@@ -150,6 +156,14 @@ export function describeToolCall(call: ToolCallDto): string {
     const per = value("per");
     const topic = measure && !/^jumlah$/i.test(measure) ? `${measure.charAt(0).toUpperCase()}${measure.slice(1)} karyawan` : "Jumlah karyawan";
     return `${[`${topic}${per ? ` per ${per}` : ""}`, named].filter(Boolean).join(", ")}: ${found}`;
+  }
+  if (call.name === "jumlah_absensi") {
+    // Counts of days per group: "Jumlah absensi per status", "Persen hadir per dept, K-002"; the count is of days.
+    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada catatan" : `${whole.format(call.recordCount)} hari`;
+    const measure = value("hitung");
+    const per = value("per");
+    const topic = measure && !/^jumlah$/i.test(measure) ? `${measure.charAt(0).toUpperCase()}${measure.slice(1)}` : "Jumlah absensi";
+    return `${[`${topic}${per ? ` per ${per}` : ""}`, named, when].filter(Boolean).join(", ")}: ${found}`;
   }
   // masa_kerja_karyawan and ulang_tahun_karyawan are earlier tools, still shown for replies saved with them.
   if (call.name === "data_karyawan" || call.name === "masa_kerja_karyawan") {

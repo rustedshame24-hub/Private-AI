@@ -32,8 +32,8 @@ internal sealed partial class EmployeeFields : FieldCatalog<Employee>
 
     private const string NotRecorded = "tidak tercatat";
 
-    // Education levels from lowest to highest, so counts and charts read in that order; other levels follow by name.
-    private static readonly string[] EducationLadder = ["SD", "SMP", "SMA", "SMK", "MA", "D1", "D2", "D3", "D4", "S1", "S2", "S3"];
+    /// <summary>Education levels from lowest to highest, so counts and charts read in that order; other levels follow by name.</summary>
+    public static IReadOnlyList<string> EducationLadder { get; } = ["SD", "SMP", "SMA", "SMK", "MA", "D1", "D2", "D3", "D4", "S1", "S2", "S3"];
 
     // Whole words of a request, never of a name. Measured with llama3.1:8b for "saya mau data employeenya nik,nama" (2 of 2):
     // karyawan = "nik,nama" and karyawan = "saya mau data employeenya", so nobody was found.
@@ -73,7 +73,7 @@ internal sealed partial class EmployeeFields : FieldCatalog<Employee>
             new CategoryField<Employee>(DepartmentArgument, "departemen",
                 ["departemen", "department", "departement", "divisi", "bagian", "unit"], employee => employee.Department),
             new CategoryField<Employee>(CityArgument, "kota", ["city", "domisili", "tempat tinggal", "tinggal"], employee => employee.City,
-                clean: city => CityPrefix().Replace(city, string.Empty)),
+                clean: CleanCity),
             new CategoryField<Employee>(EducationLevelArgument, "pendidikan",
                 ["jenjang", "jenjang pendidikan", "tingkat pendidikan", "pendidikan terakhir", "education", "ijazah"],
                 employee => employee.EducationLevel, EducationLadder),
@@ -159,17 +159,28 @@ internal sealed partial class EmployeeFields : FieldCatalog<Employee>
     /// An employee asked for with digits is an employee number, matched whole ("K-002", "k002"; digits alone when they
     /// are all of its digits, "002"); otherwise (part of) a name.
     /// </summary>
-    private static bool IsEmployee(Employee employee, string asked)
+    public static bool IsEmployee(string employeeNumber, string name, string asked)
     {
+        ArgumentNullException.ThrowIfNull(asked);
+
         var key = QueryText.Key(asked);
         if (!asked.Any(char.IsAsciiDigit))
         {
-            return QueryText.Key(employee.Name).Contains(key, StringComparison.Ordinal);
+            return QueryText.Key(name).Contains(key, StringComparison.Ordinal);
         }
 
-        var number = QueryText.Key(employee.EmployeeNumber);
+        var number = QueryText.Key(employeeNumber);
         return number == key || (key.All(char.IsAsciiDigit) && string.Concat(number.Where(char.IsAsciiDigit)) == key);
     }
+
+    /// <summary>A city as the data writes it: "Kota Bekasi" is Bekasi.</summary>
+    public static string CleanCity(string city) => CityPrefix().Replace(city, string.Empty);
+
+    /// <summary>A name holding a word of the request ("nik,nama", "saya mau data employeenya") names nobody.</summary>
+    public static bool IsRequest(string value) =>
+        !value.Any(char.IsAsciiDigit) && Word().Matches(value).Any(word => RequestWords.Contains(word.Value));
+
+    private static bool IsEmployee(Employee employee, string asked) => IsEmployee(employee.EmployeeNumber, employee.Name, asked);
 
     /// <summary>
     /// Free text made only of words of the request or of attendance: "data karyawan K-002 dan absensinya" sent
@@ -177,10 +188,6 @@ internal sealed partial class EmployeeFields : FieldCatalog<Employee>
     /// </summary>
     private static bool IsOnlyRequest(string value) =>
         Word().Matches(value) is { Count: > 0 } words && words.All(word => RequestWords.Contains(word.Value) || AttendanceWords.Contains(word.Value));
-
-    /// <summary>A name holding a word of the request ("nik,nama", "saya mau data employeenya") names nobody.</summary>
-    private static bool IsRequest(string value) =>
-        !value.Any(char.IsAsciiDigit) && Word().Matches(value).Any(word => RequestWords.Contains(word.Value));
 
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex Word();

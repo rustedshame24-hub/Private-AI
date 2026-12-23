@@ -21,8 +21,8 @@ internal static partial class ChatEndpoints
             .WithSummary("Send a message and stream the reply")
             .WithDescription(
                 "Server-Sent Events: 'conversation' (ids and title), then 'sources' (only with useKnowledge: the passages " +
-                "the reply may cite as [1], [2]), then 'toolCall' for each lookup the model made (only with useAttendance; " +
-                "grafik_absensi adds a 'chart' with the counts to draw), " +
+                "the reply may cite as [1], [2]), then 'toolCall' for each lookup the model made (only with useAttendance or " +
+                "useEmployees; a count asked as a chart adds a 'chart' with the counts to draw), " +
                 "then many 'delta' (reply text), then 'done' (the saved reply with its stats, sources and tool calls) or " +
                 "'error'. Omit conversationId to start a new conversation.")
             .Produces(StatusCodes.Status200OK, contentType: EventStreamContentType)

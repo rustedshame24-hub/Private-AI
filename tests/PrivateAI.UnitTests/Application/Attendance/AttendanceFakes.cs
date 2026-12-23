@@ -5,33 +5,48 @@ using PrivateAI.Infrastructure.Snapshots;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
 
-/// <summary>HR system's attendance in memory: remembers every lookup and answers from a fixed list (fictional people).</summary>
-internal sealed class FakeAttendanceSource : IAttendanceSource
+/// <summary>
+/// The HR system's attendance as whole periods, in memory: answers from fixed lists, remembers every period asked for,
+/// and can be told to fail (fictional people).
+/// </summary>
+internal sealed class FakeAttendanceFeed : IAttendanceFeed
 {
-    public List<AttendanceLookup> Lookups { get; } = [];
+    private readonly Lock _gate = new();
 
     public List<AttendanceRecord> Records { get; } = [];
 
+    public List<AttendanceSummaryRow> Summary { get; } = [];
+
+    /// <summary>The periods asked for with <see cref="FetchAsync"/>, in the order asked.</summary>
+    public List<(DateOnly First, DateOnly Last)> Fetches { get; } = [];
+
+    /// <summary>The periods asked for with <see cref="FetchSummaryAsync"/>, in the order asked.</summary>
+    public List<(DateOnly First, DateOnly Last)> SummaryFetches { get; } = [];
+
     public Exception? Failure { get; set; }
 
-    public Task<IReadOnlyList<AttendanceRecord>> FindAsync(AttendanceLookup lookup, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<AttendanceRecord>> FetchAsync(DateOnly first, DateOnly last, CancellationToken cancellationToken)
     {
-        Lookups.Add(lookup);
-        if (Failure is not null)
+        lock (_gate)
         {
-            return Task.FromException<IReadOnlyList<AttendanceRecord>>(Failure);
+            Fetches.Add((first, last));
         }
 
-        IReadOnlyList<AttendanceRecord> found =
-        [
-            .. Records.Where(record =>
-                (lookup.EmployeeNumber is null || record.EmployeeNumber == lookup.EmployeeNumber)
-                && (lookup.EmployeeName is null || record.EmployeeName.Contains(lookup.EmployeeName, StringComparison.OrdinalIgnoreCase))
-                && (lookup.Department is null || record.Department == lookup.Department)
-                && record.Date >= lookup.From
-                && record.Date <= lookup.To),
-        ];
-        return Task.FromResult(found);
+        return Failure is not null
+            ? Task.FromException<IReadOnlyList<AttendanceRecord>>(Failure)
+            : Task.FromResult<IReadOnlyList<AttendanceRecord>>([.. Records.Where(record => record.Date >= first && record.Date <= last)]);
+    }
+
+    public Task<IReadOnlyList<AttendanceSummaryRow>> FetchSummaryAsync(DateOnly first, DateOnly last, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            SummaryFetches.Add((first, last));
+        }
+
+        return Failure is not null
+            ? Task.FromException<IReadOnlyList<AttendanceSummaryRow>>(Failure)
+            : Task.FromResult<IReadOnlyList<AttendanceSummaryRow>>([.. Summary.Where(row => row.Month >= first && row.Month <= last)]);
     }
 }
 
@@ -58,6 +73,21 @@ internal static class EmployeeTools
 {
     public static EmployeeToolbox Create(FakeEmployeeFeed feed, TimeProvider clock, AttendanceOptions? options = null) =>
         new(new EmployeeService(feed, new SnapshotCache(new InMemorySnapshotStore(), new SnapshotOptions(), clock), clock), options ?? new AttendanceOptions());
+}
+
+/// <summary>The attendance tools over a fake HR system, with the real daily cache, attendance service and query engine.</summary>
+internal static class AttendanceTools
+{
+    public static AttendanceToolbox Create(FakeAttendanceFeed feed, FakeEmployeeFeed employees, TimeProvider clock, AttendanceOptions? options = null)
+    {
+        options ??= new AttendanceOptions();
+        var cache = new SnapshotCache(new InMemorySnapshotStore(), new SnapshotOptions(), clock);
+        return new AttendanceToolbox(new AttendanceService(feed, employees, cache, options, clock), options);
+    }
+
+    /// <summary>The tools over an HR system without any attendance or employees.</summary>
+    public static AttendanceToolbox Empty(TimeProvider? clock = null) =>
+        Create(new FakeAttendanceFeed(), new FakeEmployeeFeed(), clock ?? TimeProvider.System);
 }
 
 /// <summary>Fictional employees, as in the dummy HR system.</summary>

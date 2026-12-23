@@ -264,7 +264,7 @@ public sealed class SendChatMessageHandlerTests
             _chatActivity,
             new SearchKnowledgeHandler(
                 new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
-            new AttendanceToolbox(new FakeAttendanceSource(), new AttendanceOptions()),
+            AttendanceTools.Empty(),
             EmployeeTools.Create(new FakeEmployeeFeed(), _clock),
             new ChatOptions
             {

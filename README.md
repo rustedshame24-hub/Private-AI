@@ -6,7 +6,7 @@ Yang sudah bisa dilakukan:
 
 - **Chat dengan AI lokal** (Llama 3.1 8B). Jawabannya mengalir kata demi kata, dan riwayat percakapan tersimpan.
 - **Tanya isi dokumen (RAG).** Unggah PDF, DOCX, TXT, atau Markdown, lalu AI menjawab dari isinya dan menyebut sumbernya (`[1]`, `[2]`). Kalau jawabannya tidak ada di dokumen, AI bilang tidak ditemukan.
-- **Tanya data absensi (*tool calling*).** AI memanggil API sistem HR (sekarang API tiruan berisi data fiktif), lalu menjawab dari data itu.
+- **Tanya data absensi (*tool calling*).** AI memanggil API sistem HR (sekarang API tiruan berisi data fiktif), lalu menjawab dari data itu. Contoh: "siapa yang sakit minggu lalu?", "siapa yang paling sering terlambat bulan ini?", "persen kehadiran per departemen Desember 2026". Periode sampai 24 bulan; absensi hari ini lengkap besok.
 - **Grafik absensi.** Minta misalnya "pie chart status absensi Desember 2026", "pie per departemen", atau "bar chart absensi per karyawan". Grafiknya muncul di bawah pertanyaan, dengan angka yang dihitung oleh kode, bukan oleh AI, dan bisa diunduh sebagai PNG atau CSV.
 
 Dokumen penting:
@@ -87,9 +87,9 @@ flowchart TD
 2. **Dari dokumen (RAG):**
    - *Saat unggah:* teks diekstrak dan disimpan di PostgreSQL, lalu background worker memotongnya (±375 token per potongan), mengubah tiap potongan menjadi vector dengan `bge-m3`, dan menyimpannya di Qdrant.
    - *Saat bertanya:* pertanyaan diubah menjadi vector → Qdrant mencari potongan paling mirip (skor ≥ 0,5) → potongan diberi nomor dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
-3. **Dari data absensi (*tool calling*):** putaran 1, Llama memilih alat `cari_absensi` atau `ringkasan_absensi` beserta argumennya → API memanggil HR API → putaran 2, Llama menjawab dari data yang dimasukkan ke prompt. Alasan memakai dua putaran ada di [ADR-0012](docs/adr/0012-attendance-via-tool-calling.md).
+3. **Dari data absensi atau karyawan (*tool calling*):** putaran 1, model memilih alat (`data_absensi`, `jumlah_absensi`, `data_karyawan`, atau `jumlah_karyawan`) beserta argumennya → kode mengambil data HR (sekali sehari: karyawan semuanya, absensi per bulan) lalu menyaring, menghitung, dan menggambar grafik dengan satu mesin query generik → putaran 2, model menjawab dari hasil yang dimasukkan ke prompt. Alasannya ada di [ADR-0012](docs/adr/0012-attendance-via-tool-calling.md), [ADR-0018](docs/adr/0018-employee-data-daily-cache-and-query-engine.md), dan [ADR-0019](docs/adr/0019-attendance-monthly-cache-and-query-engine.md).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0016).
+Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0019).
 
 ---
 

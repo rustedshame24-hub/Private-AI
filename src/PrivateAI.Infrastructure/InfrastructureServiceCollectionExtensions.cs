@@ -46,9 +46,10 @@ public static class InfrastructureServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers <see cref="IAttendanceSource"/> and <see cref="IEmployeeFeed"/> backed by the HR system's API,
-    /// configured from the "HrApi" section (address and timeout), and the in-memory <see cref="ISnapshotStore"/> that
-    /// keeps the daily copy of the employees. Invalid settings stop the application at startup.
+    /// Registers <see cref="IAttendanceFeed"/> and <see cref="IEmployeeFeed"/> backed by
+    /// the HR system's API, configured from the "HrApi" section (address and timeout), and the in-memory
+    /// <see cref="ISnapshotStore"/> that keeps the daily copies of the employees and the attendance. Invalid settings stop
+    /// the application at startup.
     /// </summary>
     public static IServiceCollection AddHrAttendanceApi(this IServiceCollection services, IConfiguration configuration)
     {
@@ -59,7 +60,7 @@ public static class InfrastructureServiceCollectionExtensions
             .Bind(configuration.GetSection(HrApiOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
-        services.AddHttpClient<IAttendanceSource, HrApiAttendanceSource>(ConfigureHrClient);
+        services.AddHttpClient<IAttendanceFeed, HrApiAttendanceFeed>(ConfigureHrClient);
         services.AddHttpClient<IEmployeeFeed, HrApiEmployeeFeed>(ConfigureHrClient);
         services.AddSingleton<ISnapshotStore, InMemorySnapshotStore>();
 

@@ -9,6 +9,9 @@ internal abstract class FieldCatalog<T>
     /// <summary>Every field, in the order the tools' descriptions name them.</summary>
     public abstract IReadOnlyList<Field<T>> Fields { get; }
 
+    /// <summary>What can be counted within each group or as a share of it (hitung = "jumlah terlambat", "persen hadir").</summary>
+    public virtual IReadOnlyList<Condition<T>> Conditions => [];
+
     /// <summary>The word counted in group lines, for example "karyawan".</summary>
     public abstract string Noun { get; }
 
@@ -46,6 +49,42 @@ internal abstract class FieldCatalog<T>
     public virtual Field<T>? ItemField => null;
 
     /// <summary>
+    /// How much one item counts: 1, or for data that is already counted (the HR system's days per month, department and
+    /// status) its number. Every count, share and chart adds these up.
+    /// </summary>
+    public virtual int Weight(T item) => 1;
+
+    /// <summary>
+    /// What "how many people" counts when items are not people (attendance days: the employees among them); null when
+    /// every item is one of what is counted.
+    /// </summary>
+    public virtual DistinctCount<T>? Distinct => null;
+
+    /// <summary>What a chart is split by when the model gave no split; null for the field the question narrowed.</summary>
+    public virtual Field<T>? DefaultChartGroup => null;
+
+    /// <summary>True to fold the smallest slices of a pie into one last slice; false to draw bars instead.</summary>
+    public virtual bool FoldsPieSlices => false;
+
+    /// <summary>
+    /// True to name every match in one sentence before a list (employees: measured, small models otherwise leave some
+    /// out); false where each line already names its item and the sentence only takes room.
+    /// </summary>
+    public virtual bool NamesEveryMatch => true;
+
+    /// <summary>
+    /// The query as this data set answers it: rules of its own, such as which charts make sense for it. The notes say
+    /// what was changed, for the model to pass on.
+    /// </summary>
+    public virtual QuerySpec<T> Adjust(QuerySpec<T> spec) => spec;
+
+    /// <summary>What to write after a group's count instead of its members' names; null for the names, empty for the count alone.</summary>
+    public virtual string? GroupDetail(Field<T> groupedBy, IReadOnlyList<T> members, QueryContext context) => null;
+
+    /// <summary>What <paramref name="items"/> count: their <see cref="Weight"/> added up.</summary>
+    public int Weigh(IEnumerable<T> items) => items.Sum(Weight);
+
+    /// <summary>
     /// The field <paramref name="words"/> name: its argument name, label or a synonym, as whole words; the longest
     /// match wins, so "ulang tahun kerja" is not "ulang tahun".
     /// </summary>
@@ -65,6 +104,22 @@ internal abstract class FieldCatalog<T>
         return Fields.FirstOrDefault(field => field.Words.Contains(words, StringComparer.Ordinal)) ?? Find(words);
     }
 
+    /// <summary>The condition <paramref name="words"/> name as whole words; the longest match wins, so "tidak hadir" is not "hadir".</summary>
+    public Condition<T>? FindCondition(string words) =>
+        Conditions
+            .SelectMany(condition => condition.AllWords.Select(word => (Condition: condition, Word: word)))
+            .Where(pair => QueryText.HasPhrase(words, pair.Word))
+            .OrderByDescending(pair => pair.Word.Length)
+            .Select(pair => pair.Condition)
+            .FirstOrDefault();
+
     /// <summary>"dept, kota, pendidikan": the names of the fields that match <paramref name="which"/>.</summary>
     public string Names(Func<Field<T>, bool> which) => string.Join(", ", Fields.Where(which).Select(field => field.Name));
 }
+
+/// <summary>Who is counted when "how many people" is asked about items that are not people.</summary>
+/// <param name="Noun">What is counted: "karyawan".</param>
+/// <param name="Key">Which one an item belongs to: the employee number.</param>
+/// <param name="Name">How one is named: "Budi Santoso (K-001)".</param>
+/// <param name="Words">What a question or a model calls the count: "jumlah karyawan", "berapa orang".</param>
+internal sealed record DistinctCount<T>(string Noun, Func<T, string> Key, Func<T, string> Name, IReadOnlyList<string> Words);

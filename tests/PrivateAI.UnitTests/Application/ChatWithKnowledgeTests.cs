@@ -244,7 +244,7 @@ public sealed class ChatWithKnowledgeTests
             model,
             new ChatActivity(),
             new SearchKnowledgeHandler(_documents, _embedder, _index, knowledgeOptions),
-            new AttendanceToolbox(new FakeAttendanceSource(), new AttendanceOptions()),
+            AttendanceTools.Empty(),
             EmployeeTools.Create(new FakeEmployeeFeed(), TimeProvider.System),
             chatOptions ?? new ChatOptions
             {

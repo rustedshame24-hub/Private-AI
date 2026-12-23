@@ -1,6 +1,6 @@
 using MockHrApi;
 
-// Dummy HR system: GET /api/employees and GET /api/attendance with fictional data in memory.
+// Dummy HR system: GET /api/employees, GET /api/attendance and GET /api/attendance/summary with fictional data in memory.
 // Every request is logged to the console, so you can watch Private AI call it during a chat.
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,5 +30,11 @@ app.MapGet("/api/attendance", (string? nik, string? nama, string? dept, string? 
     var records = query.Apply(DummyHrData.Attendance).Select(record => record.ToJson()).ToList();
     return Results.Ok(new AttendanceListJson(records.Count, records));
 });
+
+// Days per month, department and status, for questions over long periods.
+app.MapGet("/api/attendance/summary", (string? from, string? to) =>
+    AttendanceSummary.TryParse(from, to, out var errors) is { } period
+        ? Results.Ok(AttendanceSummary.Count(DummyHrData.Attendance, period.From, period.To))
+        : Results.ValidationProblem(errors));
 
 await app.RunAsync();

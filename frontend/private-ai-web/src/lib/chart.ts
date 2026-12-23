@@ -9,7 +9,7 @@ const whole = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 // The slots are the first six categorical colors of the validated palette (globals.css), in its fixed order: that
 // order keeps neighbours apart, also for color blindness, and the sixth (green) next to the first (blue) where a
 // pie closes. Past the sixth comes gray, which only passes next to the sixth and the first: a pie with more
-// departments folds the rest into one last "Lainnya" slice (AttendanceChart.cs).
+// departments folds the rest into one last "Lainnya" slice (QueryResultChart.cs).
 const statusSlots: Record<string, number> = { Hadir: 1, Sakit: 2, Cuti: 3 };
 export const SlotCount = 6;
 

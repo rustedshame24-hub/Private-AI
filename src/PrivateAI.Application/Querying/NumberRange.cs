@@ -37,6 +37,20 @@ internal sealed partial record NumberRange(int? Min, int? Max)
         };
     }
 
+    /// <summary>"08:11 or more": the same, with each number written by <paramref name="written"/> (a time of day).</summary>
+    public string Describe(Func<int, string> written)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        return (Min, Max) switch
+        {
+            ({ } min, { } max) when min == max => $"exactly {written(min)}",
+            ({ } min, { } max) => $"{written(min)} to {written(max)}",
+            ({ } min, null) => $"{written(min)} or more",
+            (null, { } max) => $"{written(max)} or less",
+            _ => "any value",
+        };
+    }
+
     /// <summary>The range the text asks for, or null without one whole number or two (a range).</summary>
     public static NumberRange? Parse(string text)
     {

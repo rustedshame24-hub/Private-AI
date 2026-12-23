@@ -2,6 +2,8 @@
 
 **Status:** Setup ✅ · Uji kualitas model asli ✅ · Verifikasi langsung ✅ · Hands-on ⬜👤
 
+> **Digantikan sebagian (2026-12-23).** Alat absensi di step ini (`cari_absensi`, `ringkasan_absensi`) sudah diganti `data_absensi` dan `jumlah_absensi` yang memakai mesin query generik dan salinan absensi per bulan. Lihat [step 25b](../step25b-attendance-query-engine/README.md) dan [ADR-0019](../../docs/adr/0019-attendance-monthly-cache-and-query-engine.md). Dua putaran (pilih alat → jawab dari `<attendance_data>`) dan event `toolCall` tetap dipakai. Step ini disimpan sebagai catatan proses belajar.
+
 ## Ringkasan
 
 Dengan **`useAttendance: true`** di `POST /api/chat`, model boleh **memanggil alat** untuk mengambil data absensi dari sistem HR (sekarang HR API tiruan dari step 21). Ada dua alat:

@@ -31,5 +31,5 @@ Masalah yang terukur atau terlihat:
 - Data karyawan bisa tertinggal sampai satu hari. Perubahan di HR siang hari baru terlihat besok (atau setelah API di-restart).
 - Salinan hilang saat API restart; pertanyaan pertama setelahnya memanggil HR lagi.
 - Untuk ribuan karyawan, `GET api/employees` sebaiknya mendukung *paging*; teks untuk model tetap dibatasi `MaxEmployeesForModel` (20).
-- Absensi belum memakai cache ini; rancangannya terpisah ([docs/plans/2026-12-20-attendance-query-design.md](../plans/2026-12-20-attendance-query-design.md)).
+- Absensi memakai cache dan mesin yang sama sejak 2026-12-23: [ADR-0019](0019-attendance-monthly-cache-and-query-engine.md).
 - UI tidak merender tabel markdown; permintaan "jadikan tabel" dijawab dengan tabel markdown yang tampil sebagai teks biasa.

@@ -94,7 +94,7 @@ Content-Type: application/json
   "useAttendance": true
 }
 
-### Attendance chart: the "toolCall" event of grafik_absensi carries a "chart" (kind pie/bar, categories, series).
+### Attendance chart: the "toolCall" event of jumlah_absensi carries a "chart" (kind pie/bar, categories, series).
 ### The counts come from the code, not the model; the model only describes them.
 POST {{baseUrl}}/api/chat
 Content-Type: application/json

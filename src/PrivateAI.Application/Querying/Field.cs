@@ -102,10 +102,10 @@ internal static class SortWords
         ["termuda", "terbaru", "terakhir", "paling muda", "paling baru", "junior", "youngest", "newest", "latest", "muda", "baru"];
 
     private static readonly string[] Larger =
-        ["terbesar", "tertinggi", "terbanyak", "paling besar", "paling tinggi", "paling banyak", "z-a", "za", "desc", "descending", "turun", "highest", "largest", "max", "maks", "besar", "tinggi"];
+        ["terbesar", "tertinggi", "terbanyak", "paling besar", "paling tinggi", "paling banyak", "paling sering", "tersering", "sering", "z-a", "za", "desc", "descending", "turun", "highest", "largest", "max", "maks", "besar", "tinggi"];
 
     private static readonly string[] Smaller =
-        ["terkecil", "terendah", "tersedikit", "paling kecil", "paling rendah", "paling sedikit", "a-z", "az", "asc", "ascending", "naik", "lowest", "smallest", "min", "kecil", "rendah"];
+        ["terkecil", "terendah", "tersedikit", "paling kecil", "paling rendah", "paling sedikit", "paling jarang", "terjarang", "jarang", "a-z", "az", "asc", "ascending", "naik", "lowest", "smallest", "min", "kecil", "rendah"];
 
     /// <summary>True for the largest value first, false for the smallest, null when the words do not say.</summary>
     public static bool? HighFirst(string words, bool largerIsOlder)

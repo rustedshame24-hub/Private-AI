@@ -20,10 +20,11 @@ namespace PrivateAI.IntegrationTests.Attendance;
 /// <summary>
 /// How well the chat model uses the attendance tools and, with the answer source Karyawan, the employee tools, end to end: the API with its real settings and PostgreSQL
 /// (throwaway container), the real HR adapter asking the dummy HR API (mocks/MockHrApi, fictional data) and
-/// the model in Ollama. "Today" is fixed at Friday 18 December 2026, the last day of the dummy data.
+/// the model in Ollama. "Today" is fixed: Saturday 19 December 2026 for attendance, the day after the dummy data
+/// (a day's attendance counts from the next day), and Friday 18 December 2026 for employees.
 /// Each question checks which tool the model called with which arguments, and what it answered: the facts
 /// from the HR system, "not found" for an employee number that does not exist, no tool for small talk, a chart
-/// (grafik_absensi) when one is asked for and none otherwise.
+/// (jumlah_absensi or jumlah_karyawan with jenis) when one is asked for and none otherwise.
 /// The questions are worded differently from the examples in the prompt, so copying an example is not enough.
 /// Explicit because it needs the dummy HR API running and loads the 8B model. Run it with:
 /// dotnet run --project mocks/MockHrApi   (in another terminal)
@@ -35,7 +36,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 {
     private const int Rounds = 2;
     private const string HrApiUrl = "http://localhost:5090/";
-    private const string ChartTool = "grafik_absensi";
+    private const string AttendanceCountTool = "jumlah_absensi";
     private const string HelpTool = "bantuan_absensi";
     private const string EmployeesTool = "data_karyawan";
     private const string CountTool = "jumlah_karyawan";
@@ -76,12 +77,13 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         "tidak bisa menggambar", "cannot display", "cannot show", "can't display", "can't show", "unable to",
     ];
 
-    private static readonly DateTimeOffset Today = new(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset AttendanceToday = new(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset EmployeesToday = new(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
 
     private static readonly string[] NotFoundPhrases =
     [
         "tidak ditemukan", "tidak ada data", "tidak ada catatan", "tidak ada informasi", "tidak menemukan", "tidak dapat menemukan", "tidak bisa menemukan",
-        "tidak tersedia", "tidak tercatat", "belum ada data", "no attendance", "not found", "no records",
+        "tidak tersedia", "tidak tercatat", "belum ada data", "tidak ada absensi", "no attendance", "not found", "no records",
     ];
 
     private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase) { "", "-", "none", "null", "unknown", "all", "semua" };
@@ -90,14 +92,14 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 
     [Fact(Explicit = true)]
     public Task The_model_looks_up_attendance_with_the_right_arguments_and_answers_from_the_results() =>
-        AskAllAsync(async (client, report, failures) =>
+        AskAllAsync(AttendanceToday, async (client, report, failures) =>
         {
             await AskOneDayAsync(client, report, failures);
             await AskWhoWasSickAsync(client, report, failures);
             await AskADepartmentAsync(client, report, failures);
             await AskAnUnknownEmployeeNumberAsync(client, report, failures);
             await AskHowOftenLateAsync(client, report, failures);
-            await AskAboutTodayAsync(client, report, failures);
+            await AskAboutYesterdayAsync(client, report, failures);
             await SmallTalkAsync(client, report, failures);
             await AskForAPieChartAsync(client, report, failures);
             await AskForBarsPerEmployeeAsync(client, report, failures);
@@ -106,6 +108,10 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             await AskForAPiePerDayAsync(client, report, failures);
             await AskForAPieOfDaysNotPresentPerDepartmentAsync(client, report, failures);
             await AskWhichChartsExistAsync(client, report, failures);
+            await AskWhoWasLateMostOftenAsync(client, report, failures);
+            await AskForTheSharePresentPerDepartmentAsync(client, report, failures);
+            await AskWhichWeekdayHadMostAbsencesAsync(client, report, failures);
+            await AskForLateDaysOfAnEducationLevelAsync(client, report, failures);
         });
 
     /// <summary>
@@ -114,7 +120,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     /// </summary>
     [Fact(Explicit = true)]
     public Task The_model_looks_up_employees_with_the_right_tool_and_answers_from_the_results() =>
-        AskAllAsync(async (client, report, failures) =>
+        AskAllAsync(EmployeesToday, async (client, report, failures) =>
         {
             await AskForEveryEmployeeAsync(client, report, failures);
             await AskForADepartmentsEmployeesAsync(client, report, failures);
@@ -140,7 +146,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     /// </summary>
     [Fact(Explicit = true)]
     public Task Follow_up_questions_take_who_and_when_from_the_conversation() =>
-        AskAllAsync(async (client, report, failures) =>
+        AskAllAsync(AttendanceToday, async (client, report, failures) =>
         {
             await FollowUpWithAChartAsync(client, report, failures);
             await FollowUpForAnotherMonthAsync(client, report, failures);
@@ -151,7 +157,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         });
 
     /// <summary>Starts the API with the real model and HR adapter, asks every round, then fails on any failed check.</summary>
-    private async Task AskAllAsync(Func<HttpClient, StringBuilder, List<string>, Task> askRound)
+    private async Task AskAllAsync(DateTimeOffset today, Func<HttpClient, StringBuilder, List<string>, Task> askRound)
     {
         postgres.SkipIfUnavailable();
         var report = new StringBuilder()
@@ -166,7 +172,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             configureServices: services =>
             {
                 services.RemoveAll<TimeProvider>();
-                services.AddSingleton<TimeProvider>(new FixedClock(Today));
+                services.AddSingleton<TimeProvider>(new FixedClock(today));
             });
         using var client = api.CreateClient();
         client.Timeout = TimeSpan.FromMinutes(5);
@@ -243,11 +249,12 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         CheckNoChart(failures, question, answer);
     }
 
-    private static async Task AskAboutTodayAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskAboutYesterdayAsync(HttpClient client, StringBuilder report, List<string> failures)
     {
-        const string question = "Hari ini siapa yang sedang cuti?";
+        // Was "Hari ini ...": today's attendance now counts from tomorrow, so the relative day asked is yesterday.
+        const string question = "Kemarin siapa yang cuti?";
         var answer = await AskAsync(client, question, report);
-        Check(failures, question, answer.Calls.Any(call => Is(call, "dari", "2026-12-18")), "no lookup of today (2026-12-18)");
+        Check(failures, question, answer.Calls.Any(call => Is(call, "dari", "2026-12-18")), "no lookup of yesterday (2026-12-18)");
         Check(failures, question, answer.Content.Contains("Rina", StringComparison.Ordinal), "misses Rina");
         CheckNoChart(failures, question, answer);
     }
@@ -323,7 +330,8 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         var answer = await AskAsync(client, question, report);
         var chart = ChartOf(answer);
         Check(failures, question, chart?.Kind == "pie", "no pie");
-        Check(failures, question, chart?.Categories.SequenceEqual(["Hadir", "Sakit", "Cuti"]) == true, "slices are not the statuses");
+        // The first week had no leave day, and a pie has no slice of 0.
+        Check(failures, question, chart?.Categories.SequenceEqual(["Hadir", "Sakit"]) == true, "slices are not the statuses of the week");
         CheckChartAnswer(failures, question, answer);
     }
 
@@ -370,11 +378,11 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         var first = await AskAsync(client, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
         const string question = "bikin pie (after K-002, 1-5 December)";
         var answer = await AskAsync(client, "bikin pie", report, first.ConversationId);
-        var call = answer.Calls.FirstOrDefault(call => call.Name == ChartTool);
+        var call = answer.Calls.FirstOrDefault(call => call.Name == AttendanceCountTool);
         Check(failures, question, call is not null && (Is(call, "karyawan", "K-002") || call.Arguments.GetValueOrDefault("karyawan", "").Contains("Siti", StringComparison.OrdinalIgnoreCase)),
             "the chart is not about K-002");
         Check(failures, question, call is not null && Is(call, "dari", "2026-12-01") && Is(call, "sampai", "2026-12-05"), "the chart is not for 1-5 December");
-        Check(failures, question, ChartOf(answer)?.Series.Single().SequenceEqual([2, 2, 0]) == true, "counts are not Siti's 2 present, 2 sick");
+        Check(failures, question, ChartOf(answer)?.Series.Single().SequenceEqual([2, 2]) == true, "counts are not Siti's 2 present, 2 sick");
         CheckChartAnswer(failures, question, answer);
         var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
         Check(failures, question, percents.All(percent => percent is "50" or "0"), $"percentages not from the chart: {string.Join(", ", percents)}");
@@ -385,7 +393,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         var first = await AskAsync(client, "tampilkan data absensi karyawan K-002 desember 2026", report);
         const string question = "bikin pie untuk november 2026 (after K-002, December)";
         var answer = await AskAsync(client, "bikin pie untuk november 2026", report, first.ConversationId);
-        var call = answer.Calls.FirstOrDefault(call => call.Name == ChartTool);
+        var call = answer.Calls.FirstOrDefault(call => call.Name == AttendanceCountTool);
         Check(failures, question, call is not null && Is(call, "dari", "2026-11-01") && Is(call, "sampai", "2026-11-30"), "the chart is not for November");
         Check(failures, question, call is not null && (Is(call, "karyawan", "K-002") || call.Arguments.GetValueOrDefault("karyawan", "").Contains("Siti", StringComparison.OrdinalIgnoreCase)),
             "the chart is not about K-002");
@@ -426,7 +434,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     private static async Task AskWhichChartsExistAsync(HttpClient client, StringBuilder report, List<string> failures)
     {
         // The user's own wording. Measured before the help tool: "Maaf, saya tidak bisa mengetahui pilihan chart apa yang
-        // tersedia", and with a rule to answer without a tool it still called cari_absensi or grafik_absensi (4 of 4).
+        // tersedia", and with a rule to answer without a tool it still called cari_absensi or grafik_absensi, the tools then (4 of 4).
         const string question = "ada pilihan chart apa aja?";
         var answer = await AskAsync(client, question, report);
         Check(failures, question, answer.Calls.Any(call => call.Name == HelpTool), "did not call the help tool");
@@ -434,6 +442,51 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         Check(failures, question, PieWord().IsMatch(answer.Content), "does not mention the pie chart");
         Check(failures, question, BarWord().IsMatch(answer.Content), "does not mention the bar chart");
         Check(failures, question, !CannotPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot");
+    }
+
+    // --- Questions the earlier tools could not answer (scenarios B3, C3, C5 and A8 of the attendance design) ---
+
+    private static async Task AskWhoWasLateMostOftenAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // Budi was late twice (2 and 9 December), Andi once (15 December).
+        const string question = "Siapa karyawan yang paling sering datang terlambat di bulan Desember 2026?";
+        var answer = await AskAsync(client, question, report);
+        Check(failures, question, answer.Calls.Any(call => call.Succeeded && Is(call, "dari", "2026-12-01")), "no lookup of December");
+        Check(failures, question, answer.Content.Contains("Budi", StringComparison.Ordinal), "misses Budi");
+        Check(failures, question, TwoTimes().IsMatch(answer.Content) || Regex.IsMatch(answer.Content, @"\b2\b"), "does not say 2 times");
+        CheckNoChart(failures, question, answer);
+    }
+
+    private static async Task AskForTheSharePresentPerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // Days present of all days: Gudang 27 of 28 (96%), Produksi and Quality Control 26 of 28 (93%).
+        const string question = "Berapa persen tingkat kehadiran masing-masing departemen selama Desember 2026?";
+        var answer = await AskAsync(client, question, report);
+        var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
+        Check(failures, question, percents.Contains("96") && percents.Contains("93"), "misses 96% and 93%");
+        Check(failures, question, percents.All(percent => percent is "96" or "93"), $"percentages not from the data: {string.Join(", ", percents)}");
+        Check(failures, question, Departments.All(department => answer.Content.Contains(department, StringComparison.Ordinal)), "misses a department");
+        CheckNoChart(failures, question, answer);
+    }
+
+    private static async Task AskWhichWeekdayHadMostAbsencesAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // Days not present fell on Thursdays (3 and 10 December) twice and on Fridays (4, 11 and 18 December) three times.
+        const string question = "Pada bulan Desember 2026, di hari apa paling banyak karyawan yang tidak masuk?";
+        var answer = await AskAsync(client, question, report);
+        Check(failures, question, answer.Calls.Any(call => call.Succeeded && call.RecordCount > 0), "no lookup that found days");
+        Check(failures, question, answer.Content.Contains("Jumat", StringComparison.OrdinalIgnoreCase), "does not name Friday (Jumat)");
+        CheckNoChart(failures, question, answer);
+    }
+
+    private static async Task AskForLateDaysOfAnEducationLevelAsync(HttpClient client, StringBuilder report, List<string> failures)
+    {
+        // Of the S1 graduates (Budi, Andi, Dewi), Budi was late twice and Andi once; the attendance is joined with the employee data.
+        const string question = "Tampilkan absensi karyawan berpendidikan S1 yang terlambat selama Desember 2026";
+        var answer = await AskAsync(client, question, report);
+        Check(failures, question, answer.Calls.Any(call => call.Succeeded && call.RecordCount == 3), "no lookup of the 3 late days");
+        CheckNames(failures, question, answer, ["Budi", "Andi"], ["Siti", "Agus", "Rina"]);
+        CheckNoChart(failures, question, answer);
     }
 
     private static async Task AskForEveryEmployeeAsync(HttpClient client, StringBuilder report, List<string> failures)
@@ -633,16 +686,16 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         return new Answer(content, calls, conversation);
     }
 
-    /// <summary>The chart of the reply's chart call, or null when the model made none (or it drew nothing).</summary>
+    /// <summary>The chart of the reply, or null when the model asked for none (or it drew nothing).</summary>
     private static Chart? ChartOf(Answer answer) =>
-        answer.Calls.FirstOrDefault(call => call.Name == ChartTool)?.Chart;
+        answer.Calls.FirstOrDefault(call => call.Chart is not null)?.Chart;
 
     private static void CheckChartAnswer(List<string> failures, string question, Answer answer) =>
         Check(failures, question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)),
             "says it cannot show the chart that is shown");
 
     private static void CheckNoChart(List<string> failures, string question, Answer answer) =>
-        Check(failures, question, answer.Calls.All(call => call.Name != ChartTool && call.Chart is null), "drew a chart nobody asked for");
+        Check(failures, question, answer.Calls.All(call => call.Chart is null), "drew a chart nobody asked for");
 
     private static Chart? ReadChart(JsonElement chart) =>
         chart.ValueKind == JsonValueKind.Null
@@ -655,7 +708,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     private static bool Is(Call call, string argument, string expected) =>
         call.Arguments.TryGetValue(argument, out var value) && string.Equals(value.Trim(), expected, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Not given, or a placeholder the server drops ("", "None", ...), as AttendanceArguments does.</summary>
+    /// <summary>Not given, or a placeholder the server drops ("", "None", ...), as the query reader does.</summary>
     private static bool IsLeftOut(Call call, string argument) =>
         !call.Arguments.TryGetValue(argument, out var value) || Placeholders.Contains(value.Trim());
 

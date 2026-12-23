@@ -49,6 +49,7 @@ internal static class ApiServiceCollectionExtensions
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<SnapshotOptions>>().Value);
         services.AddSingleton<SnapshotCache>(); // one for the application: it keeps which sources failed, and when
         services.AddScoped<EmployeeService>();
+        services.AddScoped<AttendanceService>();
         services.AddScoped<AttendanceToolbox>();
         services.AddScoped<EmployeeToolbox>();
 

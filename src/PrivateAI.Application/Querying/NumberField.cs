@@ -13,6 +13,10 @@ namespace PrivateAI.Application.Querying;
 /// <param name="firstGroup">The first group, also when nobody is in it (masa kerja starts at 0); null for the smallest value's group.</param>
 /// <param name="explain">How the value is worked out, said when counting per group: "whole years on 2026-12-20".</param>
 /// <param name="largerIsOlder">True when a larger value means older or longer (umur, masa kerja), false for a year.</param>
+/// <param name="format">How a value is written instead of with <paramref name="unit"/>: minutes as a time of day, "07:58".</param>
+/// <param name="read">Turns a filter as asked into whole numbers first: "&gt;08:10" into "&gt;490".</param>
+/// <param name="expected">What a filter must be, said when it cannot be read.</param>
+/// <param name="canGroup">False when a group per value says nothing (one per minute of the day).</param>
 internal sealed class NumberField<T>(
     string name,
     string label,
@@ -22,10 +26,14 @@ internal sealed class NumberField<T>(
     int groupSize = 1,
     int? firstGroup = null,
     Func<QueryContext, string>? explain = null,
-    bool largerIsOlder = false)
+    bool largerIsOlder = false,
+    Func<double, string>? format = null,
+    Func<string, string>? read = null,
+    string expected = "a whole number or a comparison such as >30, >=40, <5, 30-40 or \"di atas 50\"",
+    bool canGroup = true)
     : Field<T>(name, label, synonyms)
 {
-    public override bool CanGroup => true;
+    public override bool CanGroup => canGroup;
 
     public string Unit { get; } = unit;
 
@@ -39,6 +47,11 @@ internal sealed class NumberField<T>(
     /// <summary>"38 tahun", "37,8 tahun" (a decimal comma, as Indonesian writes it), "2018".</summary>
     public string WithUnit(double number)
     {
+        if (format is not null)
+        {
+            return format(number);
+        }
+
         var written = number.ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',');
         return Unit.Length == 0 ? written : $"{written} {Unit}";
     }
@@ -53,13 +66,13 @@ internal sealed class NumberField<T>(
             return new FieldFilter<T>(item => value(item, context) is null, $"{Label} not known");
         }
 
-        if (NumberRange.Parse(text) is not { } range)
+        if (NumberRange.Parse(read is null ? text : read(text)) is not { } range)
         {
-            return FieldFilters.Invalid<T>(
-                $"'{Name}' must be a whole number or a comparison such as >30, >=40, <5, 30-40 or \"di atas 50\" (got '{text}').");
+            return FieldFilters.Invalid<T>($"'{Name}' must be {expected} (got '{text}').");
         }
 
-        return new FieldFilter<T>(item => value(item, context) is { } number && range.Contains(number), $"{Label} {range.Describe(Unit)}");
+        var description = format is null ? range.Describe(Unit) : range.Describe(number => format(number));
+        return new FieldFilter<T>(item => value(item, context) is { } number && range.Contains(number), $"{Label} {description}");
     }
 
     public override IComparable? SortKey(T item, QueryContext context) => value(item, context);
@@ -68,6 +81,11 @@ internal sealed class NumberField<T>(
 
     public override Buckets<T> Group(IReadOnlyList<T> items, QueryContext context)
     {
+        if (!canGroup)
+        {
+            return base.Group(items, context);
+        }
+
         var valued = items.Select(item => (Item: item, Value: value(item, context))).ToList();
         var notRecorded = valued.Where(pair => pair.Value is null).Select(pair => pair.Item).ToList();
         var known = valued.Where(pair => pair.Value is not null).Select(pair => (pair.Item, Start: GroupStart(pair.Value!.Value))).ToList();

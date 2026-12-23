@@ -4,9 +4,12 @@ using System.Text.RegularExpressions;
 namespace PrivateAI.Application.Querying;
 
 /// <summary>A date as recorded (tanggal lahir, tanggal masuk): a filter is a period ("2020", "Maret 2021", "yyyy-MM-dd sampai yyyy-MM-dd") or "kosong".</summary>
-internal sealed class DateField<T>(string name, string label, IReadOnlyList<string> synonyms, Func<T, DateOnly?> value)
+/// <param name="canGroup">True to count per day ("2026-12-03"), only the days in the data; false where one date is one item (a birth date).</param>
+internal sealed class DateField<T>(string name, string label, IReadOnlyList<string> synonyms, Func<T, DateOnly?> value, bool canGroup = false)
     : Field<T>(name, label, synonyms)
 {
+    public override bool CanGroup => canGroup;
+
     public DateOnly? ValueOf(T item) => value(item);
 
     public override FieldFilter<T> Filter(string text, IReadOnlyList<T> items, QueryContext context)
@@ -33,6 +36,21 @@ internal sealed class DateField<T>(string name, string label, IReadOnlyList<stri
     public override IComparable? SortKey(T item, QueryContext context) => value(item);
 
     public override string Direction(bool highFirst) => highFirst ? "latest first" : "earliest first";
+
+    public override Buckets<T> Group(IReadOnlyList<T> items, QueryContext context)
+    {
+        if (!canGroup)
+        {
+            return base.Group(items, context);
+        }
+
+        var groups = items.Where(item => value(item) is not null)
+            .GroupBy(item => value(item)!.Value)
+            .OrderBy(group => group.Key)
+            .Select(group => new Bucket<T>(group.Key.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), [.. group]))
+            .ToList();
+        return new Buckets<T>(groups, [.. items.Where(item => value(item) is null)]);
+    }
 }
 
 /// <summary>

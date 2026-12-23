@@ -29,15 +29,6 @@ public sealed record AttendanceRecord(
     TimeOnly? ClockOut,
     AttendanceStatus Status);
 
-/// <summary>Which attendance to fetch. At most one of employee number and name; dates are inclusive.</summary>
-/// <param name="EmployeeName">Part of the employee's name.</param>
-public sealed record AttendanceLookup(
-    string? EmployeeNumber,
-    string? EmployeeName,
-    string? Department,
-    DateOnly From,
-    DateOnly To);
-
 /// <summary>
 /// An employee as the HR system knows them. <see cref="EmployeeNumber"/> (NIK) links them to their attendance.
 /// Every detail after the department may be missing in the HR system.
@@ -55,23 +46,6 @@ public sealed record Employee(
     DateOnly? BirthDate = null,
     string? City = null,
     string? EducationLevel = null);
-
-/// <summary>
-/// Whose attendance to fetch, read from a tool's arguments; every part is optional. <paramref name="EmployeeName"/>
-/// may be part of a name.
-/// </summary>
-public sealed record EmployeeLookup(string? EmployeeNumber, string? EmployeeName, string? Department);
-
-/// <summary>
-/// The HR system's attendance. Implemented in Infrastructure by an HTTP client for the HR API (today the dummy in
-/// mocks/MockHrApi); the employees come from <see cref="Employees.IEmployeeFeed"/>.
-/// </summary>
-public interface IAttendanceSource
-{
-    /// <summary>Attendance matching the lookup, ordered by date then employee number.</summary>
-    /// <exception cref="AttendanceSourceException">The HR system is unreachable or answered something unusable.</exception>
-    Task<IReadOnlyList<AttendanceRecord>> FindAsync(AttendanceLookup lookup, CancellationToken cancellationToken);
-}
 
 public enum AttendanceSourceError
 {

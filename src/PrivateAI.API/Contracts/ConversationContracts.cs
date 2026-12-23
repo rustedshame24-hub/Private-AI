@@ -62,7 +62,7 @@ internal sealed record MessageResponse(
 /// </summary>
 /// <param name="Arguments">What the model asked for, as text, for example karyawan = "K-001".</param>
 /// <param name="Succeeded">False when the arguments were wrong or the data source failed.</param>
-/// <param name="Chart">The chart the tool drew (grafik_absensi), counts only; null for other tools or when nothing was found.</param>
+/// <param name="Chart">The chart the tool drew (jumlah_absensi or jumlah_karyawan with jenis), counts only; null otherwise or when nothing was found.</param>
 internal sealed record MessageToolCallResponse(
     string Name, IReadOnlyDictionary<string, string> Arguments, bool Succeeded, int RecordCount, MessageChartResponse? Chart)
 {

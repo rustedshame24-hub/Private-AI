@@ -37,6 +37,10 @@ internal static partial class QuerySpecReader
     // Percentages come with every count, so "persentase" is a count too (measured with qwen3:8b, 1 of 2).
     private static readonly string[] CountWords =
         ["jumlah", "count", "banyak", "berapa", "total", "hitung", "jumlah karyawan", "persen", "persentase", "prosentase", "percent", "percentage", "%"];
+    // Words that ask for a share of a condition ("persen hadir") rather than how many ("jumlah hadir").
+    private static readonly string[] PercentWords =
+        ["persen", "persentase", "prosentase", "percent", "percentage", "%", "rasio", "ratio", "tingkat", "rate"];
+
     private static readonly string[] PieWords = ["pie", "pai", "lingkaran", "donut"];
     private static readonly string[] BarWords = ["bar", "batang", "kolom", "column", "histogram", "chart", "grafik", "diagram", "graph", "bagan"];
 
@@ -49,7 +53,7 @@ internal static partial class QuerySpecReader
         error = null;
         var filters = new List<FilterText<T>>();
         var notes = new List<string>();
-        SortOrder<T>? sort = null;
+        string? sortText = null;
         int? limit = null;
         List<Field<T>> groupBy = [];
         var measure = new Measure<T>(MeasureKind.Count, null);
@@ -58,24 +62,19 @@ internal static partial class QuerySpecReader
         foreach (var (name, raw) in arguments)
         {
             var value = raw.Trim();
-            if (value.Length == 0 || QueryText.IsPlaceholder(value))
+            var argument = QueryText.Words(name);
+
+            // "karyawan" fills a filter without asking for anyone, but per = "karyawan" counts per employee.
+            if (value.Length == 0 || (QueryText.IsPlaceholder(value) && !(argument == GroupArgument && catalog.ForArgument(value) is { CanGroup: true })))
             {
                 continue;
             }
 
-            var argument = QueryText.Words(name);
             switch (argument)
             {
                 case SortArgument:
-                    sort = ReadSort(catalog, value, out error);
-
-                    // "masa kerja >2" in urut is a filter too (measured with qwen3:8b, 1 of 2: for "siapa karyawan yng
-                    // kerja sudah lebih 2 tahun"). Only a number field: a date or a year may hold digits of its own.
-                    if (sort?.Field is NumberField<T> numeric && NumberRange.Parse(value) is { } range && range.Min != range.Max)
-                    {
-                        filters.Add(new FilterText<T>(numeric, value));
-                    }
-
+                    // Read once the groups are known: groups are sorted by what was counted for them.
+                    sortText = value;
                     break;
                 case GroupArgument:
                     groupBy = ReadGroups(catalog, value, out error);
@@ -99,6 +98,11 @@ internal static partial class QuerySpecReader
                     {
                         notes.Add($"'{name}' is not a filter and was ignored. The filters are: {catalog.Names(_ => true)}.");
                     }
+                    else if (ConditionInstead(catalog, field, value) is { } condition)
+                    {
+                        filters.Add(new FilterText<T>(condition.Field, condition.Value));
+                        notes.Add($"'{value}' is not a {field.Label}; it was read as {condition.Label}.");
+                    }
                     else if (!NamesAField(catalog, field, value))
                     {
                         filters.Add(new FilterText<T>(field, value));
@@ -113,9 +117,13 @@ internal static partial class QuerySpecReader
             }
         }
 
-        // A chart needs groups. Without per, the field the data was narrowed by is meant: "bikin chart karyawan yang
-        // umurnya di atas 30" (a follow-up as rewritten by qwen3:8b, 1 of 2) is a chart per umur.
-        if (chart is not null && groupBy.Count == 0 && filters.Select(filter => filter.Field).FirstOrDefault(field => field.CanGroup) is { } narrowed)
+        // A chart needs groups. Without per, the data set's own default, or the field the data was narrowed by: "bikin
+        // chart karyawan yang umurnya di atas 30" (a follow-up as rewritten by qwen3:8b, 1 of 2) is a chart per umur.
+        if (chart is not null && groupBy.Count == 0 && catalog.DefaultChartGroup is { } byDefault)
+        {
+            groupBy = [byDefault];
+        }
+        else if (chart is not null && groupBy.Count == 0 && filters.Select(filter => filter.Field).FirstOrDefault(field => field.CanGroup) is { } narrowed)
         {
             groupBy = [narrowed];
             notes.Add($"No '{GroupArgument}' was given for the chart, so it is per {narrowed.Label}, the field the question narrows.");
@@ -128,7 +136,39 @@ internal static partial class QuerySpecReader
             groupBy = [.. groupBy.Where(field => field != measured)];
         }
 
+        SortOrder<T>? sort = null;
+        if (sortText is not null)
+        {
+            sort = groupBy.Count > 0 ? new SortOrder<T>(null, SortWords.HighFirst(sortText, largerIsOlder: true) ?? true) : ReadSort(catalog, sortText, out error);
+            if (error is not null)
+            {
+                return null;
+            }
+
+            // "masa kerja >2" in urut is a filter too (measured with qwen3:8b, 1 of 2: for "siapa karyawan yng
+            // kerja sudah lebih 2 tahun"). Only a number field: a date or a year may hold digits of its own.
+            if (sort?.Field is NumberField<T> numeric && NumberRange.Parse(sortText) is { } range && range.Min != range.Max)
+            {
+                filters.Add(new FilterText<T>(numeric, sortText));
+            }
+        }
+
         return new QuerySpec<T>(WithoutRepeats(filters), sort, limit, groupBy, measure, chart, notes);
+    }
+
+    /// <summary>
+    /// A category value that is a condition on another field: status = "terlambat" means the late days, which the HR
+    /// system does not record as a status (measured with qwen3:8b, before the late filter existed).
+    /// </summary>
+    private static Condition<T>? ConditionInstead<T>(FieldCatalog<T> catalog, Field<T> field, string value)
+    {
+        // "yang tidak hadir" as the department (measured: dept = "yang tidak hadir" for "... perdepartment yng tidak hadir").
+        var words = LeadingWhich().Replace(QueryText.Words(value), string.Empty);
+        return field is CategoryField<T>
+               && catalog.Conditions.FirstOrDefault(condition => condition.AllWords.Contains(words, StringComparer.Ordinal)) is { } condition
+               && condition.Field != field
+            ? condition
+            : null;
     }
 
     /// <summary>
@@ -139,18 +179,21 @@ internal static partial class QuerySpecReader
     /// </summary>
     private static bool NamesAField<T>(FieldCatalog<T> catalog, Field<T> field, string value)
     {
-        if (field.Ignores(value))
+        // A yes-or-no field is filled with its own name ("terlambat") to mean yes.
+        if (field.Ignores(value) || field is FlagField<T>)
         {
-            return true;
+            return field.Ignores(value);
         }
 
+        if (field is CategoryField<T> category && category.Knows(value))
+        {
+            return false;
+        }
+
+        // "per departemen", and as measured with the attendance tools "per-departemen" and "perdepartment".
         var words = QueryText.Words(value);
-        if (words.StartsWith("per ", StringComparison.Ordinal))
-        {
-            words = words[4..];
-        }
-
-        return catalog.Fields.Any(any => any.Words.Contains(words, StringComparer.Ordinal));
+        var withoutPer = LeadingPer().Replace(words, string.Empty);
+        return catalog.Fields.Any(any => any.Words.Contains(words, StringComparer.Ordinal) || any.Words.Contains(withoutPer, StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -232,9 +275,21 @@ internal static partial class QuerySpecReader
             return null;
         }
 
+        // Before conditions: "menit terlambat tertinggi" names a number and the late condition.
         if (field?.ReadsHighFirst(words) is { } highFirst)
         {
             return new Measure<T>(highFirst ? MeasureKind.Highest : MeasureKind.Lowest, field);
+        }
+
+        // Before counts: "jumlah terlambat" and "persen hadir" hold count words too.
+        if (catalog.FindCondition(words) is { } condition)
+        {
+            return new Measure<T>(SortWords.HasAny(words, PercentWords) ? MeasureKind.Percent : MeasureKind.CountWhere, null, condition);
+        }
+
+        if (catalog.Distinct is { } distinct && SortWords.HasAny(words, distinct.Words))
+        {
+            return new Measure<T>(MeasureKind.Distinct, null);
         }
 
         if (SortWords.HasAny(words, CountWords))
@@ -266,6 +321,12 @@ internal static partial class QuerySpecReader
 
     [GeneratedRegex(@"\d+")]
     private static partial Regex Digits();
+
+    [GeneratedRegex(@"^(?:yang|yng)\s+")]
+    private static partial Regex LeadingWhich();
+
+    [GeneratedRegex(@"^per[\s-]*")]
+    private static partial Regex LeadingPer();
 
     [GeneratedRegex(@"\s*(?:,|;|/|&|\+|\bdan\b|\band\b|\batau\b|\bper\b|\bx\b)\s*")]
     private static partial Regex GroupSeparator();

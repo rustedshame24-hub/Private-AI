@@ -10,9 +10,17 @@ public sealed class AttendanceOptions
     /// <summary>Clocking in after this time counts as late (exactly this time is not late).</summary>
     public TimeOnly LateAfter { get; set; } = new(8, 0);
 
-    /// <summary>Longest date range one tool call may ask for, so a vague question cannot pull years of data.</summary>
-    [Range(1, 366)]
-    public int MaxRangeDays { get; set; } = 62;
+    /// <summary>
+    /// From this many calendar months a period is answered from the HR system's counts per month, department and
+    /// status, not from every employee's days: a year of days of thousands of employees is too much to fetch for one
+    /// question. Shorter periods have every detail (who, late, clock times, employee data).
+    /// </summary>
+    [Range(2, 120)]
+    public int SummaryFromMonths { get; set; } = 4;
+
+    /// <summary>Most calendar months one question may cover; longer periods are refused.</summary>
+    [Range(1, 120)]
+    public int MaxRangeMonths { get; set; } = 24;
 
     /// <summary>Most records listed for the model; more would crowd its context window.</summary>
     [Range(1, 500)]

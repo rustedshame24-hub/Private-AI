@@ -85,8 +85,8 @@ describe("hrLookups", () => {
 
   it("leaves out the help tool, which only lists what can be asked and never reads HR data", () => {
     assert.deepEqual(
-      hrLookups([call("bantuan_absensi"), call("cari_absensi"), call("grafik_absensi")]).map((lookup) => lookup.name),
-      ["cari_absensi", "grafik_absensi"],
+      hrLookups([call("bantuan_absensi"), call("data_absensi"), call("jumlah_absensi"), call("cari_absensi")]).map((lookup) => lookup.name),
+      ["data_absensi", "jumlah_absensi", "cari_absensi"],
     );
   });
 
@@ -130,6 +130,33 @@ describe("describeToolCall", () => {
       describeToolCall(call("grafik_absensi", { dari: "2026-12-01", sampai: "2026-12-31", per: "status", jenis: "pie" }, 84)),
       "Grafik absensi semua karyawan, 1–31 Des 2026: 84 catatan",
     );
+  });
+
+  it("describes a day-by-day lookup with the attendance filters as the model wrote them", () => {
+    assert.equal(
+      describeToolCall(call("data_absensi", { dept: "Gudang", status: "tidak hadir", dari: "2026-12-01", sampai: "2026-12-31" })),
+      "Absensi harian dept. Gudang, status tidak hadir, 1–31 Des 2026: 1 catatan",
+    );
+    assert.equal(
+      describeToolCall(call("data_absensi", { terlambat: "ya", dari: "2026-12-14", sampai: "2026-12-20" }, 0)),
+      "Absensi harian terlambat ya, 14–20 Des 2026: tidak ada catatan",
+    );
+  });
+
+  it("describes attendance counts by what was counted per what, and the days they cover", () => {
+    assert.equal(
+      describeToolCall(call("jumlah_absensi", { per: "status", jenis: "pie", dari: "2026-12-01", sampai: "2026-12-31" }, 84)),
+      "Jumlah absensi per status, 1–31 Des 2026: 84 hari",
+    );
+    assert.equal(
+      describeToolCall(call("jumlah_absensi", { per: "dept", hitung: "persen hadir", karyawan: "None", dari: "2026-12-01", sampai: "2026-12-31" }, 84)),
+      "Persen hadir per dept, 1–31 Des 2026: 84 hari",
+    );
+    assert.equal(
+      describeToolCall(call("jumlah_absensi", { karyawan: "K-002", per: "status", dari: "2026-11-01", sampai: "2026-11-30" }, 0)),
+      "Jumlah absensi per status, K-002, 1–30 Nov 2026: tidak ada catatan",
+    );
+    assert.equal(describeToolCall(call("jumlah_absensi", { per: "karyawan", dari: "2026" }, 0, false)), "Jumlah absensi per karyawan, 2026: gagal diambil");
   });
 
   it("describes an employee lookup by how many employees it found, without dates", () => {

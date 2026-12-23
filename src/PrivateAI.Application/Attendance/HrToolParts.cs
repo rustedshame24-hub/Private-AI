@@ -4,25 +4,10 @@ namespace PrivateAI.Application.Attendance;
 
 /// <summary>
 /// What the HR tools share, the attendance tools (<see cref="AttendanceToolbox"/>) and the employee tools
-/// (<see cref="Employees.EmployeeToolbox"/>): their common arguments and the answer round's rule for a chart.
+/// (<see cref="Employees.EmployeeToolbox"/>): the room their definitions take and the answer round's rule for a chart.
 /// </summary>
 internal static class HrToolParts
 {
-    // No sample values in the descriptions: a small model copies them into lookups about everyone (measured).
-    public static readonly ChatToolParameter Employee = new(AttendanceArguments.Employee,
-        "Employee number (nik) or name, exactly as the user wrote it, keeping leading zeros. " +
-        "Leave it out when the user did not name an employee.",
-        Required: false);
-
-    public static readonly ChatToolParameter Department = new(AttendanceArguments.Department,
-        "Department name as the user wrote it. Leave it out when the user did not name a department.",
-        Required: false);
-
-    public static readonly ChatToolParameter From = new(AttendanceArguments.From, "First day, written as yyyy-MM-dd.", Required: true);
-
-    public static readonly ChatToolParameter To = new(AttendanceArguments.To,
-        "Last day, written as yyyy-MM-dd. For a single day use the same date as dari.", Required: true);
-
     // JSON schema wrapping the tool definitions when the model server sends them to the model.
     public const int DefinitionFrameTokens = 120;
 

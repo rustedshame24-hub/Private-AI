@@ -1,6 +1,6 @@
 # Rancangan: absensi dari cache harian per bulan, `AttendanceService` di atas mesin query yang sama
 
-Tanggal: 2026-12-20. Status: **draft untuk direview**. Pasangan dari [2026-12-20-employee-query-design.md](2026-12-20-employee-query-design.md); istilah dan komponen generik (cache, mesin query, katalog) didefinisikan di sana dan hanya dirujuk di sini.
+Tanggal: 2026-12-20. Status: **disetujui 2026-12-22, sedang dikerjakan** (hasil per batch di Bagian 12). Pasangan dari [2026-12-20-employee-query-design.md](2026-12-20-employee-query-design.md); istilah dan komponen generik (cache, mesin query, katalog) didefinisikan di sana dan hanya dirujuk di sini.
 
 ## 1. Kondisi sekarang
 
@@ -327,3 +327,144 @@ Setelah mesin dan cache selesai untuk karyawan (dokumen karyawan Bagian 10, lang
 | 5 | Definisi "minggu" untuk `per="minggu"`: minggu kalender Senin–Minggu? | ya, label "15–21 Des" |
 | 6 | Isi ringkasan HR: hanya hadir/sakit/cuti per departemen per bulan, atau juga jumlah terlambat? Kalau terlambat ikut, definisi "terlambat" menjadi milik HR | hanya status; terlambat tetap dihitung Private AI dari baris mentah |
 | 7 | Apakah periode panjang boleh memakai baris mentah kalau pengguna memaksa ("rincian per karyawan setahun")? | tidak; batasnya tegas, supaya beban HR dan memori terkendali |
+
+Keputusan 1–7 disetujui pemilik project sesuai usulan (2026-12-22, "ok lanjut absensi").
+
+## 12. Hasil implementasi dan penyimpangan
+
+Dikerjakan per batch mulai 2026-12-23, selesai 2026-12-23 (batch 4).
+
+### Batch 1: HR tiruan, feed, dan `AttendanceService` (langkah 1–2)
+
+- **HR tiruan:** `GET /api/attendance/summary?from&to` (keduanya wajib), baris urut bulan → departemen → Hadir/Sakit/Cuti. Test kontrak dan test kesetaraan (ringkasan = hitungan dari baris mentah) di endpoint dan lewat adapter.
+- **`IAttendanceFeed`** (`FetchAsync`, `FetchSummaryAsync`) dan `HrApiAttendanceFeed`; kegagalan dicatat di log adapter tanpa data pribadi, seperti feed karyawan. `IAttendanceSource` lama tetap ada sampai batch 3.
+- **`AttendanceService`**: `Kind` (baris / ringkasan / terlalu panjang, dihitung dari jumlah bulan kalender yang disentuh periode), `RowsAsync`, `SummaryAsync`. Setelan baru `Attendance:SummaryFromMonths` (4) dan `Attendance:MaxRangeMonths` (24).
+
+Penyimpangan dari rancangan:
+
+| Rancangan | Dibuat | Alasan |
+|---|---|---|
+| Ringkasan: satu panggilan HR per rentang bulan yang belum ada di cache | Satu panggilan per bulan, semua bulan sekaligus (paralel) | Cache tetap satu key per bulan tanpa logika penggabungan; setahun = 12 panggilan kecil sekali sehari |
+| Periode panjang memakai tanggal persis | Dilebarkan ke **bulan utuh** (`FirstMonth`–`LastMonth` dilaporkan) | Ringkasan HR memang per bulan; jawaban nanti menyebut bulan yang dihitung |
+| — | Baris bertanggal **sejak hari pengambilan** dibuang; `DataThrough` = hari terakhir yang lengkap kalau periode melewatinya | Hari itu belum selesai, jadi hitungannya belum lengkap ("absensi hari ini terlihat besok", keputusan 1) |
+| — | Bulan yang belum mulai tidak diminta ke HR | Pasti kosong |
+| Baris selalu digabung dengan data karyawan | Hanya kalau pertanyaan memakai field karyawan (`withEmployees`) | Kalau feed karyawan mati, pertanyaan absensi biasa tetap terjawab |
+
+### Batch 2: katalog absensi dan tambahan mesin query (langkah 3–4)
+
+- **Mesin query (berlaku untuk semua katalog, termasuk karyawan):**
+  - kondisi yang dihitung per kelompok (`hitung="jumlah terlambat"`, `"persen hadir"`), juga untuk kelompok yang nilainya 0;
+  - field ya/tidak (`FlagField`) dan alias nilai kategori (`tidak hadir` = Sakit + Cuti);
+  - urut kelompok menurut nilainya dan N teratas, dengan nilai seri tetap ikut;
+  - bobot per baris (ringkasan HR dihitung per jumlah hari, bukan per baris);
+  - jumlah karyawan berbeda (`Distinct`).
+  - Hook katalog: `Adjust`, `GroupDetail`, `DefaultChartGroup`, `FoldsPieSlices`, `NamesEveryMatch`.
+- **Kemampuan field:**
+  - jam sebagai menit, ditulis `HH:mm` dan dibaca dari `>08:10`;
+  - kelompok per karyawan (NIK) dan per tanggal;
+  - nilai kategori yang diabaikan (`status="kehadiran"`).
+- **`AttendanceFields`**: 17 field (termasuk pendidikan, kota, lulusan, umur, masa kerja lewat NIK) dan 6 kondisi. Rincian per kelompok: "hadir 14; terlambat 2 (2026-12-02 08:25, …); tanpa absen pulang 0; sakit 0; cuti 0".
+- **`AttendanceSummaryFields`**: bulan, dept, status; bobot = jumlah hari. Aturan dan grafik yang dipakai bersama ada di `AttendanceCatalogParts`.
+- **Test:**
+  - `AttendanceFieldsTests`: 42 skenario A–E, semua hijau.
+  - `QueryEngineTests`: 14 test baru.
+  - Unit test: 941 total, 914 lulus. Yang gagal hanya 27 test yang memang sudah gagal sebelumnya: 26 `CodebaseTests` (Phase 4) dan 1 `ChatModelSettingsTests` (setelan lokal).
+  - Integration test: 133 total, 0 gagal.
+  - MockHrApi: 52 lulus.
+  - Build bersih: 0 warning.
+
+Penyimpangan dari rancangan:
+
+| Rancangan | Dibuat | Alasan |
+|---|---|---|
+| `per="tanggal"` selalu menghitung jumlah karyawan | Jumlah karyawan (dengan nama) hanya kalau pertanyaan mempersempit harinya (status, terlambat, tanpa absen pulang). Tanpa itu: jumlah hari plus rincian hadir/terlambat/sakit/cuti | Tanpa penyempitan, jumlah karyawan per tanggal selalu = semua karyawan; rinciannya lebih berguna |
+| Pie hanya per status atau departemen | Aturan ini berlaku hanya kalau harinya **tidak** dipersempit. "Pie hari tidak hadir per karyawan" digambar sesuai permintaan | Dengan status tertentu, irisan per karyawan memang bagian dari satu keseluruhan |
+| Bar per karyawan bertumpuk per status | Bar per field apa pun (tanpa penyempitan) bertumpuk per status | Aturan yang sama untuk semua field |
+| `menit terlambat`: rata-rata dan total | Hanya berisi nilai pada hari terlambat (rata-rata = rata-rata keterlambatan); ukuran "total" belum dibuat | Belum ada pertanyaan yang butuh total (YAGNI) |
+| `bulan` dan `minggu` sebagai filter | Hanya menerima labelnya (`2026-12`); periode tetap lewat `dari`/`sampai` (batch 3) | Satu cara membaca periode |
+| — | Ringkasan HR tanpa `per` dihitung per status | Baris ringkasan bukan daftar hari, jadi tidak ditampilkan sebagai daftar |
+| — | Catatan aturan grafik (misalnya pie per karyawan menjadi per status) ikut di catatan grafik (`ChartNotes`), bukan di catatan umum | Model menerima alasannya bersama grafiknya |
+| — | `per="karyawan"` tidak lagi dianggap nilai kosong | "karyawan" sebagai nilai filter memang kosong, tetapi sebagai `per` berarti per karyawan |
+| — | `hitung` membaca kata superlatif sebelum kondisi | "menit terlambat tertinggi" adalah nilai tertinggi, bukan jumlah hari terlambat |
+
+### Batch 3: alat baru dan kode lama dihapus (langkah 5)
+
+- **`AttendanceToolbox` baru:** `data_absensi`, `jumlah_absensi`, `bantuan_absensi`.
+  - Kedua alat data menerima filter yang sama (seperti alat karyawan) ditambah periode `dari`/`sampai` (wajib).
+  - Periode pendek dijawab dari baris per hari lewat `AttendanceFields`. Periode panjang dijawab dari ringkasan HR lewat `AttendanceSummaryFields`.
+  - Pertanyaan periode panjang yang butuh baris per hari ditolak dengan pesan "persempit periode" yang menyebut apa saja yang butuh baris per hari (karyawan, terlambat, jam masuk, pendidikan, …).
+  - Lebih dari `MaxRangeMonths` ditolak.
+  - Catatan untuk model: "Data as of …" (HR mati, salinan lama dipakai) dan "Attendance is complete through …" (hari ini belum lengkap). Ditambah kalimat yang membedakan "tidak ada data pada periode itu" dari "ada data, tapi tidak ada yang cocok".
+- **Dihapus:**
+  - `AttendanceReport`, `AttendanceChart`, `AttendanceArguments`, `ChartRequest`, `StatusFilter`;
+  - `IAttendanceSource`, `AttendanceLookup`, `EmployeeLookup`;
+  - `HrApiAttendanceSource` beserta test-nya;
+  - setelan `Attendance:MaxRangeDays`.
+  - `AttendanceService` didaftarkan di DI API.
+- **Test:**
+  - `AttendanceToolboxTests` ditulis ulang ke skenario A–G lewat alat: 77 test.
+  - `ChatWithAttendanceTests`, test API (`FixedAttendanceFeed` menggantikan `FixedAttendanceSource`), test kontrak adapter, dan `AttendanceAnswerQualityTests` (nama alat dan harapan) disesuaikan.
+  - Unit test: 855 total. Yang gagal hanya 27 test yang memang sudah gagal sebelumnya.
+  - Integration test: 133 total, 0 gagal.
+  - MockHrApi: 49 lulus.
+  - UI: 150 lulus, type check dan lint bersih.
+  - Build bersih: 0 warning.
+- **UI** (`format.ts`): label `data_absensi` ("Absensi harian …, status tidak hadir") dan `jumlah_absensi` ("Persen hadir per dept, 1–31 Des 2026: 84 hari"). Label lama tetap dikenali.
+
+Penyimpangan dari rancangan:
+
+| Rancangan | Dibuat | Alasan |
+|---|---|---|
+| `dari`/`sampai` sebagai `yyyy-MM-dd` | Juga kata: "bulan ini", "Desember 2026", "2026", "kemarin". Bulan tanpa tahun = bulan **terakhir** yang sudah lewat ("Januari" di Desember = Januari tahun ini) | Absensi selalu masa lalu; pembaca periode yang sama dengan karyawan |
+| — | Baris hitungan kondisi menyebut bagian tiap kelompok dari totalnya: "27 of 28 hari hadir (34% of all 79 hari hadir)" | Pie hadir per departemen dijelaskan model dengan persen irisan; tanpa ini model harus menghitung sendiri |
+| Pie selalu Hadir/Sakit/Cuti | Status bernilai 0 tidak jadi irisan (pie K-002 1–5 Des: Hadir 2, Sakit 2) | Irisan 0 tidak terlihat; label tanpa irisan membingungkan |
+| Grafik per departemen dengan dept yang tidak ada: semua departemen digambar | Catatan "tidak ada departemen X; yang ada: …" dan tidak ada yang cocok | Satu aturan untuk semua filter; model menyebut departemen yang ada |
+| Uji kualitas: "hari ini" = 18 Des | 19 Des untuk absensi (karyawan tetap 18 Des). "Hari ini siapa yang cuti?" diganti "Kemarin siapa yang cuti?" | Keputusan 1: absensi hari ini baru lengkap besok, jadi 18 Des harus sudah lewat |
+| — | Percakapan lama yang memakai nama alat lama (`cari_absensi` dll.) tidak dipakai lagi untuk menulis ulang pertanyaan lanjutan | Penulisan ulang hanya memakai pertukaran dengan alat sumber yang sama; nama alatnya berubah |
+| — | `dept="perdepartment"` / `"per-departemen"` dan `dept="yang tidak hadir"` dibaca di pembaca generik | Kasus terukur dari alat lama; sekarang berlaku untuk semua katalog |
+
+### Batch 4: uji kualitas dengan model asli, dan dokumen (langkah 6)
+
+Uji kualitas: `AttendanceAnswerQualityTests` (pertanyaan absensi dan pertanyaan lanjutan), model `llama3.1:8b-instruct-q4_K_M` dengan temperature bawaan model (0.8), 2 ronde per run. Hari ini absensi 2026-12-19. Set pertanyaannya 13 pertanyaan lama ditambah 4 baru: paling sering terlambat, persen hadir per departemen, hari apa paling banyak tidak masuk, dan absensi lulusan S1 yang terlambat. Baseline alat lama: 0 gagal (dengan set lama).
+
+Batas yang disepakati: **paling banyak 2 putaran perbaikan**, lalu dilaporkan apa adanya.
+
+| Run | Perubahan sebelum run | Absensi (cek gagal) | Lanjutan (cek gagal) |
+|---|---|---|---|
+| 1 | — | 13 | 5 |
+| 2 | Putaran 1: filter status yang menyebut semua status tidak dianggap menyaring (kode); aturan "berdasarkan status" → `per="status"` dan "hari apa" → `per="hari"`; contoh "kemarin" dan "hari apa"; pemeriksa tes mengenal "tidak ada absensi" | 14 | 3 |
+| 3 | Putaran 2: pie `hitung="persen hadir"` digambar sebagai pie per status (kode); aturan `karyawan` hanya nama atau NIK; contoh "lulusan SMA" | 13 | 4 |
+
+Per pertanyaan (ronde gagal dari 2, run 1 / 2 / 3):
+
+| Pertanyaan | Gagal | Penyebab |
+|---|---|---|
+| Kemarin siapa yang cuti? | 1 / 0 / 0 | Run 1: "kemarin" dicari untuk hari ini. Beres setelah contoh "kemarin" |
+| Di hari apa paling banyak karyawan yang tidak masuk? | 2 / 1 / 0 | Run 1: `per="tanggal"`. Run 2: alat benar, jawaban salah membaca data. Beres di run 3 |
+| Absensi karyawan berpendidikan S1 yang terlambat | 1 / 2 / 0 | Run 1: jawaban melewatkan Andi. Run 2: `karyawan="berpendidikan S1"`. Beres setelah aturan dan contoh "lulusan SMA" |
+| Pie chart karyawan … berdasarkan status absensi | 2 / 2 / 2 | **Belum beres.** Penyebabnya berbeda tiap run: run 1 `per="karyawan"` dengan `status` berisi semua status atau `status="hadir"`; run 2 `hitung="persen hadir"` dan sekali JSON rusak sebagai teks; run 3 `status="berdasarkan status"`, yaitu kata dari aturan baru yang disalin ke argumen |
+| Siapa yang paling sering terlambat | 1 / 0 / 0 | Jawaban hanya menyebut nama, tanpa "2 kali" |
+| Cek absensi NIK 0098383 | 1 / 0 / 0 | Jawaban benar ("Tidak ada absensi yang ditemukan"), pemeriksa belum mengenal frasanya |
+| Pie per department | 0 / 0 / 1 | Model menambah `hitung="jumlah absen"`, sehingga yang digambar hari tidak hadir |
+| Pie hari tidak hadir per departemen | 0 / 0 / 1 | Jawaban benar, tapi menambah "Maaf, data tidak menyebutkan … setelah 2026-12-18" |
+| Lanjutan: "bikin pie untuk november 2026" setelah K-002 Desember | 2 / 2 / 2 | **Belum beres.** Penulisan ulang mengganti November dengan Desember atau membuangnya, sehingga penjaga menolak dan pesan asli dipakai tanpa K-002. Kode penulisan ulang tidak diubah di pekerjaan ini |
+| Lanjutan lain ("bikin pie", "mksdnya … yng tidak hadir", "terima kasih", "kalau Produksi?") | masing-masing 1 dari 6 ronde | Model meleset sesekali; tidak berulang |
+
+Kesimpulan:
+
+- Kemampuan baru (paling sering terlambat, persen hadir, hari apa, gabungan dengan pendidikan) **bisa** dijawab llama3.1:8b, setelah aturan dan contohnya ditambah.
+- **Kelemahan yang terukur:** `jumlah_absensi` punya lebih banyak argumen (`hitung`, `status`, `per`) daripada `grafik_absensi` dulu, dan llama mengisinya dengan nilai yang tidak diminta. Untuk pie "berdasarkan status", ini gagal di semua run.
+- **Uji kualitas karyawan** (regresi mesin query bersama), sekali run:
+  - llama3.1:8b: `The_model_looks_up_employees…` 2 cek gagal; `The_model_answers_every_other_employee_scenario…` 22 cek gagal. Skenario ini belum pernah diukur dengan llama, jadi belum ada baseline.
+  - qwen3:8b: `The_model_looks_up_employees…` 6 cek gagal; baseline 2026-12-20 adalah 2, pada pertanyaan lain.
+  - Setiap kegagalan diperiksa: hasil kode benar untuk argumen yang dikirim model. Yang salah adalah argumen model (`masa_kerja="1 tahun, 2 tahun"` untuk "misalnya 1 tahun, 2 tahun"; `ulang_tahun_kerja` untuk ulang tahun; `teratas="1"` untuk "urutkan") atau jawaban yang tidak lengkap (tabel tanpa nama, umur tidak disebut). Jalur kode untuk argumen itu tidak diubah di pekerjaan ini (`NumberRange.Parse` dan cara membaca filter karyawan sama), dan instruksi alat karyawan tidak berubah. Jadi tidak ada bukti regresi, tetapi variasi model 8B pada set ini besar.
+
+Pilihan lanjutan, belum dikerjakan karena batas 2 putaran sudah tercapai:
+
+1. Ukur dengan `qwen3:8b`, yang lebih dekat dengan model server (`qwen3:32b`).
+2. Perbaikan kecil di kode: "berdasarkan X" dibaca seperti "per X" di semua filter (pembaca generik), lalu kata "berdasarkan status" dibuang dari aturan instruksi karena tersalin ke argumen.
+3. Diterima apa adanya untuk PoC.
+
+Test otomatis di akhir batch 4: build bersih 0 warning; unit test 862 (27 gagal = 26 `CodebaseTests` WIP Phase 4 + 1 `ChatModelSettingsTests` karena setelan model lokal, keduanya sudah gagal sebelumnya); integration test 133, 0 gagal (14 tes eksplisit model asli tidak ikut); MockHrApi 49 lulus. UI tidak berubah sejak batch 3 (150 lulus).
+
+Dokumen yang diperbarui: [ADR-0019](../adr/0019-attendance-monthly-cache-and-query-engine.md) (baru), catatan di ADR-0012, ADR-0015, dan ADR-0018, `cara-kerja-ai.md`, `cara-kerja-ai-teknis.md`, README, rencana project, step baru [25b](../../steps/step25b-attendance-query-engine/README.md), dan catatan "digantikan sebagian" di step 22 dan 25.

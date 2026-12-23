@@ -1,6 +1,6 @@
 # ADR-0012: Data absensi lewat *tool calling*: model memilih alat, jawaban dari data di instruksi
 
-- **Status:** Diterima
+- **Status:** Diterima; nama dan isi alat diganti oleh [ADR-0019](0019-attendance-monthly-cache-and-query-engine.md) (2026-12-23)
 - **Tanggal:** 2026-12-18 (diputuskan di step 22)
 
 ## Konteks

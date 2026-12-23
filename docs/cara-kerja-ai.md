@@ -42,7 +42,7 @@ Sumber jawaban dipilih lewat dropdown **Sumber jawaban** di bawah kotak pesan. H
 
 **Kenapa Absensi dan Karyawan dipisah?** Masing-masing punya daftar menu sendiri:
 
-- Absensi: cari, ringkasan, grafik, bantuan.
+- Absensi: data absensi (siapa, kapan, jam berapa), jumlah absensi (berapa, paling sering, persen, rata-rata jam masuk, grafik), bantuan. Absensi diambil dari HR **per bulan, sekali sehari**, lalu disimpan di memori API. Absensi hari ini baru lengkap besok. Periode 4 bulan atau lebih dihitung dari ringkasan HR (jumlah hari per bulan, departemen, dan status), jadi rincian per karyawan untuk periode sepanjang itu tidak tersedia.
 - Karyawan: data karyawan (siapa), jumlah karyawan (berapa, rata-rata, grafik), bantuan. Data karyawan diambil dari HR **sekali sehari** lalu disimpan di memori API; semua penyaringan dan penghitungan dilakukan kode Private AI.
 
 Daftar yang pendek membuat model kecil lebih jarang salah pilih, dan pertanyaan absensi tidak tercampur dengan data karyawan.
@@ -81,10 +81,10 @@ Contoh: *"grafik absensi per departemen yang tidak hadir, bulan Des 2026"*
 1. Pesan dikirim ke backend, lalu disimpan di PostgreSQL.
 2. **Model ronde 1: memilih menu.**
    - Model diberi daftar menu (alat) beserta contoh pemakaiannya, tanpa data apa pun.
-   - Model memilih menu *grafik absensi* dengan isian: per departemen, status tidak hadir, 1–31 Desember 2026.
+   - Model memilih menu *jumlah absensi* dengan isian: per departemen, status tidak hadir, jenis pie, 1–31 Desember 2026.
 3. **Backend mengambil data.**
    - Isian dari model dicek dulu (tanggal masuk akal, isian ngawur dibuang).
-   - Backend lalu meminta data ke HR API. HR API mengirim 84 catatan absensi Desember.
+   - Backend memakai salinan absensi Desember hari ini. Kalau belum ada, backend meminta seluruh bulan itu ke HR API sekali (84 catatan semua karyawan), lalu menyimpannya sampai besok.
 4. **Backend menghitung.**
    - Hari tidak hadir per departemen: Gudang 1, Produksi 2, Quality Control 2 (20%, 40%, 40%).
    - Grafik pie langsung tampil di layar.
@@ -100,7 +100,7 @@ Contoh: *"berapa karyawan per masa kerja? misalnya 1 tahun, 2 tahun"*
 
 Alurnya sama dengan absensi (dua ronde), tetapi menunya menu karyawan dan tidak perlu tanggal.
 
-1. **Model ronde 1** memilih menu *masa kerja karyawan*.
+1. **Model ronde 1** memilih menu *jumlah karyawan* dengan isian: per masa kerja.
 2. **Backend** mengambil 6 karyawan dari HR API, lalu menghitung masa kerja tiap orang dalam tahun penuh sejak tanggal masuk. Hasilnya: 4, 5, 6, 8, 10, dan 11 tahun masing-masing 1 orang; tahun lain 0 orang.
 3. **Model ronde 2** menulis jawaban dari hitungan itu. Kalau diminta, grafik pie atau batang langsung tampil.
 
@@ -174,7 +174,7 @@ Di bawah setiap jawaban Absensi atau Karyawan ada baris **"Data dari sistem HR"*
 | Model yang dipakai di laptop | `src/PrivateAI.API/appsettings.Development.json` |
 | Model yang dipakai di server | `src/PrivateAI.API/appsettings.Production.json` |
 | Temperature (seberapa "acak" jawaban) | `Chat:Temperature` di dua file di atas. **Belum diisi**: masih menunggu hasil uji, jadi tiap model memakai nilai bawaannya |
-| Batas data (maks. 62 hari, 40 baris, 20 karyawan), jam dianggap terlambat | `src/PrivateAI.API/appsettings.json`, bagian `Attendance` |
+| Batas data (rincian sampai 3 bulan, ringkasan sampai 24 bulan, 40 baris, 20 karyawan), jam dianggap terlambat | `src/PrivateAI.API/appsettings.json`, bagian `Attendance` |
 | Alamat HR API | `src/PrivateAI.API/appsettings.json`, bagian `HrApi` |
 | Password database, key Qdrant | user-secrets (diisi dari `infrastructure/.env` oleh `scripts/set-api-secrets.ps1`). **Tidak masuk git** |
 | Ukuran ingatan model (context) | `infrastructure/.env` (`OLLAMA_CONTEXT_LENGTH`). Nilainya harus sama dengan `Chat:ContextWindowTokens` |

@@ -24,7 +24,7 @@ public sealed class ChatWithAttendanceTests
     private static readonly GenerationStats RoundStats = new(promptTokens: 500, completionTokens: 20, duration: TimeSpan.FromSeconds(1));
 
     private readonly InMemoryConversationRepository _conversations = new();
-    private readonly FakeAttendanceSource _hr = new();
+    private readonly FakeAttendanceFeed _hr = new();
     private readonly FakeEmployeeFeed _employees = new();
     private readonly FixedTimeProvider _clock = new(Now);
 
@@ -51,12 +51,12 @@ public sealed class ChatWithAttendanceTests
 
         var request = model.LastRequest!;
         Assert.Equal(
-            [AttendanceToolbox.SearchToolName, AttendanceToolbox.SummaryToolName, AttendanceToolbox.ChartToolName, AttendanceToolbox.HelpToolName],
+            [AttendanceToolbox.DataToolName, AttendanceToolbox.CountToolName, AttendanceToolbox.HelpToolName],
             request.Tools!.Select(tool => tool.Name));
         var system = request.Messages[0].Content;
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
         Assert.Contains("Today is 2026-12-18", system, StringComparison.Ordinal);
-        Assert.Contains(AttendanceToolbox.SearchToolName, system, StringComparison.Ordinal);
+        Assert.Contains(AttendanceToolbox.DataToolName, system, StringComparison.Ordinal);
         Assert.Contains("Examples:", system, StringComparison.Ordinal);
         Assert.DoesNotContain(EmployeeToolbox.EmployeesToolName, system, StringComparison.Ordinal);
     }
@@ -75,7 +75,7 @@ public sealed class ChatWithAttendanceTests
         var system = request.Messages[0].Content;
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
         Assert.Contains(EmployeeToolbox.EmployeesToolName, system, StringComparison.Ordinal);
-        Assert.DoesNotContain(AttendanceToolbox.SearchToolName, system, StringComparison.Ordinal);
+        Assert.DoesNotContain(AttendanceToolbox.DataToolName, system, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class ChatWithAttendanceTests
         var updates = await CollectAsync(await StartAsync(model, "data karyawan K-002", useAttendance: false, useEmployees: true));
 
         Assert.Equal(1, _employees.Fetches);
-        Assert.Empty(_hr.Lookups);
+        Assert.Empty(_hr.Fetches);
         var system = model.Requests[1].Messages[0].Content;
         Assert.Contains("<employee_data>", system, StringComparison.Ordinal);
         Assert.Contains("Siti Aminah (NIK K-002), Produksi", system, StringComparison.Ordinal);
@@ -118,7 +118,7 @@ public sealed class ChatWithAttendanceTests
 
         var updates = await CollectAsync(await StartAsync(model, "Absensi nik K-001 tanggal 2 Desember 2026?"));
 
-        Assert.Equal(new AttendanceLookup("K-001", null, null, December(2), December(2)), Assert.Single(_hr.Lookups));
+        Assert.Equal([(December(1), December(31))], _hr.Fetches); // the whole month, kept for the day
         Assert.Equal(2, model.Requests.Count);
         var answerRound = model.Requests[1];
         Assert.Null(answerRound.Tools);
@@ -126,11 +126,11 @@ public sealed class ChatWithAttendanceTests
         var system = answerRound.Messages[0].Content;
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
         Assert.Contains("<attendance_data>", system, StringComparison.Ordinal);
-        Assert.Contains("Budi Santoso (K-001, Produksi) Hadir, terlambat; masuk 08:25, pulang 17:20.", system, StringComparison.Ordinal);
+        Assert.Contains("- 2026-12-02: Budi Santoso (K-001, Produksi) Hadir, terlambat; masuk 08:25, pulang 17:20", system, StringComparison.Ordinal);
         Assert.DoesNotContain("Examples:", system, StringComparison.Ordinal);
 
         var used = Assert.IsType<ReplyToolCalled>(updates[0]).ToolCall;
-        Assert.Equal((AttendanceToolbox.SearchToolName, true, 1), (used.Name, used.Succeeded, used.RecordCount));
+        Assert.Equal((AttendanceToolbox.DataToolName, true, 1), (used.Name, used.Succeeded, used.RecordCount));
         Assert.Equal("K-001", used.Arguments["karyawan"]);
         Assert.Equal(["Budi masuk 08:25, ", "terlambat."], updates.OfType<ReplyText>().Select(text => text.Text));
     }
@@ -140,7 +140,7 @@ public sealed class ChatWithAttendanceTests
     {
         _hr.Records.AddRange([Budi(1), Siti(1, AttendanceStatus.Sick)]);
         var call = new ChatToolCall(
-            AttendanceToolbox.ChartToolName,
+            AttendanceToolbox.CountToolName,
             new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-31", ["jenis"] = "pie" });
         var model = ScriptedChatModel.Rounds(
             [new ChatToolCallRequested(call), new ChatCompleted(RoundStats)],
@@ -149,7 +149,7 @@ public sealed class ChatWithAttendanceTests
         var updates = await CollectAsync(await StartAsync(model, "Buat pie chart status absensi Desember 2026"));
 
         var reported = Assert.IsType<ReplyToolCalled>(updates[0]).ToolCall.Chart;
-        Assert.Equal([1, 1, 0], Assert.Single(reported!.Series).Values);
+        Assert.Equal([1, 1], Assert.Single(reported!.Series).Values);
         Assert.Same(reported, Assert.Single(SavedReply().ToolCalls!).Chart);
         Assert.Contains("- Sakit: 1", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
     }
@@ -166,7 +166,7 @@ public sealed class ChatWithAttendanceTests
 
         var reply = SavedReply();
         Assert.Equal("Hadir.", reply.Content);
-        Assert.Equal(AttendanceToolbox.SearchToolName, Assert.Single(reply.ToolCalls!).Name);
+        Assert.Equal(AttendanceToolbox.DataToolName, Assert.Single(reply.ToolCalls!).Name);
         Assert.Equal((1000, 40, TimeSpan.FromSeconds(2)), (reply.Stats!.PromptTokens, reply.Stats.CompletionTokens, reply.Stats.Duration));
     }
 
@@ -192,7 +192,7 @@ public sealed class ChatWithAttendanceTests
         var model = ScriptedChatModel.Rounds(
             [
                 new ChatToolCallRequested(SearchCall(("karyawan", "K-001"), ("dari", "2026-12-02"))),
-                new ChatToolCallRequested(new ChatToolCall(AttendanceToolbox.SummaryToolName, new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-04" })),
+                new ChatToolCallRequested(new ChatToolCall(AttendanceToolbox.CountToolName, new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-04", ["per"] = "karyawan" })),
                 new ChatCompleted(RoundStats),
             ],
             [new ChatTextDelta("Budi terlambat, Siti sakit."), new ChatCompleted(RoundStats)]);
@@ -200,10 +200,10 @@ public sealed class ChatWithAttendanceTests
         var updates = await CollectAsync(await StartAsync(model, "Budi tanggal 2 dan siapa yang sakit minggu itu?"));
 
         Assert.Equal(2, updates.OfType<ReplyToolCalled>().Count());
-        Assert.Equal(2, _hr.Lookups.Count);
+        Assert.Single(_hr.Fetches); // both from December's copy
         var system = model.Requests[1].Messages[0].Content;
         Assert.Contains("masuk 08:25", system, StringComparison.Ordinal);
-        Assert.Contains("Attendance summary", system, StringComparison.Ordinal);
+        Assert.Contains("Attendance records per karyawan", system, StringComparison.Ordinal);
         Assert.Equal(2, SavedReply().ToolCalls!.Count);
     }
 
@@ -217,7 +217,7 @@ public sealed class ChatWithAttendanceTests
         await CollectAsync(await StartAsync(model, "Absensi tanggal 1?"));
 
         Assert.Equal(2, model.Requests.Count);
-        Assert.Single(_hr.Lookups);
+        Assert.Single(_hr.Fetches);
         Assert.Single(SavedReply().ToolCalls!);
         Assert.Equal("Tidak ada data.", SavedReply().Content);
     }
@@ -231,7 +231,7 @@ public sealed class ChatWithAttendanceTests
         await CollectAsync(await StartAsync(model, "Halo", useAttendance: false));
 
         Assert.Single(model.Requests);
-        Assert.Empty(_hr.Lookups);
+        Assert.Empty(_hr.Fetches);
         Assert.Equal("Halo!", SavedReply().Content);
     }
 
@@ -309,7 +309,7 @@ public sealed class ChatWithAttendanceTests
         var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
         _hr.Records.AddRange([Siti(3, AttendanceStatus.Sick), Siti(4, AttendanceStatus.Sick)]);
         var chart = new ChatToolCall(
-            AttendanceToolbox.ChartToolName,
+            AttendanceToolbox.CountToolName,
             new Dictionary<string, string> { ["karyawan"] = "K-002", ["dari"] = "2026-12-01", ["sampai"] = "2026-12-05", ["jenis"] = "pie" });
         var model = ScriptedChatModel.Rounds(
             [new ChatTextDelta("bikin pie absensi K-002 "), new ChatTextDelta("tanggal 1 sampai 5 Desember 2026"), new ChatCompleted(RoundStats)],
@@ -349,7 +349,7 @@ public sealed class ChatWithAttendanceTests
         // Measured with qwen3:8b (2 of 2): "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan) after
         // "siapa aja yng tidak hadir bagian gudang bulan desember ?" (Absensi) was rewritten for Gudang only.
         var conversation = Conversation.Start("siapa aja yng tidak hadir bagian gudang bulan desember ?", Now);
-        conversation.AddAssistantMessage("Rina Marlina cuti 18 Desember.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(AttendanceToolbox.SearchToolName, ("dept", "gudang"))]);
+        conversation.AddAssistantMessage("Rina Marlina cuti 18 Desember.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(AttendanceToolbox.DataToolName, ("dept", "gudang"))]);
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
 
@@ -364,7 +364,7 @@ public sealed class ChatWithAttendanceTests
     public async Task A_follow_up_is_rewritten_only_from_the_exchanges_of_its_own_answer_source()
     {
         var conversation = Conversation.Start("absensi gudang 7 Desember 2026", Now);
-        conversation.AddAssistantMessage("Agus hadir.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(AttendanceToolbox.SearchToolName, ("dept", "Gudang"))]);
+        conversation.AddAssistantMessage("Agus hadir.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(AttendanceToolbox.DataToolName, ("dept", "Gudang"))]);
         conversation.AddUserMessage("data karyawan K-001", Now);
         conversation.AddAssistantMessage("Budi di Produksi.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(EmployeeToolbox.EmployeesToolName, ("karyawan", "K-001"))]);
         conversation.AddUserMessage("apa isi SOP Produksi?", Now);
@@ -627,7 +627,7 @@ public sealed class ChatWithAttendanceTests
     }
 
     private static ChatToolCall SearchCall(params (string Name, string Value)[] arguments) =>
-        new(AttendanceToolbox.SearchToolName, arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
+        new(AttendanceToolbox.DataToolName, arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
 
     private async Task<PendingReply> StartAsync(
         ScriptedChatModel model,
@@ -650,7 +650,7 @@ public sealed class ChatWithAttendanceTests
             new ChatActivity(),
             new SearchKnowledgeHandler(
                 new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
-            new AttendanceToolbox(_hr, new AttendanceOptions()),
+            AttendanceTools.Create(_hr, _employees, _clock),
             EmployeeTools.Create(_employees, _clock),
             new ChatOptions
             {

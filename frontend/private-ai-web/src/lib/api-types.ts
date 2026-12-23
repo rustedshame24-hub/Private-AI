@@ -38,14 +38,14 @@ export interface ChartDto {
   series: ChartSeriesDto[];
 }
 
-/** A lookup the model made in the HR system, e.g. name "cari_absensi", arguments { karyawan: "K-001", dari: "2026-12-02" }. */
+/** A lookup the model made in the HR system, e.g. name "data_absensi", arguments { karyawan: "K-001", dari: "2026-12-02" }. */
 export interface ToolCallDto {
   name: string;
   /** As the model sent them; may contain empty placeholders such as "" or "None", which the API ignored. */
   arguments: Record<string, string>;
   succeeded: boolean;
   recordCount: number;
-  /** The chart grafik_absensi drew; null (or absent in older replies) for other tools or when nothing was found. */
+  /** The chart a count drew (jumlah_absensi or jumlah_karyawan with jenis; grafik_absensi in older replies); null or absent otherwise. */
   chart?: ChartDto | null;
 }
 
