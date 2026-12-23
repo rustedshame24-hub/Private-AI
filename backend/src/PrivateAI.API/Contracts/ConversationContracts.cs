@@ -1,4 +1,5 @@
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Domain.Conversations;
 
 namespace PrivateAI.API.Contracts;
@@ -11,13 +12,14 @@ internal sealed record ConversationResponse(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<MessageResponse> Messages)
 {
-    public static ConversationResponse From(Conversation conversation) =>
+    /// <param name="connectors">The registered connectors, for the labels of replies that came from one.</param>
+    public static ConversationResponse From(Conversation conversation, IReadOnlyList<ConnectorSource> connectors) =>
         new(
             conversation.Id,
             conversation.Title,
             conversation.CreatedAt,
             conversation.UpdatedAt,
-            [.. conversation.Messages.Select(MessageResponse.From)]);
+            [.. conversation.Messages.Select(message => MessageResponse.From(message, connectors))]);
 }
 
 /// <summary>One message. Also the data of the "done" event that ends a reply stream.</summary>
@@ -31,8 +33,12 @@ internal sealed record ConversationResponse(
 /// null when no tools were offered (and always for user messages).
 /// </param>
 /// <param name="AnswerSource">
-/// Where a reply's answer came from: chat, documents, attendance or employees; null for user messages and replies
-/// saved before it was kept.
+/// Where a reply's answer came from: chat, documents, attendance, employees, or the id of a system registered by a
+/// connector file; null for user messages and replies saved before it was kept.
+/// </param>
+/// <param name="AnswerSourceLabel">
+/// The name to show for a connector, such as "Maintenance" (its id when the connector is no longer registered); null
+/// for the built-in sources, which the UI names itself.
 /// </param>
 internal sealed record MessageResponse(
     Guid Id,
@@ -43,9 +49,11 @@ internal sealed record MessageResponse(
     GenerationStatsResponse? Stats,
     IReadOnlyList<MessageSourceResponse>? Sources,
     IReadOnlyList<MessageToolCallResponse>? ToolCalls,
-    string? AnswerSource)
+    string? AnswerSource,
+    string? AnswerSourceLabel)
 {
-    public static MessageResponse From(Message message) =>
+    /// <param name="connectors">The registered connectors, for the label of a reply that came from one.</param>
+    public static MessageResponse From(Message message, IReadOnlyList<ConnectorSource> connectors) =>
         new(
             message.Id,
             message.Role switch
@@ -60,7 +68,21 @@ internal sealed record MessageResponse(
             message.Stats is null ? null : GenerationStatsResponse.From(message.Stats),
             MessageSourceResponse.FromAll(message.Sources),
             message.ToolCalls is null ? null : [.. message.ToolCalls.Select(MessageToolCallResponse.From)],
-            message.AnswerSource is { } source ? AnswerSourceNames.Of(source) : null);
+            message.AnswerSource is { } source ? AnswerSourceNames.Of(source, message.AnswerConnector) : null,
+            AnswerSourceLabels.Of(message.AnswerSource, message.AnswerConnector, connectors));
+}
+
+/// <summary>The names shown for answer sources that the UI cannot know: those of connectors.</summary>
+internal static class AnswerSourceLabels
+{
+    /// <summary>
+    /// The connector's label, or its id when it is no longer registered; <c>null</c> for the built-in sources and
+    /// when there is no answer source.
+    /// </summary>
+    public static string? Of(AnswerSource? source, string? connectorId, IReadOnlyList<ConnectorSource> connectors) =>
+        source == AnswerSource.Connector
+            ? connectors.FirstOrDefault(connector => connector.Id == connectorId)?.Label ?? connectorId
+            : null;
 }
 
 /// <summary>

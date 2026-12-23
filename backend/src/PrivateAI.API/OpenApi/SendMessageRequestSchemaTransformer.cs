@@ -32,7 +32,8 @@ internal sealed class SendMessageRequestSchemaTransformer(ChatOptions options) :
             "model choose in a short round first; the 'source' event says what was chosen and how. 'documents' answers " +
             "from the uploaded documents (a 'sources' event lists the passages, cited as [1], [2]); 'attendance' and " +
             "'employees' let the model look the data up in the HR system (a 'toolCall' event shows each lookup); " +
-            "'chat' answers from the model alone.");
+            "'chat' answers from the model alone. The id of a system registered by a connector file is accepted too: the " +
+            "model looks the data up with that system's tools.");
         Describe(schema, "useKnowledge", "Older way to choose the documents: the same as source 'documents'.");
         Describe(schema, "useAttendance", "Older way to choose attendance: the same as source 'attendance'.");
         Describe(schema, "useEmployees",

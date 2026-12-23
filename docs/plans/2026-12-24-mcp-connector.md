@@ -2722,4 +2722,8 @@ Kalau alias `extern` bermasalah dengan `WebApplicationFactory`, jalan keluarnya:
 | 7. Record `internal` | Bisa: hasil terstruktur dan skemanya terbentuk dari `Rows<T>` yang `internal` |
 | 8. Nama parameter | Nama parameter C# dipakai apa adanya (`group_by`). CA1707 tidak muncul karena kelasnya `internal`, jadi `#pragma` tidak perlu |
 
+**Task 10, menyimpang dari rencana:** `AnswerSourcePicker` menerima daftar `ConnectorSource` (parameter opsional, bawaannya kosong), bukan `IConnectorRegistry`. Pemilih tidak butuh alat connector, dan pemanggil lama (termasuk quality test) tetap jalan tanpa diubah. Test baru mengunci SHA-256 instruksi pemilih tanpa connector, supaya teks yang sudah diukur tidak berubah satu karakter pun.
+
+**Task 12:** label connector dihitung oleh satu fungsi di API (`AnswerSourceLabels.Of`), dipakai event `source`, event `done`, dan `GET /api/conversations/{id}`.
+
 **Task 6, menyimpang dari kode di rencana:** alat tidak lagi membungkus kesalahan dengan `McpException`. SDK mencatat `McpException` sebagai `fail` lengkap dengan stack trace, padahal nilai yang ditolak adalah kesalahan pemanggil yang memang diharapkan. Sekarang alat langsung melempar `MaintenanceQueryException`, dan satu filter (`RefusedToolCalls`, didaftarkan lewat `WithRequestFilters(… AddCallToolFilter …)`) mengubahnya menjadi `CallToolResult` dengan `IsError` dan mencatat satu baris `warn`. Hasil yang diterima client tetap sama.
