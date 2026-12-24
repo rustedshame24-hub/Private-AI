@@ -5,7 +5,7 @@ Tampilan chat Private AI di browser. Halaman ini memanggil API .NET (`backend/sr
 - `/`: chat, dengan pilihan sumber jawaban **Biasa / Dokumen / Absensi**, sumber dokumen `[n]` dan data HR di bawah jawaban.
 - `/pengetahuan`: unggah, pantau, dan hapus dokumen.
 
-Panduan lengkap (cara kerja, hands-on, troubleshooting): [`steps/step14-nextjs-ui/README.md`](../../steps/step14-nextjs-ui/README.md) (chat) dan [`steps/step23-knowledge-attendance-ui/README.md`](../../steps/step23-knowledge-attendance-ui/README.md) (dokumen dan absensi).
+Dokumen lain: [analisa frontend dan arah perbaikannya](../../docs/rencana/03-refactoring.md), [cara kerja AI](../../docs/arsitektur/01-cara-kerja.md#bagian-a--cara-kerja-ai-versi-ringkas), dan [troubleshooting](../../docs/panduan/03-troubleshooting.md).
 
 ## Menjalankan
 

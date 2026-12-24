@@ -6,7 +6,7 @@ using PrivateAI.Application.Querying;
 namespace PrivateAI.Application.Attendance;
 
 /// <summary>
-/// What can be asked about attendance days (scenarios A–D of docs/plans/2026-12-20-attendance-query-design.md): the HR
+/// What can be asked about attendance days (scenarios A–D of docs/arsitektur/03-hasil-ukur.md ("Query absensi")): the HR
 /// system's records, what the code works out from them (terlambat, tanpa absen pulang, the day, week and month) and the
 /// employee's details joined by NIK. Counts per employee or department name the late days and absences themselves, so
 /// the model never works them out.

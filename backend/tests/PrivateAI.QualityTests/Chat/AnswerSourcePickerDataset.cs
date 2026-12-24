@@ -1,7 +1,7 @@
 namespace PrivateAI.QualityTests.Chat;
 
 /// <summary>
-/// One message and the answer source it belongs to (docs/plans/2026-12-23-answer-source-picker-design.md, section 4).
+/// One message and the answer source it belongs to (docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban"), section 4).
 /// </summary>
 /// <param name="Message">What the user wrote.</param>
 /// <param name="Previous">The answer source of the question before it in the conversation; null for a first message.</param>

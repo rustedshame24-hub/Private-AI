@@ -31,7 +31,7 @@ public sealed class ChatOptions : IValidatableObject
     /// reply. Lower answers the same question the same way more often, but is no guarantee of a right answer.
     /// <c>null</c> keeps each model's own: its Modelfile's (qwen3: 0.6), or Ollama's 0.8 when it sets none (llama3.1).
     /// </summary>
-    /// <remarks>Set per environment from the explicit quality tests (docs/cara-kerja-ai.md, section 10), not guessed.</remarks>
+    /// <remarks>Set per environment from the explicit quality tests (docs/arsitektur/01-cara-kerja.md ("Bagian A"), section 10), not guessed.</remarks>
     [Range(0.0, 2.0)]
     public double? Temperature { get; set; }
 

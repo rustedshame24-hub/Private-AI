@@ -48,9 +48,9 @@ public sealed record PickerQuestion(
 /// Chooses the answer source of a question in a round before the answer that is not shown: the model gets the
 /// message, the previous answer source, descriptions of the sources and, when documents are ready, the passage
 /// closest to the message, and may only reply <c>{"sumber": "..."}</c> with one of them
-/// (docs/plans/2026-12-23-answer-source-picker-design.md; the closest passage is step 4c, section 3.9).
+/// (docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban"); the closest passage is step 4c, section 3.9).
 /// Every system registered by a connector file is one more choice, named by its id and described by its file
-/// (docs/plans/2026-12-24-mcp-connector-design.md, section 7).
+/// (docs/arsitektur/03-hasil-ukur.md ("Connector MCP"), section 7).
 /// </summary>
 /// <remarks>
 /// Measured on 128 questions with these instructions, at temperature 0: llama3.1:8b chose right 98% of the time,

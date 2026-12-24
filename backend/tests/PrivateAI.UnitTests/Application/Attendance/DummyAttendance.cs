@@ -5,7 +5,7 @@ namespace PrivateAI.UnitTests.Application.Attendance;
 /// <summary>
 /// The dummy HR system's attendance (simulators/HrSimulator/src/HrSimulator/DummyHrData.cs), built the same way: six fictional employees over
 /// the working days of 1-18 December 2026 (84 days), with the same exceptions. The scenarios of
-/// docs/plans/2026-12-20-attendance-query-design.md are written against these numbers.
+/// docs/arsitektur/03-hasil-ukur.md ("Query absensi") are written against these numbers.
 /// </summary>
 internal static class DummyAttendance
 {

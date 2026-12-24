@@ -23,7 +23,7 @@ namespace PrivateAI.QualityTests.Chat;
 
 /// <summary>
 /// Measures how well the chat model picks the answer source of a message with <see cref="AnswerSourcePicker"/>
-/// (docs/plans/2026-12-23-answer-source-picker-design.md, sections 4 and 7), and, for comparison, approach B: every
+/// (docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban"), sections 4 and 7), and, for comparison, approach B: every
 /// tool in one menu. Run it before and after changing the picker's instructions, or for another model.
 /// Explicit because it needs Ollama, Docker (PostgreSQL and Qdrant for the document search) and loads the models
 /// (±6 minutes: the handbook is indexed, then every question is asked without and with the closest passage). Run it with:

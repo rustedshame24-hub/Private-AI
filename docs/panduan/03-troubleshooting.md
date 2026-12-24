@@ -1,0 +1,325 @@
+# Troubleshooting
+
+Masalah yang pernah ditemui selama PoC dan cara mengatasinya, dikelompokkan per bagian sistem. Masalah yang paling sering
+ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan langkah lama (`steps/`, dihapus 2026-12-24).
+
+## Pindahkan Disk Docker ke D: 👤
+
+| Masalah | Solusi |
+|---|---|
+| Menu "Disk image location" tidak ada | Update Docker Desktop ke versi terbaru, dan pastikan backend memakai WSL2 (Settings → General → "Use the WSL 2 based engine") |
+| Proses pindah gagal atau macet | Quit Docker Desktop, buka lagi, lalu ulangi. Pastikan D: punya ruang yang cukup |
+| Docker tidak mau start setelah dipindah | Settings → Troubleshoot → Restart. Kalau tetap gagal, kembalikan lokasi ke default |
+
+## Setup Project
+
+| Masalah | Solusi |
+|---|---|
+| `init-env.ps1` bilang ".env sudah ada" | Normal: script tidak menimpa `.env` yang sudah ada. Hapus manual **hanya** kalau database belum pernah dibuat, karena database memakai password yang lama |
+| "running scripts is disabled on this system" | Pakai `powershell -ExecutionPolicy Bypass -File ...` |
+| `dotnet --version` bukan 10.x | Install .NET 10 SDK, dan pastikan `global.json` ada di folder ini |
+
+## Docker Compose
+
+| Masalah | Solusi |
+|---|---|
+| `required variable ... is missing a value` | `.env` belum ada atau baris itu kosong → jalankan `scripts\init-env.ps1` |
+| `port is already allocated` | Port dipakai program lain. Ganti nomor port di `.env` (misalnya `POSTGRES_PORT=5433`) |
+
+## Membuat LLM (Ollama + Model AI)
+
+| Masalah | Solusi |
+|---|---|
+| `ollama ps` menunjukkan `100% CPU` | Update driver NVIDIA, restart Docker Desktop, cek `docker info` memiliki runtime `nvidia`, dan cek log Ollama untuk pesan tentang GPU |
+| Unduhan gagal dengan error sertifikat (`x509: certificate signed by unknown authority`) | Jaringan kantor menyadap HTTPS. Ikuti bagian **"Jaringan kantor (Cloudflare WARP / proxy)"** di atas |
+| Jawaban pertama lama (10–30 detik) | Normal: model sedang dimuat dari disk ke GPU. Jawaban berikutnya cepat karena model tetap dimuat selama 30 menit (`OLLAMA_KEEP_ALIVE`) |
+| `model not found` | Nama model salah ketik atau belum diunduh. Cek dengan `ollama list` |
+
+## PostgreSQL
+
+| Masalah | Solusi |
+|---|---|
+| `database "privateai" does not exist` | Script init tidak jalan karena volume sudah berisi data lama. Kalau belum ada data penting: `docker compose rm -sf postgres`, lalu `docker volume rm privateai_postgres-data`, lalu `docker compose up -d postgres` |
+| `password authentication failed` | Password di `.env` berubah setelah database dibuat. Kembalikan password lama, atau reset volume (data akan hilang) |
+| Log berisi `bad interpreter` atau `\r` | File `.sh` memakai line ending CRLF. Pastikan LF (lihat `.gitattributes` di step 03) |
+
+## Qdrant (Vector Database)
+
+| Masalah | Solusi |
+|---|---|
+| Tetap 401 walaupun memakai key | Variabel `$key` kosong. Cek baris `QDRANT_API_KEY=` di `.env` |
+| 400 Bad Request saat menyimpan point | Ukuran vector tidak sama dengan collection (harus 768 untuk `nomic-embed-text`) |
+| `Embed` tidak dikenal | Jalankan definisi fungsi `Embed` dari step 05 eksperimen 6 di jendela yang sama |
+
+## Verifikasi Semua + Tes Offline
+
+| Pemeriksaan yang gagal | Lihat |
+|---|---|
+| Container tidak `healthy` | `docker compose logs <nama-service>` |
+| Model atau GPU | Troubleshooting di step 05 |
+| PostgreSQL | Troubleshooting di step 06 |
+| Qdrant | Troubleshooting di step 07 |
+| Script tidak bisa dijalankan | Pakai `powershell -ExecutionPolicy Bypass -File ...` |
+
+## Kerangka Solution .NET
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| `Testing with VSTest target is no longer supported` | `global.json` belum punya bagian `"test": { "runner": "Microsoft.Testing.Platform" }` |
+| `error NU1903 ... vulnerability` | Ada paket dengan celah keamanan. Naikkan versinya di `Directory.Packages.props` ke patch terbaru |
+| `error CA1707 ... underscores` | Aturan nama tanpa underscore. Di folder `tests/` sudah dimatikan lewat `.editorconfig`, di `src/` memang dilarang |
+| `address already in use` di port 5080 | Cari prosesnya: `netstat -ano \| findstr :5080`, lalu hentikan dengan `taskkill /PID <pid> /F`, atau ganti port di `Properties/launchSettings.json` |
+| Paket NuGet malah masuk ke C: | Jalankan perintah dari dalam `D:\Development\Private-AI` supaya `nuget.config` terbaca |
+| **Runtime .NET 10 di laptop masih versi lama** | Saat step ini dibuat, laptop memakai runtime **10.0.1**, padahal patch terbaru sudah **10.0.16** dan banyak patch berisi perbaikan keamanan. Update .NET 10 SDK lewat Visual Studio Installer (kalau .NET terpasang bersama Visual Studio), `winget upgrade Microsoft.DotNet.SDK.10`, atau unduh dari dot.net. Cek hasilnya dengan `dotnet --list-runtimes` |
+
+## Domain: Conversation & Message
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| `dotnet test --filter "..."` tidak berfungsi | Itu sintaks VSTest lama. Di Microsoft Testing Platform pakai `--filter-namespace`, `--filter-class`, atau `--filter-method` |
+| `unknown option: --filter-method` saat menjalankan `.exe` | `.exe` memakai sintaks xUnit sendiri: `-method`, `-class`, `-namespace` |
+| Test tidak berubah setelah kode diedit | Jangan pakai `--no-build` setelah mengedit kode. Jalankan `dotnet test` biasa |
+| File laporan coverage tidak ketemu | Lokasinya ada di folder `bin\...\TestResults\` project test, bukan di root repo |
+
+## Adapter Ollama + Streaming
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| Integration test **Skipped** | Ollama tidak jalan: `cd D:\Development\Private-AI\infrastructure` lalu `docker compose start ollama` |
+| Integration test gagal dengan `ModelNotFound` | Model belum diunduh. Jalankan `scripts/pull-models.ps1` (step 05) |
+| Integration test pertama lambat | Normal: model sedang dimuat ke GPU. Jalankan lagi dan hasilnya jauh lebih cepat |
+| `/health` butuh ±2 detik saat Ollama mati | Windows mencoba ulang koneksi yang ditolak sebelum menyerah. Tidak berbahaya |
+| Angka muncul sebagai `72,4`, bukan `72.4` | Format desimal mengikuti setelan regional Windows |
+| `dotnet test` tidak menampilkan jawaban Llama | Output test hanya tampil lewat `.exe ... -showliveoutput` (hands-on 3) |
+
+## Database Riwayat Chat (EF Core + PostgreSQL)
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| `Connection string 'ConnectionStrings:ChatDb' is missing` | Jalankan `scripts\set-api-secrets.ps1` |
+| `password authentication failed for user "privateai_app"` | Password di `.env` berbeda dengan yang dipakai saat database pertama dibuat. Jalankan ulang script. Kalau `.env` sempat dibuat ulang, password lama di database tidak ikut berubah (lihat step 06) |
+| `dotnet ef: command not found` / `Could not execute because the specified command or file was not found` | Jalankan `dotnet tool restore` dari `D:\Development\Private-AI` |
+| `dotnet ef migrations script --no-build` tidak berisi tabel | DLL lama belum berisi migration terbaru. Jalankan tanpa `--no-build`, atau `dotnet build` dulu |
+| Baris `fail: ... __EFMigrationsHistory` saat start pertama | Normal, lihat bagian Migration |
+| Test database **Skipped** | Docker Desktop tidak jalan |
+| Test database pertama kali lambat | Testcontainers mengunduh image Ryuk (sekali saja) |
+| `Cannot write DateTimeOffset with Offset=... to PostgreSQL type 'timestamp with time zone'` | PostgreSQL (Npgsql) hanya menerima waktu UTC. Kode aplikasi selalu memakai waktu UTC (`TimeProvider.GetUtcNow()` di step 13) |
+
+## Endpoint API Chat + Swagger
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| 503 dengan `"code":"Unavailable"` | Ollama tidak jalan: `docker compose start ollama` |
+| 503 dengan `"code":"ModelNotFound"` | Model belum diunduh: `scripts\pull-models.ps1` (step 05) |
+| Model 8B sangat lambat (< 5 token/detik) | GPU dipakai program lain. Lihat bagian "Temuan penting" di atas |
+| Beberapa detik tidak ada data sama sekali | Normal pada pesan pertama: model sedang dimuat ke GPU |
+| Swagger menampilkan semua event sekaligus | Normal, Swagger menunggu stream selesai. Pakai `curl -N` untuk live |
+| `/swagger` → 404 | Swagger hanya aktif di mode Development. `dotnet run` otomatis memakai Development (lihat `launchSettings.json`) |
+| API menolak start: `Connection string ... is missing` | Jalankan `scripts\set-api-secrets.ps1` (step 12) |
+| API menolak start: `DefaultModel ... must be one of AllowedModels` | Setting `Chat` tidak konsisten. Sejak ADR-0017, daftar model ada di `appsettings.Development.json` (laptop) dan `appsettings.Production.json` (server), bukan di `appsettings.json`. Perbaiki daftar modelnya di sana |
+
+## UI Chat Next.js
+
+| Gejala | Penyebab / solusi |
+|---|---|
+| Status "API tidak bisa dihubungi" | API belum jalan (Terminal 1), atau berjalan di port lain. Kalau port-nya beda, jalankan UI dengan `$env:NEXT_PUBLIC_API_BASE_URL="http://localhost:PORT"; npm run dev`. |
+| Console: "*blocked by CORS policy*" | UI dibuka dari origin yang tidak terdaftar (bagi browser, `127.0.0.1` beda dengan `localhost`). Buka lewat `http://localhost:3000`, atau tambahkan origin-nya ke `Cors:AllowedOrigins`. |
+| `http://127.0.0.1:3000` tidak bisa dibuka sama sekali | Sejak step 15, dev server hanya mendengar di `localhost` (di Windows biasanya `[::1]`). Pakai `http://localhost:3000`. |
+| Banner "Ollama tidak menjawab" | `cd D:\Development\Private-AI\infrastructure; docker compose ps`, lalu `docker compose start ollama` |
+| Banner "Model ini belum terpasang" | Jalankan perintah `ollama pull …` yang tertulis di bawah banner (lewat `docker compose exec ollama …`) |
+| Jawaban pertama lama sekali | Model sedang dimuat ke GPU, atau Ollama menukar 3B ↔ 8B. Ini normal untuk pesan pertama. Kalau semua jawaban lambat, lihat "Temuan penting" di step 13. |
+| `npm ci` gagal dengan error TLS/sertifikat | Proxy kantor (Cloudflare WARP). Jalankan `$env:NODE_EXTRA_CA_CERTS="D:\Development\Private-AI\infrastructure\certs\corporate-ca-3d7613e4.pem"` lalu ulangi. |
+| `npm test` error "Unknown file extension .ts" | Node terlalu lama. Pasang Node ≥ 22.18. |
+| Port 3000 sudah dipakai | `npm run dev -- -p 3001`, lalu tambahkan `http://localhost:3001` ke `Cors:AllowedOrigins` |
+| Muncul file `AGENTS.md` | Normal, ditulis Next.js untuk pengingat security upgrade dan sudah diabaikan git |
+| Cache npm malah ke `C:\Users\…\npm-cache` | Langkah 0 terlewat di terminal itu |
+
+## Verifikasi + Laporan Phase 2
+
+| Gejala | Penyebab / solusi |
+|---|---|
+| `tidak bisa menghubungi http://localhost:5080` | API belum jalan. Jalankan Terminal 1 dan tunggu sampai muncul `Now listening on: http://localhost:5080`. |
+| `HTTP 503 'Unhealthy'` di pemeriksaan 1 | Ollama atau PostgreSQL mati: `cd D:\Development\Private-AI\infrastructure; docker compose ps`. |
+| `model '…' tidak ada di daftar` | Nama di `-Model` harus persis sama dengan salah satu nama di `GET /api/models`, termasuk tag-nya (`:3b-instruct-q4_K_M`). |
+| `model tidak menyebut 'Belang'` | Model kecil sesekali tidak patuh. Jalankan ulang, atau pakai 8B. Kalau pemeriksaan 6 lulus, riwayatnya tersimpan; ini soal kemampuan model, bukan bug aplikasi. |
+| `tidak bisa menghubungi http://localhost:3000` | UI belum jalan (Terminal 2). Ingat: alamatnya `localhost`, bukan `127.0.0.1`. |
+| `… cannot be loaded because running scripts is disabled` | Jalankan lewat `powershell -ExecutionPolicy Bypass -File …` seperti contoh. |
+| `ada 200+ percakapan, jumlahnya tidak bisa dibandingkan` | Pemeriksaan 3 membandingkan jumlah percakapan, dan API hanya mengembalikan paling banyak 200. Hapus beberapa percakapan lama lewat UI. |
+| `dotnet build` gagal: file `PrivateAI.API.dll` sedang dipakai | API masih jalan. Matikan dulu (Ctrl+C) sebelum build atau test. |
+| Server mati sendiri ("*low on memory*") | RAM habis. Tutup aplikasi berat, jalankan API dan UI di terminal sendiri, dan matikan Docker saat tidak dipakai (`docker compose stop`). Ollama sendiri melepas model dari memori setelah sekitar 5 menit menganggur. |
+| Port 3000/5080 terpakai padahal "tidak ada yang jalan" | Ada proses yatim. Cari dengan `Get-NetTCPConnection -LocalPort 3000 \| Select-Object OwningProcess`, lalu cek dengan `Get-CimInstance Win32_Process -Filter "ProcessId=<pid>" \| Select-Object CommandLine`. Kalau memang dev server Private AI, matikan dengan `Stop-Process -Id <pid>`. |
+| Banyak `dotnet.exe` (MSBuild) di Task Manager | Normal setelah build; berhenti sendiri setelah sekitar 15 menit. Kalau sedang tidak ada build yang jalan, bisa dimatikan dengan `dotnet build-server shutdown`. |
+
+## Domain & use case knowledge base
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| `Specifying a directory for 'dotnet test' should be via '--project' or '--solution'` | Di Microsoft Testing Platform, folder project ditulis dengan `--project backend/tests/PrivateAI.UnitTests` |
+| `CS9113: Parameter '...' is unread` saat membuat kerangka kosong | Warning dianggap error. Di kerangka TDD, tulis `_ = (param1, param2);` sebelum `throw new NotImplementedException()` |
+| `CA1711: Rename type name ... so that it does not end in 'Queue'` | Aturan penamaan .NET. Pilih nama yang menggambarkan peran, misalnya `...Scheduler` |
+| `CA1861: Prefer 'static readonly' fields over constant array arguments` | Array literal di argumen dibuat ulang setiap panggilan. Pindahkan ke field `private static readonly` |
+| `CS0701: ... is not a valid constraint` | Class `sealed` (seperti `KnowledgeDocument`) tidak bisa dijadikan constraint generic. Pakai tipe biasa |
+| Test integrasi gagal karena Docker mati | `docker ps` harus menampilkan Docker berjalan. Test step 16 sendiri (unit) tidak butuh Docker |
+
+## Ekstraksi teks & chunking
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| `NU1008: ... cannot define a value for Version` saat `dotnet run file.cs` | Di dalam repo berlaku *central package management*. Tulis `#:package PdfPig` tanpa `@versi`; versinya diambil dari `Directory.Packages.props` |
+| `NU1903: Package 'Microsoft.DotNet.ILCompiler' 10.0.1 has a known high severity vulnerability` | File `.cs` tunggal secara default disiapkan untuk *Native AOT*, dan paket AOT dari SDK 10.0.101 punya kerentanan. Tambahkan `#:property PublishAot=false` (sudah ada di `pdf-text.cs`). Project utama tidak memakai AOT. Update SDK .NET (ditunda, lihat laporan Phase 2) juga akan menyelesaikannya |
+| `CS0104: 'PageSize' is an ambiguous reference` | PdfPig dan OpenXml sama-sama punya `PageSize`. Tulis nama lengkapnya: `UglyToad.PdfPig.Content.PageSize.A4` |
+| PDF terbaca tetapi teksnya kosong | Halaman berupa gambar (hasil scan). Butuh OCR, yang belum termasuk cakupan |
+| PDF terbaca tetapi kata-katanya menempel atau urutannya aneh | Beberapa PDF menyimpan huruf tanpa spasi atau dengan urutan acak. Cek dengan `pdf-text.cs`. Kalau parah, simpan ulang dari aplikasi asalnya (Word → PDF) |
+| DOCX ditolak "not a Word .docx document" | File `.doc` lama, atau `.docx` yang diberi password (keduanya bukan ZIP). Buka di Word, hapus password, lalu **Save As → .docx** |
+| TXT ditolak "not valid UTF-8" | File tersimpan sebagai ANSI. Di Notepad: **Save As → Encoding: UTF-8** |
+
+## Embedding, Qdrant & penyimpanan dokumen
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| `CS1620: Argument 2 must be passed with the 'ref' keyword` pada `string.Create(CultureInfo..., $"..." + "...")` | *Interpolated string* yang disambung `+` bukan lagi interpolated string. Tulis pesannya dalam **satu** literal `$"..."` |
+| API menolak start: "Qdrant:ApiKey is missing" | Jalankan `powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1` (step 19) |
+| "Qdrant rejected the API key" | Key di user-secrets berbeda dengan `QDRANT_API_KEY` di `infrastructure\.env`, misalnya karena `.env` dibuat ulang. Jalankan `set-api-secrets.ps1` lagi |
+| "stores vectors of 768 numbers, but the embedding model makes 1024" | Model embedding diganti. Ganti `Qdrant:CollectionName` (misalnya `knowledge_chunks_bge_m3`), sesuaikan `VectorSize`, lalu unggah ulang dokumennya |
+| "Embedding model ... is not installed" | Jalankan `docker exec privateai-ollama-1 ollama pull bge-m3:567m` |
+| Setiap pertanyaan chat tertahan 10–20 detik | Model embedding masuk ke GPU dan mendorong Llama keluar. Cek `docker exec privateai-ollama-1 ollama ps`: bge-m3 harus `100% CPU`. Pastikan `Embedding:CpuOnly` bernilai `true` |
+| Upload dokumen lama "Processing" | Wajar di CPU: ±1,2 detik per chunk (dokumen 10 halaman ±25 detik). Kalau sering terjadi pada dokumen besar, pertimbangkan pilihan hybrid di ADR-0011 |
+| Test Qdrant atau PostgreSQL dilewati (*skipped*) | Docker Desktop tidak berjalan |
+| Hasil uji kualitas berbeda sedikit di laptop lain | Angka embedding bisa sedikit berbeda antar mesin. Selisih kecil wajar, dan batas test regresi diberi ruang. Kalau test `Min_relevance_score_...` gagal tipis, ukur ulang dan catat celahnya sebelum mengubah ambang |
+
+## Endpoint knowledge base + proses di background
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| API menolak start: "Qdrant:ApiKey is missing" | Jalankan `powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1` |
+| `/health` Unhealthy: "Qdrant rejected the API key" | Key di user-secrets berbeda dengan `QDRANT_API_KEY` di `infrastructure\.env`. Jalankan `set-api-secrets.ps1` lagi |
+| Upload 403 `OriginNotAllowed` dari UI sendiri | Alamat UI tidak ada di `Cors:AllowedOrigins` (`appsettings.json`). Tambahkan persis seperti di address bar, misalnya `http://localhost:3000` |
+| Upload 415 | Body harus `multipart/form-data` dengan field `file`. Di curl: `-F "file=@nama.pdf"` |
+| Upload 413 | Body di atas batas Kestrel (±28,6 MB). Batas aplikasi 20 MB (`Knowledge:MaxUploadBytes`) |
+| Dokumen lama di "processing" | Normal di CPU: ±1,2 detik per chunk, satu dokumen per waktu. Lihat log `Document ... is ready`. Kalau API sempat mati, dokumen dilanjutkan saat API start |
+| Dokumen "failed": "Ollama is not reachable" / "not installed" | Nyalakan Ollama (`docker compose start ollama`) atau `docker exec privateai-ollama-1 ollama pull bge-m3:567m`. Hapus dokumennya, lalu upload ulang |
+| Log: "Could not look up documents left processing" | Database belum siap saat API start. Upload baru tetap jalan; restart API supaya dokumen yang tertunda dilanjutkan |
+| Pencarian selalu kosong | Dokumen belum "ready", atau pertanyaannya memang tidak terjawab dokumen (skor < 0,5) |
+
+## RAG di chat: jawaban dari dokumen, dengan sumber
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| Tidak ada event `sources` | `useKnowledge` tidak dikirim atau `false`. Nilainya harus boolean `true`, bukan string |
+| `sources` selalu `[]` | Dokumen belum "ready", atau pertanyaannya memang tidak terjawab dokumen (skor < 0,5). Coba `POST /api/knowledge/search` dengan pertanyaan yang sama |
+| 503 `EmbeddingUnavailable` saat chat | Ollama mati. `docker compose start ollama`. Chat tanpa `useKnowledge` juga butuh Ollama |
+| 503 `EmbeddingModelNotFound` | `docker exec privateai-ollama-1 ollama pull bge-m3:567m` |
+| 503 `KnowledgeIndexUnavailable` | Qdrant mati: `docker compose start qdrant`. Chat tanpa `useKnowledge` tetap jalan |
+| 400 "too long to answer from the documents" | Pertanyaan menghabiskan anggaran token. Persingkat, atau matikan `useKnowledge` |
+| Jawaban tanpa `[1]` | Model 8B kadang lupa mengutip; sumbernya tetap ada di event `sources`. Kalau sering terjadi, cek apakah `Chat:SystemPrompt` diubah |
+| Chat sangat lambat saat upload | Seharusnya hanya beberapa detik pertama. Kalau terus lambat, cek `Knowledge:EmbeddingBatchSize` (harus kecil, misalnya 4) |
+| Model dimuat ulang terus (`ollama ps` berubah-ubah) | `Chat:ContextWindowTokens` berbeda dengan `OLLAMA_CONTEXT_LENGTH` yang dipakai klien lain (misalnya Open WebUI) |
+
+## API absensi terpisah (sistem HR tiruan)
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| "address already in use" di port 5090 | HR API masih jalan di terminal lain. Tutup terminalnya (Ctrl+C), atau ubah port di `simulators/HrSimulator/src/HrSimulator/Properties/launchSettings.json` |
+| 400 di parameter tanggal | Tulis `yyyy-MM-dd`, misalnya `2026-12-01`, bukan `01/12/2026` |
+| Hasil kosong | Data hanya ada untuk 1–18 Desember 2026 (hari kerja), NIK `K-001` sampai `K-006`. `nik` harus persis; untuk sebagian nama pakai `nama` |
+| Koneksi ditolak lewat IP / nama komputer | HR API hanya mendengarkan `localhost`. Sengaja begitu untuk laptop dev; lihat Eksperimen 4 |
+| 400 "Invalid Hostname" | Dijalankan dengan `--urls http://0.0.0.0:5090` lalu dibuka lewat IP: `AllowedHosts` hanya mengizinkan `localhost`, `127.0.0.1`, dan `[::1]` |
+| Konsol tidak menampilkan panggilan | Pastikan yang dipanggil port 5090 (HR API), bukan 5080 (Private AI) |
+
+## Tanya absensi lewat chat (*tool calling*)
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| `toolCall` dengan `succeeded: false`, jawaban "data tidak tersedia" | HR API tiruan tidak jalan, atau `HrApi:BaseUrl` salah. Jalankan `dotnet run --project simulators/HrSimulator/src/HrSimulator` |
+| 400 `useAttendance` | `useKnowledge` dan `useAttendance` dinyalakan bersamaan. Pilih salah satu |
+| `recordCount: 0` padahal yakin ada | Data tiruan hanya ada untuk 1–18 Desember 2026 (hari kerja), NIK `K-001` sampai `K-006`. Periksa juga argumen di event `toolCall`: tanggal apa yang dipilih model? |
+| Tidak ada `toolCall`, model menjawab sendiri | Toggle tidak terkirim (`useAttendance: true`), atau pertanyaannya tidak jelas soal absensi. Sebut NIK, nama, atau departemen dan tanggalnya |
+| Jawaban kadang tidak lengkap (misalnya hanya satu dari dua tanggal) | Model 8B sesekali melewatkan baris. Data lengkap ada di HR API; tanyakan lebih sempit (per orang atau per tanggal) |
+| Model memanggil alat untuk pertanyaan non-absensi | Template llama3.1 mendorong panggilan alat setiap kali alat ditawarkan. Matikan toggle untuk chat biasa |
+| Jawaban pertama lambat (15–30 detik) | Model baru dimuat ke GPU, atau ada proses lain yang berat (indexing dokumen, build). Coba lagi; normalnya 4–12 detik untuk dua putaran |
+| API tidak mau start: error validasi `HrApi` / `Attendance` | Nilai setelan di luar batas, misalnya `RequestTimeout` lebih dari 2 menit atau `MaxRangeDays` lebih dari 366 |
+
+## UI Pengetahuan + Absensi
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| "API tidak bisa dihubungi" | API belum jalan, atau UI berjalan di port selain 3000 (lihat catatan port di Hands-on 1). Cek Console (F12): "*blocked by CORS policy*" berarti origin UI belum diizinkan di `Cors:AllowedOrigins` |
+| Unggah gagal dengan pesan izin (403) | Sama: origin UI tidak ada di `Cors:AllowedOrigins` |
+| Dokumen lama di "Diproses…" | Model embedding (bge-m3) atau Qdrant tidak jalan. Cek `docker ps` dan status layanan di bawah sidebar. Kalau akhirnya "Gagal", alasannya tampil di kolom Status |
+| Sumber jawaban tidak pindah ke Dokumen setelah unggah | Default hanya dihitung saat halaman chat dibuka dan selama Anda belum memilih sendiri. Pilih Dokumen, atau muat ulang halaman |
+| Jawaban dokumen tanpa `[n]` | Model 8B kadang lupa menulis nomor kutipan. Daftar Sumber tetap tampil, jadi Anda masih bisa memeriksa potongannya |
+| Daftar Sumber "Tidak ada bagian dokumen yang cukup relevan…" | Pertanyaannya memang tidak dibahas di dokumen, atau kata-katanya terlalu jauh. Coba pakai istilah yang ada di dokumen |
+| Baris HR "gagal diambil" | HR API tiruan tidak jalan (terminal 1) atau `HrApi:BaseUrl` salah |
+| Baris HR "tidak ada catatan" padahal yakin ada | Data tiruan hanya 1–18 Desember 2026 (hari kerja), NIK `K-001` sampai `K-006`. Baca tanggal dan nama di baris HR: itulah yang dipilih model |
+| File ditolak sebelum diunggah | Jenis file di luar `.pdf .docx .txt .md .markdown`, atau lebih dari 20 MB |
+| `npm run dev` gagal "port in use" atau pindah ke 3001 | Ada aplikasi lain di port 3000. Hentikan aplikasi itu, atau pakai catatan port di Hands-on 1 |
+
+## Verifikasi + Laporan Phase 3
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| "tidak bisa menghubungi http://localhost:5080" | API belum jalan (terminal 2) |
+| Pemeriksaan 1 GAGAL `Unhealthy` | Salah satu container mati. `docker compose ps` di folder `infrastructure`. Kalau Qdrant yang mati, cek juga `Qdrant:ApiKey` di user-secrets (`scripts\set-api-secrets.ps1`) |
+| Pemeriksaan 2 GAGAL (upload dari situs lain diterima) | `AllowedOriginFilter` tidak aktif atau `Cors:AllowedOrigins` berisi origin uji. Jangan lanjut sebelum ini diperbaiki: ini celah keamanan |
+| Pemeriksaan 5 GAGAL "masih processing" | Model embedding belum ada atau lambat. `docker exec privateai-ollama-1 ollama list` harus memuat `bge-m3:567m`. Laptop yang RAM-nya hampir penuh bisa butuh lebih dari 300 detik; tambah `-ProcessingTimeoutSeconds 600` |
+| Pemeriksaan 8 GAGAL "jawaban tidak memuat 24" atau "tanpa nomor sumber" | Model 8B sesekali melewatkan angka atau nomor kutipan. Jalankan lagi; kalau sering terjadi, lihat jawaban lengkap di riwayat UI |
+| Pemeriksaan 10 GAGAL | Ada dokumen lain di knowledge base yang membahas kapal selam, atau model mengarang. Lihat jumlah sumber di kolom Detail |
+| Pemeriksaan 12–14 GAGAL "HR API gagal dipanggil" | HR API tiruan tidak jalan (terminal 1), atau `HrApi:BaseUrl` salah. Atau jalankan dengan `-SkipAttendance` |
+| Pemeriksaan 15 GAGAL | UI tidak jalan di `-WebUrl`. Port lain? Pakai `-WebUrl http://localhost:3001`, dan jangan lupa CORS (step 23, Hands-on 1) |
+| Script berhenti di tengah dan dokumen uji tertinggal | Seharusnya tidak terjadi karena ada `finally`. Kalau tetap terjadi (misalnya jendela ditutup paksa), hapus `verifikasi-phase3-….md` di halaman Pengetahuan dan percakapannya di sidebar |
+| Teks aneh di konsol (misalnya `â€`) | Windows PowerShell 5.1 menampilkan UTF-8 dengan code page lama. Hasil pemeriksaan tidak terpengaruh. Jalankan `chcp 65001` dulu, atau pakai PowerShell 7 (`pwsh`) |
+
+## Grafik absensi di chat
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| Model menjawab dengan teks saja, tanpa grafik | Sumber jawaban bukan **Absensi**, atau kalimatnya tidak menyebut grafik/chart/diagram/pie/bar. Lihat baris "Data dari sistem HR": alat apa yang dipakai? |
+| "Grafik absensi …: tidak ada catatan" | Tanggal di luar data tiruan (1–18 Desember 2026), atau filternya salah. Baca argumennya di DevTools → EventStream |
+| "Grafik absensi …: gagal diambil" tanpa grafik | HR API tiruan mati, atau grafiknya lebih dari 40 batang (model akan meminta Anda mempersempit) |
+| Pie hanya satu warna penuh | Memang hanya satu status yang ada di rentang itu, misalnya satu hari tanpa sakit/cuti |
+| Minta pie per departemen, yang tampil pie per status | Hanya satu departemen di filter atau rentang itu, atau hanya satu departemen yang punya hari hadir. Satu lingkaran penuh tidak berarti apa-apa, jadi pembagian per status yang digambar |
+| Jawaban menyebut "There is no department named …" / "departemen itu tidak ada" | Nama departemen di pertanyaan tidak ada di data HR. Grafik per departemen tetap menggambar semua departemen; pertanyaan lain dijawab dengan daftar departemen yang ada |
+| Grafik "hari sakit" tetap menampilkan Hadir, Sakit, dan Cuti | Pie **per status** dengan satu status saja diabaikan, karena hasilnya satu lingkaran penuh. Minta pie per departemen atau grafik batang |
+| Pertanyaan lanjutan memakai siapa atau kapan yang salah | Tulis-ulang oleh model 8B kadang masih meleset (ADR-0016). Cek baris "Data dari sistem HR". Kalau salah, tulis pertanyaannya lengkap, misalnya "bikin pie absensi K-002 tanggal 1–5 Desember 2026" |
+| Pertanyaan lanjutan terasa lebih lambat | Normal: ada satu panggilan model tambahan untuk menulis ulang (±3,5–5 detik di laptop dev) |
+| Grafik lama tidak muncul di riwayat | Jawaban dari sebelum step 25 tidak punya grafik (`chart: null`) |
+| Model bilang "tidak bisa menampilkan grafik" | Kadang masih terjadi dengan model 8B. Grafiknya tetap benar karena dibuat oleh kode |
+| CSV terbuka di Excel sebagai satu kolom | Pemisah daftar Excel/Windows bukan `;` (misalnya pengaturan English US). Pakai Data → From Text/CSV dan pilih pemisah *Semicolon* |
+| "Gambar gagal dibuat. Coba Unduh CSV." | Browser gagal menggambar SVG di canvas. Lihat error-nya di console (F12), lalu coba Edge/Chrome versi terbaru |
+| File tidak terunduh | Browser memblokir unduhan otomatis atau meminta izin. Lihat ikon unduhan di bilah alamat |
+
+## Absensi lewat mesin query generik
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| "The attendance data is not available right now" | HR API tiruan tidak berjalan dan belum ada salinan | Jalankan `dotnet run --project simulators/HrSimulator/src/HrSimulator` |
+| Absensi hari ini kosong | Disengaja: hari ini belum selesai | Tanya besok, atau tanya periode sampai kemarin |
+| Jawaban menyebut "Data as of" tanggal lama | HR gagal saat ambil ulang, salinan lama dipakai | Cek HR API; dicoba lagi setelah `Snapshots:RetryAfter` (5 menit) |
+| "ask for at most 24 months" | Periode lebih dari 24 bulan | Persempit periode, atau naikkan `Attendance:MaxRangeMonths` |
+| "needs a period of at most 3 months" | Periode 4 bulan atau lebih, tapi pertanyaannya butuh rincian per hari atau per karyawan | Persempit periode |
+| Build gagal karena file DLL terkunci | API sedang berjalan | Pakai `--artifacts-path .cache/artifacts` |
+
+## Pemilih sumber jawaban otomatis
+
+| Gejala | Kemungkinan penyebab | Yang dicek |
+|---|---|---|
+| "Dijawab dari" salah | Pemilih salah memilih | Tulis ulang pertanyaannya. Kalau satu pola terus salah, tambahkan ke `AnswerSourcePickerDataset`, ukur, lalu ubah aturan di `AnswerSourcePicker.cs` dan ukur lagi |
+| Pertanyaan dokumen dijawab Biasa | Belum ada dokumen berstatus *Siap*, atau potongannya di bawah `Knowledge:MinRelevanceScore` (0.5) | Halaman Pengetahuan; `POST /api/knowledge/search` dengan pertanyaan yang sama |
+| Log API: "The answer source picker's reply … was unusable" | Model membalas selain JSON yang diminta | Model dan versi Ollama. Jawabannya tetap ada, dari sumber sebelumnya atau Biasa |
+| Log API: "The documents could not be searched before the answer source picker" | bge-m3 atau Qdrant mati | `docker ps`, `scripts/verify-infra.ps1`. Absensi dan karyawan tetap terjawab |
+| Semua jawaban lambat sekitar +3 detik di pertanyaan pertama | bge-m3 dimuat ke memori sekali | Normal; pertanyaan berikutnya ±50–100 ms |
+
+## Connector MCP: sistem vendor lewat konfigurasi
+
+| Gejala | Kemungkinan penyebab | Yang dicek |
+|---|---|---|
+| API berhenti saat start: "Connector 'maintenance' has no token" | Langkah 1 belum dijalankan di komputer ini | `scripts/set-connector-secrets.ps1`, lalu restart simulator dan API |
+| Simulator berhenti saat start: "Maintenance:ApiToken is missing" | Sama | Sama |
+| Log API: "not connected", `/health` `Degraded` | Simulator belum jalan, atau port 5095 dipakai program lain | Terminal simulator; http://localhost:5095/api/assets |
+| Log simulator: `POST /mcp -> 401` | Token API dan simulator berbeda, misalnya salah satu user-secrets diubah tangan | Jalankan script lagi (keduanya mendapat token baru yang sama), lalu restart keduanya |
+| Alat tidak aktif: "Its definition changed since it was pinned" | Deskripsi atau parameter alat vendor berubah | Baca definisi barunya di `GET /api/connectors`. Kalau aman, salin `sha256` barunya ke file dan jalankan ulang quality test |
+| Alat tidak aktif: "Not pinned yet" | `sha256` belum diisi | Langkah 5 |
+| "Dijawab dari" bukan Maintenance | Pemilih salah memilih | Tulis ulang pertanyaannya. Kalau satu pola terus salah, tambah contoh di `source.examples` dan ukur ulang pemilih |
+| Argumen salah (periode, kode mesin) | Model 8B salah membaca deskripsi vendor | Tambah petunjuk di `instructions` di file connector, lalu ukur ulang dengan `ConnectorAnswerQualityTests` |
+| Grafik tidak muncul padahal diminta | `chart` tidak diisi model, atau hasilnya kosong / lebih dari 40 batang | Baris "Data dari Maintenance": ada `chart pie/bar`? Jawaban model menyebut alasannya |
+| API gagal start setelah eksperimen | Dua file dengan `id` sama, atau token `maintenance-b` belum ada | Pesan error menyebut file dan setelannya |
