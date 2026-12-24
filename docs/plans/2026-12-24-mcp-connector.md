@@ -2750,3 +2750,7 @@ Kalau alias `extern` bermasalah dengan `WebApplicationFactory`, jalan keluarnya:
 - Empat komentar dokumentasi di backend memakai "Maintenance" sebagai contoh; diganti "Gudang", karena `NoVendorCodeTests` mencari id connector di semua file `.cs`.
 - Test tambahan `ShippedConnectorFilesTests`: setiap file di folder `Connectors` API bisa dibaca, dan namanya sama dengan id-nya (aturan nama vendor bergantung pada itu).
 - Hash ketujuh alat diambil dari log start API (baris `tool … is not offered … sha256 …`), sama dengan yang ditampilkan `GET /api/connectors`. Setelah restart: `connected, 7 of 7 tools offered`.
+
+**Task 22:**
+- `Build` mengembalikan `(Chart, Note)`, bukan `(Chart, Reason)`: catatan juga diisi saat pie diganti batang (lebih dari 6 irisan), supaya model bisa memberi tahu pengguna. Grafik dengan lebih dari 40 batang (`MaxCategories`, sama dengan bawaan absensi) tidak digambar.
+- Setelah pindah ke `main`, 5 unit test gagal: Git menulis file `.cs` dengan CRLF, jadi raw string prompt berisi `\r\n` dan hash instruksi pemilih berubah. Di branch lama test lulus hanya karena file yang saya ubah kebetulan LF. Perbaikannya `*.cs text eol=lf` di `.gitattributes`: prompt ke model sama di Windows, di server Linux, dan di test. Commit Task 22 sempat dibuat sebelum hasil test ini terbaca; kodenya sendiri tidak terkait.
