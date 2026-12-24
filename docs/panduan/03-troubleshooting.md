@@ -116,7 +116,7 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Swagger menampilkan semua event sekaligus | Normal, Swagger menunggu stream selesai. Pakai `curl -N` untuk live |
 | `/swagger` → 404 | Swagger hanya aktif di mode Development. `dotnet run` otomatis memakai Development (lihat `launchSettings.json`) |
 | API menolak start: `Connection string ... is missing` | Jalankan `scripts\set-api-secrets.ps1` (step 12) |
-| API menolak start: `DefaultModel ... must be one of AllowedModels` | Setting `Chat` tidak konsisten. Sejak ADR-0017, daftar model ada di `appsettings.Development.json` (laptop) dan `appsettings.Production.json` (server), bukan di `appsettings.json`. Perbaiki daftar modelnya di sana |
+| API menolak start: `DefaultModel ... must be one of AllowedModels` | Setting `Chat` tidak konsisten. Daftar model ada di `appsettings.Development.json` (laptop) dan `appsettings.Production.json` (server), bukan di `appsettings.json`. Perbaiki daftar modelnya di sana |
 
 ## UI Chat Next.js
 
@@ -237,7 +237,7 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Jawaban kadang tidak lengkap (misalnya hanya satu dari dua tanggal) | Model 8B sesekali melewatkan baris. Data lengkap ada di HR API; tanyakan lebih sempit (per orang atau per tanggal) |
 | Model memanggil alat untuk pertanyaan non-absensi | Template llama3.1 mendorong panggilan alat setiap kali alat ditawarkan. Matikan toggle untuk chat biasa |
 | Jawaban pertama lambat (15–30 detik) | Model baru dimuat ke GPU, atau ada proses lain yang berat (indexing dokumen, build). Coba lagi; normalnya 4–12 detik untuk dua putaran |
-| API tidak mau start: error validasi `HrApi` / `Attendance` | Nilai setelan di luar batas, misalnya `RequestTimeout` lebih dari 2 menit atau `MaxRangeDays` lebih dari 366 |
+| API tidak mau start: error validasi `HrApi` / `Attendance` | Nilai setelan di luar batas, misalnya `RequestTimeout` lebih dari 2 menit atau `MaxRangeMonths` lebih dari 120 |
 
 ## UI Pengetahuan + Absensi
 

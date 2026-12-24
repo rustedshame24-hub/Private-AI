@@ -1,20 +1,22 @@
 # Private Enterprise AI – Rencana Refactoring
 
-> **Dokumen 3 dari 3 rencana project.** Dibuat 2026-12-24 atas keputusan pemilik project.
+> **Dokumen 3 dari 3 rencana project.** Dibuat 2026-12-24 atas keputusan pemilik project. Urutan tahap diperbarui 2026-12-25 setelah review dokumen (section 8.1).
 > Lainnya: [01 Rencana PoC](01-rencana-poc.md) dan [02 Arah produk](02-arah-produk.md).
 >
 > **Status:** rencana, belum dikerjakan. Setiap tahap dimulai setelah rancangannya disetujui.
 
 ## 1. Tujuan dan batas
 
-**Keputusan (2026-12-24):** kode PoC yang ada dirombak di tempat supaya siap untuk skala enterprise. CI/CD ke VPS dikerjakan setelahnya. "Enterprise" di sini mencakup empat hal, dan semuanya masuk lingkup:
+**Keputusan (2026-12-24):** kode PoC yang ada dirombak di tempat supaya siap untuk skala enterprise. CI/CD ke VPS dikerjakan paling akhir. "Enterprise" di sini mencakup empat hal, dan semuanya masuk lingkup:
 
-- **A. Struktur kode:** modul per fitur, CQRS dengan mediator, domain event, dan pipeline untuk hal lintas use case. Dikerjakan lebih dulu, karena menambah fitur di atas struktur lama berarti kerja dua kali.
+- **A. Struktur kode:** satu project per modul, CQRS dengan mediator, domain event, dan pipeline untuk hal lintas use case. Dikerjakan lebih dulu, karena menambah fitur di atas struktur lama berarti kerja dua kali.
 - **B. Kemampuan AI:** pencarian dokumen (semantic search), belajar dari pemakaian (*continuous learning*), dan memori.
 - **C. Keamanan dan tata kelola:** login, izin, tenant, dan audit.
 - **D. Operasional:** observability, antrean, dan CI/CD.
 
-**Yang berubah dari rencana lama.** Rencana sebelumnya (2026-12-21) menyatakan kode PoC tidak dilanjutkan dan produk dibangun ulang dari awal (E0–E6, [02-arah-produk.md](02-arah-produk.md) section 11.4). Dokumen ini menggantikan langkah PoC nomor 6–9 di tabel 11.4, dan meninjau ulang keputusan "tanpa mediator" di ADR-0004. Apakah produk nanti tetap dibangun ulang, atau melanjutkan kode hasil refactoring, **belum diputuskan** (section 8).
+**Keputusan (2026-12-25):** kode hasil refactoring menjadi dasar produk. Produk tidak dibangun ulang dari awal.
+
+**Yang berubah dari rencana lama.** Rencana 2026-12-21 menyatakan kode PoC tidak dilanjutkan dan produk dibangun ulang dalam fase E0–E6. Dokumen ini menggantikan rencana itu untuk semua hal yang dikerjakan tahap R0–R9. Yang tersisa sebagai fase produk ada di [02-arah-produk.md](02-arah-produk.md) section 11.4: keputusan produk, connector REST generik, sinkronisasi wiki, pilot, workflow approval, dan skala produksi. Keputusan "tanpa mediator" di ADR-0004 ditinjau ulang di ADR-0022 (R1).
 
 **Batas:**
 
@@ -22,10 +24,18 @@
 - **Model tetap lokal, data tetap dummy.** Data asli (dokumen kantor, HR) butuh kabar ke tim AIX lebih dulu.
 - **Model tidak dilatih.** "Belajar" di dokumen ini berarti sistemnya yang membaik: feedback menjadi dataset uji, lalu prompt dan pencarian diperbaiki dan diukur ulang. Fine-tuning tetap di luar lingkup.
 - **Prinsip yang dipertahankan:** model menerjemahkan pertanyaan menjadi panggilan alat, dan data menjadi kalimat; backend yang memeriksa, menghitung, dan memutuskan. Model tidak pernah membuat HTML atau angka.
+- **Dirancang untuk tim yang bertambah.** Sekarang developernya satu orang, tetapi struktur kode dipilih supaya beberapa tim bisa bekerja per modul (section 4).
+- **Satu codebase untuk semua pelanggan.** Yang berbeda per pelanggan hanya konfigurasi dan datanya. Pelanggan dengan bisnis lain harus bisa memasangnya dengan konfigurasi saja, terutama untuk menyambung ke sistem internal mereka (section 3.8).
 
 ## 2. Use case yang harus tetap jalan
 
-Test di bawah adalah jaring pengaman. Aturannya: setelah setiap tahap, semua test biasa hijau, dan quality test tidak turun dari angka awal.
+Test di bawah adalah jaring pengaman. Aturannya (diputuskan 2026-12-25):
+
+- **Test biasa.** Sebelum setiap PR, build tanpa warning, unit test, integration test, dan test frontend dijalankan di laptop, dan semuanya harus hijau. CI baru dipasang di R9, jadi pemeriksaan ini manual.
+- **Quality test.** Jawaban model tidak selalu sama antar run, jadi angka awalnya rentang, bukan satu angka:
+  - R0 menjalankan setiap kelas 3 kali dan mencatat hasil terendah sampai tertinggi.
+  - Setelah setiap tahap (untuk R1: setiap PR), setiap kelas dijalankan 1 kali.
+  - Kalau hasilnya di bawah angka terendah R0, kelas itu diulang sekali. Kalau masih di bawah, tahap itu belum selesai.
 
 | Use case | Test penjaga | Angka terakhir |
 |---|---|---|
@@ -47,15 +57,15 @@ Dikumpulkan 2026-12-24 dari kode dan dari catatan di ADR, rancangan, dan [02-ara
 
 ### 3.1 Struktur kode
 
-Yang sudah baik dan dipertahankan: lapisan Clean Architecture dengan port dan adapter ([ADR-0004](../arsitektur/02-keputusan.md#adr-0004--clean-architecture-dengan-5-project-use-case-sebagai-class-biasa-tanpa-mediator)), hasil use case sebagai *outcome* bertipe, dan lebih dari 1.000 unit test.
+Yang sudah baik dan dipertahankan: lapisan Clean Architecture dengan port dan adapter ([ADR-0004](../arsitektur/02-keputusan.md#adr-0004--clean-architecture-dengan-5-project-use-case-sebagai-class-biasa-tanpa-mediator)), aturan antar lapisan yang dijaga test (`DependencyRuleTests`, `NoVendorCodeTests`), hasil use case sebagai *outcome* bertipe, dan lebih dari 1.000 unit test.
 
 | # | Gap | Bukti |
 |---|---|---|
-| K1 | Tidak ada CQRS: perintah (mengubah data) dan pertanyaan (membaca) tidak dipisah. Endpoint memanggil class handler konkret langsung | `ChatEndpoints`, `KnowledgeEndpoints`, `IConversationRepository` |
+| K1 | Tidak ada CQRS: perintah (mengubah data) dan pertanyaan (membaca) tidak dipisah. Endpoint memanggil class handler, repository, atau registry konkret langsung | `ChatEndpoints`, `KnowledgeEndpoints`, `ConversationEndpoints`, `ConnectorEndpoints` |
 | K2 | Tidak ada mediator dan pipeline. Validasi, logging, audit, izin, dan transaksi tidak punya satu tempat; ditulis per handler atau belum ada | ADR-0004 sengaja memilih "tanpa mediator", dengan catatan untuk ditinjau ulang |
 | K3 | Tidak ada domain event. Efek samping dipanggil langsung dari handler (unggah → `scheduler.Schedule`, hapus → `index.DeleteDocumentAsync`), dan urutan dua penyimpanan (PostgreSQL dan Qdrant) dijaga manual di tiap handler | `UploadDocumentHandler`, `DeleteDocumentHandler` |
-| K4 | Fitur dipotong per lapisan: satu fitur tersebar di Domain, Application, Infrastructure, dan API, tanpa batas modul yang dijaga | Struktur `backend/src` |
-| K5 | Validasi input ditulis tangan di tiap handler | `SearchKnowledgeHandler.Validate` |
+| K4 | Fitur dipotong per lapisan: satu fitur tersebar di Domain, Application, Infrastructure, dan API. Batas antar fitur tidak ada, jadi kode satu fitur bebas memakai isi fitur lain | Struktur `backend/src`; `ReplyRequests` memegang `SearchKnowledgeHandler` langsung |
+| K5 | Validasi input ditulis tangan di tiap handler | `SearchKnowledgeHandler.Validate`, `SendChatMessageHandler.Validate` |
 
 ### 3.2 Pencarian dokumen (semantic search)
 
@@ -120,7 +130,14 @@ Tidak ada satu pun dari daftar ini di kode sekarang.
 | F6 | Antrean job ingest yang tahan restart, dengan retry | Antrean sekarang hanya channel di memori |
 | F7 | Penyimpanan secret terpusat; high availability | Bahan produksi; di luar refactoring ini (section 6) |
 
-Dua celah keamanan yang sudah diketahui: perlindungan dari instruksi tersembunyi di dokumen masih hanya lewat prompt (diukur di `RagAnswerQualityTests`, bukan dijamin kode), dan gap O6.
+Dua celah keamanan yang sudah diketahui:
+
+- **Instruksi tersembunyi di dokumen dan hasil alat.**
+  - Yang dijamin kode: potongan dokumen dan hasil alat hanya masuk ke putaran jawaban, dan putaran itu tidak ditawari alat (`PendingReply`). Putaran yang memilih alat hanya melihat pertanyaan dan riwayat percakapan. Pemilih sumber melihat potongan dokumen terdekat (paling banyak 200 karakter), tetapi keluarannya hanya satu label dari daftar tertutup.
+  - Batas jaminan itu: riwayat percakapan memuat jawaban model sebelumnya, jadi instruksi yang ikut tersalin ke jawaban lama masih bisa terbaca di putaran pemilih alat.
+  - Yang hanya lewat prompt: model tidak menuruti instruksi itu di teks jawabannya. Ini diukur di `RagAnswerQualityTests`, bukan dijamin kode.
+  - Jaminan pertama hilang begitu ada beberapa putaran alat, jadi menjadi syarat R8.
+- **Jawaban tidak dicek terhadap data** (gap O6).
 
 ### 3.6 Frontend
 
@@ -144,18 +161,32 @@ Gap analysis (2026-12-20) mencatat 12 gap produk; ringkasannya ada di [02-arah-p
 
 | Gap | Di rencana ini | Tahap |
 |---|---|---|
-| 1. Integration Engine | **Sebagian.** Connector MCP sudah ada. Ditambahkan: timeout, retry, circuit breaker, dan batas laju per connector; validasi keluaran alat terhadap skema; catatan eksekusi tanpa data sensitif. Connector REST dan adapter autentikasi lain tetap di luar lingkup | R2, R7 |
-| 2. Tool Registry | **Ya.** Katalog alat dengan metadata per alat: baca atau ubah, izin yang dibutuhkan, tingkat risiko, perlu approval atau tidak, timeout, versi, aktif atau nonaktif; argumen divalidasi dengan skema | R2 |
-| 3. Login dan otorisasi terlalu akhir | **Ya, tetapi masih di akhir (R7).** Slot izin di pipeline disiapkan di R1 dan kolom pemilik di R4. Dimajukan atau tidak: section 8.2 | R1, R4, R7 |
-| 4. Isolasi tenant dan data | **Sebagian.** Kolom tenant dan filter sebelum pencarian; model deploy tetap keputusan produk | R4, R7 |
-| 5. Alat baca vs alat ubah | **Hanya klasifikasinya** (di katalog alat). Semua alat tetap hanya membaca | R2 |
+| 1. Integration Engine | **Sebagian.** Connector MCP sudah ada. Ditambahkan: timeout, retry, circuit breaker, dan batas laju per connector; validasi keluaran alat terhadap skema; catatan eksekusi tanpa data sensitif. Connector REST generik dengan login API key dan OAuth 2.0 | R2a, R2b, R7 |
+| 2. Tool Registry | **Ya.** Katalog alat dengan metadata per alat: baca atau ubah, izin yang dibutuhkan, tingkat risiko, perlu approval atau tidak, timeout, versi, aktif atau nonaktif; argumen divalidasi dengan skema | R2a |
+| 3. Login dan otorisasi terlalu akhir | **Ya, bentuknya dimajukan.** Pengguna aktif, kolom pemilik dan tenant, dan pemeriksaan izin di pipeline masuk R1c. Login OIDC, peran, dan izin per sumber tetap di R7 (keputusan 2026-12-25) | R1c, R7 |
+| 4. Isolasi tenant dan data | **Sebagian.** Kolom tenant sejak R1c, dibawa ke index di R3, dan ditegakkan dengan login di R7. Model deploy tetap keputusan produk | R1c, R3, R7 |
+| 5. Alat baca vs alat ubah | **Hanya klasifikasinya** (di katalog alat). Semua alat tetap hanya membaca | R2a |
 | 6. Workflow approval | **Tidak.** Ditunda bersama event sourcing (section 6) | — |
 | 7. Requirement manufaktur dan pilot | **Tidak.** Keputusan produk | — |
 | 8. Model domain kanonik (Asset, WorkOrder, …) | **Tidak.** Dibutuhkan saat ada sistem bisnis sungguhan | — |
-| 9. Tata kelola sumber RAG | **Sebagian.** Metadata, versi index, izin sebelum pencarian, dan retry ingest. Ditambahkan: pemilik dan klasifikasi sumber, versi dan waktu dokumen di sitasi, penanda data lama. Kebijakan retensi tetap di luar lingkup | R3, R7 |
+| 9. Tata kelola sumber RAG | **Sebagian.** Metadata, versi index, izin sebelum pencarian, dan retry ingest. Ditambahkan: pemilik dan klasifikasi sumber, versi dan waktu dokumen di sitasi, penanda data lama. Kebijakan retensi tetap di luar lingkup | R1c, R3, R7 |
 | 10. Abstraksi model | **Sebagian besar sudah ada** (`IChatModel`, `ITextEmbedder`). Katalog model per tugas | R8 |
 | 11. Evaluasi | **Ya.** Ditambahkan dataset untuk izin ditolak, error dan timeout API, dan instruksi tersembunyi di hasil alat | R4, R7 |
 | 12. Operasional | **Sebagian.** Trace dan correlation ID, metrik, antrean, readiness check. Backup dan restore yang diuji, TLS, dan runbook masuk tahap deploy. Instalasi offline dan high availability di luar lingkup | R7, R9 |
+
+### 3.8 Penyesuaian per pelanggan
+
+Target pemilik project (2026-12-25): pelanggan mudah menyesuaikan sistem ini, terutama integrasi ke sistem internal mereka, dan pelanggan dengan bisnis lain cukup dengan konfigurasi.
+
+Yang sudah ada: connector MCP, yang menambah sistem baru dengan satu file JSON dan satu token, tanpa kode ([ADR-0021](../arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik)). `NoVendorCodeTests` menjaga supaya tidak ada kode khusus vendor.
+
+| # | Gap | Bukti |
+|---|---|---|
+| C1 | Sistem yang hanya punya REST API tidak bisa disambung tanpa kode | Hanya ada connector MCP |
+| C2 | Hitungan atas data connector bergantung pada alat milik vendor. Mesin query hanya dipakai HR, dan daftar field-nya ditulis di kode | `EmployeeFields`, `AttendanceFields` |
+| C3 | Konfigurasi per pelanggan tersebar: file connector di project API, setelan di appsettings, dan prompt di kode. Tidak ada satu folder yang diperiksa saat start | `backend/src/PrivateAI.API/Connectors/`, `ChatOptions`, `ChatTools` |
+| C4 | Tidak ada cara memeriksa connector baru sebelum dipakai | Tidak ada di kode |
+| C5 | Sumber Absensi dan Karyawan ditulis khusus untuk bentuk HR API tiruan, dan tidak bisa dimatikan | `IEmployeeFeed`, `IAttendanceFeed`; tidak ada setelan untuk mematikannya |
 
 ## 4. Arsitektur target
 
@@ -176,76 +207,168 @@ Jejak jawaban ──► Feedback ──► Kandidat dataset ──► Evaluasi �
 Blok tampilan bertipe ──► Frontend (registry tipe blok → komponen)
 ```
 
-- **Struktur kode.**
-  - *CQRS:* setiap use case adalah satu command (mengubah data, lewat model domain) atau satu query (membaca, langsung ke bentuk yang dibutuhkan layar), masing-masing dengan satu handler.
-  - *Mediator dan pipeline:* endpoint hanya mengirim command atau query. Pipeline menjalankan hal lintas use case secara berurutan: validasi → izin → logging dan trace → audit → transaksi.
-  - *Service bersama tetap ada* (keputusan pemilik project, 2026-12-24): logika yang dipakai beberapa handler tetap berupa service, misalnya pemilih sumber, pipeline pencarian, mesin query, dan penyusun konteks. Handler dibuat tipis: mengatur alur dan memanggil service.
-  - *Domain event dan outbox:* efek samping (indeks dokumen setelah unggah, hapus vektor setelah dokumen dihapus, simpan jejak setelah jawaban selesai) dijalankan dari event yang tersimpan, supaya tahan restart.
-  - *Modul per fitur:* Chat, Knowledge, Sources (Absensi, Karyawan, Connector), Learning, dan Identity. Aturan dependensi antar modul dijaga oleh architecture test.
+### 4.1 Struktur kode
+
+**Satu project per modul** (keputusan 2026-12-25, supaya nanti beberapa tim bisa bekerja per modul):
+
+```text
+backend/src/
+├── PrivateAI.Shared/               pipeline, pengguna aktif, tipe hasil; tidak mengenal modul mana pun
+├── PrivateAI.Chat/                 domain dan use case Chat
+├── PrivateAI.Knowledge/            domain dan use case Knowledge
+├── PrivateAI.Knowledge.Contracts/  command, query, dan hasil yang boleh dipakai modul lain
+├── PrivateAI.Sources/              Absensi, Karyawan, Connector, mesin query
+├── PrivateAI.Sources.Contracts/
+├── PrivateAI.Identity/             masuk di R1c
+├── PrivateAI.Learning/             masuk di R4
+├── PrivateAI.Infrastructure/       adapter: EF Core, HR API, client MCP
+├── PrivateAI.AI/                   adapter: Ollama
+├── PrivateAI.RAG/                  adapter: Qdrant, ekstraksi, chunking
+└── PrivateAI.API/                  host dan endpoint, folder per modul
+```
+
+- **Batas modul dijaga compiler.** Sebuah modul hanya mereferensikan `PrivateAI.Shared` dan project `Contracts` milik modul lain. Handler, service, dan port modul lain tidak bisa disentuh.
+- **Kode bisnis bersih dari teknologi.** Project modul tidak memasang paket EF Core, Qdrant, atau HTTP. Adapter tetap di `PrivateAI.Infrastructure`, `PrivateAI.AI`, dan `PrivateAI.RAG`.
+- **Project `Contracts` hanya dibuat untuk modul yang dipakai modul lain.**
+- **`PrivateAI.Domain` dan `PrivateAI.Application` dilebur ke project modul.** Di dalam satu modul, pemisahan domain dan use case berupa folder dan dijaga test.
+- **Satu `DbContext` dan satu project unit test dipertahankan dulu** (section 6).
+
+Pola di dalamnya:
+
+- *CQRS:* setiap use case adalah satu command (mengubah data, lewat model domain) atau satu query (membaca, langsung ke bentuk yang dibutuhkan layar), masing-masing dengan satu handler.
+- *Mediator dan pipeline:* endpoint hanya mengirim command atau query. Pipeline menjalankan hal lintas use case secara berurutan: validasi → izin → logging dan trace → audit → transaksi.
+- *Service bersama tetap ada* (keputusan pemilik project, 2026-12-24): logika yang dipakai beberapa handler tetap berupa service, misalnya pemilih sumber, pipeline pencarian, mesin query, dan penyusun konteks. Handler dibuat tipis: mengatur alur dan memanggil service.
+- *Pengguna aktif:* setiap command dan query berjalan atas nama satu pengguna dan satu tenant. Sampai R7 isinya satu pengguna bawaan.
+- *Domain event dan outbox:* efek samping (indeks dokumen setelah unggah, hapus vektor setelah dokumen dihapus, simpan jejak setelah jawaban selesai) dijalankan dari event yang tersimpan, supaya tahan restart.
+
+### 4.2 Bagian lain
+
 - **Modul sumber.** Setiap sumber jawaban membawa sendiri: id dan label, deskripsi untuk pemilih, cara menjawab (alat atau pencarian), aturan pertanyaan lanjutannya, pencocokan nama ke kode, dan keterangan tampilan. Orkestrasi chat tidak lagi mengenal nama sumber tertentu.
 - **Pipeline pencarian.** Tahap yang bisa ditukar: tulis ulang pertanyaan dari riwayat → ambil kandidat (makna + kata persis) → gabung → urutkan ulang (slot, diisi kalau terukur perlu) → saring status dan izin → potong ke anggaran token.
 - **Lingkar belajar.** Setiap jawaban meninggalkan jejak. Pengguna memberi penilaian. Jawaban gagal dan penilaian buruk menjadi kandidat dataset, ditinjau manusia, lalu masuk evaluasi. Prompt punya versi, jadi setiap skor bisa dikaitkan dengan prompt dan model yang menghasilkannya.
 - **Memori.** Mengikuti [02-arah-produk.md](02-arah-produk.md) section 11.11: milik satu pengguna, bisa dilihat dan dihapus, bukan salinan data bisnis, dan diperlakukan sebagai input tidak tepercaya.
 - **Blok tampilan.** Jawaban terdiri dari blok bertipe (`text`, `table`, `chart`, `stat`, `sources`) yang disusun backend dari hasil alat.
+- **Konfigurasi per pelanggan.** Satu folder berisi semua yang berbeda antar pelanggan: file connector (MCP dan REST), prompt, kamus istilah, label, dan setelan model. Folder itu diperiksa saat aplikasi start dan diberi versi terpisah dari kode. Build-nya sama untuk semua pelanggan.
 
-Rancangan rinci (interface, skema data, migrasi) ditulis per tahap di `docs/rancangan/`, dan keputusan yang bertahan dicatat sebagai ADR baru (mulai ADR-0022).
+Rancangan rinci (interface, skema data, migrasi) ditulis per tahap sebagai bagian baru di [arsitektur/03-hasil-ukur.md](../arsitektur/03-hasil-ukur.md). Keputusan yang bertahan dicatat sebagai ADR baru di [arsitektur/02-keputusan.md](../arsitektur/02-keputusan.md), mulai ADR-0022.
 
 ## 5. Tahap refactoring
 
-Aturan untuk setiap tahap: rancangan disetujui dulu; test ditulis lebih dulu dan terlihat gagal; satu branch dan PR per tahap; dokumen diperbarui di PR yang sama; aturan section 2 dipenuhi.
+Aturan untuk setiap tahap: rancangan disetujui dulu; test ditulis lebih dulu dan terlihat gagal; satu branch dan satu PR per tahap (R1 empat PR); dokumen diperbarui di PR yang sama; aturan section 2 dipenuhi.
+
+| Tahap | Isi singkat | Gap |
+|---|---|---|
+| R0 | Angka awal quality test, 3 run per kelas | — |
+| R1a | Kode dipindah ke project per modul; class tidak diubah | K4 |
+| R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 |
+| R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) |
+| R1d | Domain event dan outbox | K3 |
+| R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O1, O2, O5, C3–C5, sebagian U2 |
+| R2b | Connector REST generik | C1, C2 |
+| R3 | Pipeline pencarian dokumen | S1–S5, S7 |
+| R4 | Lingkar belajar | L1, L3–L6 |
+| R5 | Memori | L2 |
+| R6 | Frontend dinamis | U1–U5 |
+| R7 | Login dan fondasi enterprise | F1–F6 |
+| R8 | Orkestrasi lanjutan | O3, O4, O6, O7 |
+| R9 | CI/CD ke VPS dan ringkasan | — |
 
 ### R0. Jaring pengaman dan angka awal
 
-- Jalankan semua quality test sekali dan catat hasilnya di section 9.
-- **Selesai kalau:** setiap baris di section 2 punya angka awal bertanggal.
+- Jalankan setiap kelas quality test 3 kali, dan catat hasil terendah sampai tertinggi di section 2 dan section 9.
+- Catat juga jumlah unit test, integration test, test simulator, dan test frontend yang lolos.
+- **Selesai kalau:** setiap baris di section 2 punya angka awal bertanggal dari 3 run.
 
-### R1. Struktur kode (K1–K5)
+### R1. Struktur kode dan bentuk identitas
 
-Tanpa perubahan perilaku: kontrak API tetap, frontend tidak disentuh.
+Empat PR. Kontrak API tetap dan frontend tidak disentuh di keempatnya.
 
-- Mediator dengan pipeline: validasi dan logging diisi sekarang; izin dan audit disiapkan sebagai slot yang diisi di R7.
-- Setiap use case menjadi command atau query dengan satu handler. Endpoint hanya mengirim lewat mediator.
+**R1a. Pindah ke project per modul (K4)**
+
+- Kode dipindah ke project modul (section 4.1) dengan `git mv`. Class, method, dan perilaku tidak diubah; yang berubah hanya project, namespace, dan visibilitas.
+- `DependencyRuleTests` diperluas dengan aturan referensi antar modul.
+- Diputuskan di rancangannya (ADR-0022): isi tiap project, apa yang masuk `Contracts`, dan susunan folder di dalam modul.
+- **Selesai kalau:** semua test lolos dengan isi test yang tidak berubah selain namespace; tidak ada modul yang mereferensikan modul lain di luar `Contracts`; quality test memenuhi aturan section 2.
+
+**R1b. Mediator, pipeline, dan CQRS (K1, K2, K5)**
+
+- Mediator memakai library [Mediator](https://github.com/martinothamar/Mediator) (section 8.1). Pipeline diisi validasi dan logging.
+- Setiap use case menjadi command atau query dengan satu handler. Sekarang ada sebelas:
+  - Command: kirim pesan chat, unggah dokumen, proses dokumen, hapus dokumen, hapus percakapan.
+  - Query: cari dokumen, daftar percakapan, satu percakapan, daftar dokumen, daftar connector, daftar model.
+- Endpoint hanya mengirim lewat mediator.
 - Query daftar (percakapan, dokumen) membaca langsung ke bentuk yang dibutuhkan layar, tanpa memuat model domain.
-- Domain event dan outbox untuk unggah dokumen, hapus dokumen, dan jawaban selesai.
-- Kode disusun per modul fitur. Architecture test menjaga aturan dependensinya.
-- Mediator memakai library [Mediator](https://github.com/martinothamar/Mediator) (section 8). Yang diputuskan di rancangannya (ADR-0022): susunan project (tetap berlapis dengan folder modul, atau project per modul), lifetime handler, dan cara streaming jawaban lewat mediator.
-- **Selesai kalau:** tidak ada endpoint yang menyuntik handler konkret; validasi dan logging hanya ada di pipeline; architecture test lolos; semua test biasa hijau dan quality test tidak turun.
+- Diputuskan di rancangannya: lifetime handler, dan cara streaming jawaban lewat mediator.
+- **Selesai kalau:** tidak ada endpoint yang menyuntik handler, repository, atau registry konkret; validasi dan logging hanya ada di pipeline; semua test hijau; quality test memenuhi aturan section 2.
 
-### R2. Sumber jawaban sebagai modul dan katalog alat (O1, O2, O5, sebagian U2; gap 1, 2, 5)
+**R1c. Bentuk identitas (bentuk dari F2; gap 3 dan 4)**
+
+- "Pengguna aktif" di `PrivateAI.Shared`, diisi satu pengguna dan satu tenant bawaan.
+- Percakapan dan dokumen mendapat kolom pemilik dan tenant (satu migrasi; data yang ada diisi pengguna bawaan).
+- Pemeriksaan izin berjalan di pipeline dengan aturan "semua boleh". Slot audit disiapkan dan diisi di R7.
+- Percakapan disaring menurut pemilik, dan dokumen menurut tenant. Rinciannya di rancangan.
+- **Selesai kalau:** test dengan dua pengguna tiruan membuktikan pengguna A tidak mendapat percakapan pengguna B lewat command dan query; tampilan dan kontrak API tidak berubah.
+
+**R1d. Domain event dan outbox (K3)**
+
+- Domain event untuk dokumen diunggah, dokumen dihapus, dan jawaban selesai.
+- Event disimpan di tabel outbox dalam transaksi yang sama dengan datanya, lalu dikirim proses latar belakang. Handler event harus aman dijalankan dua kali.
+- Menggantikan pemanggilan langsung `scheduler.Schedule` dan `index.DeleteDocumentAsync` dari handler.
+- **Selesai kalau:** unggah dan hapus dokumen berlanjut setelah API dimatikan di tengah proses; event yang terkirim dua kali tidak menggandakan hasil; yang dilihat pengguna tidak berubah.
+
+### R2. Sumber jawaban, katalog alat, dan integrasi lewat konfigurasi
+
+Dua PR. Gap analysis nomor 1, 2, dan 5.
+
+**R2a. Sumber jawaban sebagai modul, katalog alat, dan konfigurasi per pelanggan (O1, O2, O5, C3–C5, sebagian U2)**
 
 - Sumber bawaan (Biasa, Dokumen, Absensi, Karyawan) dan connector memakai satu kontrak modul dan satu registry.
 - Penulis ulang pertanyaan lanjutan menjadi generik: instruksi dasar, ditambah aturan dari modul sumbernya.
 - Modul bisa mencocokkan nama ke kode di backend sebelum alat dipanggil.
 - Katalog alat: setiap alat punya metadata (baca atau ubah, izin, tingkat risiko, perlu approval, timeout, versi, aktif atau nonaktif), dan argumennya divalidasi dengan skema. Semua alat tetap hanya membaca.
 - Kebijakan per connector: timeout, retry, dan circuit breaker.
-- **Selesai kalau:** tidak ada lagi `switch` per sumber di orkestrasi chat; M19 dan M14 lolos; sumber tiruan untuk test bisa ditambahkan tanpa mengubah orkestrasi; quality test tidak turun.
+- Folder konfigurasi per pelanggan (section 4.2), diperiksa saat aplikasi start. Kesalahan isi membuat aplikasi menolak start dengan pesan yang menunjuk file dan barisnya.
+- Sumber bawaan (Absensi, Karyawan) bisa dimatikan lewat konfigurasi.
+- Pemeriksa connector: satu perintah yang menguji sambungan, login, dan daftar alat sebuah connector, lalu menjalankan pertanyaan uji yang ditulis di konfigurasinya.
+- **Selesai kalau:** tidak ada lagi `switch` per sumber di orkestrasi chat; M19 dan M14 lolos; sumber tiruan untuk test bisa ditambahkan tanpa mengubah orkestrasi; aplikasi berjalan benar dengan Absensi dan Karyawan dimatikan; quality test memenuhi aturan section 2.
+
+**R2b. Connector REST generik (C1, C2)**
+
+- Jenis connector kedua di samping MCP, lewat katalog alat dan kebijakan yang sama.
+- File connector berisi endpoint, parameter, dan bentuk jawabannya. Setiap operasi menjadi satu alat.
+- Login ke sistem pelanggan: API key dan OAuth 2.0 client credentials. Cara lain ditambah saat dibutuhkan.
+- Paginasi, timeout, retry, dan batas laju.
+- Daftar field ditulis di konfigurasi, supaya saringan, hitungan, dan grafik dikerjakan mesin query di backend. Angka tetap tidak dihitung model, walaupun API pelanggan hanya memberi baris mentah.
+- Dibuktikan dengan sistem tiruan dari bisnis yang berbeda dari HR dan maintenance, yang hanya punya REST API.
+- **Selesai kalau:** sistem tiruan itu tersambung hanya dengan konfigurasi, termasuk hitungan dan grafiknya; tidak ada kode C# khusus sistem itu (`NoVendorCodeTests`); pertanyaan ujinya lolos; quality test memenuhi aturan section 2.
 
 ### R3. Pipeline pencarian dokumen (S1–S5, S7)
 
 - Pencarian kata persis untuk kode, digabung dengan pencarian makna. Pertanyaan di luar topik tetap kosong, dan pemilih sumber tetap menerima skor cosine.
 - Pencarian ikut membaca riwayat percakapan.
-- Potongan membawa judul dokumen, heading, dan metadata; index mencatat model embedding dan versi skemanya.
-- Perintah index ulang dari teks yang sudah tersimpan di PostgreSQL, tanpa unggah ulang.
+- Potongan membawa judul dokumen, heading, metadata, serta pemilik dan tenant dari R1c. Index mencatat model embedding dan versi skemanya.
+- Perintah index ulang dari teks yang sudah tersimpan di PostgreSQL, tanpa unggah ulang. Karena pemilik dan tenant sudah ada, index ulang cukup sekali.
 - Slot reranker disiapkan, tetapi baru diisi kalau pengukuran menunjukkan perlu.
-- Tata kelola sumber: dokumen mencatat pemilik, klasifikasi, dan versinya; sitasi menyebut versi dan tanggal dokumen.
-- **Selesai kalau:** `DocumentSearchQualityTests` kode 10/10 dengan makna 20/20 dan di luar topik 6/6; `RagAnswerQualityTests` tidak turun; skema index bisa diganti lewat index ulang.
+- Tata kelola sumber: dokumen mencatat klasifikasi dan versinya; sitasi menyebut versi dan tanggal dokumen.
+- **Selesai kalau:** `DocumentSearchQualityTests` kode 10/10 dengan makna 20/20 dan di luar topik 6/6; `RagAnswerQualityTests` memenuhi aturan section 2; skema index bisa diganti lewat index ulang.
 
-### R4. Lingkar belajar (L1, L3–L6, F2 sebagai kolom)
+### R4. Lingkar belajar (L1, L3–L6)
 
 - Jejak jawaban: pertanyaan asli dan hasil tulis ulang, sumber dan cara dipilihnya, versi prompt, model, potongan dan skornya, panggilan alat, waktu per tahap, dan hasil akhirnya.
 - Feedback per jawaban: penilaian dan koreksi, lewat API dan UI.
+- Jejak dan feedback membawa pemilik dan tenant dari R1c.
 - Prompt dipindah ke file berversi; versinya tercatat di jejak.
 - Evaluasi satu perintah yang menyimpan skor per run (model, versi prompt, tanggal) dan membandingkan dua run.
 - Jawaban gagal dan penilaian buruk masuk daftar tinjau, bukan langsung ke dataset.
 - Dataset uji ditambah untuk error dan timeout API, dan untuk instruksi tersembunyi di hasil alat. Dataset izin ditolak menyusul di R7.
-- Percakapan, dokumen, dan feedback mendapat kolom pemilik dan tenant, diisi satu pengguna bawaan sampai R7.
 - **Selesai kalau:** setiap jawaban punya jejak; feedback tersimpan dan bisa ditinjau; dua run evaluasi bisa dibandingkan tanpa menyalin angka ke dokumen.
 
 ### R5. Memori (L2)
 
-- Pencarian percakapan lama dan memori eksplisit ("ingat ini"), sesuai urutan di section 11.11.
+- Pencarian percakapan lama dan memori eksplisit ("ingat ini"), sesuai urutan di [02-arah-produk.md](02-arah-produk.md) section 11.11.
 - Riwayat yang terbuang diringkas; jumlah token dihitung dari angka model server, bukan perkiraan.
-- **Selesai kalau:** kriteria terima section 11.11 lolos, dan quality test dokumen serta alat tidak turun saat memori aktif.
+- Pemisahan antar pengguna diuji dengan dua pengguna tiruan dari R1c.
+- **Selesai kalau:** kriteria terima section 11.11 lolos, dan quality test dokumen serta alat memenuhi aturan section 2 saat memori aktif.
 
 ### R6. Frontend dinamis (U1–U5)
 
@@ -254,11 +377,11 @@ Tanpa perubahan perilaku: kontrak API tetap, frontend tidak disentuh.
 - Tipe TypeScript dibuat dari OpenAPI.
 - **Selesai kalau:** sumber atau alat baru tampil benar tanpa perubahan frontend; tabel dan daftar tampil rapi; test frontend bertambah untuk setiap tipe blok.
 
-### R7. Fondasi enterprise (F1–F6)
+### R7. Login dan fondasi enterprise (F1–F6)
 
-- Login OIDC, peran, dan izin per sumber; filter pemilik dan tenant sebelum pencarian. Izin dan audit mengisi slot pipeline dari R1.
+- Login OIDC menggantikan pengguna bawaan dari R1c. Peran dan izin per sumber menggantikan aturan "semua boleh". Izin dan audit mengisi slot pipeline.
 - Tabel audit; OpenTelemetry dengan correlation ID; rate limit per pengguna dan per connector; antrean request ke model; antrean job ingest yang tahan restart; readiness check.
-- Izin per alat dari katalog alat (R2) ditegakkan; dataset uji izin ditolak.
+- Izin per alat dari katalog alat (R2a) ditegakkan; dataset uji izin ditolak.
 - **Selesai kalau:** pengguna A tidak bisa mendapat percakapan, dokumen, atau memori pengguna B, termasuk lewat API langsung; setiap pertanyaan punya trace; ingest berlanjut setelah restart.
 
 ### R8. Orkestrasi lanjutan (O3, O4, O6, O7)
@@ -266,35 +389,44 @@ Tanpa perubahan perilaku: kontrak API tetap, frontend tidak disentuh.
 - Beberapa putaran alat, dan gabungan dokumen dengan data API dalam satu jawaban.
 - Model per tugas; angka di jawaban dicek terhadap data sebelum dikirim.
 - Diukur dulu dengan model yang lebih besar, karena ketepatan memilih alat bergantung pada ukuran model.
-- **Selesai kalau:** skenario gabungan lolos tanpa menurunkan skenario lama.
+- **Syarat keamanan:** potongan dokumen dan hasil alat tidak boleh menentukan alat berikutnya tanpa pemeriksaan backend (section 3.5).
+- **Selesai kalau:** skenario gabungan lolos tanpa menurunkan skenario lama, dan dataset instruksi tersembunyi tetap lolos.
 
 ### R9. CI/CD ke VPS dan ringkasan
 
-- Sesuai [02-arah-produk.md](02-arah-produk.md) section 11.4 dan [01-rencana-poc.md](01-rencana-poc.md) section 12.
+- CI (build dan semua test biasa di setiap PR) dan deploy ke VPS dipasang di sini (keputusan 2026-12-25: tidak dimajukan).
+- Sesuai [01-rencana-poc.md](01-rencana-poc.md) section 12 untuk ringkasannya.
 - Termasuk backup dan restore yang diuji untuk PostgreSQL dan Qdrant, TLS, dan runbook singkat.
 
 ## 6. Yang sengaja tidak dikerjakan
 
 - **Fine-tuning model.** Tetap di luar lingkup.
-- **Event sourcing sebagai dasar seluruh sistem.** Ditimbang 2026-12-24 dan tidak dipakai: percakapan dan memori harus bisa dihapus (section 11.11), dokumen berisi teks besar yang cukup disimpan keadaan terakhirnya, dan data HR serta maintenance bukan milik sistem ini. Yang dipakai: domain event dan outbox (R1), serta tabel yang hanya ditambah untuk jejak jawaban (R4) dan audit (R7). Event sourcing baru dipakai untuk workflow approval alat yang mengubah data ([02-arah-produk.md](02-arah-produk.md) section 11.5), hanya untuk aggregate itu.
+- **Event sourcing sebagai dasar seluruh sistem.** Ditimbang 2026-12-24 dan tidak dipakai: percakapan dan memori harus bisa dihapus (section 11.11), dokumen berisi teks besar yang cukup disimpan keadaan terakhirnya, dan data HR serta maintenance bukan milik sistem ini. Yang dipakai: domain event dan outbox (R1d), serta tabel yang hanya ditambah untuk jejak jawaban (R4) dan audit (R7). Event sourcing baru dipakai untuk workflow approval alat yang mengubah data ([02-arah-produk.md](02-arah-produk.md) section 11.5), hanya untuk aggregate itu.
+- **Project per lapisan di tiap modul, `DbContext` per modul, dan project test per modul.** Menyusul kalau timnya sudah banyak.
 - **Reranker sebagai service tambahan,** sampai pengukuran R3 menunjukkan hybrid search belum cukup.
-- **Multi-tenant dalam satu instalasi.** Kolom tenant disiapkan (R4), tetapi model deploy-nya keputusan produk.
-- **Serving model yang diskalakan (misalnya vLLM), Vault, dan high availability.** Bahan server produksi ([04-server-onprem.md](01-rencana-poc.md)).
+- **Multi-tenant dalam satu instalasi.** Kolom tenant ada sejak R1c, tetapi model deploy-nya keputusan produk.
+- **Serving model yang diskalakan (misalnya vLLM), Vault, dan high availability.** Bahan server produksi ([01-rencana-poc.md](01-rencana-poc.md) section 10).
 - **OCR, tabel di PDF, dan penyimpanan file asli** (bagian dari S6). Dicatat, belum dijadwalkan.
+- **Memindahkan Absensi dan Karyawan ke connector, dan protokol selain MCP dan REST** (SOAP, SAP RFC/BAPI, OPC UA). Dikerjakan saat ada pelanggan yang membutuhkannya.
+- **Jaminan kode bahwa model tidak menuruti instruksi tersembunyi di teks jawabannya.** Tidak bisa dijamin kode; tetap diukur (section 3.5).
 
 ## 7. Risiko
 
 | Risiko | Penanganan |
 |---|---|
 | Refactor besar merusak perilaku yang sudah diukur | Aturan section 2; satu tahap satu PR |
-| Quality test lambat dan hasilnya sedikit acak | Dua ronde per pertanyaan; yang dibandingkan angka total, bukan satu jawaban |
+| Pemindahan ke project modul (R1a) menyentuh hampir semua file | R1a hanya memindahkan; class dan isi test tidak diubah, jadi test yang ada membuktikan perilakunya sama |
+| Quality test lambat dan hasilnya berubah antar run | Angka awal dari 3 run; diulang sekali sebelum disebut turun (section 2) |
+| Tanpa CI sampai R9, test hanya dijalankan di laptop | Build dan semua test biasa dijalankan sebelum setiap PR, dan hasilnya ditulis di PR |
 | Model 8B menjadi batas, bukan kodenya | Kegagalan dicatat per model; R8 mengukur model yang lebih besar |
-| Merombak struktur kode (R1) tanpa mengubah perilaku sulit dibuktikan | Kontrak API dan semua test tidak diubah di R1; yang berubah hanya susunan kodenya |
+| Outbox mengubah kapan efek samping terjadi | Dipisah ke PR sendiri (R1d), dengan test restart dan event ganda |
 | Lingkup melebar | Yang di luar section 5 dicatat di section 6 atau 8, tidak dikerjakan diam-diam |
 
 ## 8. Keputusan
 
-### 8.1 Sudah diputuskan (pemilik project, 2026-12-24)
+### 8.1 Sudah diputuskan (pemilik project)
+
+**2026-12-24**
 
 - **CQRS ditambahkan; service bersama tetap dipakai.** Handler command dan query dibuat tipis dan memanggil service yang dipakai bersama.
 - **Event sourcing ditunda** (section 6).
@@ -302,17 +434,32 @@ Tanpa perubahan perilaku: kontrak API tetap, frontend tidak disentuh.
   - Lisensi MIT. Kodenya dibuat saat build oleh source generator, tanpa reflection.
   - Punya tipe terpisah untuk command, query, dan notifikasi (`ICommand`, `IQuery`, `INotification`), termasuk versi stream (`IStreamCommand`, `IStreamQuery`) yang cocok untuk jawaban yang dialirkan.
   - Pipeline lewat `IPipelineBehavior` dan `IStreamPipelineBehavior`, didaftarkan berurutan.
-  - Yang harus diperhatikan di rancangan R1: lifetime bawaannya Singleton, sedangkan handler di sini memakai `DbContext` yang scoped; paket source generator hanya dipasang di project paling luar (API), dan paket abstraksinya di project yang berisi pesan dan handler; pesan generik tidak didukung; hanya bekerja di dalam satu proses.
+  - Yang harus diperhatikan di rancangan R1b: lifetime bawaannya Singleton, sedangkan handler di sini memakai `DbContext` yang scoped; paket source generator hanya dipasang di project paling luar (API), dan paket abstraksinya di project yang berisi pesan dan handler; pesan generik tidak didukung; hanya bekerja di dalam satu proses.
+
+**2026-12-25** (setelah review dokumen)
+
+- **Kode hasil refactoring menjadi dasar produk.** Tidak ada bangun ulang dari awal (section 1).
+- **Bentuk identitas masuk R1c; login OIDC tetap di R7.** Dengan begitu index (R3), jejak (R4), dan memori (R5) dibangun dengan pemilik dan tenant sejak awal.
+- **Angka awal quality test dari 3 run,** dengan aturan ulang sekali (section 2).
+- **R1 dipecah menjadi empat PR** (R1a–R1d).
+- **Satu project per modul,** bukan folder modul di dalam project berlapis, karena timnya akan bertambah (section 4.1).
+- **CI dan deploy ke VPS tetap di tahap terakhir (R9).**
+- **Satu codebase dan satu build untuk semua pelanggan;** yang berbeda hanya konfigurasi (section 3.8).
+- **Connector REST generik dibuat di dalam Private AI,** di samping connector MCP, dan dikerjakan langsung setelah R2a sebagai R2b.
 
 ### 8.2 Masih terbuka
 
-1. Setelah refactoring, produk dibangun ulang dari awal (rencana lama) atau melanjutkan kode ini.
-2. Urutan R4–R7: fondasi enterprise (R7) bisa didahulukan kalau VPS akan dibuka ke lebih dari satu orang.
-3. Provider login untuk R7.
-4. Model yang lebih besar untuk R8, dan di hardware mana diukurnya.
+Belum menghalangi R0–R6:
+
+1. Provider login, sebelum R7.
+2. Model yang lebih besar dan hardware tempat mengukurnya, sebelum R8. Rinciannya di [02-arah-produk.md](02-arah-produk.md) section 11.10.
+
+Keputusan produk (pelanggan pilot, model deploy, sistem bisnis sungguhan) dicatat di [02-arah-produk.md](02-arah-produk.md) section 11.10 dan tidak menghalangi refactoring.
 
 ## 9. Catatan pelaksanaan
 
 | Tanggal | Tahap | Hasil |
 |---|---|---|
 | 2026-12-24 | Persiapan | Scenario dokumen dan pengukuran pencarian ditambahkan (PR #8). Dokumen disusun ulang ke satu folder `docs/`, dan rencana ini ditulis |
+| 2026-12-25 | Persiapan | Dokumen direview ulang. Enam keputusan dicatat di section 8.1, dan urutan tahap disesuaikan. Run angka awal yang sempat dimulai 2026-12-24 dihentikan sebelum selesai; hasilnya tidak dipakai |
+| 2026-12-25 | Persiapan | Target "mudah disesuaikan per pelanggan" dicatat (section 3.8). R2 dipecah menjadi R2a dan R2b, dengan connector REST generik di R2b |

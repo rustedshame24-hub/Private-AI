@@ -131,7 +131,7 @@ Rencana awal menyebut .NET 8. Dukungan resmi .NET 8 berakhir pada 10 November 20
 
 *Judul asli: ADR-0004: Clean Architecture dengan 5 project, use case sebagai class biasa (tanpa mediator)*
 
-- **Status:** Diterima
+- **Status:** Diterima. Dua bagiannya ditinjau ulang di ADR-0022 (belum ditulis; tahap R1 di [rencana refactoring](../rencana/03-refactoring.md)): "tanpa mediator", dan susunan project per lapisan yang menjadi satu project per modul
 - **Tanggal:** 2026-12-17 (diputuskan di step 09–13)
 
 ### Konteks
