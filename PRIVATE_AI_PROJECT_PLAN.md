@@ -14,6 +14,7 @@
 - Connector MCP generik, dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (selesai 2026-12-24; section 11.13, ADR-0021). Connector REST generik dikerjakan di E3.
 - Sinkronisasi knowledge dari wiki **dikeluarkan dari PoC** pada 2026-12-24, karena unggah dokumen sudah membuktikan alur knowledge (lihat catatan akhir Phase 3). Sinkronisasi wiki, Notion, atau Confluence dikerjakan di produk (E2).
 - Pemahaman source code (Phase 4) **dikeluarkan dari PoC** pada 2026-12-24 (lihat bagian Phase 4).
+- Berikutnya (keputusan 2026-12-24): hybrid search untuk dokumen, lalu frontend dinamis, sebelum CI/CD ke VPS (section 11.15).
 
 Belum ada: login dan izin, pemisahan data, katalog alat, connector generik, approval, audit, dan pilot di pelanggan. Semua itu tahap setelah PoC.
 
@@ -27,7 +28,7 @@ Belum ada: login dan izin, pemisahan data, katalog alat, connector generik, appr
 
 | Tahap | Isi | Status |
 |---|---|---|
-| 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, query absensi, pemilih sumber, connector MCP generik dengan aplikasi maintenance tiruan (Phase 1–3 dan perluasannya) | **Sedang berjalan**: Phase 1–3, query absensi, pemilih sumber, struktur folder untuk CI/CD, dan connector MCP selesai; berikutnya CI/CD ke VPS (langkah terakhir). Phase 4 dan sinkronisasi wiki dikeluarkan dari PoC (2026-12-24) |
+| 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, query absensi, pemilih sumber, connector MCP generik dengan aplikasi maintenance tiruan (Phase 1–3 dan perluasannya) | **Sedang berjalan**: Phase 1–3, query absensi, pemilih sumber, struktur folder untuk CI/CD, dan connector MCP selesai; berikutnya hybrid search dan frontend dinamis (11.15), lalu CI/CD ke VPS (langkah terakhir). Phase 4 dan sinkronisasi wiki dikeluarkan dari PoC (2026-12-24) |
 | 2. Ringkasan hasil PoC | Dokumen penutup PoC (section 12) | Setelah CI/CD ke VPS |
 | 3. Keputusan dan rancangan produk | Scope, arsitektur, standar kode, threat model (E0) | Belum |
 | 4. Build baru dari awal | Fondasi dengan login, izin, tenant, audit sejak awal; Knowledge Engine (E1–E2) | Belum |
@@ -635,15 +636,17 @@ PoC (Phase 1–3 dan perluasannya, dan connector MCP) hanya untuk menguji dan be
 | 3 | PoC | **Connector MCP generik** + aplikasi maintenance tiruan sebagai sistem vendor | Keputusan 2026-12-23 (11.13), cakupan dipersempit 2026-12-24: hanya MCP, REST generik di E3. Rancangan disetujui 2026-12-24: [docs/plans/2026-12-24-mcp-connector-design.md](docs/plans/2026-12-24-mcp-connector-design.md). Didahulukan sebelum Phase 4 dilanjutkan. **Selesai 2026-12-24** (PR #3 dan #4; hasil di 11.13, [ADR-0021](docs/adr/0021-vendor-systems-through-a-generic-mcp-connector.md), [step 25d](steps/step25d-mcp-connector/README.md)) |
 | 4 | PoC | ~~**Phase 4** – Source Code Intelligence~~ | **Dikeluarkan dari PoC 2026-12-24**: untuk pertanyaan kode sudah ada agen coding seperti OpenCode dengan model lokal; index kode terpusat menjadi bagian modul Developer Assistant di produk (lihat bagian Phase 4) |
 | 5 | PoC | ~~**Sinkronisasi wiki**~~ | **Dikeluarkan dari PoC 2026-12-24**: unggah dokumen sudah membuktikan alur knowledge. Rancangan (BookStack, semula Notion) dibawa ke E2; catatan di akhir Phase 3 |
-| 6 | PoC | **CI/CD GitHub ke VPS** | Keputusan 2026-12-24: dipasang di akhir PoC. Detail VPS menyusul. PoC belum punya login, jadi VPS tidak dibuka bebas ke internet (VPN, atau proxy dengan TLS, basic auth, dan IP allowlist); hanya data dummy |
-| 7 | PoC | **Penutup PoC** – Ringkasan hasil + review kode PoC | Section 12 |
-| 8 | Produk | **E0** – Keputusan produk, arsitektur, dan standar kode | Tanpa kode. Masukan utamanya ringkasan hasil PoC. Termasuk struktur folder produk (modul, `evals/`, `deploy/`, tata letak `docs/`) |
-| 9 | Produk | **E1** – Fondasi baru, dibangun dari awal | Struktur solution, CI, identitas dan izin, tenant, audit, model lokal, chat |
-| 10 | Produk | **E2** – Knowledge Engine | Dokumen, wiki dan sumber knowledge lain (BookStack, Notion, Confluence sesuai kebutuhan pelanggan), izin per sumber, sitasi |
-| 11 | Produk | **E3** – Tool Registry + Integration Engine (read-only) | Katalog alat dan connector generik REST dan MCP |
-| 12 | Produk | **E4** – Pilot Automotive Maintenance | Satu lini produksi (11.6) |
-| 13 | Produk | **E5** – Workflow approval dan aksi terkendali | Alat write pertama (11.5) |
-| 14 | Produk | **E6** – Produksi dan skala | Server on-prem, uji beban, backup/restore, update offline |
+| 6 | PoC | **Hybrid search** (semantic + kata persis untuk kode) | Keputusan 2026-12-24. Diukur dulu (`DocumentSearchQualityTests`, 26 dokumen): makna 20/20, di luar topik 6/6, tetapi dokumen yang kodenya disebut hanya 7/10 di urutan pertama (nomor WO 0/3). Semantic search cukup untuk makna; yang gagal kata persis. Catatan di 11.15 A |
+| 7 | PoC | **Frontend dinamis** | Keputusan 2026-12-24, setelah hybrid search. Jawaban dirender sebagai markdown yang aman (tabel, daftar), lalu langkah ke tampilan berbasis blok yang dibuat backend. Analisa dan arahnya di 11.15 B |
+| 8 | PoC | **CI/CD GitHub ke VPS** | Keputusan 2026-12-24: dipasang di akhir PoC. Detail VPS menyusul. PoC belum punya login, jadi VPS tidak dibuka bebas ke internet (VPN, atau proxy dengan TLS, basic auth, dan IP allowlist); hanya data dummy |
+| 9 | PoC | **Penutup PoC** – Ringkasan hasil + review kode PoC | Section 12 |
+| 10 | Produk | **E0** – Keputusan produk, arsitektur, dan standar kode | Tanpa kode. Masukan utamanya ringkasan hasil PoC. Termasuk struktur folder produk (modul, `evals/`, `deploy/`, tata letak `docs/`) |
+| 11 | Produk | **E1** – Fondasi baru, dibangun dari awal | Struktur solution, CI, identitas dan izin, tenant, audit, model lokal, chat |
+| 12 | Produk | **E2** – Knowledge Engine | Dokumen, wiki dan sumber knowledge lain (BookStack, Notion, Confluence sesuai kebutuhan pelanggan), izin per sumber, sitasi |
+| 13 | Produk | **E3** – Tool Registry + Integration Engine (read-only) | Katalog alat dan connector generik REST dan MCP |
+| 14 | Produk | **E4** – Pilot Automotive Maintenance | Satu lini produksi (11.6) |
+| 15 | Produk | **E5** – Workflow approval dan aksi terkendali | Alat write pertama (11.5) |
+| 16 | Produk | **E6** – Produksi dan skala | Server on-prem, uji beban, backup/restore, update offline |
 | Terpisah | Produk | **Modul Developer Assistant** | Pengganti Phase 5 dan source code PoC. Setelah E2; posisinya terhadap E3–E4 sesuai prioritas |
 | Terpisah | Produk | **Modul Memori dan Personalisasi** | Mengingat lintas percakapan (11.11). Setelah E2, karena memakai ulang identitas dari E1 serta embedding dan filter izin dari E2 |
 
@@ -1058,7 +1061,7 @@ Rinciannya: rancangan section 15 dan catatan pelaksanaan rencana implementasi.
 
 ### 11.14 Struktur folder PoC (persiapan CI/CD)
 
-> Disetujui pemilik project 2026-12-24. Dikerjakan di langkah "Persiapan struktur untuk CI/CD" (11.4 baris 2), setelah pemilih sumber selesai. CI/CD sendiri dipasang di akhir PoC (11.4 baris 6).
+> Disetujui pemilik project 2026-12-24. Dikerjakan di langkah "Persiapan struktur untuk CI/CD" (11.4 baris 2), setelah pemilih sumber selesai. CI/CD sendiri dipasang di akhir PoC (11.4 baris 8).
 
 **Aturan:** setiap komponen adalah satu folder dengan `src/` dan `tests/`-nya sendiri. Di .NET, test berupa proyek terpisah, jadi test-nya berada di folder komponen yang sama, bukan di dalam proyek yang sama. Frontend tetap menaruh test di sebelah kodenya (`*.test.ts`), sesuai kebiasaan JavaScript.
 
@@ -1104,6 +1107,78 @@ Private-AI/
 - `deploy/README.md` menjelaskan isi folder yang akan ditambahkan saat CI/CD.
 - File WIP Phase 4 (9 file) disimpan di `git stash` dengan pesan "Phase 4 WIP". Karena semuanya file baru, kembalikan dengan `git checkout "stash@{N}^3" -- backend/src/PrivateAI.Domain backend/tests/PrivateAI.UnitTests/Domain`, lalu `git stash drop`. Nomor N terlihat di `git stash list`. (2026-12-24: Phase 4 dikeluarkan dari PoC; versi terakhirnya, dengan `Codebase` sudah hijau, ada di stash "Phase 4 WIP (Phase 4 dikeluarkan dari PoC …)".)
 - Hasil test: unit 878, HrSimulator 49, integration 113, dan quality 12 (18 explicit tidak dijalankan), semuanya lulus.
+
+### 11.15 Catatan arsitektur (2026-12-24): pencarian dokumen, frontend dinamis, dan backend enterprise
+
+> Dicatat atas permintaan pemilik project, 2026-12-24. Bagian A dan B dikerjakan di PoC (11.4 baris 6–7), sebelum CI/CD ke VPS. Bagian C adalah bahan E0.
+
+#### A. Pencarian dokumen: semantic search ditambah kata persis (hybrid search)
+
+**Semantic search** mencari berdasarkan makna: pertanyaan dan potongan dokumen diubah menjadi vektor oleh bge-m3, lalu Qdrant mencari vektor terdekat (cosine). Skor di bawah 0,5 dianggap tidak relevan, sehingga jawabannya "tidak ditemukan di dokumen".
+
+Diukur 2026-12-24 dengan `DocumentSearchQualityTests` (hanya pencarian, tanpa LLM). Datanya 26 dokumen: handbook pabrik, 8 lembar spesifikasi mesin (M-01 sampai M-08), dan 8 laporan WO (WO-2026-0129 sampai 0136). Lembar spesifikasi dan laporan WO memakai template yang sama, jadi yang membedakannya hanya kode.
+
+| Jenis pertanyaan | Hasil semantic search saja |
+|---|---|
+| Kata berbeda dari dokumen ("jatah libur" untuk "cuti"), 20 pertanyaan | 20/20 ditemukan |
+| Di luar topik, harus kosong, 6 pertanyaan | 6/6 kosong |
+| Kode mesin (M-05 dan lainnya), dokumen harus di urutan pertama | 5/5, tetapi selisih skornya tipis (0,607 vs 0,585) |
+| Nomor part (HX-4410, NZ-5520) | 2/2 |
+| Nomor WO | **0/3**: urutan ke-4, ke-3, dan tidak ditemukan |
+
+- **Kesimpulan:** semantic search sudah cukup untuk makna. Nomor panjang yang hanya beda angka (WO-2026-0134 dan WO-2026-0136) hampir sama bagi model embedding. Itu sifat embedding, bukan pengaturan, jadi perbaikannya adalah pencarian kata persis yang digabung dengan semantic search.
+- **Perbaikan semantic search yang dicatat untuk E2:** judul dan konteks dokumen disertakan di setiap potongan; pencarian ikut membaca riwayat percakapan; reranker (cross-encoder) untuk mengurutkan ulang hasil teratas; model embedding lain (misalnya Qwen3-Embedding) dibandingkan dengan `ModelSwapMeasurementTests`.
+- **Uji kualitas RAG diperluas** (`RagAnswerQualityTests`, 2026-12-24): dokumen dengan instruksi tersembunyi untuk AI (tidak boleh dituruti di jawaban mana pun), pertanyaan lanjutan di percakapan yang sama, jawaban yang butuh dua dokumen, dan dokumen yang dihapus (isinya tidak boleh dipakai lagi). Dari 4 run × 2 ronde, run terakhir 0 gagal. Instruksi tersembunyi tidak pernah dituruti. Satu kesalahan model muncul acak di pertanyaan lama ("reject di atas berapa persen", benar di 7 dari 8 ronde).
+
+#### B. Frontend dinamis
+
+**Cara kerja sekarang:** API mengirim event SSE bertipe (`source` → `sources` → `toolCall` → `delta` → `done`), reducer `chat-state.ts` menyusunnya, dan `message-list.tsx` menggambar setiap giliran dengan susunan tetap: judul "Data dari …", grafik, teks, sumber, dan statistik.
+
+**Sudah sesuai best practice:**
+- Teks dari model dirender sebagai teks biasa, tidak pernah sebagai HTML (aman dari XSS).
+- Angka dan grafik datang dari API dan dihitung kode. Grafik digambar dengan SVG sendiri tanpa library grafik.
+- Logika ada di `lib/` sebagai fungsi murni yang diuji (158 test); komponen hanya menampilkan.
+- Kontrak API bertipe; event stream memakai union bertipe.
+- Aksesibilitas: HTML semantik, `aria-busy`, `<details>` untuk sumber, tabel angka di bawah grafik, palet yang divalidasi untuk buta warna.
+
+**Yang membuatnya belum dinamis:**
+
+| # | Masalah | Contoh | Akibat |
+|---|---|---|---|
+| 1 | Teks jawaban tidak dirender sebagai markdown | "bikin jd table saja" menghasilkan tabel markdown yang tampil mentah | Tabel, daftar, dan huruf tebal dari model tidak rapi |
+| 2 | Frontend hafal detail domain | `format.ts` hafal nama argumen HR, `HelpTools` hafal `bantuan_absensi`, `chart.ts` hafal Hadir/Sakit/Cuti, daftar sumber jawaban ditulis di frontend | Setiap alat atau sistem baru butuh perubahan frontend |
+| 3 | Bentuk tampilan sempit | Hanya `chart` pie/bar per tool call | Baris data (misalnya daftar WO) tidak tampil sebagai tabel; tidak ada line chart atau angka utama |
+| 4 | Tipe API ditulis tangan | `api-types.ts` disalin dari kontrak C# | Bisa tidak sinkron |
+| 5 | Render ulang | Setiap potongan teks merender ulang seluruh daftar pesan | Baru terasa di percakapan panjang |
+
+**Arah:**
+1. **Markdown yang aman:** `react-markdown` + `remark-gfm`, tanpa raw HTML; sitasi `[n]` tetap bisa diklik.
+2. **Backend mengirim keterangan tampilan:** setiap tool call membawa `summary` (kalimat dari definisi parameternya) dan `hidden` (untuk alat bantuan); daftar sumber jawaban diambil dari API.
+3. **Jawaban sebagai blok bertipe:** `text` (markdown), `table` (kolom + baris), `chart`, `stat` (angka utama), dan `sources`. Backend menyusun blok dari hasil alat secara deterministik. Frontend punya registry "tipe blok → komponen", dengan fallback tabel untuk tipe yang belum dikenal.
+4. **Tipe TypeScript di-generate dari OpenAPI** (`openapi-typescript`).
+
+**Chart:** markdown tidak bisa menggambar chart. Spesifikasi chart yang ditulis model di dalam markdown (`mermaid`, `vega-lite`) **ditolak**, karena angkanya ditulis model dan bisa dikarang. Blok `chart` dibuat backend dari data; model hanya memilih jenisnya. Jenis baru (line, stacked, area, scatter, heatmap) ditambahkan di pembuat chart backend dan registry frontend.
+
+**Di PoC:** arah 1 pasti dikerjakan. Arah 2–3 dikerjakan sebagai prototipe kalau waktunya cukup; keputusan finalnya di E0/E1.
+
+#### C. Backend enterprise: yang belum tercatat di plan (bahan E0)
+
+Sudah ada di plan: izin dicek sebelum retrieval, tenant, dan audit (11.3), katalog alat (E3), approval (11.5), serta backup/restore dan uji beban (E6). Prinsipnya tetap: model menerjemahkan pertanyaan menjadi panggilan alat dan data menjadi kalimat; backend yang memeriksa, menghitung, dan memutuskan.
+
+| Yang belum ada | Kenapa | Fase |
+|---|---|---|
+| Login SSO (OIDC, misalnya Keycloak atau Entra ID) | Identitas dari sistem perusahaan, bukan akun sendiri | E1 |
+| Observability (OpenTelemetry: trace per pertanyaan, latensi per tahap: pemilih, pencarian, alat, model) | Menemukan yang lambat atau gagal di produksi | E1 |
+| Rate limiting per pengguna | Satu pengguna tidak menghabiskan GPU | E1 |
+| Penyimpanan secret terpusat (misalnya Vault) | user-secrets hanya untuk developer | E1 |
+| Antrean request ke model dan serving yang bisa diskalakan (misalnya vLLM, dengan batas antrean dan timeout) | Banyak pengguna bersamaan | E1/E6 |
+| Antrean job untuk ingest dengan retry | Pekerja latar belakang di PoC hanya channel di memori | E2 |
+| Hybrid search dan reranker untuk dokumen dalam jumlah besar | Lihat A | E2 |
+| High availability (API lebih dari satu instance, PostgreSQL dan Qdrant dengan replika) | Server mati tidak menghentikan layanan | E6 |
+
+**Celah yang sudah diketahui di PoC:**
+- Perlindungan dari instruksi tersembunyi di dokumen masih hanya lewat prompt. Hasilnya diukur (A), bukan dijamin kode.
+- Isi jawaban tidak dicek terhadap data saat chat berjalan; angka karangan baru tertangkap di quality test.
 
 ## 12. Ringkasan Hasil PoC (Penutup Tahap Fondasi)
 

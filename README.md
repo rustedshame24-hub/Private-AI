@@ -30,7 +30,7 @@ Dokumen penting:
 | Perluasan Phase 3 | ✅ Query absensi dan karyawan (step 25b), pemilih sumber otomatis (25c), connector MCP (25d) |
 | 4. Source code intelligence | ➖ Dikeluarkan dari PoC (2026-12-24): untuk pertanyaan kode sudah ada agen coding seperti OpenCode dengan model lokal; index kode terpusat menjadi modul Developer Assistant di produk |
 | Sinkronisasi wiki | ➖ Dikeluarkan dari PoC (2026-12-24): unggah dokumen sudah membuktikan alur knowledge; sinkronisasi wiki dikerjakan di produk (E2) |
-| Berikutnya | ⬜ CI/CD ke VPS (langkah terakhir PoC), lalu ringkasan hasil PoC |
+| Berikutnya | ⬜ Hybrid search untuk dokumen, frontend dinamis, lalu CI/CD ke VPS (langkah terakhir PoC) dan ringkasan hasil PoC ([catatan 11.15](PRIVATE_AI_PROJECT_PLAN.md#1115-catatan-arsitektur-2026-12-24-pencarian-dokumen-frontend-dinamis-dan-backend-enterprise)) |
 | 5–6. Developer assistant, keamanan | ⬜ Belum dimulai |
 
 ---
