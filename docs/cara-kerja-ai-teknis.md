@@ -96,6 +96,8 @@ Flag lama (`useKnowledge`, `useAttendance`, `useEmployees`) masih diterima selam
 - Absensi: `data_absensi`, `jumlah_absensi`, `bantuan_absensi`.
 - Karyawan: `data_karyawan`, `jumlah_karyawan`, `bantuan_karyawan`.
 
+Daftar lengkap alat dan argumennya, termasuk 7 alat connector maintenance, ada di [daftar-alat-ai.md](daftar-alat-ai.md).
+
 Daftar yang pendek membuat model kecil lebih jarang salah pilih. Contoh dan aturan satu sumber juga tidak ikut terbaca di sumber lain.
 
 Konsekuensinya, satu pertanyaan tidak bisa meminta keduanya (misalnya "data karyawan K-002 dan absensinya"). Instruksi kedua menu menyuruh model menyarankan pertanyaan kedua di pesan terpisah.
