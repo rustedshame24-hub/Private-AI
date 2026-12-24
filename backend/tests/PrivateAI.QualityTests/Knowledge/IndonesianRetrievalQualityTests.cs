@@ -35,7 +35,7 @@ public sealed class IndonesianRetrievalQualityTests
     ];
 
     /// <summary>Questions whose answer is in exactly one passage (index into <see cref="Passages"/>).</summary>
-    private static readonly (string Question, int Passage)[] Answerable =
+    internal static readonly (string Question, int Passage)[] Answerable =
     [
         ("Berapa suhu yang aman sebelum mold boleh dilepas?", 0),
         ("Pakai alat apa untuk mengencangkan baut clamp mold?", 0),
@@ -68,7 +68,7 @@ public sealed class IndonesianRetrievalQualityTests
     ];
 
     /// <summary>Questions the documents cannot answer; their best score shows where "not found" should start.</summary>
-    private static readonly string[] Unanswerable =
+    internal static readonly string[] Unanswerable =
     [
         "Bagaimana resep rendang padang?",
         "Siapa juara Piala Dunia 2022?",
