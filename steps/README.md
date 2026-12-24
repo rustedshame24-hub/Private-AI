@@ -87,7 +87,7 @@ Upload dokumen (PDF, TXT, Markdown, DOCX), lalu AI menjawab berdasarkan isinya d
 >
 > - **Alasan:** untuk pertanyaan seperti itu sudah ada agen coding seperti OpenCode, yang membaca repository langsung dan bisa memakai model lokal di Ollama. Agen seperti itu juga lebih kuat untuk pertanyaan lintas file daripada RAG atas potongan kode.
 > - **Di produk:** index kode terpusat dengan kontrol akses menjadi bagian modul Developer Assistant.
-> - **Kode yang sempat dibuat** (domain `Codebase` dan `IndexPlan`, 53 unit test hijau) tidak di-merge. Kodenya disimpan di `git stash`; `IndexPlan` bisa dipakai ulang untuk sinkronisasi BookStack.
+> - **Kode yang sempat dibuat** (domain `Codebase` dan `IndexPlan`, 53 unit test hijau) tidak di-merge. Kodenya disimpan di `git stash`; `IndexPlan` bisa dipakai ulang untuk sinkronisasi wiki di produk (E2).
 >
 > Alasan lengkap dan acceptance criteria yang dibawa ke produk ada di bagian Phase 4 di [PRIVATE_AI_PROJECT_PLAN.md](../PRIVATE_AI_PROJECT_PLAN.md). Nomor step 26–33 tidak dipakai.
 

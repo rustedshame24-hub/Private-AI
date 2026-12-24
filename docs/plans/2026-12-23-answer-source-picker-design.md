@@ -155,9 +155,9 @@ Karena itu pemilih bisa salah pada pertanyaan yang jawabannya ada di dokumen tap
 
 ### 3.9 Banyak dokumen dan halaman wiki (ditambahkan 2026-12-23)
 
-> 2026-12-24: sumber yang disinkronkan di PoC diganti dari Notion ke wiki BookStack lokal (rencana project, catatan PoC di akhir Phase 3). Isi bagian ini tetap berlaku.
+> 2026-12-24: sumber yang disinkronkan diganti dari Notion ke wiki BookStack, lalu sinkronisasi wiki dikeluarkan dari PoC pada hari yang sama (rencana project, catatan akhir Phase 3). Bagian ini menjadi masukan E2.
 
-**Halaman wiki bukan sumber tersendiri.** Menurut rencana project (catatan PoC sinkronisasi BookStack), halaman wiki masuk ke knowledge base lewat pipeline yang sama dengan unggahan: teks di PostgreSQL, potongan dan embedding di Qdrant, dengan catatan asal (unggahan, atau BookStack + id halaman). Bagi pemilih, keduanya sama-sama `dokumen`. Alasannya:
+**Halaman wiki bukan sumber tersendiri.** Menurut rancangan (catatan akhir Phase 3 di rencana project), halaman wiki masuk ke knowledge base lewat pipeline yang sama dengan unggahan: teks di PostgreSQL, potongan dan embedding di Qdrant, dengan catatan asal (unggahan, atau wiki + id halaman). Bagi pemilih, keduanya sama-sama `dokumen`. Alasannya:
 
 - Pemilih memutuskan **jenis** sumber: pengetahuan perusahaan, data HR, atau chat biasa. **Dokumen atau halaman mana** yang menjawab tetap urusan pencarian embedding, yang memang dibuat untuk ribuan potongan.
 - Label tersendiri (misalnya `wiki`) menambah pasangan yang mudah tertukar (`dokumen` dan `wiki`), padahal jalur jawabannya sama.
