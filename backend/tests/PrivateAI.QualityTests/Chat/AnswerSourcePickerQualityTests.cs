@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
@@ -50,6 +51,11 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
 
     // The design's criteria (section 4.2), fixed before measuring.
     private const double MinimumShareRight = 0.95;
+
+    // With the connector (connector design 11.2): its questions at least as right as the rest, and the four built-in
+    // sources no worse than measured without it (A2, 2026-12-24: 223 of 228).
+    private const double MinimumShareConnectorRight = 0.95;
+    private const int FourSourcesRightBefore = 223;
     private const double MaximumShareOfDataToChat = 0.05;
     private static readonly TimeSpan MaximumAverageTime = TimeSpan.FromSeconds(3);
 
@@ -70,7 +76,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
         var report = Header("Cara A: AnswerSourcePicker");
         using var models = RagAnswerQualityTests.BuildRealModels();
-        var picker = new AnswerSourcePicker(models.GetRequiredService<IChatModel>(), await PickerOptionsAsync());
+        var picker = new AnswerSourcePicker(models.GetRequiredService<IChatModel>(), await PickerOptionsAsync(), [MaintenanceConnector()]);
         await using var api = new ApiTestHost(
             (await postgres.CreateIsolatedDatabaseAsync(Ct))!,
             models.GetRequiredService<IChatModel>(),
@@ -90,7 +96,6 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
 
         async Task<Pick> PickAsync(PickerCase one, bool withClosestPassage)
         {
-            var previous = one.Previous is { } label ? SourceOfLabel[label] : (AnswerSource?)null;
             var watch = Stopwatch.StartNew();
             IReadOnlyList<KnowledgeSearchResult>? passages = null;
             if (withClosestPassage && one.DocumentsReady)
@@ -99,8 +104,8 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
                 passages = Assert.IsType<KnowledgeSearchCompleted>(outcome).Results;
             }
 
-            var pick = await picker.PickAsync(one.Message, previous, one.DocumentsReady, passages, QualityTestModel.Name, Ct);
-            var chosen = SourceOfLabel.Single(source => source.Value == pick.Source).Key;
+            var pick = await picker.PickAsync(Question(one, passages), QualityTestModel.Name, Ct);
+            var chosen = pick.Source == AnswerSource.Connector ? pick.ConnectorId! : SourceOfLabel.Single(source => source.Value == pick.Source).Key;
             var closest = passages is null ? null
                 : passages.MaxBy(passage => passage.Score) is { } best
                     ? string.Create(CultureInfo.InvariantCulture, $"{best.FileName} {best.Score:0.00}")
@@ -116,6 +121,14 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         var main = await MeasureAsync(report, "A2: seperti A1 + potongan dokumen terdekat (langkah 4c)", Cases, one => PickAsync(one, true));
 
         var failures = Criteria(main);
+        failures.AddRange(ConnectorCriteria(main));
+        foreach (var (name, cases) in new[] { ("empat sumber lama", FourSourceCases), ("connector", ConnectorCases) })
+        {
+            var part = main.Where(outcome => cases.Contains(outcome.Case)).ToList();
+            report.AppendLine(CultureInfo.InvariantCulture,
+                $"=== A2 {name}: {part.Count(outcome => outcome.IsRight)}/{part.Count} ({Percent(part.Count(outcome => outcome.IsRight), part.Count)})");
+        }
+
         report.AppendLine(CultureInfo.InvariantCulture, $"=== Kriteria A2: {failures.Count} tidak terpenuhi");
         failures.ForEach(failure => report.AppendLine(failure));
         TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
@@ -180,13 +193,38 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
             return new Pick(chosen, Valid: true, watch.Elapsed);
         }
 
-        await AskAsync(Cases[0]);
-        var sample = Cases.Where((_, index) => index % ComparisonSampleEvery == 0).ToList();
+        // Approach B has no connector tools: it is compared on the four built-in sources only.
+        await AskAsync(FourSourceCases[0]);
+        var sample = FourSourceCases.Where((_, index) => index % ComparisonSampleEvery == 0).ToList();
         await MeasureAsync(report, $"B: semua alat + kedua instruksi, {sample.Count} pertanyaan (tiap ke-{ComparisonSampleEvery})", sample, AskAsync);
         TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
     }
 
     // --- Approach A: the picker ---
+
+    /// <summary>The message, and the conversation's previous answer source, which may be the connector.</summary>
+    private static PickerQuestion Question(PickerCase one, IReadOnlyList<KnowledgeSearchResult>? passages) =>
+        one.Previous switch
+        {
+            null => new(one.Message, null, null, one.DocumentsReady, passages),
+            MaintenanceSource => new(one.Message, AnswerSource.Connector, MaintenanceSource, one.DocumentsReady, passages),
+            var label => new(one.Message, SourceOfLabel[label], null, one.DocumentsReady, passages),
+        };
+
+    /// <summary>The maintenance connector as its file describes it, so the file's description and examples are what is measured.</summary>
+    private static ConnectorSource MaintenanceConnector()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "PrivateAI.sln")))
+        {
+            folder = folder.Parent;
+        }
+
+        var file = Path.Combine(
+            folder?.FullName ?? throw new InvalidOperationException("PrivateAI.sln was not found above the test output."),
+            "backend", "src", "PrivateAI.API", "Connectors", $"{MaintenanceSource}.json");
+        return ConnectorDefinitionReader.Read(Path.GetFileName(file), File.ReadAllText(file)).Source;
+    }
 
     /// <summary>
     /// The chat settings the picker reads: the context window, and thinking off for a model that can think (qwen3),
@@ -300,6 +338,27 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         if (average > MaximumAverageTime)
         {
             failures.Add(string.Create(CultureInfo.InvariantCulture, $"- Rata-rata {average.TotalSeconds:0.0} detik, lebih dari {MaximumAverageTime.TotalSeconds:0} detik"));
+        }
+
+        return failures;
+    }
+
+    private static List<string> ConnectorCriteria(List<Outcome> outcomes)
+    {
+        var failures = new List<string>();
+        var connector = outcomes.Where(outcome => ConnectorCases.Contains(outcome.Case)).ToList();
+        var connectorRight = connector.Count(outcome => outcome.IsRight);
+        if (connectorRight < MinimumShareConnectorRight * connector.Count)
+        {
+            failures.Add($"- Pertanyaan connector benar {connectorRight}/{connector.Count} ({Percent(connectorRight, connector.Count)}), kurang dari {MinimumShareConnectorRight:P0}");
+        }
+
+        var fourSources = outcomes.Where(outcome => FourSourceCases.Contains(outcome.Case)).ToList();
+        var fourSourcesRight = fourSources.Count(outcome => outcome.IsRight);
+        if (fourSourcesRight < FourSourcesRightBefore * Rounds)
+        {
+            failures.Add(string.Create(CultureInfo.InvariantCulture,
+                $"- Empat sumber lama benar {fourSourcesRight}/{fourSources.Count}, turun dari {FourSourcesRightBefore}/228 tanpa connector"));
         }
 
         return failures;

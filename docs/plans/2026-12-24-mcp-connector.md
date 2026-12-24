@@ -2783,3 +2783,29 @@ Kriteria alat ≥ 22/25 **tidak terpenuhi** setelah 2 ronde. Dua kriteria lainny
   - M19: pertanyaan lanjutan kehilangan `status=open`. Penulis ulang pertanyaan lanjutan (`FollowUpQuestion`) masih khusus absensi ("a chat about employee attendance"), di luar yang boleh disetel di fase ini.
   - Isi jawaban: M4 dan M13 melewatkan satu baris; M12 tidak menyebut tanggal terakhir yang benar; M21 dan M23 dijawab dalam bahasa Inggris.
 - **Kelemahan pemeriksaan angka:** tanggal hari ini selalu dianggap ada di data, jadi tanggal karangan yang sama dengan hari ini (ronde 1, M12) tidak tertangkap.
+- **Keputusan pemilik project (2026-12-24):** 20/25 diterima dan dicatat sebagai batas model 8B. Tidak diukur ulang dengan model lain di fase ini.
+
+**Task 25 (llama3.1:8b, cara A2 seperti di chat; log di `.cache/picker-quality-run1.log` dan `.cache/picker-quality-control.log`):**
+
+- Dataset: 28 pertanyaan connector baru (`AboutTheConnector`). Isinya:
+  - 18 pertanyaan maintenance (dua contoh di file connector tidak dipakai);
+  - 3 yang mudah tertukar dengan dokumen, absensi dan karyawan;
+  - 4 lanjutan setelah maintenance, ditambah "oke makasih" → biasa;
+  - 2 pindah topik, dari dan ke maintenance.
+
+  Pertanyaan maintenance juga ditanyakan sekali lagi tanpa dokumen. Totalnya 46 pertanyaan connector ditambah 228 pertanyaan lama, jadi 274.
+- Pemilih dibuat dengan `ConnectorSource` dari `maintenance.json` yang sebenarnya (`ConnectorDefinitionReader`). Laporan menambah dua baris, "A2 empat sumber lama" dan "A2 connector". Cara B (semua alat di satu menu) tetap memakai 228 pertanyaan lama saja.
+
+| | Tanpa connector (pembanding) | Dengan connector |
+|---|---|---|
+| Total | 223/228 | 268/274 (98%) ✅ |
+| Pertanyaan connector | — | 46/46 (100%) ✅ |
+| Empat sumber lama | 223/228 | **222/228** ❌ |
+| Rata-rata | 697 ms | 697 ms |
+
+- **Pembanding:** versi test yang sudah di-commit (empat sumber, tanpa connector) dijalankan di kode yang sama. Hasilnya tetap 223/228 dengan 5 kesalahan yang sama seperti di rancangan pemilih sumber, jadi selisih satu pertanyaan memang datang dari sumber kelima.
+- **Tidak ada pertanyaan lama yang direbut maintenance.** Yang bergeser adalah kasus yang memang sudah mudah tertukar:
+  - jadi salah: "buat pengumuman libur akhir tahun untuk karyawan" → dokumen (potongan terdekat `kebijakan-cuti.md` 0,56); "Buatkan pie chart karyawan … status absensi" (dengan dokumen) → karyawan; "Siapa karyawan yang paling sering datang terlambat …" (tanpa dokumen) → karyawan;
+  - jadi benar: "yang masuk sebelum 2018"; "ulang tahun karyawan minggu depan" (tanpa dokumen).
+- Tanpa potongan terdekat (A1), "berapa debit pompa PA-200?" jatuh ke maintenance. Di A2 benar (dokumen), karena potongan spesifikasi pompanya ikut dikirim.
+- **Keputusan pemilik project (2026-12-24):** 222/228 diterima tanpa ronde penyetelan. Ketiga pertanyaan itu tidak berkaitan dengan maintenance, jadi mengubah `source.description` atau `source.examples` hanya untuk membaliknya berarti menyetel ke kebetulan.
