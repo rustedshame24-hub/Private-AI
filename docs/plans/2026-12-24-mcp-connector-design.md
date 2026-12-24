@@ -1,6 +1,6 @@
 # Rancangan: connector MCP generik, dibuktikan dengan MaintenanceSimulator
 
-> **Status:** rancangan disetujui per bagian di chat pada 2026-12-24. Belum diimplementasikan. Branch: `connector-rest-mcp`.
+> **Status:** rancangan disetujui per bagian di chat pada 2026-12-24. **Diimplementasikan 2026-12-24** (PR #3: Task 1–21, branch `connector-rest-mcp`; PR #4: Task 22–26, branch `connector-charts-quality`). Hasil ukur di section 15. Keputusan: [ADR-0021](../adr/0021-vendor-systems-through-a-generic-mcp-connector.md).
 > **Terkait:** plan section 11.13 dan 11.4 baris 3, [ADR-0012](../adr/0012-attendance-via-tool-calling.md) (tool calling dua ronde), [ADR-0015](../adr/0015-attendance-charts-counted-by-code.md) (grafik dihitung kode), [ADR-0020](../adr/0020-answer-source-chosen-by-a-picker-round.md) (pemilih sumber).
 
 ## 1. Tujuan
@@ -486,3 +486,51 @@ Dicatat sebagai bahan ringkasan PoC ("apa yang masih butuh kode"):
 | 1 | Pemasangan paket NuGet (section 6.7) | Disetujui sebelum langkah 1 |
 | 2 | Kriteria quality test (section 11.1) | Seperti tertulis |
 | 3 | Port simulator | 5095 |
+
+## 15. Hasil ukur
+
+Diukur 2026-12-24 dengan llama3.1:8b. Log ada di `.cache/connector-quality-run{1,2,3}.log`, `.cache/picker-quality-run1.log`, dan `.cache/picker-quality-control.log`. Rinciannya di catatan pelaksanaan [rencana implementasi](2026-12-24-mcp-connector.md) (Task 24 dan 25).
+
+### 15.1 Pertanyaan maintenance (section 11.1)
+
+25 pertanyaan (`MaintenanceQuestions`, M1–M25), sumber disebut di request, `ConnectorAnswerQualityTests`.
+
+| Kriteria | Ronde 1 (awal) | Ronde 2 | Ronde 3 (terakhir) | Patokan |
+|---|---|---|---|---|
+| Alat dan argumen benar | 14/25 | 19/25 | **20/25** | ≥ 22/25 (85%) ❌ |
+| Angka di jawaban yang tidak ada di data vendor | 0 | 0 | **0** | 0 ✅ |
+| Tidak tersedia (M20), kalimat sisipan (M21), vendor mati (M25) | 2 gagal (keduanya salah test) | lulus | **lulus** | semua ✅ |
+
+Yang disetel, dalam batas 2 ronde:
+- teks umum toolbox: periode yang sudah dihitung dari hari ini, isi hanya argumen yang diminta, `chart` hanya kalau diminta;
+- `instructions` di `maintenance.json`: nama mesin per lini, padanan nilai, kapan memakai alat ringkasan atau jadwal;
+- satu perbaikan kode: placeholder seperti `None` dibuang sebelum dikirim ke vendor.
+
+Yang masih gagal di ronde 3:
+
+| Pertanyaan | Kesalahan |
+|---|---|
+| M10 | "minggu depan" diisi Januari 2027 |
+| M14 | `asset="M-07 Kompresor Udara"` (nama lengkap disalin), ditolak vendor |
+| M17, M24 | Periode ditambahkan tanpa diminta; hasilnya kebetulan benar |
+| M19 | Pertanyaan lanjutan kehilangan `status=open`: `FollowUpQuestion` masih khusus absensi |
+| M4, M13, M12, M21, M23 (isi jawaban) | Satu baris terlewat, tanggal terakhir salah, atau dijawab dalam bahasa Inggris |
+
+**Keputusan pemilik project (2026-12-24):** 20/25 diterima dan dicatat sebagai batas model 8B. Tidak diukur ulang dengan model lain di fase ini.
+
+### 15.2 Pemilih sumber dengan 5 sumber (section 11.2)
+
+| | Tanpa connector (pembanding) | Dengan connector |
+|---|---|---|
+| Total | 223/228 | **268/274 (98%)** ✅ |
+| Pertanyaan connector (28 pertanyaan, 18 di antaranya ditanyakan lagi tanpa dokumen) | — | **46/46** |
+| Empat sumber lama | 223/228 | 222/228 ❌ (patokan: tidak turun) |
+| Rata-rata | 697 ms | 697 ms |
+
+- Tidak ada pertanyaan lama yang direbut `maintenance`. Yang bergeser adalah kasus yang memang sudah mudah tertukar antara absensi, karyawan, dan dokumen.
+- **Keputusan pemilik project (2026-12-24):** 222/228 diterima tanpa ronde penyetelan, karena mengubah `source.description` hanya untuk membalik pertanyaan yang tidak berkaitan dengan maintenance berarti menyetel ke kebetulan.
+
+### 15.3 Yang ditemukan setelah pengukuran
+
+- **UI:** panggilan alat connector tampil di bawah "Data dari sistem HR" dan dideskripsikan seperti alat absensi ("downtime_summary semua karyawan"). Diperbaiki di Task 26: judulnya "Data dari <label sumber>", dan argumen alat vendor ditampilkan apa adanya.
+- **Batas di section 13 terbukti**, ditambah satu: penulis ulang pertanyaan lanjutan perlu dibuat generik per sumber sebelum connector dipakai sungguhan (bahan E3).

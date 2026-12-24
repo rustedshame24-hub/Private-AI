@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { AnswerSources, ChoosingSourceText, answeredFrom, isConnector, waitingText } from "./answer-source.ts";
+import { AnswerSources, ChoosingSourceText, answeredFrom, isConnector, lookupsHeading, waitingText } from "./answer-source.ts";
 
 describe("answer source", () => {
   it("describes plain chat, documents, attendance and employees, in that order", () => {
@@ -62,6 +62,14 @@ describe("answer source", () => {
   it("says the data is being looked up in a connector's system", () => {
     assert.equal(waitingText("gudang", "Gudang"), "Model menentukan data yang perlu diambil dari Gudang…");
     assert.equal(waitingText("gudang"), "Model menentukan data yang perlu diambil dari gudang…");
+  });
+
+  it("names the system the lookups of a reply read", () => {
+    assert.equal(lookupsHeading("attendance"), "Data dari sistem HR");
+    assert.equal(lookupsHeading("employees", null), "Data dari sistem HR");
+    assert.equal(lookupsHeading(null), "Data dari sistem HR"); // replies saved before the answer source was kept
+    assert.equal(lookupsHeading("gudang", "Gudang"), "Data dari Gudang");
+    assert.equal(lookupsHeading("gudang"), "Data dari gudang");
   });
 
   it("tells a connector from the built-in sources", () => {

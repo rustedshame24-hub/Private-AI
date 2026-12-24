@@ -147,7 +147,7 @@ public sealed class ConnectorRegistry : IConnectorRegistry, IAsyncDisposable
                 ? "Not pinned yet. Check its description and parameters, then copy its sha256 into the connector file."
                 : settings.Sha256 != sha256
                     ? "Its definition changed since it was pinned. Check it again before pinning the new sha256."
-                    : unsupported;
+                    : unsupported ?? ChartClash(settings, parameters!);
             statuses.Add(new(
                 name, tool.Description, parameters?.Select(ToolParameters.ToChatParameter).ToList(), reason is null, reason, sha256, settings.Sha256));
             if (reason is null)
@@ -172,6 +172,12 @@ public sealed class ConnectorRegistry : IConnectorRegistry, IAsyncDisposable
 
         return (active, statuses);
     }
+
+    // The model asks for a chart with an argument of that name, so the tool's own would be lost.
+    private static string? ChartClash(ConnectorToolSettings settings, IReadOnlyList<ConnectorParameter> parameters) =>
+        settings.Chart is not null && parameters.Any(parameter => parameter.Name == ConnectorToolbox.ChartArgument)
+            ? $"It has its own '{ConnectorToolbox.ChartArgument}' parameter, which clashes with the chart mapping in the connector file."
+            : null;
 
     private static State NotConnected(ConnectorDefinition definition) =>
         new(

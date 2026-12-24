@@ -26,6 +26,9 @@ internal static class AnswerSourcePickerDataset
     public const string AttendanceSource = "absensi";
     public const string EmployeesSource = "karyawan";
 
+    /// <summary>The connector of backend/src/PrivateAI.API/Connectors/maintenance.json: its id is its name in the picker.</summary>
+    public const string MaintenanceSource = "maintenance";
+
     private static readonly PickerCase[] AskedWithDocuments =
     [
         // RagAnswerQualityTests: answerable, distractors (a related passage exists), and off-topic.
@@ -207,11 +210,51 @@ internal static class AnswerSourcePickerDataset
     ];
 
     /// <summary>
+    /// The maintenance connector as a fifth source (plan of 2026-12-24, Task 25): questions of its quality test worded
+    /// differently, look-alikes that belong to another source, follow-ups and changes of topic. The two examples of
+    /// maintenance.json are left out, so the result is not learnt by heart.
+    /// </summary>
+    private static readonly PickerCase[] AboutTheConnector =
+    [
+        .. First(MaintenanceSource, "maintenance",
+            "mesin apa saja yang sedang rusak?",
+            "detail WO-2026-0136",
+            "berapa downtime per mesin bulan ini?",
+            "jumlah work order per status",
+            "pie work order per status",
+            "perawatan mana yang sudah terlambat?",
+            "kapan M-03 terakhir diservis?",
+            "suku cadang mana yang stoknya di bawah minimum?",
+            "stok bearing 6208 tinggal berapa?",
+            "work order prioritas tinggi yang belum selesai",
+            "downtime per teknisi bulan November",
+            "mesin di Lini B apa saja?",
+            "breakdown apa saja yang terjadi minggu ini?",
+            "jadwal perawatan mesin minggu depan",
+            "work order teknisi Agus",
+            "berapa mesin yang rusak?",
+            "grafik downtime per lini bulan ini",
+            "work order yang menunggu suku cadang"),
+        // Look-alikes that belong to another source.
+        new("prosedur perawatan mesin press", null, true, DocumentsSource, "maintenance pasangan"),
+        new("teknisi yang tidak hadir hari ini", null, true, AttendanceSource, "maintenance pasangan"),
+        new("berapa karyawan di bagian maintenance?", null, true, EmployeesSource, "maintenance pasangan"),
+        .. After(MaintenanceSource, MaintenanceSource, "maintenance lanjutan",
+            "kalau bulan lalu?",
+            "yang di M-02 saja",
+            "bikin pie",
+            "yang prioritas tinggi saja"),
+        new("oke makasih", MaintenanceSource, true, ChatSource, "salam"),
+        new("siapa yang cuti kemarin?", MaintenanceSource, true, AttendanceSource, "pindah topik"),
+        new("ada work order yang masih terbuka di M-05?", AttendanceSource, true, MaintenanceSource, "pindah topik"),
+    ];
+
+    /// <summary>
     /// Every question above, and every attendance and employee question again without a ready document: the
     /// picker's instructions then leave out the documents rules. Measured end to end before this was added:
     /// four attendance questions naming karyawan or pegawai went to karyawan only when no document was ready.
     /// </summary>
-    public static IReadOnlyList<PickerCase> Cases { get; } =
+    public static IReadOnlyList<PickerCase> FourSourceCases { get; } =
     [
         .. AskedWithDocuments,
         .. AboutOtherDocuments,
@@ -219,6 +262,18 @@ internal static class AnswerSourcePickerDataset
             .Where(one => one.DocumentsReady && one.Previous != DocumentsSource && one.Expected is AttendanceSource or EmployeesSource)
             .Select(one => one with { DocumentsReady = false, Group = $"{one.Group}, tanpa dokumen" }),
     ];
+
+    /// <summary>The connector's questions, and its own questions again without a ready document.</summary>
+    public static IReadOnlyList<PickerCase> ConnectorCases { get; } =
+    [
+        .. AboutTheConnector,
+        .. AboutTheConnector
+            .Where(one => one.Previous is null && one.Expected == MaintenanceSource)
+            .Select(one => one with { DocumentsReady = false, Group = $"{one.Group}, tanpa dokumen" }),
+    ];
+
+    /// <summary>Every question: the four built-in sources' and the connector's.</summary>
+    public static IReadOnlyList<PickerCase> Cases { get; } = [.. FourSourceCases, .. ConnectorCases];
 
     private static IEnumerable<PickerCase> First(string expected, string group, params string[] messages) =>
         messages.Select(message => new PickerCase(message, null, true, expected, group));

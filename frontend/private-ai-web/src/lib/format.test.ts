@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   describeSource,
+  describeRemoteToolCall,
   describeStats,
   describeToolCall,
   formatDateTime,
@@ -253,6 +254,34 @@ describe("describeToolCall", () => {
       describeToolCall(call("cek_lembur", { karyawan: "K-001", dari: "12 jan 2026" }, 0, false)),
       "cek_lembur K-001, 12 jan 2026: gagal diambil",
     );
+  });
+});
+
+// A connector's tools are the remote system's: the UI does not know their arguments, so it shows them as the model gave them.
+describe("describeRemoteToolCall", () => {
+  const call = (name: string, args: Record<string, string>, recordCount = 1, succeeded = true): ToolCallDto => ({
+    name,
+    arguments: args,
+    succeeded,
+    recordCount,
+  });
+
+  it("names the tool with the arguments the model gave, and how many rows came back", () => {
+    assert.equal(
+      describeRemoteToolCall(call("downtime_summary", { group_by: "asset", from: "2026-12-01", to: "2026-12-31", chart: "bar" }, 8)),
+      "downtime_summary (group_by asset, from 2026-12-01, to 2026-12-31, chart bar): 8 baris",
+    );
+    assert.equal(describeRemoteToolCall(call("get_work_order", { number: "WO-2026-0136" })), "get_work_order (number WO-2026-0136): 1 baris");
+  });
+
+  it("leaves out the arguments that were not given, as the API does", () => {
+    assert.equal(describeRemoteToolCall(call("list_assets", {}, 8)), "list_assets: 8 baris");
+    assert.equal(describeRemoteToolCall(call("list_work_orders", { asset: "None", status: "open", from: "" }, 3)), "list_work_orders (status open): 3 baris");
+  });
+
+  it("says when nothing came back or the call failed", () => {
+    assert.equal(describeRemoteToolCall(call("list_work_orders", { asset: "M-08" }, 0)), "list_work_orders (asset M-08): tidak ada data");
+    assert.equal(describeRemoteToolCall(call("list_assets", { status: "libur" }, 0, false)), "list_assets (status libur): gagal diambil");
   });
 });
 

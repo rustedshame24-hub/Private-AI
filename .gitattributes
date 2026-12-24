@@ -8,5 +8,9 @@
 *.yaml text eol=lf
 .env*  text eol=lf
 
+# C# with LF on every machine: prompts are written as raw string literals, which keep the file's line endings. The
+# model, the tests and the pinned prompt fingerprints must see the same text on Windows and on the Linux server.
+*.cs   text eol=lf
+
 # Windows-native scripts.
 *.ps1  text eol=crlf

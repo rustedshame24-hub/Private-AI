@@ -16,6 +16,7 @@ public sealed class ConnectorRegistryTests
     private static readonly RemoteTool NotPinned = Tool("barang_keluar", "Lists goods out.");
     private static readonly RemoteTool NotListed = Tool("hapus_stok", "Deletes stock.");
     private static readonly RemoteTool Nested = Tool("cari", "Searches.", """{"type":"object","properties":{"filter":{"type":"object"}}}""");
+    private static readonly RemoteTool OwnChart = Tool("ringkasan", "Counts stock.", """{"type":"object","properties":{"chart":{"type":"string"}}}""");
 
     private readonly FixedTimeProvider _clock = new(T0);
 
@@ -56,13 +57,37 @@ public sealed class ConnectorRegistryTests
     [Fact]
     public async Task A_tool_with_nested_parameters_is_not_offered()
     {
-        var registry = Registry(new FakeToolServerFactory(Server(Pinned, Nested)), ("cari", Hash(Nested)));
+        var registry = Registry(new FakeToolServerFactory(Server(Pinned, Nested)), ("cari", Hash(Nested), null));
 
         await registry.ToolboxAsync("gudang", Ct);
 
         var cari = Assert.Single(registry.Statuses[0].Tools, tool => tool.Name == "cari");
         Assert.False(cari.Active);
         Assert.Contains("'filter'", cari.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_vendor_parameter_named_chart_keeps_a_charted_tool_from_being_offered()
+    {
+        var registry = Registry(
+            new FakeToolServerFactory(Server(Pinned, OwnChart)), ("ringkasan", Hash(OwnChart), new ConnectorChartMapping("group", "count", null)));
+
+        var toolbox = await registry.ToolboxAsync("gudang", Ct);
+
+        Assert.Equal(["cek_stok"], toolbox!.Tools.Select(tool => tool.Name));
+        var ringkasan = Assert.Single(registry.Statuses[0].Tools, tool => tool.Name == "ringkasan");
+        Assert.False(ringkasan.Active);
+        Assert.Contains("own 'chart' parameter", ringkasan.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_vendor_parameter_named_chart_is_fine_without_a_chart_mapping()
+    {
+        var registry = Registry(new FakeToolServerFactory(Server(Pinned, OwnChart)), ("ringkasan", Hash(OwnChart), null));
+
+        var toolbox = await registry.ToolboxAsync("gudang", Ct);
+
+        Assert.Contains("ringkasan", toolbox!.Tools.Select(tool => tool.Name));
     }
 
     [Fact]
@@ -181,7 +206,7 @@ public sealed class ConnectorRegistryTests
         Assert.Equal("Gudang", registry.Sources[0].Label);
     }
 
-    private ConnectorRegistry Registry(FakeToolServerFactory servers, params (string Name, string Sha256)[] extraTools)
+    private ConnectorRegistry Registry(FakeToolServerFactory servers, params (string Name, string Sha256, ConnectorChartMapping? Chart)[] extraTools)
     {
         var tools = new Dictionary<string, ConnectorToolSettings>
         {
@@ -190,9 +215,9 @@ public sealed class ConnectorRegistryTests
             ["barang_keluar"] = new(Sha256: null, Chart: null),
             ["stok_opname"] = new(Hash(Pinned), Chart: null), // the system does not offer it
         };
-        foreach (var (name, sha256) in extraTools)
+        foreach (var (name, sha256, chart) in extraTools)
         {
-            tools[name] = new(sha256, Chart: null);
+            tools[name] = new(sha256, chart);
         }
 
         var definition = new ConnectorDefinition(

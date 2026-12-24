@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Querying;
 
 namespace PrivateAI.Application.Connectors;
 
@@ -79,8 +80,9 @@ public static class ToolParameters
     }
 
     /// <summary>
-    /// The model's text arguments as the typed values the remote system expects. Blank arguments are left out. A wrong
-    /// one refuses the whole call with a reason the model can act on; nothing reaches the remote system then.
+    /// The model's text arguments as the typed values the remote system expects. Blank arguments, and the placeholders
+    /// a small model fills in for an argument nobody asked for ("None", "null", "-"), are left out. A wrong one refuses
+    /// the whole call with a reason the model can act on; nothing reaches the remote system then.
     /// </summary>
     public static (IReadOnlyDictionary<string, object?>? Arguments, string? Problem) Convert(
         IReadOnlyList<ConnectorParameter> parameters, IReadOnlyDictionary<string, string> given)
@@ -88,7 +90,7 @@ public static class ToolParameters
         ArgumentNullException.ThrowIfNull(parameters);
         ArgumentNullException.ThrowIfNull(given);
 
-        if (given.Keys.FirstOrDefault(name => parameters.All(parameter => parameter.Name != name)) is { } unknown)
+        if (given.FirstOrDefault(argument => parameters.All(parameter => parameter.Name != argument.Key) && !IsNothing(argument.Value)).Key is { } unknown)
         {
             return (null, $"There is no argument '{unknown}'. The arguments are: {string.Join(", ", parameters.Select(parameter => parameter.Name))}.");
         }
@@ -97,7 +99,7 @@ public static class ToolParameters
         foreach (var parameter in parameters)
         {
             var text = given.TryGetValue(parameter.Name, out var value) ? value.Trim() : string.Empty;
-            if (text.Length == 0)
+            if (IsNothing(text) && !parameter.AllowedValues.Contains(text, StringComparer.OrdinalIgnoreCase))
             {
                 if (parameter.Required)
                 {
@@ -117,6 +119,9 @@ public static class ToolParameters
 
         return (arguments, null);
     }
+
+    /// <summary>Blank, or a placeholder that gives no value; the same words the attendance and employee tools drop.</summary>
+    internal static bool IsNothing(string text) => string.IsNullOrWhiteSpace(text) || QueryText.IsPlaceholder(text);
 
     private static ConnectorParameterKind? Kind(JsonElement schema)
     {

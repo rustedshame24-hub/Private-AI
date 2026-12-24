@@ -41,6 +41,15 @@ export function answeredFrom(source: AnswerSource, label?: string | null): strin
   return `Dijawab dari: ${builtIn?.label ?? label ?? source}`;
 }
 
+/**
+ * The heading over a reply's lookups: the system they read. The built-in sources with tools read the HR system; a
+ * connector is named by the label the API sent, or by its id. A reply without an answer source predates the picker,
+ * when only the HR system had tools.
+ */
+export function lookupsHeading(source: AnswerSource | null, label?: string | null): string {
+  return source !== null && isConnector(source) ? `Data dari ${label ?? source}` : "Data dari sistem HR";
+}
+
 /** Shown once the answer source is known, while the reply waits for its first word. */
 export function waitingText(source: AnswerSource, label?: string | null): string {
   switch (source) {

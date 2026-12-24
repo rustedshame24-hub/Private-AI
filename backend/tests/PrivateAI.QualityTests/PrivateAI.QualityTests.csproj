@@ -20,6 +20,8 @@
     <ProjectReference Include="..\..\src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\PrivateAI.RAG\PrivateAI.RAG.csproj" />
     <ProjectReference Include="..\PrivateAI.TestSupport\PrivateAI.TestSupport.csproj" />
+    <!-- The maintenance simulator in memory, for the connector quality test. Aliased: its Program would clash with the API's. -->
+    <ProjectReference Include="..\..\..\simulators\MaintenanceSimulator\src\MaintenanceSimulator\MaintenanceSimulator.csproj" Aliases="MaintenanceSim" />
   </ItemGroup>
 
   <ItemGroup>
