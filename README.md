@@ -8,6 +8,7 @@ Yang sudah bisa dilakukan:
 - **Tanya isi dokumen (RAG).** Unggah PDF, DOCX, TXT, atau Markdown, lalu AI menjawab dari isinya dan menyebut sumbernya (`[1]`, `[2]`). Kalau jawabannya tidak ada di dokumen, AI bilang tidak ditemukan.
 - **Tanya data absensi (*tool calling*).** AI memanggil API sistem HR (sekarang API tiruan berisi data fiktif), lalu menjawab dari data itu. Contoh: "siapa yang sakit minggu lalu?", "siapa yang paling sering terlambat bulan ini?", "persen kehadiran per departemen Desember 2026". Periode sampai 24 bulan; absensi hari ini lengkap besok.
 - **Grafik absensi.** Minta misalnya "pie chart status absensi Desember 2026", "pie per departemen", atau "bar chart absensi per karyawan". Grafiknya muncul di bawah pertanyaan, dengan angka yang dihitung oleh kode, bukan oleh AI, dan bisa diunduh sebagai PNG atau CSV.
+- **Tanya sistem vendor lewat MCP (connector).** Sistem yang punya server MCP didaftarkan dengan satu file JSON dan satu token, tanpa kode baru. Contohnya aplikasi maintenance tiruan: "work order mana yang masih terbuka?", "perawatan mana yang sudah terlambat?", "berapa downtime per mesin bulan ini? buatkan bar chart".
 
 Dokumen penting:
 
@@ -15,6 +16,8 @@ Dokumen penting:
 - **Panduan belajar step-by-step: [steps/README.md](steps/README.md)** ← kalau ingin paham cara kerjanya, mulai dari sini
 - Referensi infrastruktur: [docs/infrastructure.md](docs/infrastructure.md)
 - **Cara kerja AI (pedoman): [docs/cara-kerja-ai.md](docs/cara-kerja-ai.md)**: dari chat, ke permintaan data, ke jawaban; plus kapan perlu menambah kode
+- Daftar semua alat AI per sumber jawaban: [docs/daftar-alat-ai.md](docs/daftar-alat-ai.md)
+- Alur satu pertanyaan ke sistem vendor (MCP), dari chat sampai layar: [docs/alur-pertanyaan-maintenance.md](docs/alur-pertanyaan-maintenance.md)
 - Catatan keputusan arsitektur (ADR): [docs/adr/](docs/adr/)
 
 ## Status
@@ -24,7 +27,8 @@ Dokumen penting:
 | 1. Fondasi infrastruktur | ✅ Selesai ([laporan](docs/phase-1-report.md)) |
 | 2. Aplikasi chat AI (MVP) | ✅ Selesai dan terverifikasi, disetujui 2026-12-17 ([laporan](docs/phase-2-report.md)) |
 | 3. Knowledge base & RAG | ✅ Selesai dan terverifikasi, disetujui 2026-12-18 ([laporan](docs/phase-3-report.md)) |
-| 4. Source code intelligence | 🔄 Sedang dikerjakan (step 26–33), belum masuk `main` |
+| Perluasan Phase 3 | ✅ Query absensi dan karyawan (step 25b), pemilih sumber otomatis (25c), connector MCP (25d) |
+| 4. Source code intelligence | ⏸️ Dijeda (step 26–33), belum masuk `main`; dilanjutkan setelah connector MCP (rencana 11.4) |
 | 5–6. Developer assistant, keamanan | ⬜ Belum dimulai |
 
 ---
@@ -41,6 +45,7 @@ flowchart LR
     api -- "EF Core" --> pg
     api -- "gRPC" --> qdrant
     api -- "HTTP JSON" --> hr["HR API tiruan<br/>localhost:5090"]
+    api -- "MCP (Streamable HTTP) + token" --> mnt["Maintenance tiruan (vendor)<br/>localhost:5095"]
 
     subgraph docker ["Docker (port hanya di 127.0.0.1)"]
         ollama[("Ollama :11434<br/>Llama 3.1 8B di GPU<br/>bge-m3 di CPU")]
@@ -57,6 +62,7 @@ flowchart LR
 | API .NET 10 (`backend/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
 | UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …") dan halaman Pengetahuan untuk unggah dokumen | 3000 |
 | HR API tiruan (`simulators/HrSimulator/src/HrSimulator`) | Data absensi fiktif, meniru sistem HR internal | 5090 |
+| Maintenance tiruan (`simulators/MaintenanceSimulator/src/MaintenanceSimulator`) | Meniru sistem vendor: server MCP bertoken di `/mcp` (dipanggil API) dan REST baca tanpa token di `/api` (untuk memeriksa data) | 5095 |
 
 ### Lapisan backend (Clean Architecture)
 
@@ -65,7 +71,7 @@ Ketergantungan hanya boleh mengarah **ke dalam**: Domain tidak tahu apa-apa tent
 ```mermaid
 flowchart TD
     API["PrivateAI.API<br/>endpoint, SSE, Swagger, CORS/CSRF, background worker"]
-    Infra["PrivateAI.Infrastructure<br/>EF Core + PostgreSQL, adapter HR API"]
+    Infra["PrivateAI.Infrastructure<br/>EF Core + PostgreSQL, adapter HR API, client MCP"]
     AI["PrivateAI.AI<br/>adapter Ollama: chat, tool calling, embedding"]
     RAG["PrivateAI.RAG<br/>baca PDF/DOCX/TXT/MD, chunking, adapter Qdrant"]
     App["PrivateAI.Application<br/>use case + port (interface)"]
@@ -90,7 +96,9 @@ flowchart TD
    - *Saat bertanya:* pertanyaan diubah menjadi vector → Qdrant mencari potongan paling mirip (skor ≥ 0,5) → potongan diberi nomor dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
 3. **Dari data absensi atau karyawan (*tool calling*):** putaran 1, model memilih alat (`data_absensi`, `jumlah_absensi`, `data_karyawan`, atau `jumlah_karyawan`) beserta argumennya → kode mengambil data HR (sekali sehari: karyawan semuanya, absensi per bulan) lalu menyaring, menghitung, dan menggambar grafik dengan satu mesin query generik → putaran 2, model menjawab dari hasil yang dimasukkan ke prompt. Alasannya ada di [ADR-0012](docs/adr/0012-attendance-via-tool-calling.md), [ADR-0018](docs/adr/0018-employee-data-daily-cache-and-query-engine.md), dan [ADR-0019](docs/adr/0019-attendance-monthly-cache-and-query-engine.md).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0020).
+4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `backend/src/PrivateAI.API/Connectors/*.json`, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/adr/0021-vendor-systems-through-a-generic-mcp-connector.md); alur lengkapnya di [docs/alur-pertanyaan-maintenance.md](docs/alur-pertanyaan-maintenance.md).
+
+Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0021).
 
 ---
 
@@ -138,7 +146,7 @@ Ikuti langkah berikut **berurutan** di komputer yang baru. Pertama kali butuh ±
 
 - **Folder project boleh di mana saja.** Semua script mencari file relatif terhadap folder repo, jadi tidak ada path yang ditulis mati. Contoh di bawah memakai `D:\Development\Private-AI`.
 - Semua perintah dijalankan di **PowerShell** dari **folder root repo**, kecuali disebut lain. Setiap kali membuka terminal baru, `cd` dulu ke folder repo.
-- Yang **tidak ikut** di-clone dan dibuat ulang oleh langkah di bawah: `infrastructure/.env` (langkah 3), model AI (langkah 6), paket NuGet/npm (langkah 8 dan 10), user-secrets API (langkah 9).
+- Yang **tidak ikut** di-clone dan dibuat ulang oleh langkah di bawah: `infrastructure/.env` (langkah 3), model AI (langkah 6), paket NuGet/npm (langkah 8 dan 10), user-secrets API dan simulator maintenance (langkah 9).
 
 ### 0. Pastikan prasyarat siap
 
@@ -228,9 +236,17 @@ powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
 
 Script ini mengambil connection string PostgreSQL dan API key Qdrant dari `.env`, lalu menyimpannya di **user-secrets** .NET (di luar repo). Cukup dijalankan sekali per komputer.
 
-### 10. Jalankan aplikasi (tiga terminal)
+Lalu buat token untuk connector maintenance:
 
-Buka tiga jendela PowerShell, lalu `cd` ke folder repo di masing-masing.
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\set-connector-secrets.ps1
+```
+
+Script ini membuat satu token acak dan menyimpannya di user-secrets simulator maintenance (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`), tanpa menampilkannya. **Tanpa token ini API menolak start**, karena ada file connector `maintenance.json`.
+
+### 10. Jalankan aplikasi (empat terminal)
+
+Buka empat jendela PowerShell, lalu `cd` ke folder repo di masing-masing.
 
 **Terminal 1 – API** (port 5080). Saat start, migration database dijalankan otomatis. Tunggu sampai muncul `Now listening on: http://localhost:5080`.
 
@@ -246,7 +262,13 @@ dotnet run --project backend/src/PrivateAI.API
 dotnet run --project simulators/HrSimulator/src/HrSimulator
 ```
 
-**Terminal 3 – UI** (port 3000):
+**Terminal 3 – Maintenance tiruan** (port 5095), untuk sumber jawaban Maintenance. Kalau tidak dijalankan, API tetap jalan dan pertanyaan maintenance dijawab "sistem tidak bisa dihubungi":
+
+```powershell
+dotnet run --project simulators/MaintenanceSimulator/src/MaintenanceSimulator
+```
+
+**Terminal 4 – UI** (port 3000):
 
 ```powershell
 $env:npm_config_cache = "$PWD\.cache\npm"   # cache npm di folder repo, bukan di C:
@@ -260,17 +282,19 @@ Lalu buka:
 - UI chat: http://localhost:3000
 - Unggah dokumen: http://localhost:3000/pengetahuan
 - Swagger API: http://localhost:5080/swagger
-- Health check: http://localhost:5080/health (harus `Healthy`)
+- Health check: http://localhost:5080/health (harus `Healthy`; `Degraded` kalau simulator maintenance belum jalan)
+- Keadaan connector: http://localhost:5080/api/connectors
 
 > Kalau port 3000 sudah dipakai aplikasi lain, Next.js pindah ke 3001. Origin itu juga harus diizinkan di API: di Terminal 1, set `$env:Cors__AllowedOrigins__1 = "http://localhost:3001"` sebelum `dotnet run`.
 
-### 11. Coba ketiga fitur
+### 11. Coba keempat fitur
 
 Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap jawaban.
 
 1. **Chat biasa:** ketik "Halo, kamu siapa?" (Dijawab dari: Biasa). Jawaban pertama bisa butuh 10–30 detik karena model sedang dimuat ke GPU; jawaban berikutnya lebih cepat.
 2. **Dokumen:** buka `/pengetahuan`, unggah dokumen dummy (PDF/DOCX/TXT/MD), lalu tunggu statusnya menjadi siap. Kembali ke chat, lalu tanyakan sesuatu dari isi dokumen itu (Dijawab dari: Dokumen). Jawabannya memuat kutipan `[1]` yang bisa diklik.
 3. **Absensi:** tanyakan misalnya "Siapa saja di departemen Gudang yang terlambat pada Desember 2026?" (Dijawab dari: Absensi). Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
+4. **Maintenance (connector MCP):** tanyakan "work order mana yang masih terbuka?" atau "pie work order per status" (Dijawab dari: Maintenance). Datanya bisa dicocokkan di http://localhost:5095/api/work-orders?status=open. Contoh lain dan jawaban yang diharapkan ada di [step 25d](steps/step25d-mcp-connector/README.md).
 
 ### 12. Jalankan test dan verifikasi otomatis
 
@@ -281,7 +305,9 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-chat.ps1       # kriteri
 powershell -ExecutionPolicy Bypass -File scripts\verify-knowledge.ps1  # kriteria Phase 3 (API + HR API tiruan harus jalan)
 ```
 
-Integration test memakai Docker (PostgreSQL sementara lewat Testcontainers) serta Ollama dan Qdrant yang sedang jalan. Kalau salah satunya mati, test terkait di-*skip*, bukan gagal.
+Integration test memakai Docker (PostgreSQL dan Qdrant sementara lewat Testcontainers). Kalau Docker mati, test terkait di-*skip*, bukan gagal. Test kualitas dengan model asli ada di `PrivateAI.QualityTests`; kebanyakan *explicit* dan dijalankan per step (lihat step 22–25d).
+
+> Kalau API sedang jalan, `dotnet test` gagal menimpa DLL API yang terkunci. Build ke folder lain dulu: `dotnet build --artifacts-path .cache/artifacts`, lalu jalankan `.cache/artifacts/bin/<project>/debug/<project>.exe`.
 
 ### Ringkasan perintah (kalau sudah paham)
 
@@ -295,9 +321,11 @@ powershell -ExecutionPolicy Bypass -File scripts\pull-models.ps1
 powershell -ExecutionPolicy Bypass -File scripts\verify-infra.ps1
 dotnet tool restore; dotnet build
 powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
-dotnet run --project backend/src/PrivateAI.API                  # terminal 1
-dotnet run --project simulators/HrSimulator/src/HrSimulator                    # terminal 2
-$env:npm_config_cache = "$PWD\.cache\npm"; cd frontend\private-ai-web; npm ci; npm run dev   # terminal 3
+powershell -ExecutionPolicy Bypass -File scripts\set-connector-secrets.ps1
+dotnet run --project backend/src/PrivateAI.API                                   # terminal 1
+dotnet run --project simulators/HrSimulator/src/HrSimulator                      # terminal 2
+dotnet run --project simulators/MaintenanceSimulator/src/MaintenanceSimulator    # terminal 3
+$env:npm_config_cache = "$PWD\.cache\npm"; cd frontend\private-ai-web; npm ci; npm run dev   # terminal 4
 ```
 
 ---
@@ -328,19 +356,23 @@ Private-AI/
 │   ├── src/
 │   │   ├── PrivateAI.Domain/           entity + aturan bisnis: Conversation, Message, KnowledgeDocument
 │   │   ├── PrivateAI.Application/      use case + port: Chat, Conversations, Knowledge, Attendance, Employees
-│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository), adapter HR API
+│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository), adapter HR API, client MCP + pembaca file connector
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
 │   │   └── PrivateAI.API/              minimal API: endpoint, SSE, Swagger, CORS/CSRF, worker pemrosesan dokumen
+│   │       └── Connectors/             satu file JSON per sistem vendor (maintenance.json); token di user-secrets
 │   └── tests/
 │       ├── PrivateAI.UnitTests/        unit test per lapisan + aturan arsitektur
 │       ├── PrivateAI.IntegrationTests/ PostgreSQL dan Qdrant sementara (Testcontainers), tanpa model; aman untuk CI
 │       ├── PrivateAI.QualityTests/     butuh Ollama: adapter Ollama + uji kualitas jawaban (kebanyakan explicit)
 │       └── PrivateAI.TestSupport/      fixture bersama: PostgreSQL, Qdrant, API di memori, pembaca SSE
 ├── simulators/                     sistem luar yang ditiru (minimal API .NET), bukan bagian Private AI
-│   └── HrSimulator/
-│       ├── src/HrSimulator/            HR API tiruan dengan data absensi dan karyawan fiktif (port 5090)
-│       └── tests/HrSimulator.Tests/    test HR API tiruan + contract test adapter HR
+│   ├── HrSimulator/
+│   │   ├── src/HrSimulator/            HR API tiruan dengan data absensi dan karyawan fiktif (port 5090)
+│   │   └── tests/HrSimulator.Tests/    test HR API tiruan + contract test adapter HR
+│   └── MaintenanceSimulator/
+│       ├── src/MaintenanceSimulator/   "vendor" maintenance: server MCP bertoken + REST baca, data fiktif (port 5095)
+│       └── tests/MaintenanceSimulator.Tests/  test alat dan REST + contract test client MCP backend
 ├── deploy/                         nanti: Dockerfile, compose produksi, reverse proxy (saat CI/CD)
 ├── frontend/
 │   └── private-ai-web/             UI Next.js
@@ -350,12 +382,16 @@ Private-AI/
 │           ├── hooks/              React hooks (status layanan)
 │           └── lib/                logika tanpa UI + test-nya (API client, SSE, kutipan, format)
 ├── scripts/                        PowerShell: init-env, pull-models, verify-infra, set-api-secrets,
-│                                   verify-chat, verify-knowledge, export-corporate-ca, coverage-summary
-├── steps/                          panduan belajar step 01–25c (konsep, hands-on, eksperimen, troubleshooting)
+│                                   set-connector-secrets, verify-chat, verify-knowledge, export-corporate-ca,
+│                                   coverage-summary
+├── steps/                          panduan belajar step 01–25d (konsep, hands-on, eksperimen, troubleshooting)
 ├── docs/
-│   ├── adr/                        ADR 0001–0020: catatan keputusan arsitektur
+│   ├── adr/                        ADR 0001–0021: catatan keputusan arsitektur
+│   ├── plans/                      rancangan dan rencana implementasi per fitur, dengan hasil ukurnya
 │   ├── cara-kerja-ai.md            cara kerja AI, versi ringkas (mulai dari sini)
 │   ├── cara-kerja-ai-teknis.md     cara kerja AI, detail teknis
+│   ├── daftar-alat-ai.md           semua alat yang bisa dipanggil model, per sumber jawaban
+│   ├── alur-pertanyaan-maintenance.md  satu pertanyaan ke connector MCP, dari chat sampai layar
 │   ├── infrastructure.md           referensi service, model, dan perintah
 │   └── phase-N-report.md           laporan akhir tiap phase
 ├── .config/dotnet-tools.json       tool .NET lokal (dotnet-ef)
@@ -374,7 +410,8 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 ## Keamanan dan data
 
 - Semua port hanya terbuka di `127.0.0.1`, jadi tidak bisa diakses dari jaringan.
-- Secret disimpan di `infrastructure/.env` (dibuat acak oleh script) dan di .NET user-secrets. Keduanya **tidak pernah di-commit**.
+- Secret disimpan di `infrastructure/.env` (dibuat acak oleh script) dan di .NET user-secrets, termasuk token connector. Keduanya **tidak pernah di-commit**. File connector (`Connectors/*.json`) tidak boleh berisi token.
+- Connector MCP: hanya alat yang ada di allowlist dan definisinya tidak berubah (hash) yang ditawarkan ke model, dan hasil dari vendor diperlakukan sebagai data, bukan instruksi ([ADR-0021](docs/adr/0021-vendor-systems-through-a-generic-mcp-connector.md)).
 - Aplikasi memakai user database khusus dengan hak terbatas, bukan admin.
 - Qdrant wajib memakai API key, dan telemetry-nya dimatikan. Cloud model Ollama juga dimatikan (`OLLAMA_NO_CLOUD=true`).
 - CORS hanya mengizinkan `http://localhost:3000`, dan unggah dokumen dilindungi dari CSRF (header `Origin` dicek).
@@ -395,6 +432,8 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 | Unduh model atau `npm ci` gagal dengan error TLS/sertifikat | Jaringan kantor menyadap HTTPS. Jalankan langkah 4. Untuk npm, set juga `$env:NODE_EXTRA_CA_CERTS = "<path file .pem di infrastructure\certs>"`. |
 | API `/health` menjawab 503 | Ada service yang mati. Cek dengan `cd infrastructure; docker compose ps`. |
 | API langsung berhenti saat start karena connection string `ChatDb` kosong | Langkah 9 belum dijalankan di komputer ini. |
+| API atau simulator maintenance berhenti saat start: "Connector 'maintenance' has no token" atau "Maintenance:ApiToken is missing" | `scripts\set-connector-secrets.ps1` (langkah 9) belum dijalankan di komputer ini. |
+| `/health` menjawab `Degraded` | Ada connector yang belum tersambung, biasanya simulator maintenance belum jalan (terminal 3). Chat lain tetap jalan. |
 | UI menampilkan "API tidak bisa dihubungi" | Jalankan API (Terminal 1) di port 5080. |
 
 Troubleshooting lengkap ada di bagian akhir README setiap step di [steps/](steps/README.md).

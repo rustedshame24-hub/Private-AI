@@ -168,6 +168,10 @@ Polanya sama dengan absensi: `list_*` dan `get_*` mengembalikan daftar atau deta
 
 Tanggal di contoh-contoh ini dihitung dari hari ini, 24 Desember 2026.
 
+Setiap alat punya endpoint REST baca dengan parameter yang sama di simulator (`http://localhost:5095/api/...`, tanpa token), untuk mencocokkan jawaban dengan datanya. Contoh: `GET /api/work-orders?status=open`, `GET /api/downtime/summary?group_by=asset&from=2026-12-01&to=2026-12-31`. Daftar lengkapnya ada di `MaintenanceSimulator.http`. Jawaban yang diharapkan untuk contoh-contoh di atas ada di [step 25d](../steps/step25d-mcp-connector/README.md#7-tanya-di-ui).
+
+Di UI, panggilan alat ini tampil di bawah judul **"Data dari Maintenance"** dengan nama alat dan argumennya apa adanya, misalnya `downtime_summary (chart bar, group_by asset, from 2026-12-01, to 2026-12-31): 3 baris`.
+
 ### Argumen tambahan dari Private AI: `chart`
 
 `work_order_summary` dan `downtime_summary` punya pemetaan grafik di `maintenance.json`, jadi Private AI menambahkan satu argumen pada keduanya:
@@ -199,8 +203,9 @@ Tidak ada kode Private AI yang perlu diubah.
 
 | Topik | Tempat |
 |---|---|
-| Alur lengkap sebuah pertanyaan | [cara-kerja-ai-teknis.md](cara-kerja-ai-teknis.md) |
+| Alur lengkap sebuah pertanyaan | [cara-kerja-ai-teknis.md](cara-kerja-ai-teknis.md); untuk connector: [alur-pertanyaan-maintenance.md](alur-pertanyaan-maintenance.md) |
 | Rancangan alat absensi dan karyawan | [plans/2026-12-20-attendance-query-design.md](plans/2026-12-20-attendance-query-design.md), [plans/2026-12-20-employee-query-design.md](plans/2026-12-20-employee-query-design.md) |
 | Rancangan connector MCP | [plans/2026-12-24-mcp-connector-design.md](plans/2026-12-24-mcp-connector-design.md) |
-| Keputusan arsitektur | ADR-0015 (grafik dihitung kode), ADR-0016 (pertanyaan lanjutan ditulis ulang), ADR-0018 (karyawan), ADR-0019 (absensi) |
+| Keputusan arsitektur | ADR-0015 (grafik dihitung kode), ADR-0016 (pertanyaan lanjutan ditulis ulang), ADR-0018 (karyawan), ADR-0019 (absensi), ADR-0021 (connector MCP) |
+| Langkah hands-on connector | [step 25d](../steps/step25d-mcp-connector/README.md) |
 | Definisi alat yang sebenarnya | Kode: `AttendanceToolbox.cs`, `EmployeeToolbox.cs`; untuk maintenance: `GET /api/connectors` |

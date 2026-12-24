@@ -2809,3 +2809,15 @@ Kriteria alat ≥ 22/25 **tidak terpenuhi** setelah 2 ronde. Dua kriteria lainny
   - jadi benar: "yang masuk sebelum 2018"; "ulang tahun karyawan minggu depan" (tanpa dokumen).
 - Tanpa potongan terdekat (A1), "berapa debit pompa PA-200?" jatuh ke maintenance. Di A2 benar (dokumen), karena potongan spesifikasi pompanya ikut dikirim.
 - **Keputusan pemilik project (2026-12-24):** 222/228 diterima tanpa ronde penyetelan. Ketiga pertanyaan itu tidak berkaitan dengan maintenance, jadi mengubah `source.description` atau `source.examples` hanya untuk membaliknya berarti menyetel ke kebetulan.
+
+**Task 26 (dokumen), dikerjakan di branch `connector-charts-quality` atas permintaan pemilik project, sebelum PR #4 di-merge:**
+- **Nomor step menyimpang dari rencana:** `steps/step25d-mcp-connector/README.md`, bukan `step26-mcp-connector`. Nomor 26–33 sudah dipesan untuk Phase 4 (`steps/README.md`), sesuai pola step 25b dan 25c.
+- **Dokumen tambahan yang dijanjikan:** `docs/alur-pertanyaan-maintenance.md`. Isinya satu pertanyaan ("berapa downtime per mesin bulan ini? buatkan bar chart") dari chat sampai layar, dengan kode tiap langkah, setelan yang dibaca, tabel database, dan keluaran asli: event SSE, balasan MCP, log API dan simulator, serta baris `messages`.
+- **Perbaikan UI (disetujui pemilik project):** panggilan alat connector tampil di bawah "Data dari sistem HR" dan dideskripsikan seperti alat absensi ("downtime_summary semua karyawan: 3 catatan"). Sekarang:
+  - judulnya `lookupsHeading(source, label)`: "Data dari Maintenance" untuk connector, tetap "Data dari sistem HR" untuk sumber bawaan;
+  - barisnya `describeRemoteToolCall`: nama alat dengan argumen apa adanya, tanpa yang kosong, ditambah jumlah baris.
+
+  Test ditulis dan dilihat gagal lebih dulu (`answer-source.test.ts`, `format.test.ts`).
+- Deskripsi Swagger `POST /api/chat` menyebut event `toolCall` juga untuk connector.
+- README root juga diperbarui untuk setup di komputer baru: `scripts/set-connector-secrets.ps1` di langkah 9 dan terminal simulator maintenance di langkah 10. Tanpa token, API menolak start sejak `maintenance.json` ada.
+

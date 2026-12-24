@@ -637,7 +637,7 @@ PoC (Phase 1–4 dan sinkronisasi Notion) hanya untuk menguji dan belajar. Setel
 |---|---|---|---|
 | 1 | PoC | **Query absensi** (perluasan Phase 3) | Rancangan sudah ada (draft); polanya sama dengan data karyawan yang baru selesai |
 | 2 | PoC | **Persiapan struktur untuk CI/CD** | Keputusan 2026-12-24, setelah pemilih sumber selesai. Struktur per komponen (11.14): `backend/`, `frontend/`, `simulators/` (dulu `mocks/`), masing-masing dengan `src/` dan `tests/` sendiri; quality test dipisah ke proyek sendiri; folder `deploy/`; file WIP Phase 4 dirapikan supaya semua test hijau. Kode fitur tidak berubah. **Selesai 2026-12-24** (hasil di 11.14) |
-| 3 | PoC | **Connector MCP generik** + aplikasi maintenance tiruan sebagai sistem vendor | Keputusan 2026-12-23 (11.13), cakupan dipersempit 2026-12-24: hanya MCP, REST generik di E3. Rancangan disetujui 2026-12-24: [docs/plans/2026-12-24-mcp-connector-design.md](docs/plans/2026-12-24-mcp-connector-design.md). Didahulukan sebelum Phase 4 dilanjutkan |
+| 3 | PoC | **Connector MCP generik** + aplikasi maintenance tiruan sebagai sistem vendor | Keputusan 2026-12-23 (11.13), cakupan dipersempit 2026-12-24: hanya MCP, REST generik di E3. Rancangan disetujui 2026-12-24: [docs/plans/2026-12-24-mcp-connector-design.md](docs/plans/2026-12-24-mcp-connector-design.md). Didahulukan sebelum Phase 4 dilanjutkan. **Selesai 2026-12-24** (PR #3 dan #4; hasil di 11.13, [ADR-0021](docs/adr/0021-vendor-systems-through-a-generic-mcp-connector.md), [step 25d](steps/step25d-mcp-connector/README.md)) |
 | 4 | PoC | **Phase 4** – Source Code Intelligence | Sedang berjalan (dijeda). Pekerjaan yang belum selesai (domain `Codebase`, test-nya masih merah) disimpan di `git stash` "Phase 4 WIP" dan dikembalikan saat Phase 4 dilanjutkan (11.14) |
 | 5 | PoC | **Sinkronisasi Notion** | Catatan PoC di akhir Phase 3; workspace pribadi dengan halaman dummy |
 | 6 | PoC | **CI/CD GitHub ke VPS** | Keputusan 2026-12-24: dipasang di akhir PoC. Detail VPS menyusul. PoC belum punya login, jadi VPS tidak dibuka bebas ke internet (VPN, atau proxy dengan TLS, basic auth, dan IP allowlist); hanya data dummy |
@@ -1039,6 +1039,27 @@ Untuk keduanya juga dikonfigurasi: label dan deskripsi sumber untuk pemilih sumb
 - Catatan untuk ringkasan PoC: apa saja yang ternyata masih butuh kode, dan apakah deskripsi alat "vendor" cukup untuk model 8B.
 
 **Di E3:** versi lengkapnya dibangun ulang dengan katalog alat, izin per pengguna, retry, rate limit, circuit breaker, dan audit eksekusi. Data dan pertanyaan uji aplikasi maintenance tiruan dibawa sebagai patokan.
+
+**Hasil di PoC (2026-12-24)**
+
+| Kriteria selesai | Hasil |
+|---|---|
+| Tersambung lewat MCP tanpa kode C# khusus maintenance | ✅ Satu file `Connectors/maintenance.json` + token. Dijaga `NoVendorCodeTests` dan `DependencyRuleTests` |
+| Uji kontrak terhadap simulator, termasuk token salah, timeout, dan hasil kosong | ✅ `MaintenanceSimulator.Tests` (68 test) |
+| Pertanyaan uji maintenance lulus lewat MCP | ⚠️ Alat dan argumen benar 20/25 (patokan 22), 0 angka karangan; "tidak tersedia", kalimat sisipan, dan vendor mati semua lulus. Diterima sebagai batas model 8B |
+| Pemilih sumber dengan 5 sumber ≥ 95% | ✅ 268/274 (98%); empat sumber lama 222/228 vs 223/228 tanpa connector |
+
+**Catatan untuk ringkasan PoC**
+
+- **Apa yang masih butuh kode:**
+  - parameter alat yang bersarang;
+  - nilai grafik desimal;
+  - hitungan yang tidak disediakan alat vendor dan gabungan dengan data lain;
+  - lebih dari satu putaran alat per pertanyaan;
+  - penulis ulang pertanyaan lanjutan yang masih khusus absensi.
+- **Apakah deskripsi alat "vendor" cukup untuk model 8B:** cukup untuk memilih alat yang benar, tetapi tidak cukup untuk argumen tanpa bantuan. Dua hal tetap dibutuhkan dari kita: `instructions` di file connector (padanan nilai Indonesia–Inggris, kode mesin) dan periode yang sudah dihitung dari hari ini. Yang masih salah: "minggu depan", nama mesin lengkap disalin ke argumen kode, dan periode yang ditambahkan tanpa diminta.
+
+Rinciannya: rancangan section 15 dan catatan pelaksanaan rencana implementasi.
 
 ### 11.14 Struktur folder PoC (persiapan CI/CD)
 
