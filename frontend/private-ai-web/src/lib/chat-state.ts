@@ -25,7 +25,7 @@ export interface ChatMessage {
   stats: GenerationStats | null;
   /** Document passages the reply was given (null: documents not searched). */
   sources: MessageSourceDto[] | null;
-  /** HR lookups made for the reply (null: attendance not used). */
+  /** Lookups made for the reply, in the HR system or a connector's (null: no tools used). */
   toolCalls: ToolCallDto[] | null;
   /** Where a reply's answer came from; null for questions, and for a reply until the API has said. */
   answerSource: AnswerSource | null;

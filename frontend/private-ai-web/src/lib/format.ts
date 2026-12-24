@@ -94,7 +94,7 @@ const emptyValues = new Set([
 // they are not shown as lookups.
 const HelpTools = new Set(["bantuan_absensi", "bantuan_karyawan"]);
 
-/** The tool calls that read the HR system, in order: what the "Data dari sistem HR" list shows. */
+/** The tool calls that read data, in order: the list under "Data dari …" (the HR help tools read none). */
 export function hrLookups(toolCalls: ToolCallDto[]): ToolCallDto[] {
   return toolCalls.filter((call) => !HelpTools.has(call.name));
 }
@@ -182,6 +182,20 @@ export function describeToolCall(call: ToolCallDto): string {
   const result = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada catatan" : `${whole.format(call.recordCount)} catatan`;
 
   return `${toolLabels[call.name] ?? call.name} ${[who, when].filter(Boolean).join(", ")}: ${result}`;
+}
+
+/**
+ * One lookup in a connector's system, e.g. "downtime_summary (group_by asset, from 2026-12-01): 8 baris". The tool and
+ * its arguments are the remote system's, unknown to the UI, so they are shown as the model gave them, without the ones
+ * left empty; the count is of the rows the system returned.
+ */
+export function describeRemoteToolCall(call: ToolCallDto): string {
+  const given = Object.entries(call.arguments)
+    .map(([key, value]) => [key, value.trim()] as const)
+    .filter(([, value]) => !emptyValues.has(value.toLowerCase()))
+    .map(([key, value]) => `${key} ${value}`);
+  const result = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada data" : `${whole.format(call.recordCount)} baris`;
+  return `${call.name}${given.length > 0 ? ` (${given.join(", ")})` : ""}: ${result}`;
 }
 
 /** "2 Des 2026", "1–18 Des 2026", "30 Nov – 4 Des 2026" or "30 Des 2026 – 2 Jan 2027"; other text is shown as written. */

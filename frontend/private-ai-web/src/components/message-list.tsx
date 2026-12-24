@@ -2,9 +2,17 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { ChatMessage, ChatPhase, MessageState } from "@/lib/chat-state";
 import type { MessageSourceDto, ToolCallDto } from "@/lib/api-types";
-import { AnswerSources, ChoosingSourceText, answeredFrom, waitingText } from "@/lib/answer-source";
+import { AnswerSources, ChoosingSourceText, answeredFrom, isConnector, lookupsHeading, waitingText } from "@/lib/answer-source";
 import { splitCitations } from "@/lib/citations";
-import { describeSource, describeStats, describeToolCall, formatSpeed, hrLookups, shortModelName } from "@/lib/format";
+import {
+  describeRemoteToolCall,
+  describeSource,
+  describeStats,
+  describeToolCall,
+  formatSpeed,
+  hrLookups,
+  shortModelName,
+} from "@/lib/format";
 import { ChartView } from "./chart-view";
 
 interface MessageListProps {
@@ -121,7 +129,13 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
         <span title={message.model ?? undefined}>{message.model ? shortModelName(message.model) : "Asisten"}</span>
         {message.answerSource && <span className="font-normal"> · {answeredFrom(message.answerSource, message.answerSourceLabel)}</span>}
       </p>
-      {lookups.length > 0 && <ToolCallList toolCalls={lookups} />}
+      {lookups.length > 0 && (
+        <ToolCallList
+          heading={lookupsHeading(message.answerSource, message.answerSourceLabel)}
+          toolCalls={lookups}
+          describe={message.answerSource !== null && isConnector(message.answerSource) ? describeRemoteToolCall : describeToolCall}
+        />
+      )}
       {message.toolCalls?.map((call, index) => (call.chart ? <ChartView key={index} chart={call.chart} call={call} /> : null))}
       {waiting && (
         <p className="mt-1 text-[0.9375rem] text-muted">
@@ -156,15 +170,23 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
   );
 }
 
-/** The HR lookups the model made, in order, before the reply text that is based on them. */
-function ToolCallList({ toolCalls }: { toolCalls: ToolCallDto[] }) {
+/** The lookups the model made, in order, before the reply text that is based on them. */
+function ToolCallList({
+  heading,
+  toolCalls,
+  describe,
+}: {
+  heading: string;
+  toolCalls: ToolCallDto[];
+  describe: (call: ToolCallDto) => string;
+}) {
   return (
     <div className="mt-2 mb-3">
-      <p className="text-[0.8125rem] text-muted">Data dari sistem HR</p>
+      <p className="text-[0.8125rem] text-muted">{heading}</p>
       <ul className="mt-1 space-y-0.5 border-l-2 border-accent-wash pl-3 text-[0.875rem] tabular-nums">
         {toolCalls.map((call, index) => (
           <li key={index} className={call.succeeded ? "text-ink" : "text-alert"}>
-            {describeToolCall(call)}
+            {describe(call)}
           </li>
         ))}
       </ul>
