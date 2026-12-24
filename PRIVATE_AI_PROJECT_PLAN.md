@@ -9,10 +9,11 @@
 - Chat dengan model lokal (Ollama), riwayat di PostgreSQL (Phase 1–2).
 - Tanya isi dokumen (RAG) dengan sumber bernomor (Phase 3).
 - *Tool calling* read-only ke HR API tiruan: absensi, karyawan, grafik (Phase 3).
-- Query absensi lewat cache harian dan mesin query yang sama dengan data karyawan (perluasan Phase 3; rancangannya masih draft, belum dikerjakan).
-- Connector MCP generik, dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (rancangan disetujui 2026-12-24, belum dikerjakan; berikutnya sebelum Phase 4 dilanjutkan; section 11.13). Connector REST generik dikerjakan di E3.
-- Pemahaman source code (Phase 4, sedang berjalan; dijeda).
-- Sinkronisasi knowledge dari Notion secara batch (setelah Phase 4, belum dikerjakan; rancangannya di catatan akhir Phase 3).
+- Query absensi lewat cache harian dan mesin query yang sama dengan data karyawan (perluasan Phase 3, selesai).
+- Pemilih sumber jawaban otomatis (perluasan Phase 3, selesai; ADR-0020).
+- Connector MCP generik, dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (selesai 2026-12-24; section 11.13, ADR-0021). Connector REST generik dikerjakan di E3.
+- Sinkronisasi knowledge dari Notion secara batch (berikutnya, belum dikerjakan; rancangannya di catatan akhir Phase 3).
+- Pemahaman source code (Phase 4) **dikeluarkan dari PoC** pada 2026-12-24 (lihat bagian Phase 4).
 
 Belum ada: login dan izin, pemisahan data, katalog alat, connector generik, approval, audit, dan pilot di pelanggan. Semua itu tahap setelah PoC.
 
@@ -26,8 +27,8 @@ Belum ada: login dan izin, pemisahan data, katalog alat, connector generik, appr
 
 | Tahap | Isi | Status |
 |---|---|---|
-| 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, query absensi, source code (Phase 1–4), sinkronisasi Notion, connector MCP generik dengan aplikasi maintenance tiruan | **Sedang berjalan**: Phase 1–3 selesai; query absensi belum; struktur folder untuk CI/CD selesai; berikutnya connector generik; lalu Phase 4 (dijeda) dilanjutkan; Notion setelah Phase 4; CI/CD ke VPS di akhir |
-| 2. Ringkasan hasil PoC | Dokumen penutup PoC (section 12) | Setelah query absensi, connector generik, Phase 4, dan sinkronisasi Notion |
+| 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, query absensi, pemilih sumber, connector MCP generik dengan aplikasi maintenance tiruan, sinkronisasi Notion (Phase 1–3 dan perluasannya) | **Sedang berjalan**: Phase 1–3, query absensi, pemilih sumber, struktur folder untuk CI/CD, dan connector MCP selesai; berikutnya sinkronisasi Notion; CI/CD ke VPS di akhir. Phase 4 dikeluarkan dari PoC (2026-12-24) |
+| 2. Ringkasan hasil PoC | Dokumen penutup PoC (section 12) | Setelah sinkronisasi Notion |
 | 3. Keputusan dan rancangan produk | Scope, arsitektur, standar kode, threat model (E0) | Belum |
 | 4. Build baru dari awal | Fondasi dengan login, izin, tenant, audit sejak awal; Knowledge Engine (E1–E2) | Belum |
 | 5. Integrasi sistem bisnis | Katalog alat dan connector generik, read-only (E3) | Belum |
@@ -46,7 +47,6 @@ Tahap 1–2 adalah PoC. Tahap 3–8 adalah produk yang dibangun ulang; urutan de
 - Antarmuka chat dengan riwayat percakapan.
 - RAG dengan sumber yang jelas, dan mengaku kalau informasinya tidak ada.
 - Data terstruktur dijawab lewat alat terdaftar; angka dihitung kode, bukan model.
-- Repository kode bisa dipahami sebagai sumber pengetahuan (Phase 4).
 - Knowledge dari Notion masuk otomatis lewat sinkronisasi batch, bukan hanya unggah manual. Ini bukti pertama sumber knowledge yang ditarik dari sistem lain.
 - Sistem bisnis baru yang menyediakan server MCP bisa ditambahkan lewat konfigurasi connector generik, tanpa mengubah kode backend. Dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (11.13). Hal yang sama untuk REST dibuktikan di E3.
 - Mengukur apa yang bisa dan tidak bisa dilakukan model lokal di hardware terbatas, sebagai bahan ringkasan hasil.
@@ -230,7 +230,7 @@ Acceptance Criteria:
 > - **Pertanyaan yang ditargetkan:** per hari (Senin–Jumat), rata-rata jam masuk, "paling sering terlambat", persen kehadiran per departemen, dan gabungan seperti "lulusan S1 yang paling sering terlambat".
 > - **Keputusan section 11** dijawab 2026-12-22 (semua 7 usulan diterima).
 
-> **Catatan PoC (2026-12-18): sumber knowledge dari Notion, disinkronkan secara batch.** Belum dikerjakan; direncanakan **setelah Phase 4**, karena memakai ulang pola indexing bertahap berbasis hash dari Phase 4. **Termasuk scope PoC tahap fondasi** (diputuskan 2026-12-21), jadi selesai sebelum ringkasan hasil PoC (section 12).
+> **Catatan PoC (2026-12-18): sumber knowledge dari Notion, disinkronkan secara batch.** Belum dikerjakan; direncanakan **setelah connector MCP** (Phase 4 dikeluarkan dari PoC pada 2026-12-24). Pola indexing bertahap berbasis hash yang sudah ditulis untuk Phase 4 (`IndexPlan`, `FileFingerprint`, disimpan di `git stash` "Phase 4 WIP (Phase 4 dikeluarkan dari PoC …)") bisa dipakai ulang. **Termasuk scope PoC tahap fondasi** (diputuskan 2026-12-21), jadi selesai sebelum ringkasan hasil PoC (section 12).
 >
 > - **Tujuan:** selain unggah manual, halaman Notion ditarik otomatis ke knowledge base, lalu melewati pipeline yang sama (simpan teks di PostgreSQL → potong → embedding bge-m3 → Qdrant).
 > - **Rancangan:**
@@ -252,6 +252,13 @@ Acceptance Criteria:
 > - **Bisa diperluas** dengan pola yang sama ke Confluence, Google Drive, atau SharePoint.
 
 ### Phase 4 – Source Code Intelligence
+
+> **Dikeluarkan dari PoC pada 2026-12-24 (keputusan pemilik project: "nggak ada keuntungan").**
+>
+> - **Alasan:** pertanyaan tentang kode diajukan developer, dan untuk itu sudah ada agen coding seperti OpenCode yang membaca repository langsung (membuka file, `grep`, menelusuri pemanggilan antar file), dan bisa memakai model lokal di Ollama sehingga kode tetap lokal. RAG atas potongan kode, yang direncanakan di sini, justru lebih lemah untuk pertanyaan lintas file seperti "jelaskan alur pembayaran" atau "test mana yang menguji fitur ini". Index kode terpusat dengan kontrol akses baru bermakna di produk, sebagai modul Developer Assistant (11.4), bukan di PoC tahap fondasi.
+> - **Uji OpenCode dengan model lokal** juga tidak dikerjakan.
+> - **Yang sempat dibuat** (domain `Codebase`, `IndexPlan`, `FileFingerprint`, `IndexedFile`, `SourcePath`, dengan 53 unit test hijau) tidak di-merge. Kodenya disimpan di `git stash` "Phase 4 WIP (Phase 4 dikeluarkan dari PoC …)"; `IndexPlan` bisa dipakai ulang untuk sinkronisasi Notion.
+> - **Yang dibawa ke produk:** tugas, aturan keamanan, dan acceptance criteria di bawah, sebagai masukan modul Developer Assistant.
 
 This is a major feature of the project.
 
@@ -638,7 +645,7 @@ PoC (Phase 1–4 dan sinkronisasi Notion) hanya untuk menguji dan belajar. Setel
 | 1 | PoC | **Query absensi** (perluasan Phase 3) | Rancangan sudah ada (draft); polanya sama dengan data karyawan yang baru selesai |
 | 2 | PoC | **Persiapan struktur untuk CI/CD** | Keputusan 2026-12-24, setelah pemilih sumber selesai. Struktur per komponen (11.14): `backend/`, `frontend/`, `simulators/` (dulu `mocks/`), masing-masing dengan `src/` dan `tests/` sendiri; quality test dipisah ke proyek sendiri; folder `deploy/`; file WIP Phase 4 dirapikan supaya semua test hijau. Kode fitur tidak berubah. **Selesai 2026-12-24** (hasil di 11.14) |
 | 3 | PoC | **Connector MCP generik** + aplikasi maintenance tiruan sebagai sistem vendor | Keputusan 2026-12-23 (11.13), cakupan dipersempit 2026-12-24: hanya MCP, REST generik di E3. Rancangan disetujui 2026-12-24: [docs/plans/2026-12-24-mcp-connector-design.md](docs/plans/2026-12-24-mcp-connector-design.md). Didahulukan sebelum Phase 4 dilanjutkan. **Selesai 2026-12-24** (PR #3 dan #4; hasil di 11.13, [ADR-0021](docs/adr/0021-vendor-systems-through-a-generic-mcp-connector.md), [step 25d](steps/step25d-mcp-connector/README.md)) |
-| 4 | PoC | **Phase 4** – Source Code Intelligence | Sedang berjalan (dijeda). Pekerjaan yang belum selesai (domain `Codebase`, test-nya masih merah) disimpan di `git stash` "Phase 4 WIP" dan dikembalikan saat Phase 4 dilanjutkan (11.14) |
+| 4 | PoC | ~~**Phase 4** – Source Code Intelligence~~ | **Dikeluarkan dari PoC 2026-12-24**: untuk pertanyaan kode sudah ada agen coding seperti OpenCode dengan model lokal; index kode terpusat menjadi bagian modul Developer Assistant di produk (lihat bagian Phase 4) |
 | 5 | PoC | **Sinkronisasi Notion** | Catatan PoC di akhir Phase 3; workspace pribadi dengan halaman dummy |
 | 6 | PoC | **CI/CD GitHub ke VPS** | Keputusan 2026-12-24: dipasang di akhir PoC. Detail VPS menyusul. PoC belum punya login, jadi VPS tidak dibuka bebas ke internet (VPN, atau proxy dengan TLS, basic auth, dan IP allowlist); hanya data dummy |
 | 7 | PoC | **Penutup PoC** – Ringkasan hasil + review kode PoC | Section 12 |
@@ -1107,18 +1114,18 @@ Private-AI/
 - `.editorconfig`: aturan test berlaku untuk `**/tests/**.cs`, dan pengecualian migration untuk `backend/src/**/Migrations/**.cs`.
 - `scripts/coverage-summary.mjs` membaca laporan dari `backend/tests` dan `simulators/*/tests`.
 - `deploy/README.md` menjelaskan isi folder yang akan ditambahkan saat CI/CD.
-- File WIP Phase 4 (9 file) disimpan di `git stash` dengan pesan "Phase 4 WIP". Karena semuanya file baru, kembalikan dengan `git checkout "stash@{N}^3" -- backend/src/PrivateAI.Domain backend/tests/PrivateAI.UnitTests/Domain`, lalu `git stash drop`. Nomor N terlihat di `git stash list`.
+- File WIP Phase 4 (9 file) disimpan di `git stash` dengan pesan "Phase 4 WIP". Karena semuanya file baru, kembalikan dengan `git checkout "stash@{N}^3" -- backend/src/PrivateAI.Domain backend/tests/PrivateAI.UnitTests/Domain`, lalu `git stash drop`. Nomor N terlihat di `git stash list`. (2026-12-24: Phase 4 dikeluarkan dari PoC; versi terakhirnya, dengan `Codebase` sudah hijau, ada di stash "Phase 4 WIP (Phase 4 dikeluarkan dari PoC …)".)
 - Hasil test: unit 878, HrSimulator 49, integration 113, dan quality 12 (18 explicit tidak dijalankan), semuanya lulus.
 
 ## 12. Ringkasan Hasil PoC (Penutup Tahap Fondasi)
 
-> Ditambahkan 2026-12-21. Ringkasan ditulis setelah query absensi, connector generik (11.13), Phase 4, dan sinkronisasi Notion selesai dan disetujui. Dokumen ini menutup PoC, lalu menjadi masukan E0 untuk produk Private Enterprise AI yang dibangun ulang dari awal. Kode PoC tidak dilanjutkan; yang dilanjutkan adalah isi dokumen ini.
+> Ditambahkan 2026-12-21. Ringkasan ditulis setelah query absensi, connector generik (11.13), dan sinkronisasi Notion selesai dan disetujui. Phase 4 dikeluarkan dari PoC pada 2026-12-24; ringkasan cukup mencatat keputusan dan alasannya. Dokumen ini menutup PoC, lalu menjadi masukan E0 untuk produk Private Enterprise AI yang dibangun ulang dari awal. Kode PoC tidak dilanjutkan; yang dilanjutkan adalah isi dokumen ini.
 
 ### 12.1 Bentuk dan bahan
 
 - File: `docs/poc-summary.md`, dalam Bahasa Indonesia. Isinya juga bisa menjadi bahan deck untuk manajemen.
 - Sebagian besar bahannya sudah ada, tinggal dirangkum:
-  - Laporan phase: `docs/phase-1-report.md` sampai `docs/phase-3-report.md`, ditambah laporan query absensi, connector generik, Phase 4, dan sinkronisasi Notion.
+  - Laporan phase: `docs/phase-1-report.md` sampai `docs/phase-3-report.md`, ditambah laporan query absensi, connector generik, dan sinkronisasi Notion.
   - Rancangan di `docs/plans/` (data karyawan, query absensi, gap analysis).
   - Keputusan arsitektur di `docs/adr/`.
   - Hasil ukur hardware di section 10.
