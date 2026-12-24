@@ -38,6 +38,9 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
     private static readonly RemoteTool DeleteTool = ScriptedToolServer.Tool(
         "hapus_stok", "Deletes an item.", """{ "barang": { "type": "string", "description": "The item." } }""", "barang");
 
+    private static readonly RemoteTool SummaryTool = ScriptedToolServer.Tool(
+        "ringkasan_stok", "Counts items per rack.", """{ "per": { "type": "string", "description": "One of: rack." } }""", "per");
+
     private static readonly RemoteToolResult StockResult = new("""{"rows":[{"barang":"kardus","stok":40}]}""",
         JsonSerializer.Deserialize<JsonElement>("""{"rows":[{"barang":"kardus","stok":40}]}"""), IsError: false);
 
@@ -67,7 +70,7 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
         Assert.True(connector.GetProperty("connected").GetBoolean());
 
         var tools = connector.GetProperty("tools").EnumerateArray().ToDictionary(tool => tool.GetProperty("name").GetString()!);
-        Assert.Equal(["barang_masuk", "cek_stok", "hapus_stok"], tools.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["barang_masuk", "cek_stok", "hapus_stok", "ringkasan_stok"], tools.Keys.Order(StringComparer.Ordinal));
         Assert.True(tools["cek_stok"].GetProperty("active").GetBoolean());
         Assert.Equal(ToolDefinitionHash.Compute(StockTool), tools["cek_stok"].GetProperty("sha256").GetString());
         Assert.Equal("barang", tools["cek_stok"].GetProperty("parameters")[0].GetProperty("name").GetString());
@@ -76,6 +79,7 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
         Assert.StartsWith("Not pinned yet", tools["barang_masuk"].GetProperty("reason").GetString(), StringComparison.Ordinal);
         Assert.Equal(ToolDefinitionHash.Compute(GoodsInTool), tools["barang_masuk"].GetProperty("sha256").GetString());
         Assert.StartsWith("Not in the connector file", tools["hapus_stok"].GetProperty("reason").GetString(), StringComparison.Ordinal);
+        Assert.Equal("The system does not offer this tool.", tools["ringkasan_stok"].GetProperty("reason").GetString());
     }
 
     [Fact]
@@ -110,6 +114,34 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
         var conversationId = events[0].Data.GetProperty("conversationId").GetGuid();
         var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
         Assert.Equal("gudang", conversation.GetProperty("messages")[1].GetProperty("answerSource").GetString());
+    }
+
+    [Fact]
+    public async Task A_chart_from_a_connector_reaches_the_reply_and_is_kept()
+    {
+        postgres.SkipIfUnavailable();
+        var rows = """{"rows":[{"group":"R1","count":40},{"group":"R2","count":12}]}""";
+        var server = new ScriptedToolServer([StockTool, SummaryTool], new RemoteToolResult(rows, JsonSerializer.Deserialize<JsonElement>(rows), IsError: false));
+        var model = ScriptedChatModel.Rounds(
+            [new ChatToolCallRequested(new ChatToolCall("ringkasan_stok", new Dictionary<string, string> { ["per"] = "rack", ["chart"] = "bar" })), new ChatCompleted(Stats)],
+            [new ChatTextDelta("Rak R1 paling banyak."), new ChatCompleted(Stats)]);
+        await using var api = CreateApi(server, model);
+        using var client = api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "grafik stok per rak", source = "gudang" }, Ct);
+
+        var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        var chart = Assert.Single(events, sse => sse.Name == "toolCall").Data.GetProperty("chart");
+        Assert.Equal("bar", chart.GetProperty("kind").GetString());
+        Assert.Equal("Stok per rak", chart.GetProperty("title").GetString());
+        Assert.Equal(["R1", "R2"], chart.GetProperty("categories").EnumerateArray().Select(category => category.GetString()));
+        Assert.Equal(new Dictionary<string, object?> { ["per"] = "rack" }, Assert.Single(server.Calls).Arguments);
+        Assert.Contains("A chart of this data is shown", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
+
+        var conversationId = events[0].Data.GetProperty("conversationId").GetGuid();
+        var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
+        var kept = conversation.GetProperty("messages")[1].GetProperty("toolCalls")[0].GetProperty("chart");
+        Assert.Equal([40, 12], kept.GetProperty("series")[0].GetProperty("values").EnumerateArray().Select(value => value.GetInt32()));
     }
 
     [Fact]
@@ -185,7 +217,11 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
               "source": { "label": "Gudang", "description": "Stock of goods in the warehouse." },
               "tools": {
                 "cek_stok": { "sha256": "{{ToolDefinitionHash.Compute(StockTool)}}" },
-                "barang_masuk": {}
+                "barang_masuk": {},
+                "ringkasan_stok": {
+                  "sha256": "{{ToolDefinitionHash.Compute(SummaryTool)}}",
+                  "chart": { "label": "group", "value": "count", "title": "Stok per rak" }
+                }
               }
             }
             """);

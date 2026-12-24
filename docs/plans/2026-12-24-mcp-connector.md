@@ -2754,3 +2754,8 @@ Kalau alias `extern` bermasalah dengan `WebApplicationFactory`, jalan keluarnya:
 **Task 22:**
 - `Build` mengembalikan `(Chart, Note)`, bukan `(Chart, Reason)`: catatan juga diisi saat pie diganti batang (lebih dari 6 irisan), supaya model bisa memberi tahu pengguna. Grafik dengan lebih dari 40 batang (`MaxCategories`, sama dengan bawaan absensi) tidak digambar.
 - Setelah pindah ke `main`, 5 unit test gagal: Git menulis file `.cs` dengan CRLF, jadi raw string prompt berisi `\r\n` dan hash instruksi pemilih berubah. Di branch lama test lulus hanya karena file yang saya ubah kebetulan LF. Perbaikannya `*.cs text eol=lf` di `.gitattributes`: prompt ke model sama di Windows, di server Linux, dan di test. Commit Task 22 sempat dibuat sebelum hasil test ini terbaca; kodenya sendiri tidak terkait.
+
+**Task 23:**
+- Kalau grafik tidak bisa digambar, catatan dari `ConnectorChart` ("No chart was drawn: … Tell the user so") ditambahkan ke hasil alat, supaya model memberi tahu pengguna. Argumen `chart` yang kosong berarti tidak ada grafik.
+- Alat yang punya parameter `chart` sendiri tetap aktif kalau file tidak memetakan grafik untuk alat itu. Yang ditolak hanya bentrokan dengan pemetaan grafik.
+- UI tidak diubah: grafik dari panggilan alat mana pun sudah digambar. Nama file unduhan grafik mengambil tanggal dari argumen absensi (`dari`/`sampai`), jadi grafik connector diunduh dengan nama tanpa tanggal.
