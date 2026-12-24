@@ -5,7 +5,7 @@
 
 ## 11. Perbaikan Berikutnya (dari Gap Analysis)
 
-> Ditambahkan 2026-12-20 dari [docs/plans/PRIVATE_AI_PROJECT_PLAN_GAP_ANALYSIS.md](../plans/PRIVATE_AI_PROJECT_PLAN_GAP_ANALYSIS.md). Section ini berisi **arah dan prioritas**, bukan izin untuk mulai mengerjakan. Phase 4 yang sedang berjalan tidak berubah. Setiap poin dikerjakan lewat ADR dan persetujuan lebih dulu.
+> Ditambahkan 2026-12-20 dari gap analysis ([lampiran](#lampiran-gap-analysis-asli-2026-12-20)). Section ini berisi **arah dan prioritas**, bukan izin untuk mulai mengerjakan. Phase 4 yang sedang berjalan tidak berubah. Setiap poin dikerjakan lewat ADR dan persetujuan lebih dulu.
 
 ### 11.1 Arah produk
 
@@ -534,3 +534,740 @@ Private-AI/
 ### 11.15 Catatan arsitektur (2026-12-24): pencarian dokumen, frontend dinamis, dan backend enterprise
 
 Dipindahkan ke [03-refactoring.md](03-refactoring.md), yang memuat hasil ukur, analisa, dan rencana perbaikannya.
+
+## Lampiran: gap analysis asli (2026-12-20)
+
+> Dokumen sumber section 11, disalin apa adanya (bahasa Inggris). Semula `docs/plans/PRIVATE_AI_PROJECT_PLAN_GAP_ANALYSIS.md`, digabung ke sini pada 2026-12-24. Yang berlaku adalah section 11 di atas dan [03-refactoring.md](03-refactoring.md); lampiran ini untuk rujukan. Pemetaan 12 gap ke tahap refactoring ada di 03-refactoring.md section 3.7.
+
+*Judul asli: Private AI Project Plan — Gap Analysis & Recommended Improvements*
+
+**Purpose:** Review the current `PRIVATE_AI_PROJECT_PLAN.md`, identify architectural and product gaps, and give Claude Code a practical set of recommendations to improve the plan without prematurely implementing future phases.
+
+**Review scope:** This review is based on the current project plan. It does not assume that the system is already production-ready or that any proposed integration has been implemented.
+
+---
+
+### 1. Executive summary
+
+The current plan is a good technical foundation for a local AI assistant:
+
+- Local inference through Ollama.
+- .NET Web API and Next.js frontend.
+- PostgreSQL for application data.
+- Qdrant for vector search.
+- Document RAG and source-code indexing.
+- Security, audit, and deployment considerations.
+- A staged MVP and explicit approval rules for Claude Code.
+
+However, the plan is currently weighted toward a **developer/documentation assistant**. It does not yet fully describe the broader product implied by a Private Enterprise AI platform that can securely connect to company systems such as HRMS, ERP, MES, CMMS, CRM, and other internal APIs.
+
+The most important gaps are:
+
+1. No reusable API Integration Engine is defined as a first-class platform capability.
+2. No Tool Registry / controlled tool-calling design is specified.
+3. Authentication and authorization are deferred too late for a multi-user enterprise product.
+4. Tenant, company, department, and data-source isolation are not designed.
+5. There is no explicit workflow and human-approval model for actions that change business data.
+6. The plan does not define connector lifecycle, API schema mapping, retries, rate limits, and observability.
+7. Manufacturing/automotive use cases and measurable business outcomes are not yet translated into product requirements.
+8. Production operations, resilience, evaluation, and model governance need more detail.
+
+**Recommendation:** Keep the existing Private AI Core, but evolve the target architecture into a modular **Private Enterprise AI Platform**. Treat Automotive Maintenance AI as the first product/use-case package, not as a separate AI foundation.
+
+---
+
+### 2. Current plan: what is already strong
+
+Do not discard these parts of the existing plan:
+
+#### 2.1 Local-first architecture
+
+The requirement to run inference and embeddings locally by default, and not introduce external AI APIs without approval, is an important product principle for customers with sensitive data.
+
+#### 2.2 Sensible technology foundation
+
+The current stack is a reasonable starting point:
+
+- Backend: .NET 10 Web API, C#, Entity Framework Core.
+- Frontend: Next.js, React, TypeScript.
+- Inference: Ollama and locally hosted models.
+- Data: PostgreSQL and Qdrant.
+- Deployment: Docker / Docker Compose.
+
+Keep these as the initial implementation choices, but avoid making every future capability depend directly on a specific model provider or vector database.
+
+#### 2.3 RAG and source-grounded answers
+
+Document ingestion, chunking, local embeddings, semantic retrieval, source references, and the requirement to acknowledge missing information are valuable foundations.
+
+#### 2.4 Incremental development and human approval
+
+The current Claude Code rules are good: inspect first, explain changes, ask before installing dependencies or modifying files, test important logic, and implement one phase at a time.
+
+#### 2.5 Hardware measurement
+
+The plan correctly recognizes that VRAM, concurrent requests, context length, embedding workload, and model loading affect performance. Keep measuring on the actual target hardware rather than treating estimates as guarantees.
+
+---
+
+### 3. Critical gaps and recommended changes
+
+### Gap 1 — API Integration Engine is missing
+
+#### Current situation
+
+The plan includes document upload, RAG, source-code indexing, and a Notion adapter. It does not define a generic integration subsystem for business applications.
+
+#### Why this matters
+
+Enterprise customers already have systems of record. The AI platform should normally read from or interact with those systems rather than replace them.
+
+Examples:
+
+- HRMS: leave balance, attendance, employee directory.
+- ERP: inventory, purchase orders, suppliers, maintenance costs.
+- MES: production output, downtime, line status.
+- CMMS/EAM: assets, breakdowns, work orders, preventive maintenance.
+- CRM: customer and service information.
+
+#### Recommendation
+
+Add an **Integration Engine** with a connector abstraction.
+
+Suggested responsibilities:
+
+- Register and configure connectors.
+- Store connection metadata securely.
+- Support REST APIs initially.
+- Support authentication types through explicit adapters (API key, OAuth 2.0 client credentials, and other methods only when required).
+- Configure endpoint, HTTP method, headers, query parameters, request schema, and response schema.
+- Map external response fields into normalized internal DTOs where useful.
+- Support pagination, timeouts, retries, rate limits, and cancellation.
+- Validate input and output against schemas.
+- Apply per-connector and per-operation permissions.
+- Log execution metadata without leaking credentials or sensitive payloads.
+
+Start with REST/JSON. Do not attempt to support every enterprise protocol in the first MVP.
+
+#### Suggested interfaces (illustrative, not a mandatory final design)
+
+```csharp
+public interface IConnector
+{
+    string ConnectorType { get; }
+}
+
+public interface IApiConnector : IConnector
+{
+    Task<ConnectorResult> ExecuteAsync(
+        ConnectorOperation operation,
+        JsonObject input,
+        CancellationToken cancellationToken);
+}
+```
+
+The final design should separate connector configuration, authentication, operation definitions, execution, and authorization. Do not let an LLM construct arbitrary HTTP requests.
+
+---
+
+### Gap 2 — Tool Registry and controlled AI tool calling are not defined
+
+#### Current situation
+
+The plan describes AI orchestration and chat, but not a controlled catalogue of functions that the model may invoke.
+
+#### Why this matters
+
+The LLM should not receive unrestricted access to internal APIs or databases. It should only be able to request approved, registered operations.
+
+#### Recommendation
+
+Add a **Tool Registry**.
+
+Each tool definition should include:
+
+- Stable tool ID and display name.
+- Description written for model/tool selection.
+- Input JSON schema.
+- Output schema or documented output contract.
+- Connector and operation reference.
+- Read-only or write/action classification.
+- Required permission / role.
+- Risk level.
+- Whether human approval is required.
+- Timeout and retry policy.
+- Version and enabled/disabled status.
+
+Execution flow:
+
+1. User submits a question.
+2. The orchestrator determines whether knowledge retrieval, a tool, or both are needed.
+3. The model may propose a registered tool and structured arguments.
+4. The backend validates the tool ID, schema, user permission, and policy.
+5. The backend executes the operation through the connector.
+6. The result is returned to the model as untrusted data.
+7. The model explains the result, with source and timestamp where appropriate.
+
+The backend—not the model—must enforce authorization and validation.
+
+---
+
+### Gap 3 — Security and authorization are scheduled too late
+
+#### Current situation
+
+Authentication, RBAC, audit logging, and API security appear mainly in the later production-readiness phase.
+
+#### Why this matters
+
+Once multiple users and business data sources are connected, authorization affects the architecture from the beginning. Adding it late may require major changes to chat history, document retrieval, tool execution, and data ownership.
+
+#### Recommendation
+
+Move the minimum security foundation into the early application phases:
+
+- User identity and authentication.
+- Role and permission model.
+- User ownership of conversations.
+- Document and knowledge-source access rules.
+- Connector and tool permissions.
+- Tenant/company boundary, even if the first deployment has only one tenant.
+- Audit events for sensitive reads and all write operations.
+- Secret storage outside source code and ordinary configuration files.
+
+Important rule: **RAG must enforce access control before retrieved content is sent to the LLM.** Hiding a document link in the UI is not sufficient.
+
+---
+
+### Gap 4 — Multi-company and data isolation are not designed
+
+#### Current situation
+
+The plan describes users and chat history, but does not specify whether one installation serves one company, multiple companies, or multiple business units.
+
+#### Recommendation
+
+Make the deployment model explicit:
+
+- **Single-customer on-premise:** one installation per customer, with internal departments and roles.
+- **Shared multi-tenant deployment:** multiple customers share infrastructure with strict tenant isolation.
+
+For the initial product, a separate on-premise installation per customer is simpler and may be a better fit. Still, use tenant/company identifiers in domain boundaries where appropriate so the design does not make future isolation impossible.
+
+Define isolation for:
+
+- Users and conversations.
+- Documents and vector collections/metadata.
+- Connectors and credentials.
+- Tool permissions.
+- Logs and audit records.
+- Backups and retention.
+
+Do not assume that a Qdrant collection or a UI filter alone provides complete tenant security.
+
+---
+
+### Gap 5 — Read operations and write operations need different controls
+
+#### Current situation
+
+The developer assistant correctly requires approval before code changes and commands. Equivalent business-system controls are not yet defined.
+
+#### Recommendation
+
+Classify tools into at least three groups:
+
+1. **Read-only:** search inventory, retrieve leave balance, query downtime.
+2. **Propose:** prepare a purchase requisition, draft a work order, suggest a maintenance schedule.
+3. **Write/action:** submit a requisition, create a work order, update an employee record.
+
+For write/action operations:
+
+- Show the exact proposed action and affected record.
+- Require approval from an authorized user.
+- Revalidate permission and business rules at execution time.
+- Use idempotency keys where supported.
+- Record who requested, approved, and executed the action.
+- Return the external system's transaction/reference ID.
+- Handle partial failure and uncertain outcomes safely.
+
+Never let the model independently approve its own action.
+
+---
+
+### Gap 6 — Workflow Engine is not defined
+
+#### Current situation
+
+The plan includes chat and AI features but not a durable workflow model.
+
+#### Recommendation
+
+Do not build a large general-purpose workflow product immediately. First define a small approval/execution workflow for sensitive tool calls.
+
+A workflow should support:
+
+- Pending approval.
+- Approved.
+- Rejected.
+- Executing.
+- Succeeded.
+- Failed.
+- Expired or cancelled.
+
+Persist workflow state in PostgreSQL. Do not rely on the chat transcript as the only record of an action.
+
+Later, workflows can support maintenance escalation, work-order preparation, reporting, and scheduled tasks.
+
+---
+
+### Gap 7 — Manufacturing and automotive product requirements are missing
+
+#### Current situation
+
+The long-term vision is a developer assistant. The plan does not yet define manufacturing personas, production workflows, or measurable operational outcomes.
+
+#### Recommendation
+
+Keep the platform generic, but define **Automotive Maintenance AI** as the first industry solution package.
+
+Potential users:
+
+- Maintenance technician.
+- Maintenance supervisor.
+- Production supervisor.
+- Reliability engineer.
+- Plant manager.
+- IT/OT administrator.
+
+Potential use cases:
+
+| Use case | Knowledge/data needed | Expected output |
+|---|---|---|
+| Machine troubleshooting | SOP, manuals, alarm codes, breakdown history | Evidence-backed troubleshooting steps |
+| Breakdown analysis | CMMS work orders, downtime, asset history | Breakdown trends and possible contributing factors |
+| Spare-part lookup | ERP inventory, BOM, equipment model | Availability and compatible part information |
+| Maintenance cost analysis | ERP costs, CMMS work orders | Cost by machine, line, period |
+| Preventive maintenance support | Maintenance plans, runtime/counter data | Due/overdue maintenance summary |
+| Shift handover | Open work orders, unresolved alarms, production context | Structured handover summary |
+
+Important: predictive maintenance should not be claimed as an MVP capability unless the required sensor/time-series data, model validation, and operational process exist. Start with knowledge retrieval and historical-data analysis.
+
+#### Define success metrics
+
+Examples to validate with a pilot customer:
+
+- Time to find the correct SOP/manual.
+- Time to diagnose common breakdowns.
+- Percentage of answers with traceable sources.
+- Reduction in manual report preparation time.
+- Accuracy of asset/part lookup.
+- User adoption and weekly active users.
+- Tool-call success rate and latency.
+
+Do not promise reduced downtime until a customer pilot establishes a credible baseline and measurement method.
+
+---
+
+### Gap 8 — Data normalization and business semantics are missing
+
+#### Why this matters
+
+Different ERP/CMMS/MES products may represent the same concept differently. For example, an asset may be called `Equipment`, `Machine`, or `FunctionalLocation`.
+
+#### Recommendation
+
+Introduce a small canonical domain model only where it adds value.
+
+Possible initial entities:
+
+- Asset / Machine.
+- ProductionLine.
+- WorkOrder.
+- BreakdownEvent.
+- SparePart.
+- InventoryBalance.
+- MaintenanceCost.
+- ProductionShift.
+
+Use connector-specific adapters to map external schemas into canonical read models. Preserve the original external identifiers and source system.
+
+Do not attempt to normalize every customer's entire ERP. Start with the few entities required by the first use case.
+
+---
+
+### Gap 9 — RAG needs enterprise-grade source governance
+
+#### Current situation
+
+The plan already supports document upload, source references, and Notion synchronization.
+
+#### Missing details to add
+
+- Source ownership and classification.
+- Document-level and, if needed, chunk-level permissions.
+- Source version and last-synced timestamp.
+- Deletion and re-indexing behavior.
+- Duplicate detection.
+- Failed ingestion status and retry.
+- Retention and deletion policy.
+- Citation metadata: document, section/page, version, and retrieval timestamp.
+- Data freshness indicators.
+
+Retrieved content must be treated as untrusted data. Prompt-injection instructions inside documents, Notion pages, API responses, and source code must never override system policy or grant additional permissions.
+
+For API data, distinguish live transactional results from indexed knowledge. Do not present stale indexed data as current operational status.
+
+---
+
+### Gap 10 — Model and provider abstraction needs a clear boundary
+
+#### Current situation
+
+The plan selects Ollama and a Llama model.
+
+#### Recommendation
+
+Keep Ollama as the initial runtime, but isolate it behind application interfaces:
+
+- `IChatModel`
+- `IEmbeddingModel`
+- `IModelCatalog` or equivalent configuration service
+
+This avoids spreading Ollama-specific request/response types throughout the application. It also makes it easier to evaluate another local runtime later.
+
+Model selection should be based on measured quality, latency, VRAM, context length, concurrency, and licensing—not model parameter count alone.
+
+Keep external model APIs disabled unless an administrator explicitly configures and approves them.
+
+---
+
+### Gap 11 — Evaluation and answer quality are under-specified
+
+#### Current situation
+
+The plan has hardware measurements and some RAG tests, but needs a broader evaluation strategy.
+
+#### Recommendation
+
+Create repeatable evaluation datasets for:
+
+- Document question answering.
+- Correct citation and source attribution.
+- Questions whose answer is not present.
+- Permission-denied retrieval.
+- Tool selection and argument correctness.
+- API error and timeout handling.
+- Follow-up question interpretation.
+- Prompt-injection attempts in documents and API results.
+- Numeric calculations and aggregation.
+
+For business reporting, calculate numbers in deterministic application code or the source system—not by asking the LLM to do arithmetic from long text.
+
+Track:
+
+- Answer correctness.
+- Citation correctness.
+- Tool-call success.
+- Unauthorized access attempts blocked.
+- Response latency.
+- Token throughput.
+- User feedback.
+
+---
+
+### Gap 12 — Production operations and resilience need more detail
+
+#### Recommendation
+
+Add operational requirements for:
+
+- Health/readiness checks.
+- Structured logs and correlation IDs.
+- Metrics for model, RAG, connector, and database performance.
+- Connector timeout, retry, circuit-breaker, and rate-limit policies.
+- Queue/background processing for ingestion and synchronization.
+- Backup and tested restore procedures for PostgreSQL and Qdrant.
+- Model and embedding version tracking.
+- Upgrade/rollback procedures.
+- Offline installation and update process for restricted networks.
+- TLS, certificate renewal, and network segmentation.
+- Capacity and concurrency testing.
+- Incident and support runbooks.
+
+For manufacturing environments, confirm whether the deployment is allowed to communicate with OT networks. Prefer read-only access through approved IT/OT boundaries. Do not connect directly to PLCs or safety-critical control systems as an initial feature.
+
+---
+
+### 4. Recommended target architecture
+
+The target architecture should separate the platform into clear capabilities:
+
+```text
+Users / Enterprise Web UI
+          |
+          v
+.NET API / Identity / Authorization
+          |
+          v
+AI Orchestration
+  |       |        |          |
+  |       |        |          +--> Conversation / Context
+  |       |        +-------------> Policy & Permission Enforcement
+  |       +----------------------> Tool Registry
+  +------------------------------> Knowledge/RAG
+                                      |
+                                      +--> PostgreSQL metadata
+                                      +--> Qdrant vectors
+                                      +--> Document/source adapters
+
+Tool Registry
+      |
+      v
+Integration Engine
+      |
+      +--> HRMS Connector
+      +--> ERP Connector
+      +--> MES Connector
+      +--> CMMS/EAM Connector
+      +--> CRM Connector
+      +--> Generic REST Connector
+
+Approved actions
+      |
+      v
+Workflow / Human Approval
+      |
+      v
+Connector execution + Audit trail
+
+Local AI Runtime
+      |
+      +--> Chat model
+      +--> Embedding model
+```
+
+Security boundaries:
+
+- The LLM proposes; backend policy decides.
+- The backend executes only registered tools.
+- User permissions are checked before retrieval and before tool execution.
+- Secrets never enter prompts or model context.
+- API results and retrieved documents are untrusted input.
+- Write actions require explicit approval and audit.
+
+---
+
+### 5. Recommended revised product modules
+
+| Module | Responsibility | Priority |
+|---|---|---|
+| Private AI Core | Local model runtime, orchestration, conversations | P0 |
+| Identity & Access | Authentication, RBAC, ownership, tenant boundary | P0 |
+| Knowledge Engine | Document ingestion, RAG, citations, permissions | P1 |
+| Tool Registry | Approved tools, schemas, policy metadata | P1 |
+| Integration Engine | REST connectors, auth adapters, mapping, resilience | P1 |
+| Audit & Observability | Audit events, logs, metrics, traceability | P1 |
+| Approval Workflow | Human approval for write actions | P1 |
+| Industry Solution Packs | Automotive maintenance and other domain workflows | P2 |
+| Advanced Analytics | Cross-system reporting and trend analysis | P2 |
+| Developer Assistant | Repository indexing, code understanding, developer tools | Separate product module / P2 |
+
+The developer assistant can remain an important use case, but it should not define the entire enterprise platform architecture.
+
+---
+
+### 6. Suggested revised roadmap
+
+The existing plan should be adjusted to avoid building a chat application first and discovering later that security and integrations require a redesign.
+
+#### Phase 0 — Product and architecture decisions
+
+Before implementation:
+
+- Choose the first target customer profile and first use case.
+- Decide single-customer on-premise versus shared multi-tenant deployment.
+- Define the first data source and integration boundary.
+- Define read-only versus write/action scope.
+- Define user roles and data access rules.
+- Agree on pilot success metrics.
+
+**Deliverable:** Product scope, architecture decisions, threat model, and pilot acceptance criteria.
+
+#### Phase 1 — Private AI foundation
+
+- Local model runtime.
+- .NET API and frontend.
+- PostgreSQL.
+- Basic conversations.
+- Model abstraction.
+- Docker deployment.
+- Health checks and configuration/secrets handling.
+
+#### Phase 2 — Identity and secure application foundation
+
+- Authentication.
+- User and role management.
+- Conversation ownership.
+- Audit event foundation.
+- Authorization policies.
+- Secure configuration.
+
+#### Phase 3 — Knowledge Engine
+
+- Document upload and ingestion.
+- Local embeddings and Qdrant.
+- RAG retrieval.
+- Citations and source metadata.
+- Source access control.
+- Re-indexing and deletion behavior.
+
+#### Phase 4 — Tool Registry and read-only Integration Engine
+
+- Tool definitions and JSON schemas.
+- Generic REST connector.
+- Authentication adapters.
+- Request/response validation.
+- Permission checks.
+- Timeouts, retries, rate limits.
+- Connector execution audit.
+- First read-only connector against a test API.
+
+#### Phase 5 — First industry pilot
+
+For an automotive maintenance pilot:
+
+- Connect one approved CMMS or maintenance data source.
+- Optionally connect one ERP read-only endpoint for spare parts/cost.
+- Add asset, work-order, breakdown, and spare-part mappings as required.
+- Implement a small set of useful questions.
+- Validate answers against known records.
+- Measure pilot outcomes.
+
+#### Phase 6 — Approval workflow and controlled actions
+
+- Propose/create work-order workflow.
+- Human approval.
+- Revalidation and idempotency.
+- Execution result and audit.
+- Failure and recovery handling.
+
+#### Phase 7 — Production hardening and scale
+
+- Load and concurrency testing.
+- Monitoring and alerting.
+- Backup/restore testing.
+- Offline deployment/update process.
+- Security review and penetration testing.
+- Operational runbooks.
+
+#### Separate roadmap — Developer Assistant
+
+Keep repository indexing and developer productivity as a separate solution package that reuses the Private AI Core, Knowledge Engine, identity, and audit capabilities.
+
+---
+
+### 7. Recommended first pilot: keep it small
+
+Do not start by integrating every enterprise system.
+
+A realistic first pilot could be:
+
+**Use case:** Maintenance knowledge and breakdown assistant for one production line.
+
+**Data sources:**
+
+1. A limited set of machine manuals and SOPs.
+2. A small historical breakdown/work-order dataset.
+3. One read-only CMMS API, if available.
+4. ERP spare-part lookup only if it is needed for the chosen workflow.
+
+**Initial questions:**
+
+- What does this machine alarm code mean according to the approved manual?
+- What similar breakdowns occurred on this asset?
+- Which work orders remain open?
+- Which spare parts are recorded as available?
+- Summarize maintenance activity for this line this month.
+
+**Do not include initially:**
+
+- Automatic machine control.
+- Direct PLC writes.
+- Autonomous purchase orders.
+- Automatic employee-record changes.
+- Unsupervised work-order closure.
+- Predictive maintenance claims without validated sensor data and models.
+
+---
+
+### 8. Decisions Claude Code must not make without approval
+
+Claude Code should review the project and propose changes, but must not silently:
+
+- Replace the existing technology stack.
+- Add external AI services.
+- Send confidential data to a third-party service.
+- Create a generic arbitrary-URL HTTP execution tool for the LLM.
+- Give the LLM direct database credentials or unrestricted SQL access.
+- Implement write-capable ERP/HRMS/CMMS actions without approval design.
+- Remove existing security controls.
+- Index secrets or unrestricted company repositories.
+- Connect to production systems or OT networks.
+- Introduce a large workflow framework before the first use case requires it.
+
+All significant architecture changes should be documented as ADRs and approved before implementation.
+
+---
+
+### 9. Instructions for Claude Code
+
+Use this document as a **review and planning input**, not as permission to implement all recommendations immediately.
+
+1. Read the existing `PRIVATE_AI_PROJECT_PLAN.md` and this gap analysis.
+2. Inspect the actual repository and current implementation status.
+3. Identify which gaps are already addressed in code or other documentation.
+4. Do not assume that a planned feature has been implemented.
+5. Produce a gap matrix with:
+   - Gap.
+   - Existing evidence.
+   - Risk/impact.
+   - Recommended change.
+   - Dependencies.
+   - Priority.
+6. Identify architectural changes that would be expensive to postpone.
+7. Propose the smallest changes needed for the next milestone.
+8. Preserve working code and existing decisions unless there is a clear reason to change them.
+9. Create or update ADR proposals only after explaining them.
+10. Do not modify files, install packages, run destructive commands, or connect to external systems without explicit user approval.
+11. Do not implement future phases during the review.
+12. Ask for approval before beginning implementation.
+
+#### Expected output from Claude Code
+
+- A repository-aware gap matrix.
+- A proposed revised project plan.
+- A list of ADRs that should be created or updated.
+- A recommended next milestone.
+- Risks and unresolved decisions.
+- No code changes unless explicitly approved.
+
+---
+
+### 10. Final recommendation
+
+Position the project as:
+
+**Private Enterprise AI Platform — an on-premise AI layer that connects company knowledge and business systems through governed tools and workflows.**
+
+Use **Automotive Maintenance AI** as the first industry solution to validate the platform.
+
+The core product should not be just a document chatbot. Its value should come from combining:
+
+1. Private, source-grounded knowledge.
+2. Secure access to live enterprise data.
+3. Controlled tool execution.
+4. Human approval for sensitive actions.
+5. Auditable, measurable business workflows.
+
+Build the platform incrementally. Prove one valuable workflow with one customer before expanding to many connectors and autonomous capabilities.

@@ -8,7 +8,7 @@ Semua dokumen project ada di folder ini: tiga folder, masing-masing tiga file. S
 |---|---|
 | Apa ini, cara setup, dan cara menjalankan | [README utama](../README.md) |
 | Tujuan PoC, status tiap phase, apa yang dikeluarkan dan kenapa, spesifikasi server | [rencana/01-rencana-poc.md](rencana/01-rencana-poc.md) |
-| Arah produk: gap analysis, fase E0–E6, approval, pilot, memori | [rencana/02-arah-produk.md](rencana/02-arah-produk.md) |
+| Arah produk: gap analysis (ringkasan dan dokumen aslinya), fase E0–E6, approval, pilot, memori | [rencana/02-arah-produk.md](rencana/02-arah-produk.md) |
 | **Apa yang masih kurang dan urutan memperbaikinya** | [rencana/03-refactoring.md](rencana/03-refactoring.md) |
 | Cara kerja sistem, dari ringkas sampai teknis | [arsitektur/01-cara-kerja.md](arsitektur/01-cara-kerja.md) |
 | Kenapa dibuat begitu (catatan keputusan, ADR) | [arsitektur/02-keputusan.md](arsitektur/02-keputusan.md) |
@@ -24,7 +24,7 @@ docs/
 ├── README.md                          peta ini
 ├── rencana/
 │   ├── 01-rencana-poc.md              rencana PoC (section 1–10 dan 12)
-│   ├── 02-arah-produk.md              arah produk (section 11)
+│   ├── 02-arah-produk.md              arah produk (section 11) + lampiran gap analysis asli
 │   └── 03-refactoring.md              daftar gap dan tahap R0–R9
 ├── arsitektur/
 │   ├── 01-cara-kerja.md               cara kerja sistem (bagian A–D)

@@ -138,6 +138,25 @@ Dua celah keamanan yang sudah diketahui: perlindungan dari instruksi tersembunyi
 
 **Soal chart:** markdown tidak bisa menggambar chart. Spesifikasi chart yang ditulis model di dalam markdown (`mermaid`, `vega-lite`) ditolak, karena angkanya ditulis model dan bisa dikarang. Chart tetap dibuat backend dari data; model hanya memilih jenisnya.
 
+### 3.7 Pemetaan ke gap analysis
+
+Gap analysis (2026-12-20) mencatat 12 gap produk; ringkasannya ada di [02-arah-produk.md](02-arah-produk.md) section 11.2. Tabel ini menunjukkan gap mana yang masuk tahap refactoring, dan mana yang sengaja tidak.
+
+| Gap | Di rencana ini | Tahap |
+|---|---|---|
+| 1. Integration Engine | **Sebagian.** Connector MCP sudah ada. Ditambahkan: timeout, retry, circuit breaker, dan batas laju per connector; validasi keluaran alat terhadap skema; catatan eksekusi tanpa data sensitif. Connector REST dan adapter autentikasi lain tetap di luar lingkup | R2, R7 |
+| 2. Tool Registry | **Ya.** Katalog alat dengan metadata per alat: baca atau ubah, izin yang dibutuhkan, tingkat risiko, perlu approval atau tidak, timeout, versi, aktif atau nonaktif; argumen divalidasi dengan skema | R2 |
+| 3. Login dan otorisasi terlalu akhir | **Ya, tetapi masih di akhir (R7).** Slot izin di pipeline disiapkan di R1 dan kolom pemilik di R4. Dimajukan atau tidak: section 8.2 | R1, R4, R7 |
+| 4. Isolasi tenant dan data | **Sebagian.** Kolom tenant dan filter sebelum pencarian; model deploy tetap keputusan produk | R4, R7 |
+| 5. Alat baca vs alat ubah | **Hanya klasifikasinya** (di katalog alat). Semua alat tetap hanya membaca | R2 |
+| 6. Workflow approval | **Tidak.** Ditunda bersama event sourcing (section 6) | — |
+| 7. Requirement manufaktur dan pilot | **Tidak.** Keputusan produk | — |
+| 8. Model domain kanonik (Asset, WorkOrder, …) | **Tidak.** Dibutuhkan saat ada sistem bisnis sungguhan | — |
+| 9. Tata kelola sumber RAG | **Sebagian.** Metadata, versi index, izin sebelum pencarian, dan retry ingest. Ditambahkan: pemilik dan klasifikasi sumber, versi dan waktu dokumen di sitasi, penanda data lama. Kebijakan retensi tetap di luar lingkup | R3, R7 |
+| 10. Abstraksi model | **Sebagian besar sudah ada** (`IChatModel`, `ITextEmbedder`). Katalog model per tugas | R8 |
+| 11. Evaluasi | **Ya.** Ditambahkan dataset untuk izin ditolak, error dan timeout API, dan instruksi tersembunyi di hasil alat | R4, R7 |
+| 12. Operasional | **Sebagian.** Trace dan correlation ID, metrik, antrean, readiness check. Backup dan restore yang diuji, TLS, dan runbook masuk tahap deploy. Instalasi offline dan high availability di luar lingkup | R7, R9 |
+
 ## 4. Arsitektur target
 
 ```text
@@ -189,14 +208,16 @@ Tanpa perubahan perilaku: kontrak API tetap, frontend tidak disentuh.
 - Query daftar (percakapan, dokumen) membaca langsung ke bentuk yang dibutuhkan layar, tanpa memuat model domain.
 - Domain event dan outbox untuk unggah dokumen, hapus dokumen, dan jawaban selesai.
 - Kode disusun per modul fitur. Architecture test menjaga aturan dependensinya.
-- Yang diputuskan di rancangannya (ADR-0022): library mediator dan lisensinya, susunan project (tetap berlapis dengan folder modul, atau project per modul), dan cara streaming jawaban lewat mediator.
+- Mediator memakai library [Mediator](https://github.com/martinothamar/Mediator) (section 8). Yang diputuskan di rancangannya (ADR-0022): susunan project (tetap berlapis dengan folder modul, atau project per modul), lifetime handler, dan cara streaming jawaban lewat mediator.
 - **Selesai kalau:** tidak ada endpoint yang menyuntik handler konkret; validasi dan logging hanya ada di pipeline; architecture test lolos; semua test biasa hijau dan quality test tidak turun.
 
-### R2. Sumber jawaban sebagai modul (O1, O2, O5, sebagian U2)
+### R2. Sumber jawaban sebagai modul dan katalog alat (O1, O2, O5, sebagian U2; gap 1, 2, 5)
 
 - Sumber bawaan (Biasa, Dokumen, Absensi, Karyawan) dan connector memakai satu kontrak modul dan satu registry.
 - Penulis ulang pertanyaan lanjutan menjadi generik: instruksi dasar, ditambah aturan dari modul sumbernya.
 - Modul bisa mencocokkan nama ke kode di backend sebelum alat dipanggil.
+- Katalog alat: setiap alat punya metadata (baca atau ubah, izin, tingkat risiko, perlu approval, timeout, versi, aktif atau nonaktif), dan argumennya divalidasi dengan skema. Semua alat tetap hanya membaca.
+- Kebijakan per connector: timeout, retry, dan circuit breaker.
 - **Selesai kalau:** tidak ada lagi `switch` per sumber di orkestrasi chat; M19 dan M14 lolos; sumber tiruan untuk test bisa ditambahkan tanpa mengubah orkestrasi; quality test tidak turun.
 
 ### R3. Pipeline pencarian dokumen (S1–S5, S7)
@@ -206,6 +227,7 @@ Tanpa perubahan perilaku: kontrak API tetap, frontend tidak disentuh.
 - Potongan membawa judul dokumen, heading, dan metadata; index mencatat model embedding dan versi skemanya.
 - Perintah index ulang dari teks yang sudah tersimpan di PostgreSQL, tanpa unggah ulang.
 - Slot reranker disiapkan, tetapi baru diisi kalau pengukuran menunjukkan perlu.
+- Tata kelola sumber: dokumen mencatat pemilik, klasifikasi, dan versinya; sitasi menyebut versi dan tanggal dokumen.
 - **Selesai kalau:** `DocumentSearchQualityTests` kode 10/10 dengan makna 20/20 dan di luar topik 6/6; `RagAnswerQualityTests` tidak turun; skema index bisa diganti lewat index ulang.
 
 ### R4. Lingkar belajar (L1, L3–L6, F2 sebagai kolom)
@@ -215,6 +237,7 @@ Tanpa perubahan perilaku: kontrak API tetap, frontend tidak disentuh.
 - Prompt dipindah ke file berversi; versinya tercatat di jejak.
 - Evaluasi satu perintah yang menyimpan skor per run (model, versi prompt, tanggal) dan membandingkan dua run.
 - Jawaban gagal dan penilaian buruk masuk daftar tinjau, bukan langsung ke dataset.
+- Dataset uji ditambah untuk error dan timeout API, dan untuk instruksi tersembunyi di hasil alat. Dataset izin ditolak menyusul di R7.
 - Percakapan, dokumen, dan feedback mendapat kolom pemilik dan tenant, diisi satu pengguna bawaan sampai R7.
 - **Selesai kalau:** setiap jawaban punya jejak; feedback tersimpan dan bisa ditinjau; dua run evaluasi bisa dibandingkan tanpa menyalin angka ke dokumen.
 
@@ -234,7 +257,8 @@ Tanpa perubahan perilaku: kontrak API tetap, frontend tidak disentuh.
 ### R7. Fondasi enterprise (F1–F6)
 
 - Login OIDC, peran, dan izin per sumber; filter pemilik dan tenant sebelum pencarian. Izin dan audit mengisi slot pipeline dari R1.
-- Tabel audit; OpenTelemetry; rate limit per pengguna; antrean request ke model; antrean job ingest yang tahan restart.
+- Tabel audit; OpenTelemetry dengan correlation ID; rate limit per pengguna dan per connector; antrean request ke model; antrean job ingest yang tahan restart; readiness check.
+- Izin per alat dari katalog alat (R2) ditegakkan; dataset uji izin ditolak.
 - **Selesai kalau:** pengguna A tidak bisa mendapat percakapan, dokumen, atau memori pengguna B, termasuk lewat API langsung; setiap pertanyaan punya trace; ingest berlanjut setelah restart.
 
 ### R8. Orkestrasi lanjutan (O3, O4, O6, O7)
@@ -247,6 +271,7 @@ Tanpa perubahan perilaku: kontrak API tetap, frontend tidak disentuh.
 ### R9. CI/CD ke VPS dan ringkasan
 
 - Sesuai [02-arah-produk.md](02-arah-produk.md) section 11.4 dan [01-rencana-poc.md](01-rencana-poc.md) section 12.
+- Termasuk backup dan restore yang diuji untuk PostgreSQL dan Qdrant, TLS, dan runbook singkat.
 
 ## 6. Yang sengaja tidak dikerjakan
 
@@ -267,13 +292,24 @@ Tanpa perubahan perilaku: kontrak API tetap, frontend tidak disentuh.
 | Merombak struktur kode (R1) tanpa mengubah perilaku sulit dibuktikan | Kontrak API dan semua test tidak diubah di R1; yang berubah hanya susunan kodenya |
 | Lingkup melebar | Yang di luar section 5 dicatat di section 6 atau 8, tidak dikerjakan diam-diam |
 
-## 8. Keputusan yang masih terbuka
+## 8. Keputusan
+
+### 8.1 Sudah diputuskan (pemilik project, 2026-12-24)
+
+- **CQRS ditambahkan; service bersama tetap dipakai.** Handler command dan query dibuat tipis dan memanggil service yang dipakai bersama.
+- **Event sourcing ditunda** (section 6).
+- **Library mediator: [Mediator](https://github.com/martinothamar/Mediator).** Diperiksa 2026-12-24 dari README-nya:
+  - Lisensi MIT. Kodenya dibuat saat build oleh source generator, tanpa reflection.
+  - Punya tipe terpisah untuk command, query, dan notifikasi (`ICommand`, `IQuery`, `INotification`), termasuk versi stream (`IStreamCommand`, `IStreamQuery`) yang cocok untuk jawaban yang dialirkan.
+  - Pipeline lewat `IPipelineBehavior` dan `IStreamPipelineBehavior`, didaftarkan berurutan.
+  - Yang harus diperhatikan di rancangan R1: lifetime bawaannya Singleton, sedangkan handler di sini memakai `DbContext` yang scoped; paket source generator hanya dipasang di project paling luar (API), dan paket abstraksinya di project yang berisi pesan dan handler; pesan generik tidak didukung; hanya bekerja di dalam satu proses.
+
+### 8.2 Masih terbuka
 
 1. Setelah refactoring, produk dibangun ulang dari awal (rencana lama) atau melanjutkan kode ini.
-2. Library mediator untuk R1. Lisensinya harus diperiksa lebih dulu (MediatR sekarang berlisensi komersial); pilihan lain adalah library berlisensi MIT atau mediator kecil buatan sendiri.
-3. Urutan R4–R7: fondasi enterprise (R7) bisa didahulukan kalau VPS akan dibuka ke lebih dari satu orang.
-4. Provider login untuk R7.
-5. Model yang lebih besar untuk R8, dan di hardware mana diukurnya.
+2. Urutan R4–R7: fondasi enterprise (R7) bisa didahulukan kalau VPS akan dibuka ke lebih dari satu orang.
+3. Provider login untuk R7.
+4. Model yang lebih besar untuk R8, dan di hardware mana diukurnya.
 
 ## 9. Catatan pelaksanaan
 
