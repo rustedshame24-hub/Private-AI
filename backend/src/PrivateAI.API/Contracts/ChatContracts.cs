@@ -29,7 +29,7 @@ internal sealed record ConversationStartedEvent(Guid ConversationId, string Titl
 /// <summary>Where the answer comes from ("source"), right after "conversation".</summary>
 /// <param name="Source">chat, documents, attendance, employees, or the id of a system registered by a connector file.</param>
 /// <param name="ChosenBy">picker (the model chose), request (the request named it) or fallback (the model's choice was unusable).</param>
-/// <param name="Label">The name to show for a connector, such as "Maintenance"; null for the built-in sources, which the UI names itself.</param>
+/// <param name="Label">The name to show for a connector, such as "Gudang"; null for the built-in sources, which the UI names itself.</param>
 internal sealed record AnswerSourceEvent(string Source, string ChosenBy, string? Label);
 
 /// <summary>

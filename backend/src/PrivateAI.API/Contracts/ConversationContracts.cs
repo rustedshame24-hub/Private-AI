@@ -37,7 +37,7 @@ internal sealed record ConversationResponse(
 /// connector file; null for user messages and replies saved before it was kept.
 /// </param>
 /// <param name="AnswerSourceLabel">
-/// The name to show for a connector, such as "Maintenance" (its id when the connector is no longer registered); null
+/// The name to show for a connector, such as "Gudang" (its id when the connector is no longer registered); null
 /// for the built-in sources, which the UI names itself.
 /// </param>
 internal sealed record MessageResponse(

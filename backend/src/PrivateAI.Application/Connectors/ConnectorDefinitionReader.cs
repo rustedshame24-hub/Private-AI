@@ -108,7 +108,7 @@ public static partial class ConnectorDefinitionReader
 
         if (string.IsNullOrWhiteSpace(file.Source?.Label))
         {
-            problems.Add("'source.label' is required: the name shown with an answer, such as \"Maintenance\".");
+            problems.Add("'source.label' is required: the name shown with an answer, such as \"Gudang\".");
         }
 
         if (string.IsNullOrWhiteSpace(file.Source?.Description))

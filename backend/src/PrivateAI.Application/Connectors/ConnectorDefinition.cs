@@ -1,7 +1,7 @@
 namespace PrivateAI.Application.Connectors;
 
 /// <summary>One system as its connector file describes it. The token is not part of it: it lives in secrets.</summary>
-/// <param name="Id">Short lowercase name, unique among connectors, such as "maintenance".</param>
+/// <param name="Id">Short lowercase name, unique among connectors, such as "gudang".</param>
 /// <param name="Type">The protocol; only "mcp" for now.</param>
 /// <param name="Url">The system's address; the configuration may override the file's (<c>Connectors:{id}:Url</c>).</param>
 /// <param name="Timeout">How long one call may take before the system counts as not answering.</param>

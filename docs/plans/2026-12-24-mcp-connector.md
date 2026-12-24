@@ -2744,3 +2744,9 @@ Kalau alias `extern` bermasalah dengan `WebApplicationFactory`, jalan keluarnya:
 - Health check diuji lewat `HealthCheckService` dengan filter nama `connectors`, bukan `GET /health`: status keseluruhan di test ikut ditentukan Ollama dan Qdrant (yang sengaja tidak ada), jadi tidak pasti.
 - Test API memakai jalur yang sama dengan administrator: file `gudang.json` di folder sementara (`Connectors:Folder`) dan token di konfigurasi. Hanya `IRemoteToolServerFactory` yang diganti `ScriptedToolServer`.
 - `ConnectorStartup` dan `ConnectorsHealthCheck` juga punya unit test (`ConnectorStartupTests`), karena test integrasi dilewati kalau Docker tidak jalan.
+
+**Task 21:**
+- Selain `MaintenanceSimulator`, `DependencyRuleTests` juga melarang `ModelContextProtocol.Core` di Domain, Application, AI, RAG dan API: library MCP hanya boleh dipakai Infrastructure.
+- Empat komentar dokumentasi di backend memakai "Maintenance" sebagai contoh; diganti "Gudang", karena `NoVendorCodeTests` mencari id connector di semua file `.cs`.
+- Test tambahan `ShippedConnectorFilesTests`: setiap file di folder `Connectors` API bisa dibaca, dan namanya sama dengan id-nya (aturan nama vendor bergantung pada itu).
+- Hash ketujuh alat diambil dari log start API (baris `tool … is not offered … sha256 …`), sama dengan yang ditampilkan `GET /api/connectors`. Setelah restart: `connected, 7 of 7 tools offered`.
