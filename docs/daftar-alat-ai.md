@@ -66,6 +66,18 @@ Hitungan hari absensi per kelompok, lengkap dengan persen dan nama, atau hitunga
 
 Daftar hal yang bisa ditanyakan soal absensi dan grafik yang tersedia. Dipakai saat pengguna bertanya "bisa apa saja?" atau "ada grafik apa?". Tidak punya argumen.
 
+### Contoh pertanyaan absensi
+
+`data_absensi` mengembalikan **baris** untuk dibaca. `jumlah_absensi` mengembalikan **angka hasil hitungan kode** (dan grafik), jadi model tidak menjumlah sendiri.
+
+| Pertanyaan | Panggilan |
+|---|---|
+| "Siapa saja yang sakit minggu pertama Desember 2026?" | `data_absensi(dari="2026-12-01", sampai="2026-12-07", status="sakit")` |
+| "Minta data absensi NIK K-003 tanggal 15 Desember 2026" | `data_absensi(karyawan="K-003", dari="2026-12-15", sampai="2026-12-15")` |
+| "Selama Desember 2026, Budi terlambat berapa kali?" | `jumlah_absensi(karyawan="Budi", dari="2026-12-01", sampai="2026-12-31", hitung="jumlah terlambat")` |
+| "Pie absensi per status bulan Desember 2026" | `jumlah_absensi(dari="2026-12-01", sampai="2026-12-31", per="status", jenis="pie")` |
+| "Ada pilihan chart apa aja?" | `bantuan_absensi()` |
+
 ---
 
 ## Karyawan
@@ -110,6 +122,17 @@ Hitungan karyawan per kelompok dengan persen dan nama, atau rata-rata dan yang t
 
 Daftar hal yang bisa ditanyakan soal karyawan. Tidak punya argumen.
 
+### Contoh pertanyaan karyawan
+
+| Pertanyaan | Panggilan |
+|---|---|
+| "Karyawan yang usianya 40 tahun ke atas" | `data_karyawan(umur=">=40")` |
+| "Siapa lulusan ITB?" | `data_karyawan(lulusan="ITB")` |
+| "Urutkan karyawan Produksi dari yang tertua" | `data_karyawan(dept="Produksi", urut="tertua")` |
+| "Berapa karyawan per departemen?" | `jumlah_karyawan(per="dept")` |
+| "Pie chart karyawan per kota" | `jumlah_karyawan(per="kota", jenis="pie")` |
+| "Kamu bisa cari data karyawan apa saja?" | `bantuan_karyawan()` |
+
 ---
 
 ## Maintenance (connector MCP)
@@ -127,6 +150,23 @@ Semua alat bersifat **read-only** dan mengembalikan hasil terstruktur berbentuk 
 | `downtime_summary` | Total downtime breakdown per kelompok: jumlah breakdown, total menit, dan rata-rata menit per breakdown | `group_by` **(wajib)**: `asset`, `line`, `technician`, `month`; `from`, `to` | `group`, `breakdowns`, `downtime_minutes`, `average_minutes` |
 | `list_maintenance_schedule` | Jadwal perawatan dengan tanggal terakhir dikerjakan dan tanggal jatuh tempo berikutnya. `from`/`to` adalah tanggal jatuh tempo | `asset`; `from`, `to`; `overdue`: `true` untuk yang sudah terlambat saja | `asset`, `task`, `interval_days`, `last_done`, `next_due`, `status` (`scheduled`/`overdue`), `technician` |
 | `list_spare_parts` | Suku cadang dengan stok, stok minimum, rak, dan mesin pemakainya | `asset`; `below_minimum`: `true` untuk yang stoknya di bawah minimum saja | `code`, `name`, `stock`, `minimum`, `unit`, `rack`, `used_by` |
+
+### Contoh pertanyaan maintenance
+
+Polanya sama dengan absensi: `list_*` dan `get_*` mengembalikan daftar atau detail, sedangkan `*_summary` mengembalikan angka yang sudah dihitung **vendor**. Hanya dari `*_summary` Private AI bisa membuat grafik.
+
+| Pertanyaan | Panggilan |
+|---|---|
+| "Mesin apa saja yang sedang rusak?" | `list_assets(status="down")` |
+| "Work order mana yang masih terbuka?" | `list_work_orders(status="open")` |
+| "Detail WO-2026-0136" | `get_work_order(number="WO-2026-0136")` |
+| "Jumlah work order per status" | `work_order_summary(group_by="status")` |
+| "Pie work order per status" | `work_order_summary(group_by="status", chart="pie")` |
+| "Berapa downtime per mesin bulan ini?" | `downtime_summary(group_by="asset", from="2026-12-01", to="2026-12-31")` |
+| "Perawatan mana yang sudah terlambat?" | `list_maintenance_schedule(overdue="true")` |
+| "Suku cadang mana yang stoknya di bawah minimum?" | `list_spare_parts(below_minimum="true")` |
+
+Tanggal di contoh-contoh ini dihitung dari hari ini, 24 Desember 2026.
 
 ### Argumen tambahan dari Private AI: `chart`
 
