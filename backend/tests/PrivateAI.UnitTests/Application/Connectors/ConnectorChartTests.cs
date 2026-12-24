@@ -1,0 +1,115 @@
+using System.Text.Json;
+using PrivateAI.Application.Connectors;
+using PrivateAI.Domain.Conversations;
+
+namespace PrivateAI.UnitTests.Application.Connectors;
+
+/// <summary>
+/// A chart drawn from a remote tool's structured rows, by the columns the connector file names. The numbers are the
+/// system's, copied by code; when the rows cannot be drawn there is no chart, and the note says why.
+/// </summary>
+public sealed class ConnectorChartTests
+{
+    private static readonly ConnectorChartMapping Downtime = new("group", "downtime_minutes", "Downtime (menit)");
+
+    [Fact]
+    public void Rows_become_a_bar_chart_of_the_mapped_columns()
+    {
+        var (chart, note) = ConnectorChart.Build(Downtime, "bar", Rows("""
+            [{"group":"M-01","breakdowns":2,"downtime_minutes":120},
+             {"group":"M-03","breakdowns":1,"downtime_minutes":45},
+             {"group":"M-07","breakdowns":3,"downtime_minutes":210}]
+            """));
+
+        Assert.Null(note);
+        Assert.Equal(ChartKind.Bar, chart!.Kind);
+        Assert.Equal("Downtime (menit)", chart.Title);
+        Assert.Equal(["M-01", "M-03", "M-07"], chart.Categories);
+        var series = Assert.Single(chart.Series);
+        Assert.Equal("Downtime (menit)", series.Name);
+        Assert.Equal([120, 45, 210], series.Values);
+    }
+
+    [Theory]
+    [InlineData("pie")]
+    [InlineData(" Pie ")]
+    public void A_pie_is_drawn_when_asked_and_the_slices_fit(string kind)
+    {
+        var (chart, note) = ConnectorChart.Build(Downtime, kind, Rows(Many(ConnectorChart.MaxPieSlices)));
+
+        Assert.Null(note);
+        Assert.Equal(ChartKind.Pie, chart!.Kind);
+    }
+
+    [Fact]
+    public void Too_many_slices_become_bars_and_the_note_says_so()
+    {
+        var (chart, note) = ConnectorChart.Build(Downtime, "pie", Rows(Many(ConnectorChart.MaxPieSlices + 1)));
+
+        Assert.Equal(ChartKind.Bar, chart!.Kind);
+        Assert.Contains("bars", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_label_that_is_a_number_is_written_as_it_is()
+    {
+        var (chart, _) = ConnectorChart.Build(new("year", "count", "Work order"), "bar", Rows("""[{"year":2025,"count":3},{"year":2026,"count":5}]"""));
+
+        Assert.Equal(["2025", "2026"], chart!.Categories);
+    }
+
+    [Theory]
+    [InlineData(null, "no data to draw")]
+    [InlineData("""{"total":3}""", "no rows")]
+    [InlineData("""{"rows":[]}""", "no rows")]
+    [InlineData("""{"rows":[{"group":"M-01","count":2}]}""", "'downtime_minutes'")]
+    [InlineData("""{"rows":[{"downtime_minutes":2}]}""", "'group'")]
+    [InlineData("""{"rows":[{"group":"M-01","downtime_minutes":42.5}]}""", "whole number")]
+    [InlineData("""{"rows":[{"group":"M-01","downtime_minutes":"42"}]}""", "whole number")]
+    [InlineData("""{"rows":[{"group":"M-01","downtime_minutes":-1}]}""", "whole number")]
+    [InlineData("""{"rows":[{"group":" ","downtime_minutes":1}]}""", "'group'")]
+    [InlineData("""{"rows":[{"group":null,"downtime_minutes":1}]}""", "'group'")]
+    [InlineData("""{"rows":{"group":"M-01"}}""", "no rows")]
+    public void No_chart_when_the_rows_cannot_be_charted(string? structured, string because)
+    {
+        var (chart, note) = ConnectorChart.Build(Downtime, "bar", structured is null ? null : JsonSerializer.Deserialize<JsonElement>(structured));
+
+        Assert.Null(chart);
+        Assert.StartsWith("No chart was drawn", note, StringComparison.Ordinal);
+        Assert.Contains(because, note, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("line")]
+    [InlineData("grafik")]
+    [InlineData("")]
+    public void Only_pie_and_bar_are_kinds(string kind)
+    {
+        var (chart, note) = ConnectorChart.Build(Downtime, kind, Rows(Many(3)));
+
+        Assert.Null(chart);
+        Assert.Contains("pie or bar", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_chart_with_too_many_bars_is_not_drawn()
+    {
+        var (chart, note) = ConnectorChart.Build(Downtime, "bar", Rows(Many(ConnectorChart.MaxCategories + 1)));
+
+        Assert.Null(chart);
+        Assert.Contains("narrow the question", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Without_a_title_the_value_column_names_the_chart()
+    {
+        var (chart, _) = ConnectorChart.Build(Downtime with { Title = null }, "bar", Rows(Many(2)));
+
+        Assert.Equal("downtime_minutes", chart!.Title);
+    }
+
+    private static JsonElement Rows(string rows) => JsonSerializer.Deserialize<JsonElement>($$"""{"rows":{{rows}}}""");
+
+    private static string Many(int count) =>
+        $"[{string.Join(',', Enumerable.Range(1, count).Select(index => $$"""{"group":"M-{{index:00}}","downtime_minutes":{{index * 10}}}"""))}]";
+}
