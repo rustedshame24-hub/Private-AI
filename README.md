@@ -29,7 +29,7 @@ Dokumen penting:
 | 3. Knowledge base & RAG | ✅ Selesai dan terverifikasi, disetujui 2026-12-18 ([laporan](docs/phase-3-report.md)) |
 | Perluasan Phase 3 | ✅ Query absensi dan karyawan (step 25b), pemilih sumber otomatis (25c), connector MCP (25d) |
 | 4. Source code intelligence | ➖ Dikeluarkan dari PoC (2026-12-24): untuk pertanyaan kode sudah ada agen coding seperti OpenCode dengan model lokal; index kode terpusat menjadi modul Developer Assistant di produk |
-| Berikutnya | ⬜ Sinkronisasi knowledge dari Notion |
+| Berikutnya | ⬜ Sinkronisasi knowledge dari wiki BookStack (lokal di Docker; semula Notion) |
 | 5–6. Developer assistant, keamanan | ⬜ Belum dimulai |
 
 ---

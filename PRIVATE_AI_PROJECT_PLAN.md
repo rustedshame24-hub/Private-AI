@@ -12,7 +12,7 @@
 - Query absensi lewat cache harian dan mesin query yang sama dengan data karyawan (perluasan Phase 3, selesai).
 - Pemilih sumber jawaban otomatis (perluasan Phase 3, selesai; ADR-0020).
 - Connector MCP generik, dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (selesai 2026-12-24; section 11.13, ADR-0021). Connector REST generik dikerjakan di E3.
-- Sinkronisasi knowledge dari Notion secara batch (berikutnya, belum dikerjakan; rancangannya di catatan akhir Phase 3).
+- Sinkronisasi knowledge dari wiki BookStack secara batch (berikutnya, belum dikerjakan; rancangannya di catatan akhir Phase 3). Semula Notion; diganti 2026-12-24 karena Notion tidak bisa dijalankan lokal.
 - Pemahaman source code (Phase 4) **dikeluarkan dari PoC** pada 2026-12-24 (lihat bagian Phase 4).
 
 Belum ada: login dan izin, pemisahan data, katalog alat, connector generik, approval, audit, dan pilot di pelanggan. Semua itu tahap setelah PoC.
@@ -27,8 +27,8 @@ Belum ada: login dan izin, pemisahan data, katalog alat, connector generik, appr
 
 | Tahap | Isi | Status |
 |---|---|---|
-| 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, query absensi, pemilih sumber, connector MCP generik dengan aplikasi maintenance tiruan, sinkronisasi Notion (Phase 1–3 dan perluasannya) | **Sedang berjalan**: Phase 1–3, query absensi, pemilih sumber, struktur folder untuk CI/CD, dan connector MCP selesai; berikutnya sinkronisasi Notion; CI/CD ke VPS di akhir. Phase 4 dikeluarkan dari PoC (2026-12-24) |
-| 2. Ringkasan hasil PoC | Dokumen penutup PoC (section 12) | Setelah sinkronisasi Notion |
+| 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, query absensi, pemilih sumber, connector MCP generik dengan aplikasi maintenance tiruan, sinkronisasi wiki BookStack (Phase 1–3 dan perluasannya) | **Sedang berjalan**: Phase 1–3, query absensi, pemilih sumber, struktur folder untuk CI/CD, dan connector MCP selesai; berikutnya sinkronisasi BookStack; CI/CD ke VPS di akhir. Phase 4 dikeluarkan dari PoC (2026-12-24) |
+| 2. Ringkasan hasil PoC | Dokumen penutup PoC (section 12) | Setelah sinkronisasi BookStack |
 | 3. Keputusan dan rancangan produk | Scope, arsitektur, standar kode, threat model (E0) | Belum |
 | 4. Build baru dari awal | Fondasi dengan login, izin, tenant, audit sejak awal; Knowledge Engine (E1–E2) | Belum |
 | 5. Integrasi sistem bisnis | Katalog alat dan connector generik, read-only (E3) | Belum |
@@ -47,7 +47,7 @@ Tahap 1–2 adalah PoC. Tahap 3–8 adalah produk yang dibangun ulang; urutan de
 - Antarmuka chat dengan riwayat percakapan.
 - RAG dengan sumber yang jelas, dan mengaku kalau informasinya tidak ada.
 - Data terstruktur dijawab lewat alat terdaftar; angka dihitung kode, bukan model.
-- Knowledge dari Notion masuk otomatis lewat sinkronisasi batch, bukan hanya unggah manual. Ini bukti pertama sumber knowledge yang ditarik dari sistem lain.
+- Knowledge dari wiki (BookStack, berjalan lokal di Docker) masuk otomatis lewat sinkronisasi batch, bukan hanya unggah manual. Ini bukti pertama sumber knowledge yang ditarik dari sistem lain.
 - Sistem bisnis baru yang menyediakan server MCP bisa ditambahkan lewat konfigurasi connector generik, tanpa mengubah kode backend. Dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (11.13). Hal yang sama untuk REST dibuktikan di E3.
 - Mengukur apa yang bisa dan tidak bisa dilakukan model lokal di hardware terbatas, sebagai bahan ringkasan hasil.
 - Menghasilkan pelajaran, keputusan, dan skenario uji (dengan jawaban yang diharapkan) untuk membangun produk dari awal.
@@ -230,26 +230,33 @@ Acceptance Criteria:
 > - **Pertanyaan yang ditargetkan:** per hari (Senin–Jumat), rata-rata jam masuk, "paling sering terlambat", persen kehadiran per departemen, dan gabungan seperti "lulusan S1 yang paling sering terlambat".
 > - **Keputusan section 11** dijawab 2026-12-22 (semua 7 usulan diterima).
 
-> **Catatan PoC (2026-12-18): sumber knowledge dari Notion, disinkronkan secara batch.** Belum dikerjakan; direncanakan **setelah connector MCP** (Phase 4 dikeluarkan dari PoC pada 2026-12-24). Pola indexing bertahap berbasis hash yang sudah ditulis untuk Phase 4 (`IndexPlan`, `FileFingerprint`, disimpan di `git stash` "Phase 4 WIP (Phase 4 dikeluarkan dari PoC …)") bisa dipakai ulang. **Termasuk scope PoC tahap fondasi** (diputuskan 2026-12-21), jadi selesai sebelum ringkasan hasil PoC (section 12).
+> **Catatan PoC (2026-12-18, diubah 2026-12-24): sumber knowledge dari wiki BookStack, disinkronkan secara batch.** Belum dikerjakan; direncanakan **setelah connector MCP**. **Termasuk scope PoC tahap fondasi** (diputuskan 2026-12-21), jadi selesai sebelum ringkasan hasil PoC (section 12).
 >
-> - **Tujuan:** selain unggah manual, halaman Notion ditarik otomatis ke knowledge base, lalu melewati pipeline yang sama (simpan teks di PostgreSQL → potong → embedding bge-m3 → Qdrant).
+> - **Semula Notion; diganti BookStack (keputusan pemilik project, 2026-12-24).**
+>   - Notion hanya tersedia sebagai layanan cloud, tanpa versi self-host atau Docker resmi.
+>   - Dari tiga wiki self-host yang dibandingkan, **BookStack** paling cocok: open source (MIT), ringan di Docker (BookStack + MariaDB), dan REST API-nya bisa mengekspor tiap halaman sebagai Markdown atau teks.
+>   - **AppFlowy** ditolak: sejak September 2026 server-nya berlisensi komersial (versi gratis 1 pengguna), dan tidak punya API baca isi yang stabil.
+>   - **XWiki** ditolak untuk PoC: lebih berat (Java), dan isinya memakai sintaks wiki sendiri. XWiki tetap relevan sebagai contoh wiki perusahaan di produk.
+> - **Tujuan:** selain unggah manual, halaman BookStack ditarik otomatis ke knowledge base, lalu melewati pipeline yang sama (simpan teks di PostgreSQL → potong → embedding bge-m3 → Qdrant). Ini bukti pertama sumber knowledge yang ditarik dari sistem lain lewat API sungguhan.
+> - **Infrastruktur:** BookStack dan MariaDB menjadi service di `infrastructure/docker-compose.yml`, seperti PostgreSQL dan Qdrant (port hanya `127.0.0.1`, versi image dipatok, password acak di `.env`). Isinya rak, buku, dan halaman dummy.
 > - **Rancangan:**
->   - Port baru untuk sumber knowledge, dengan adapter HTTP Notion yang ditulis sendiri (seperti adapter Ollama dan HR API).
->   - Blok Notion diubah menjadi teks/Markdown.
->   - Dokumen mencatat asalnya (unggahan atau Notion + id halaman), supaya bisa diperbarui, bukan ditolak sebagai kembar.
+>   - Port baru untuk sumber knowledge, dengan adapter HTTP BookStack yang ditulis sendiri (seperti adapter Ollama dan HR API).
+>   - Isi halaman diambil lewat ekspor Markdown/teks BookStack API.
+>   - Dokumen mencatat asalnya (unggahan, atau BookStack + id halaman), supaya bisa diperbarui, bukan ditolak sebagai kembar.
+>   - Pola indexing bertahap berbasis hash yang sudah ditulis untuk Phase 4 (`IndexPlan`, `FileFingerprint`, disimpan di `git stash` "Phase 4 WIP (Phase 4 dikeluarkan dari PoC …)") bisa dipakai ulang.
 > - **Sinkronisasi:**
->   - Hanya halaman yang berubah (`last_edited_time` atau hash isi) yang diproses ulang; halaman yang hilang dihapus dari index.
+>   - Hanya halaman yang berubah (waktu update atau hash isi) yang diproses ulang; halaman yang hilang dihapus dari index.
 >   - Jalan terjadwal (misalnya tiap malam), ditambah tombol "Sinkronkan sekarang".
->   - Patuhi batas laju Notion API.
+>   - Patuhi batas laju dan paginasi API BookStack.
 > - **Keamanan:**
->   - Token integrasi Notion disimpan di user-secrets atau environment variable, bukan di kode.
->   - Integrasi hanya membaca halaman yang sengaja dibagikan ke integrasi itu.
->   - Isi Notion diperlakukan sebagai data tidak tepercaya (perlindungan *prompt injection*), sama seperti dokumen.
+>   - Token API BookStack (id + secret) disimpan di user-secrets atau environment variable, bukan di kode.
+>   - Token milik akun khusus yang hanya boleh membaca buku yang sengaja dibuka untuk Private AI.
+>   - Isi halaman diperlakukan sebagai data tidak tepercaya (perlindungan *prompt injection*), sama seperti dokumen.
 > - **Data:**
->   - Untuk PoC, pakai workspace Notion pribadi dengan halaman dummy.
->   - Sebelum menyambungkan workspace Notion kantor, kabari tim AIX (aix@bizcover.com.au).
->   - Data tetap ditarik ke server lokal; tidak ada yang dikirim ke AI eksternal.
-> - **Bisa diperluas** dengan pola yang sama ke Confluence, Google Drive, atau SharePoint.
+>   - Untuk PoC, hanya halaman dummy di BookStack lokal.
+>   - Sebelum menyambungkan wiki kantor, kabari tim AIX (aix@bizcover.com.au).
+>   - Data tetap di server lokal; tidak ada yang dikirim ke AI eksternal.
+> - **Bisa diperluas** dengan pola yang sama ke Notion, Confluence, Google Drive, atau SharePoint (di produk, E2).
 
 ### Phase 4 – Source Code Intelligence
 
@@ -257,7 +264,7 @@ Acceptance Criteria:
 >
 > - **Alasan:** pertanyaan tentang kode diajukan developer, dan untuk itu sudah ada agen coding seperti OpenCode yang membaca repository langsung (membuka file, `grep`, menelusuri pemanggilan antar file), dan bisa memakai model lokal di Ollama sehingga kode tetap lokal. RAG atas potongan kode, yang direncanakan di sini, justru lebih lemah untuk pertanyaan lintas file seperti "jelaskan alur pembayaran" atau "test mana yang menguji fitur ini". Index kode terpusat dengan kontrol akses baru bermakna di produk, sebagai modul Developer Assistant (11.4), bukan di PoC tahap fondasi.
 > - **Uji OpenCode dengan model lokal** juga tidak dikerjakan.
-> - **Yang sempat dibuat** (domain `Codebase`, `IndexPlan`, `FileFingerprint`, `IndexedFile`, `SourcePath`, dengan 53 unit test hijau) tidak di-merge. Kodenya disimpan di `git stash` "Phase 4 WIP (Phase 4 dikeluarkan dari PoC …)"; `IndexPlan` bisa dipakai ulang untuk sinkronisasi Notion.
+> - **Yang sempat dibuat** (domain `Codebase`, `IndexPlan`, `FileFingerprint`, `IndexedFile`, `SourcePath`, dengan 53 unit test hijau) tidak di-merge. Kodenya disimpan di `git stash` "Phase 4 WIP (Phase 4 dikeluarkan dari PoC …)"; `IndexPlan` bisa dipakai ulang untuk sinkronisasi BookStack.
 > - **Yang dibawa ke produk:** tugas, aturan keamanan, dan acceptance criteria di bawah, sebagai masukan modul Developer Assistant.
 
 This is a major feature of the project.
@@ -486,7 +493,7 @@ Produk akhirnya adalah **Private Enterprise AI**: lapisan AI on-prem di atas pen
 - Jawaban bisa dipercaya: bersumber, angka dihitung kode, izin dipegang backend, setiap aksi tercatat.
 - Data rahasia tidak pernah keluar dari infrastruktur perusahaan.
 
-PoC tahap fondasi (Phase 1–4 dan sinkronisasi Notion) adalah langkah pertama, untuk menguji dan belajar. Ringkasan hasilnya (section 12) menjadi dasar produk yang dibangun ulang dari awal (E0–E6).
+PoC tahap fondasi (Phase 1–3 dan perluasannya, connector MCP, dan sinkronisasi BookStack) adalah langkah pertama, untuk menguji dan belajar. Ringkasan hasilnya (section 12) menjadi dasar produk yang dibangun ulang dari awal (E0–E6).
 
 > Visi diperbarui 2026-12-21. Sebelumnya: asisten AI developer yang memahami banyak repository, dokumentasi internal, arsitektur, dan workflow pengembangan.
 
@@ -630,15 +637,15 @@ Kolom "Sudah dicoba di PoC" berarti konsepnya sudah diuji. Kodenya tetap dibangu
 
 Build baru dimulai dari awal, jadi hal yang di PoC belum ada atau baru belakangan bisa dirancang benar sejak awal:
 
-1. **Pemilik dan tenant pada data.** Percakapan, dokumen, halaman Notion, dan codebase mencatat pemilik dan tenant sejak dibuat.
-2. **ID sumber di setiap index.** Di PoC, payload Qdrant untuk dokumen sudah membawa `document_id`. Di build baru, setiap index (dokumen, Notion, kode) membawa ID sumber dan tenant, dan filter izin memakainya.
+1. **Pemilik dan tenant pada data.** Percakapan, dokumen, halaman wiki, dan codebase mencatat pemilik dan tenant sejak dibuat.
+2. **ID sumber di setiap index.** Di PoC, payload Qdrant untuk dokumen sudah membawa `document_id`. Di build baru, setiap index (dokumen, halaman wiki, kode) membawa ID sumber dan tenant, dan filter izin memakainya.
 3. **Izin dicek sebelum retrieval.** Teks yang sudah masuk ke prompt tidak bisa ditarik lagi; menyembunyikan link di UI tidak cukup.
 4. **Audit sebagai catatan tersendiri** (tabel yang hanya ditambah), bukan hanya di log atau transkrip chat.
 5. **Bawa pola yang terbukti di PoC:** model mengusulkan, kode yang memutuskan dan menghitung.
 
 ### 11.4 Usulan urutan berikutnya
 
-PoC (Phase 1–4 dan sinkronisasi Notion) hanya untuk menguji dan belajar. Setelah ringkasan hasil PoC, **Private Enterprise AI dibangun ulang dari awal** dalam fase produk **E0–E6** (E = Enterprise, supaya tidak tertukar dengan Phase 1–6 milik PoC). Urutan ini usulan dan **butuh persetujuan**.
+PoC (Phase 1–3 dan perluasannya, connector MCP, dan sinkronisasi BookStack) hanya untuk menguji dan belajar. Setelah ringkasan hasil PoC, **Private Enterprise AI dibangun ulang dari awal** dalam fase produk **E0–E6** (E = Enterprise, supaya tidak tertukar dengan Phase 1–6 milik PoC). Urutan ini usulan dan **butuh persetujuan**.
 
 | Urutan | Tahap | Phase | Isi |
 |---|---|---|---|
@@ -646,12 +653,12 @@ PoC (Phase 1–4 dan sinkronisasi Notion) hanya untuk menguji dan belajar. Setel
 | 2 | PoC | **Persiapan struktur untuk CI/CD** | Keputusan 2026-12-24, setelah pemilih sumber selesai. Struktur per komponen (11.14): `backend/`, `frontend/`, `simulators/` (dulu `mocks/`), masing-masing dengan `src/` dan `tests/` sendiri; quality test dipisah ke proyek sendiri; folder `deploy/`; file WIP Phase 4 dirapikan supaya semua test hijau. Kode fitur tidak berubah. **Selesai 2026-12-24** (hasil di 11.14) |
 | 3 | PoC | **Connector MCP generik** + aplikasi maintenance tiruan sebagai sistem vendor | Keputusan 2026-12-23 (11.13), cakupan dipersempit 2026-12-24: hanya MCP, REST generik di E3. Rancangan disetujui 2026-12-24: [docs/plans/2026-12-24-mcp-connector-design.md](docs/plans/2026-12-24-mcp-connector-design.md). Didahulukan sebelum Phase 4 dilanjutkan. **Selesai 2026-12-24** (PR #3 dan #4; hasil di 11.13, [ADR-0021](docs/adr/0021-vendor-systems-through-a-generic-mcp-connector.md), [step 25d](steps/step25d-mcp-connector/README.md)) |
 | 4 | PoC | ~~**Phase 4** – Source Code Intelligence~~ | **Dikeluarkan dari PoC 2026-12-24**: untuk pertanyaan kode sudah ada agen coding seperti OpenCode dengan model lokal; index kode terpusat menjadi bagian modul Developer Assistant di produk (lihat bagian Phase 4) |
-| 5 | PoC | **Sinkronisasi Notion** | Catatan PoC di akhir Phase 3; workspace pribadi dengan halaman dummy |
+| 5 | PoC | **Sinkronisasi wiki BookStack** | Catatan PoC di akhir Phase 3. BookStack lokal di Docker dengan halaman dummy. Semula Notion; diganti 2026-12-24 karena Notion hanya ada di cloud |
 | 6 | PoC | **CI/CD GitHub ke VPS** | Keputusan 2026-12-24: dipasang di akhir PoC. Detail VPS menyusul. PoC belum punya login, jadi VPS tidak dibuka bebas ke internet (VPN, atau proxy dengan TLS, basic auth, dan IP allowlist); hanya data dummy |
 | 7 | PoC | **Penutup PoC** – Ringkasan hasil + review kode PoC | Section 12 |
 | 8 | Produk | **E0** – Keputusan produk, arsitektur, dan standar kode | Tanpa kode. Masukan utamanya ringkasan hasil PoC. Termasuk struktur folder produk (modul, `evals/`, `deploy/`, tata letak `docs/`) |
 | 9 | Produk | **E1** – Fondasi baru, dibangun dari awal | Struktur solution, CI, identitas dan izin, tenant, audit, model lokal, chat |
-| 10 | Produk | **E2** – Knowledge Engine | Dokumen, Notion, izin per sumber, sitasi |
+| 10 | Produk | **E2** – Knowledge Engine | Dokumen, wiki dan sumber knowledge lain (BookStack, Notion, Confluence sesuai kebutuhan pelanggan), izin per sumber, sitasi |
 | 11 | Produk | **E3** – Tool Registry + Integration Engine (read-only) | Katalog alat dan connector generik REST dan MCP |
 | 12 | Produk | **E4** – Pilot Automotive Maintenance | Satu lini produksi (11.6) |
 | 13 | Produk | **E5** – Workflow approval dan aksi terkendali | Alat write pertama (11.5) |
@@ -684,7 +691,7 @@ PoC (Phase 1–4 dan sinkronisasi Notion) hanya untuk menguji dan belajar. Setel
 
 **E2 – Knowledge Engine**
 
-- Ingest dokumen (PDF, DOCX, TXT, Markdown) dan sinkronisasi Notion, memakai pelajaran PoC (chunking, bge-m3, sitasi bernomor).
+- Ingest dokumen (PDF, DOCX, TXT, Markdown) dan sinkronisasi wiki atau sumber knowledge lain (pola BookStack dari PoC; Notion atau Confluence sesuai kebutuhan pelanggan), memakai pelajaran PoC (chunking, bge-m3, sitasi bernomor).
 - Izin per sumber yang dicek **sebelum** isinya dikirim ke model; pemilik, klasifikasi, versi, waktu sinkron terakhir, retensi dan penghapusan, retry indexing yang gagal.
 - Kriteria terima: skenario uji RAG dari PoC lulus dengan kualitas minimal sama; skenario izin ditolak lulus.
 
@@ -791,7 +798,7 @@ Melanjutkan quality tests yang sudah ada, tambahkan dataset yang bisa diulang un
 - Error dan timeout API.
 - Pertanyaan lanjutan.
 - Memori: pertanyaan yang merujuk percakapan lama, dan percakapan pengguna lain yang tidak boleh muncul (11.11).
-- *Prompt injection* di dokumen, halaman Notion, kode sumber, dan hasil API.
+- *Prompt injection* di dokumen, halaman wiki, kode sumber, dan hasil API.
 - Hitungan dan agregasi. Angka tetap dihitung kode atau sistem sumber, bukan model.
 
 Ditambahkan 2026-12-23 dari [framework evaluasi model](docs/enterprise_ai_model_evaluation_framework.md):
@@ -861,7 +868,7 @@ Batas keamanan:
 - Backend hanya menjalankan alat terdaftar.
 - Izin pengguna dicek sebelum retrieval dan sebelum eksekusi alat.
 - Secret tidak pernah masuk prompt atau konteks model.
-- Hasil API, dokumen, halaman Notion, dan kode sumber adalah input tidak tepercaya; instruksi di dalamnya tidak boleh mengubah kebijakan atau menambah izin.
+- Hasil API, dokumen, halaman wiki, dan kode sumber adalah input tidak tepercaya; instruksi di dalamnya tidak boleh mengubah kebijakan atau menambah izin.
 - Data live dibedakan dari data terindeks; data lama tidak ditampilkan sebagai status terkini.
 - Aksi write butuh persetujuan eksplisit dan audit.
 - Di pabrik: hanya membaca lewat batas IT/OT yang disetujui; tidak menyambung langsung ke PLC atau sistem kontrol keselamatan.
@@ -947,7 +954,7 @@ Batas keamanan:
 | 2 | Hanya satu putaran alat | Hasil API A tidak bisa menjadi masukan API B (mis. cari aset di CMMS, lalu stok suku cadangnya di ERP) | Belum ada; diputuskan di ADR orkestrasi (11.9 nomor 9) |
 | 3 | Dokumen dan API tidak bisa digabung dalam satu jawaban | Butuh dua pertanyaan | Sama dengan nomor 2 |
 | 4 | Menambah API berarti menulis kode | Adapter, toolbox, prompt, dan katalog field dibuat per sistem | Connector generik: MCP dicoba dulu di PoC (11.13); REST dan versi lengkapnya di E3 bersama katalog alat |
-| 5 | API tiruan terlalu bersih | Tanpa login, paginasi, dan retry; hanya GET | E3. Sinkronisasi Notion di PoC menjadi API sungguhan pertama (token, paginasi, batas laju). Aplikasi maintenance tiruan (11.13) memakai token |
+| 5 | API tiruan terlalu bersih | Tanpa login, paginasi, dan retry; hanya GET | E3. Sinkronisasi BookStack di PoC menjadi API sungguhan pertama (token, paginasi, batas laju). Aplikasi maintenance tiruan (11.13) memakai token |
 | 6 | Identitas pengguna tidak diteruskan ke API | Semua orang melihat semua data HR | E1 |
 | 7 | Semua pengukuran memakai model 8B | qwen3:14b dan qwen3:32b belum diukur, padahal ketepatan memilih alat bergantung pada ukuran model | Diukur di hardware calon (section 10.5), dinilai dengan scorecard (11.7) |
 
@@ -1119,13 +1126,13 @@ Private-AI/
 
 ## 12. Ringkasan Hasil PoC (Penutup Tahap Fondasi)
 
-> Ditambahkan 2026-12-21. Ringkasan ditulis setelah query absensi, connector generik (11.13), dan sinkronisasi Notion selesai dan disetujui. Phase 4 dikeluarkan dari PoC pada 2026-12-24; ringkasan cukup mencatat keputusan dan alasannya. Dokumen ini menutup PoC, lalu menjadi masukan E0 untuk produk Private Enterprise AI yang dibangun ulang dari awal. Kode PoC tidak dilanjutkan; yang dilanjutkan adalah isi dokumen ini.
+> Ditambahkan 2026-12-21. Ringkasan ditulis setelah query absensi, connector generik (11.13), dan sinkronisasi BookStack selesai dan disetujui. Phase 4 dikeluarkan dari PoC pada 2026-12-24; ringkasan cukup mencatat keputusan dan alasannya. Dokumen ini menutup PoC, lalu menjadi masukan E0 untuk produk Private Enterprise AI yang dibangun ulang dari awal. Kode PoC tidak dilanjutkan; yang dilanjutkan adalah isi dokumen ini.
 
 ### 12.1 Bentuk dan bahan
 
 - File: `docs/poc-summary.md`, dalam Bahasa Indonesia. Isinya juga bisa menjadi bahan deck untuk manajemen.
 - Sebagian besar bahannya sudah ada, tinggal dirangkum:
-  - Laporan phase: `docs/phase-1-report.md` sampai `docs/phase-3-report.md`, ditambah laporan query absensi, connector generik, dan sinkronisasi Notion.
+  - Laporan phase: `docs/phase-1-report.md` sampai `docs/phase-3-report.md`, ditambah laporan query absensi, connector generik, dan sinkronisasi BookStack.
   - Rancangan di `docs/plans/` (data karyawan, query absensi, gap analysis).
   - Keputusan arsitektur di `docs/adr/`.
   - Hasil ukur hardware di section 10.
@@ -1144,7 +1151,7 @@ Private-AI/
    - Hasil alat yang ditaruh di system prompt jauh lebih tepat daripada dikirim sebagai pesan `tool` ([ADR-0012](docs/adr/0012-attendance-via-tool-calling.md)).
    - Angka harus dihitung kode, karena model kecil bisa melewatkan baris ([ADR-0018](docs/adr/0018-employee-data-daily-cache-and-query-engine.md)).
    - Pertanyaan lanjutan perlu ditulis ulang menjadi pertanyaan lengkap sebelum memilih alat ([ADR-0016](docs/adr/0016-follow-up-questions-rewritten-before-tools.md)).
-5. **Batasan PoC:** data fiktif, laptop dev dengan GPU 6 GB, satu pengguna, tanpa login, HR API dan aplikasi maintenance tiruan, workspace Notion pribadi dengan halaman dummy.
+5. **Batasan PoC:** data fiktif, laptop dev dengan GPU 6 GB, satu pengguna, tanpa login, HR API dan aplikasi maintenance tiruan, BookStack lokal dengan halaman dummy.
 6. **Keputusan arsitektur:** ADR mana yang dibawa ke build baru, mana yang diubah, dan mana yang dibuang.
 7. **Penilaian terhadap best practice private AI:** yang sudah sesuai, yang belum, dan risikonya kalau dipakai di produksi.
 8. **Review kode PoC** (oleh pemilik project): bagian yang berantakan atau belum sesuai best practices, dan pelajarannya untuk struktur dan standar kode build baru (E0).
