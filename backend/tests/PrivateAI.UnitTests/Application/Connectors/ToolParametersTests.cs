@@ -112,6 +112,48 @@ public sealed class ToolParametersTests
     }
 
     [Theory]
+    [InlineData("None")]
+    [InlineData("null")]
+    [InlineData("n/a")]
+    [InlineData(" - ")]
+    public void A_placeholder_the_model_fills_in_is_left_out(string placeholder)
+    {
+        var (arguments, problem) = ToolParameters.Convert(
+            Read(Flat), Given(("item", "kardus"), ("qty", placeholder), ("status", placeholder), ("urgent", placeholder)));
+
+        Assert.Null(problem);
+        Assert.Equal(["item"], arguments!.Keys);
+    }
+
+    [Fact]
+    public void An_unknown_argument_that_gives_no_value_is_ignored()
+    {
+        var (arguments, problem) = ToolParameters.Convert(Read(Flat), Given(("item", "kardus"), ("machine", "None")));
+
+        Assert.Null(problem);
+        Assert.Equal(["item"], arguments!.Keys);
+    }
+
+    [Fact]
+    public void A_placeholder_for_a_required_argument_is_refused_as_missing()
+    {
+        var (arguments, problem) = ToolParameters.Convert(Read(Flat), Given(("item", "None")));
+
+        Assert.Null(arguments);
+        Assert.Contains("'item' is required", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_allowed_value_that_looks_like_a_placeholder_is_kept()
+    {
+        var schema = """{"type":"object","properties":{"filter":{"type":"string","enum":["none","all"]}}}""";
+
+        var (arguments, _) = ToolParameters.Convert(Read(schema), Given(("filter", "none")));
+
+        Assert.Equal("none", arguments!["filter"]);
+    }
+
+    [Theory]
     [InlineData("item", "", "'item' is required")]
     [InlineData("qty", "banyak", "'banyak' is not a valid value of 'qty'")]
     [InlineData("status", "libur", "Use one of: open, done")]

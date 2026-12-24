@@ -2759,3 +2759,27 @@ Kalau alias `extern` bermasalah dengan `WebApplicationFactory`, jalan keluarnya:
 - Kalau grafik tidak bisa digambar, catatan dari `ConnectorChart` ("No chart was drawn: … Tell the user so") ditambahkan ke hasil alat, supaya model memberi tahu pengguna. Argumen `chart` yang kosong berarti tidak ada grafik.
 - Alat yang punya parameter `chart` sendiri tetap aktif kalau file tidak memetakan grafik untuk alat itu. Yang ditolak hanya bentrokan dengan pemetaan grafik.
 - UI tidak diubah: grafik dari panggilan alat mana pun sudah digambar. Nama file unduhan grafik mengambil tanggal dari argumen absensi (`dari`/`sampai`), jadi grafik connector diunduh dengan nama tanpa tanggal.
+
+**Task 24 (llama3.1:8b, 25 pertanyaan, sumber disebut di request; log di `.cache/connector-quality-run{1,2,3}.log`):**
+
+| Ronde | Alat dan argumen benar | Angka karangan | M20/M21/M25 gagal |
+|---|---|---|---|
+| 1 (awal) | 14/25 | 0 | 2, keduanya salah test |
+| 2 (penyetelan 1) | 19/25 | 0 | 0 |
+| 3 (penyetelan 2, terakhir) | **20/25** | 0 | 0 |
+
+Kriteria alat ≥ 22/25 **tidak terpenuhi** setelah 2 ronde. Dua kriteria lainnya terpenuhi.
+
+- **Salah test di ronde 1:** jawaban M20 ("Data yang tersedia tidak menyebutkan biaya perbaikan") dan M25 ("saya tidak dapat mengakses sistem perawatan saat ini") sudah benar, tapi daftar frasa di test terlalu sempit. Daftar frasanya diperluas; kriterianya tidak diubah.
+- **Perbaikan kode (penyimpangan dari rencana, yang hanya membolehkan teks):** model kecil mengisi argumen yang tidak diminta dengan `None`/`null`, dan vendor menolaknya ("Unknown asset 'None'"). `ToolParameters.Convert` sekarang membuang placeholder dengan daftar yang sama dengan alat absensi (`QueryText.IsPlaceholder`), kecuali kalau nilai itu termasuk nilai yang diizinkan alatnya. Argumen asing yang kosong atau placeholder diabaikan, dan `chart` placeholder berarti tanpa grafik.
+- **Penyetelan 1:**
+  - teks umum toolbox: periode yang sudah dihitung dari hari ini; "jangan isi argumen yang tidak diminta, jangan beri tanggal tanpa periode"; `chart` hanya kalau diminta; jangan menyalin tag `<external_data>`;
+  - `maintenance.json`: nama mesin per lini, dan "tanpa periode berarti semua tanggal".
+- **Penyetelan 2:** periode ditulis dengan kata pengguna ("minggu depan" (next week) = …); "this year" dibuang karena dipakai sebagai periode bawaan; aturan `list_work_orders` untuk satu mesin dan `get_work_order` hanya untuk nomor WO.
+- **Yang masih gagal di ronde 3:**
+  - M10: "minggu depan" tetap diisi Januari 2027.
+  - M14: `asset="M-07 Kompresor Udara"`. Model menyalin bentuk daftar nama mesin, lalu vendor menolaknya.
+  - M17 dan M24: periode tetap ditambahkan tanpa diminta. Hasilnya kebetulan benar, karena semua data ada di periode itu.
+  - M19: pertanyaan lanjutan kehilangan `status=open`. Penulis ulang pertanyaan lanjutan (`FollowUpQuestion`) masih khusus absensi ("a chat about employee attendance"), di luar yang boleh disetel di fase ini.
+  - Isi jawaban: M4 dan M13 melewatkan satu baris; M12 tidak menyebut tanggal terakhir yang benar; M21 dan M23 dijawab dalam bahasa Inggris.
+- **Kelemahan pemeriksaan angka:** tanggal hari ini selalu dianggap ada di data, jadi tanggal karangan yang sama dengan hari ini (ronde 1, M12) tidak tertangkap.
