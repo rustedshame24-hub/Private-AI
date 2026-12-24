@@ -52,4 +52,70 @@ public sealed class MessageAnswerSourceTests
 
         Assert.Null(conversation.PreviousAnswerSource);
     }
+
+    [Fact]
+    public void A_reply_from_a_connector_keeps_which_connector()
+    {
+        var conversation = Conversation.Start("stok kardus tinggal berapa?", T0);
+
+        var reply = conversation.AddAssistantMessage(
+            "Kardus tinggal 40.", ChatModel, SomeStats, T0, answerSource: AnswerSource.Connector, answerConnector: "gudang");
+
+        Assert.Equal(AnswerSource.Connector, reply.AnswerSource);
+        Assert.Equal("gudang", reply.AnswerConnector);
+    }
+
+    [Fact]
+    public void The_previous_connector_is_the_latest_replys()
+    {
+        var conversation = Conversation.Start("stok kardus tinggal berapa?", T0);
+        conversation.AddAssistantMessage(
+            "Kardus tinggal 40.", ChatModel, SomeStats, T0, answerSource: AnswerSource.Connector, answerConnector: "gudang");
+        conversation.AddUserMessage("kalau lakban?", T0.AddSeconds(1));
+
+        Assert.Equal(AnswerSource.Connector, conversation.PreviousAnswerSource);
+        Assert.Equal("gudang", conversation.PreviousAnswerConnector);
+    }
+
+    [Fact]
+    public void A_reply_from_a_built_in_source_has_no_connector()
+    {
+        var conversation = Conversation.Start("siapa yang cuti kemarin?", T0);
+
+        var reply = conversation.AddAssistantMessage("Rina cuti.", ChatModel, SomeStats, T0, answerSource: AnswerSource.Attendance);
+
+        Assert.Null(reply.AnswerConnector);
+        Assert.Null(conversation.PreviousAnswerConnector);
+    }
+
+    [Fact]
+    public void The_connector_source_needs_a_connector()
+    {
+        var conversation = Conversation.Start("stok kardus tinggal berapa?", T0);
+
+        Assert.Throws<ArgumentException>(() =>
+            conversation.AddAssistantMessage("x", ChatModel, SomeStats, T0, answerSource: AnswerSource.Connector));
+    }
+
+    [Theory]
+    [InlineData(AnswerSource.Attendance)]
+    [InlineData(null)]
+    public void Only_the_connector_source_takes_a_connector(AnswerSource? answerSource)
+    {
+        var conversation = Conversation.Start("siapa yang cuti kemarin?", T0);
+
+        Assert.Throws<ArgumentException>(() => conversation.AddAssistantMessage(
+            "x", ChatModel, SomeStats, T0, answerSource: answerSource, answerConnector: "gudang"));
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("a-connector-id-that-is-longer-than-32")]
+    public void A_connector_id_is_short_and_not_blank(string connector)
+    {
+        var conversation = Conversation.Start("stok kardus tinggal berapa?", T0);
+
+        Assert.Throws<ArgumentException>(() => conversation.AddAssistantMessage(
+            "x", ChatModel, SomeStats, T0, answerSource: AnswerSource.Connector, answerConnector: connector));
+    }
 }

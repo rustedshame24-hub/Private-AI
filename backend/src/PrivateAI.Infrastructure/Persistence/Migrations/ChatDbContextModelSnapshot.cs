@@ -57,6 +57,11 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AnswerConnector")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("answer_connector");
+
                     b.Property<string>("AnswerSource")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")

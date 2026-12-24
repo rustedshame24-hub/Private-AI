@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.API.Contracts;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Conversations;
 
 namespace PrivateAI.API.Endpoints;
@@ -45,12 +46,12 @@ internal static class ConversationEndpoints
     }
 
     private static async Task<Results<Ok<ConversationResponse>, ProblemHttpResult>> GetAsync(
-        Guid id, IConversationRepository repository, CancellationToken cancellationToken)
+        Guid id, IConversationRepository repository, IConnectorRegistry connectors, CancellationToken cancellationToken)
     {
         var conversation = await repository.GetAsync(id, cancellationToken);
         return conversation is null
             ? NotFound(id)
-            : TypedResults.Ok(ConversationResponse.From(conversation));
+            : TypedResults.Ok(ConversationResponse.From(conversation, connectors.Sources));
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(

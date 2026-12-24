@@ -1,0 +1,29 @@
+{
+  // The maintenance simulator (simulators/MaintenanceSimulator), reached over MCP. Its token is in
+  // Connectors:maintenance:Token (scripts/set-connector-secrets.ps1); Connectors:maintenance:Url overrides the address.
+  "id": "maintenance",
+  "type": "mcp",
+  "url": "http://localhost:5095/mcp",
+  "timeoutSeconds": 10,
+  "maxResultCharacters": 6000,
+  "source": {
+    "label": "Maintenance",
+    "description": "Machines, work orders, breakdowns and downtime, maintenance schedules, spare part stock.",
+    "examples": [
+      "work order mana yang masih terbuka?",
+      "jadwal perawatan minggu depan apa saja?"
+    ]
+  },
+  "instructions": "- Machines are named by their code (M-01 to M-08); a production line is \"Lini A\", \"Lini B\" or \"Utilitas\".\n- Values are in English: terbuka = open, sedang dikerjakan = in_progress, menunggu suku cadang = waiting_parts, selesai = done; rusak = down, sedang dirawat = maintenance, jalan = running; kerusakan or breakdown = breakdown; perawatan rutin = preventive; perbaikan = corrective; prioritas tinggi = high.\n- For a question about how many, how much downtime, or per machine, line, technician or month, use a summary tool; for a question about planned or overdue maintenance, use the schedule tool.",
+  // Pinned from GET /api/connectors after reading each tool's description and parameters. When the vendor changes a
+  // tool, it stops being offered until it is checked again and its new sha256 is copied here.
+  "tools": {
+    "list_assets": { "sha256": "1ceb1a5067a28330269e1d4526951f42e4885023e1a489f1174c26feb5ef2f4c" },
+    "list_work_orders": { "sha256": "221eb3947e57f884fab7ce0e620fefcbbc520cc6a3caed2ca55672e9ff1ab239" },
+    "get_work_order": { "sha256": "4652f03b167ec46e3330ee790df2fb2690413b87477758c3ef7631df384bf36a" },
+    "work_order_summary": { "sha256": "d2bd179ed82b807e0378c0698ecc3a269a0a22d266dcc8cbb5c5e42f089e8de9", "chart": { "label": "group", "value": "count", "title": "Work order" } },
+    "downtime_summary": { "sha256": "bfe8843eba43b081fc359b458042270b4f251e013d7a1391e6cc9d87a37fc333", "chart": { "label": "group", "value": "downtime_minutes", "title": "Downtime (menit)" } },
+    "list_maintenance_schedule": { "sha256": "196304a18dae607eb471fd0d3498ead61f99b7f1bbcdaed3f4e42fdd5288d584" },
+    "list_spare_parts": { "sha256": "50c7f8e55433547a0fc5bc0a32ac71ee721d511a098485d7d3a3efe95f547673" }
+  }
+}

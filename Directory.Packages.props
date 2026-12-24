@@ -29,6 +29,14 @@
     <PackageVersion Include="Qdrant.Client" Version="1.20.1" />
   </ItemGroup>
 
+  <ItemGroup Label="MCP (Model Context Protocol), official C# SDK (Apache-2.0)">
+    <!-- Server side: the maintenance simulator. -->
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
+    <!-- Client side: Private AI's connector to a vendor's MCP server. Core only: the client and the HTTP transport,
+         without the hosting extensions the full package adds. -->
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Testing (Microsoft Testing Platform, see global.json)">
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />

@@ -87,6 +87,11 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasConversion<string>()
             .HasMaxLength(AnswerSourceMaxLength);
 
+        // Which connector answered (its file's id, such as "gudang") when answer_source is Connector; NULL otherwise.
+        builder.Property(message => message.AnswerConnector)
+            .HasColumnName("answer_connector")
+            .HasMaxLength(Message.MaxAnswerConnectorLength);
+
         // One message per position in a conversation. If two requests append at the same moment,
         // the database rejects the second one instead of mixing their messages.
         builder.HasIndex(message => new { message.ConversationId, message.Sequence })

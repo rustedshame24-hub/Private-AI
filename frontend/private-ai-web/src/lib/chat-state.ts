@@ -29,6 +29,8 @@ export interface ChatMessage {
   toolCalls: ToolCallDto[] | null;
   /** Where a reply's answer came from; null for questions, and for a reply until the API has said. */
   answerSource: AnswerSource | null;
+  /** The name to show for a connector's answer source; null for the built-in sources. */
+  answerSourceLabel: string | null;
   state: MessageState;
 }
 
@@ -101,6 +103,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
             sources: null,
             toolCalls: null,
             answerSource: null,
+            answerSourceLabel: null,
             state: "sending",
           },
         ],
@@ -137,6 +140,7 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
             sources: null,
             toolCalls: null,
             answerSource: state.answerSource,
+            answerSourceLabel: null,
             state: "streaming",
           },
         ],
@@ -145,7 +149,7 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
       return {
         ...state,
         answerSource: event.source,
-        messages: updateStreaming(state.messages, (m) => ({ ...m, answerSource: event.source })),
+        messages: updateStreaming(state.messages, (m) => ({ ...m, answerSource: event.source, answerSourceLabel: event.label })),
       };
     case "sources":
       return { ...state, messages: updateStreaming(state.messages, (m) => ({ ...m, sources: event.sources })) };
@@ -186,6 +190,7 @@ function fromSaved(message: MessageDto): ChatMessage {
     sources: message.sources ?? null,
     toolCalls: message.toolCalls ?? null,
     answerSource: message.answerSource ?? null,
+    answerSourceLabel: message.answerSourceLabel ?? null,
     state: "saved",
   };
 }

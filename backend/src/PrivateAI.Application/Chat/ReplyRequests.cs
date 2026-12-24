@@ -1,4 +1,5 @@
 using PrivateAI.Application.Attendance;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
@@ -18,13 +19,15 @@ public sealed class MessageTooLongForDocumentsException()
 /// <summary>
 /// Builds the model's first request for an answer source: the documents are searched and their passages put in the
 /// system prompt, a source with tools gets its toolbox, plain chat gets the system prompt and what else can be asked. Each gets the history
-/// that fits next to it.
+/// that fits next to it. A connector's toolbox comes from the connector registry; when its system cannot be used,
+/// the model is told to say so.
 /// </summary>
 internal sealed class ReplyRequests(
     SearchKnowledgeHandler knowledgeSearch,
     IKnowledgeDocumentRepository documents,
     AttendanceToolbox attendanceTools,
     EmployeeToolbox employeeTools,
+    IConnectorRegistry connectors,
     ChatOptions options,
     KnowledgeOptions knowledgeOptions,
     TimeProvider timeProvider)
@@ -36,6 +39,7 @@ internal sealed class ReplyRequests(
     /// The passages <see cref="SearchDocumentsAsync"/> already found for the last message, for the answer source picker;
     /// <c>null</c> to search the documents here when the answer comes from them.
     /// </param>
+    /// <param name="connectorId">Which connector, when <paramref name="source"/> is <see cref="AnswerSource.Connector"/>.</param>
     /// <exception cref="MessageTooLongForDocumentsException">Passages were found, but none fits next to the message.</exception>
     /// <exception cref="EmbeddingModelException">The question could not be turned into a search vector.</exception>
     /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
@@ -43,6 +47,7 @@ internal sealed class ReplyRequests(
         Conversation conversation,
         string model,
         AnswerSource source,
+        string? connectorId,
         IReadOnlyList<KnowledgeSearchResult>? searched,
         CancellationToken cancellationToken)
     {
@@ -50,10 +55,15 @@ internal sealed class ReplyRequests(
         var knowledge = source == AnswerSource.Documents
             ? KnowledgePrompt(message, searched ?? await SearchDocumentsAsync(message, cancellationToken))
             : null;
-        var tools = ToolboxFor(source) is { } toolbox
-            ? new ToolUse(toolbox, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
-            : null;
-        var systemPrompt = knowledge?.SystemPrompt ?? tools?.ChoosingPrompt ?? await PlainChatPromptAsync(cancellationToken);
+        var toolbox = source == AnswerSource.Connector
+            ? await connectors.ToolboxAsync(connectorId!, cancellationToken)
+            : ToolboxFor(source);
+        var tools = toolbox is null
+            ? null
+            : new ToolUse(toolbox, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime));
+        var systemPrompt = knowledge?.SystemPrompt
+            ?? tools?.ChoosingPrompt
+            ?? (source == AnswerSource.Connector ? UnavailablePrompt(connectorId!) : await PlainChatPromptAsync(cancellationToken));
         var historyBudget = options.HistoryTokenBudget - (tools?.Toolbox.ReservedTokens ?? 0);
         var request = new ChatRequest(
             model,
@@ -67,7 +77,21 @@ internal sealed class ReplyRequests(
 
     /// <summary>The configured system prompt and what else can be asked (<see cref="ChatCapabilities"/>).</summary>
     private async Task<string> PlainChatPromptAsync(CancellationToken cancellationToken) =>
-        $"{options.SystemPrompt}\n\n{ChatCapabilities.Describe(await DocumentsReadyAsync(cancellationToken))}";
+        $"{options.SystemPrompt}\n\n{ChatCapabilities.Describe(await DocumentsReadyAsync(cancellationToken), connectors.Sources)}";
+
+    /// <summary>
+    /// The question is about a registered system that cannot be used right now: the model says so rather than
+    /// answering from memory.
+    /// </summary>
+    private string UnavailablePrompt(string connectorId)
+    {
+        var label = connectors.Sources.FirstOrDefault(candidate => candidate.Id == connectorId)?.Label ?? connectorId;
+        return $"""
+            {options.SystemPrompt}
+
+            The user asks about {label}, but that system cannot be reached right now. Say so in the user's language and suggest trying again later. Do not answer the question from memory.
+            """;
+    }
 
     /// <summary>
     /// The passages of the ready documents closest to a message, most similar first; empty when none is similar

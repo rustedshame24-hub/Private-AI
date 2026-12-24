@@ -4,6 +4,9 @@ namespace PrivateAI.Domain.Conversations;
 /// <remarks>Created only through <see cref="Conversation"/>, which enforces the turn rules.</remarks>
 public sealed class Message
 {
+    /// <summary>Longest connector id (<see cref="AnswerConnector"/>): the id of a connector file, a short lowercase name.</summary>
+    public const int MaxAnswerConnectorLength = 32;
+
     // Used only by EF Core to rebuild messages read from the database.
     private Message()
     {
@@ -20,7 +23,8 @@ public sealed class Message
         DateTimeOffset createdAt,
         IReadOnlyList<MessageSource>? sources,
         IReadOnlyList<MessageToolCall>? toolCalls,
-        AnswerSource? answerSource)
+        AnswerSource? answerSource,
+        string? answerConnector)
     {
         Id = Guid.CreateVersion7(createdAt);
         ConversationId = conversationId;
@@ -33,6 +37,7 @@ public sealed class Message
         Sources = sources;
         ToolCalls = toolCalls;
         AnswerSource = answerSource;
+        AnswerConnector = answerConnector;
     }
 
     public Guid Id { get; private set; }
@@ -72,4 +77,10 @@ public sealed class Message
     /// <see cref="Sources"/> and <see cref="ToolCalls"/>: tools offered but unused leave no trace of whose tools they were.
     /// </summary>
     public AnswerSource? AnswerSource { get; private set; }
+
+    /// <summary>
+    /// Which connector answered, when <see cref="AnswerSource"/> is <see cref="Conversations.AnswerSource.Connector"/>;
+    /// <c>null</c> otherwise.
+    /// </summary>
+    public string? AnswerConnector { get; private set; }
 }

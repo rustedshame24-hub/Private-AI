@@ -14,4 +14,10 @@ public enum AnswerSource
 
     /// <summary>Employee data from the HR system, through the employee tools.</summary>
     Employees = 3,
+
+    /// <summary>
+    /// A system registered by a connector file, through that system's own tools. The reply says which system
+    /// (<see cref="Message.AnswerConnector"/>): systems are configured, not known to the code.
+    /// </summary>
+    Connector = 4,
 }

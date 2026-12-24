@@ -1,4 +1,5 @@
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
@@ -340,7 +341,8 @@ public sealed class ChatWithAnswerSourcePickerTests
                 MaxMessageLength = 100,
             },
             knowledgeOptions,
-            _clock);
+            _clock,
+            NoConnectors.Instance);
 
         return await handler.StartAsync(new SendChatMessageCommand(conversationId, message, null, useKnowledge, Source: source), Ct);
     }

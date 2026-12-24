@@ -184,9 +184,22 @@ describe("createChatApi sendMessage with documents or attendance", () => {
       events.map((event) => event.type),
       ["conversation", "source", "sources", "toolCall", "delta", "done"],
     );
-    assert.deepEqual(events[1], { type: "source", source: "documents", chosenBy: "picker" });
+    assert.deepEqual(events[1], { type: "source", source: "documents", chosenBy: "picker", label: null });
     assert.deepEqual(events[2], { type: "sources", sources: [source] });
     assert.deepEqual(events[3], { type: "toolCall", toolCall });
+  });
+
+  it("hands out the label the API sends for a connector's answer source", async () => {
+    const stream =
+      'event: conversation\ndata: {"conversationId":"c1","title":"Stok","userMessageId":"m1","model":"llama3.1:8b"}\n\n' +
+      'event: source\ndata: {"source":"gudang","chosenBy":"picker","label":"Gudang"}\n\n' +
+      `event: done\ndata: ${JSON.stringify({ ...doneMessage, answerSource: "gudang", answerSourceLabel: "Gudang" })}\n\n`;
+    const { fetchImpl } = fakeFetch(() => eventStream(stream));
+    const events: ChatStreamEvent[] = [];
+
+    await createChatApi(BaseUrl, fetchImpl).sendMessage({ message: "Stok kardus?" }, (event) => events.push(event));
+
+    assert.deepEqual(events[1], { type: "source", source: "gudang", chosenBy: "picker", label: "Gudang" });
   });
 
   it("sends an answer source only when one is named, so the model chooses otherwise", async () => {

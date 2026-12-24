@@ -26,8 +26,8 @@ function run(...actions: ChatAction[]): ChatState {
 
 const submitted: ChatAction = { type: "submitted", text: "Halo", key: "tmp-1" };
 
-function chosen(source: "chat" | "documents" | "attendance" | "employees"): ChatAction {
-  return { type: "streamEvent", event: { type: "source", source, chosenBy: "picker" } };
+function chosen(source: string, label: string | null = null): ChatAction {
+  return { type: "streamEvent", event: { type: "source", source, chosenBy: "picker", label } };
 }
 
 describe("chatReducer while sending", () => {
@@ -36,7 +36,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "waiting");
     assert.deepEqual(state.messages, [
-      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, state: "sending" },
+      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, state: "sending" },
     ]);
   });
 
@@ -53,7 +53,7 @@ describe("chatReducer while sending", () => {
     assert.equal(state.conversationId, "c1");
     assert.equal(state.title, "Halo");
     assert.deepEqual(state.messages[0], {
-      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, state: "saved",
+      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, state: "saved",
     });
     assert.equal(state.messages[1].role, "assistant");
     assert.equal(state.messages[1].content, "");
@@ -82,7 +82,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "idle");
     assert.deepEqual(state.messages[1], {
-      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, answerSource: null, state: "saved",
+      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, state: "saved",
     });
   });
 });
@@ -103,6 +103,17 @@ describe("chatReducer with documents or attendance", () => {
 
     assert.equal(state.answerSource, "attendance");
     assert.equal(state.messages[1].answerSource, "attendance");
+  });
+
+  it("shows a connector's label on the reply being written, and keeps the saved one when it is done", () => {
+    const writing = run(submitted, opened, chosen("gudang", "Gudang"));
+    const done = run(submitted, opened, chosen("gudang", "Gudang"), {
+      type: "streamEvent",
+      event: { type: "done", message: { ...savedReply, answerSource: "gudang", answerSourceLabel: "Gudang" } },
+    });
+
+    assert.deepEqual([writing.messages[1].answerSource, writing.messages[1].answerSourceLabel], ["gudang", "Gudang"]);
+    assert.deepEqual([done.messages[1].answerSource, done.messages[1].answerSourceLabel], ["gudang", "Gudang"]);
   });
 
   it("attaches the passages found to the reply being written", () => {

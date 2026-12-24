@@ -1,4 +1,5 @@
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Domain.Conversations;
 
@@ -93,4 +94,90 @@ internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     public DateTimeOffset Now { get; set; } = now;
 
     public override DateTimeOffset GetUtcNow() => Now;
+}
+
+/// <summary>Connectors registered for a test, each with the toolbox it gives (<c>null</c>: the system cannot be used).</summary>
+internal sealed class FakeConnectorRegistry(params (ConnectorSource Source, IChatToolbox? Toolbox)[] connectors) : IConnectorRegistry
+{
+    public IReadOnlyList<ConnectorSource> Sources { get; } = [.. connectors.Select(connector => connector.Source)];
+
+    /// <summary>The connectors whose tools were asked for, in order.</summary>
+    public List<string> Asked { get; } = [];
+
+    public Task<IChatToolbox?> ToolboxAsync(string connectorId, CancellationToken cancellationToken)
+    {
+        Asked.Add(connectorId);
+        return Task.FromResult(connectors.FirstOrDefault(connector => connector.Source.Id == connectorId).Toolbox);
+    }
+}
+
+/// <summary>A toolbox with one tool that always finds the same result, and remembers its calls.</summary>
+internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
+{
+    public List<ChatToolCall> Calls { get; } = [];
+
+    public IReadOnlyList<ChatTool> Tools { get; } = [new(toolName, "Looks something up.", [new("barang", "What to look up.", Required: false)])];
+
+    public int ReservedTokens => 50;
+
+    public string Instructions(DateOnly today) => $"Use {toolName} to answer.";
+
+    public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results) =>
+        $"Answer from: {string.Join(" | ", results.Select(found => found.Content))}";
+
+    public Task<ChatToolResult> RunAsync(ChatToolCall toolCall, CancellationToken cancellationToken)
+    {
+        Calls.Add(toolCall);
+        return Task.FromResult(new ChatToolResult(result, Succeeded: true, RecordCount: 1));
+    }
+}
+
+/// <summary>A remote system with tools the test sets, which answers with <see cref="Result"/> or fails with <see cref="Failure"/>.</summary>
+internal sealed class FakeToolServer : IRemoteToolServer
+{
+    public List<RemoteTool> Tools { get; init; } = [];
+
+    public RemoteToolResult Result { get; set; } = new("{\"rows\":[]}", null, IsError: false);
+
+    /// <summary>Thrown by every call when set, as a system that cannot be reached would.</summary>
+    public Exception? Failure { get; set; }
+
+    public List<(string Name, IReadOnlyDictionary<string, object?> Arguments)> Calls { get; } = [];
+
+    public int ListCount { get; private set; }
+
+    public bool Disposed { get; private set; }
+
+    public Task<IReadOnlyList<RemoteTool>> ListToolsAsync(CancellationToken cancellationToken)
+    {
+        ListCount++;
+        return Failure is null ? Task.FromResult<IReadOnlyList<RemoteTool>>(Tools) : Task.FromException<IReadOnlyList<RemoteTool>>(Failure);
+    }
+
+    public Task<RemoteToolResult> CallAsync(string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
+    {
+        Calls.Add((name, arguments));
+        return Failure is null ? Task.FromResult(Result) : Task.FromException<RemoteToolResult>(Failure);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Disposed = true;
+        return ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>Hands out the servers a test prepared, one per connection, and counts the connections.</summary>
+internal sealed class FakeToolServerFactory(params FakeToolServer[] servers) : IRemoteToolServerFactory
+{
+    private readonly Queue<FakeToolServer> _servers = new(servers);
+
+    public List<FakeToolServer> Created { get; } = [];
+
+    public IRemoteToolServer Create(ConnectorDefinition definition)
+    {
+        var server = _servers.Count > 1 ? _servers.Dequeue() : _servers.Peek();
+        Created.Add(server);
+        return server;
+    }
 }

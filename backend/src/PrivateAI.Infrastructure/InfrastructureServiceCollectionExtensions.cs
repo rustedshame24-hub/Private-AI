@@ -1,13 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using PrivateAI.Application.Attendance;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Application.Snapshots;
+using PrivateAI.Infrastructure.Connectors;
 using PrivateAI.Infrastructure.HrApi;
 using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Infrastructure.Persistence;
@@ -18,6 +21,8 @@ namespace PrivateAI.Infrastructure;
 public static class InfrastructureServiceCollectionExtensions
 {
     private const string ConnectionStringName = "ChatDb";
+    private const string ConnectorFolderSetting = "Connectors:Folder";
+    private const string DefaultConnectorFolder = "Connectors";
 
     private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(3);
 
@@ -64,6 +69,26 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHttpClient<IEmployeeFeed, HrApiEmployeeFeed>(ConfigureHrClient);
         services.AddSingleton<ISnapshotStore, InMemorySnapshotStore>();
 
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the systems of the connector folder (<c>Connectors:Folder</c>, "Connectors" next to the API by default)
+    /// as <see cref="IConnectorRegistry"/>, reached over MCP. The files are read here, so a file, an address or a token
+    /// that cannot be used stops the application at startup; the systems themselves are only reached later.
+    /// </summary>
+    public static IServiceCollection AddConnectors(this IServiceCollection services, IConfiguration configuration, string contentRoot)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var definitions = ConnectorFiles.Load(configuration[ConnectorFolderSetting] ?? DefaultConnectorFolder, contentRoot, configuration);
+        services.AddHttpClient(McpToolServerFactory.HttpClientName);
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IRemoteToolServerFactory, McpToolServerFactory>();
+        services.AddSingleton(provider => new ConnectorRegistry(
+            definitions, provider.GetRequiredService<IRemoteToolServerFactory>(), provider.GetRequiredService<TimeProvider>()));
+        services.Replace(ServiceDescriptor.Singleton<IConnectorRegistry>(provider => provider.GetRequiredService<ConnectorRegistry>()));
         return services;
     }
 

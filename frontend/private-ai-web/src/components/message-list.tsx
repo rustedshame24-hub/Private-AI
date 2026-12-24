@@ -119,13 +119,13 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
     <div className="pl-[calc(3px+1rem)]">
       <p className="text-[0.8125rem] font-semibold text-muted">
         <span title={message.model ?? undefined}>{message.model ? shortModelName(message.model) : "Asisten"}</span>
-        {message.answerSource && <span className="font-normal"> · {answeredFrom(message.answerSource)}</span>}
+        {message.answerSource && <span className="font-normal"> · {answeredFrom(message.answerSource, message.answerSourceLabel)}</span>}
       </p>
       {lookups.length > 0 && <ToolCallList toolCalls={lookups} />}
       {message.toolCalls?.map((call, index) => (call.chart ? <ChartView key={index} chart={call.chart} call={call} /> : null))}
       {waiting && (
         <p className="mt-1 text-[0.9375rem] text-muted">
-          {message.answerSource ? waitingText(message.answerSource) : ChoosingSourceText}
+          {message.answerSource ? waitingText(message.answerSource, message.answerSourceLabel) : ChoosingSourceText}
         </p>
       )}
       <p className={`mt-1 text-base leading-relaxed break-words whitespace-pre-wrap ${streaming ? "reply-caret" : ""}`}>

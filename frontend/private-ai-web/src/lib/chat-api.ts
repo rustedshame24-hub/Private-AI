@@ -112,7 +112,7 @@ function toStreamEvent({ event, data }: SseEvent): ChatStreamEvent | null {
     }
     case "source": {
       const parsed = JSON.parse(data) as Omit<Extract<ChatStreamEvent, { type: "source" }>, "type">;
-      return { type: "source", source: parsed.source, chosenBy: parsed.chosenBy };
+      return { type: "source", source: parsed.source, chosenBy: parsed.chosenBy, label: parsed.label ?? null };
     }
     case "sources":
       return { type: "sources", sources: (JSON.parse(data) as { sources: MessageSourceDto[] }).sources };

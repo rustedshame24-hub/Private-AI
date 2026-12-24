@@ -1,5 +1,6 @@
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.UnitTests.Application.Knowledge;
@@ -283,7 +284,8 @@ public sealed class SendChatMessageHandlerTests
                 MaxMessageLength = 100,
             },
             new KnowledgeOptions(),
-            _clock);
+            _clock,
+            NoConnectors.Instance);
 
     private void AssertNothingHappened(ScriptedChatModel model)
     {

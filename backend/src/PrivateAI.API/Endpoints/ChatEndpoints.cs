@@ -3,6 +3,7 @@ using System.Net.ServerSentEvents;
 using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.API.Contracts;
 using PrivateAI.Application.Chat;
+using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Application.Knowledge;
 
@@ -44,6 +45,7 @@ internal static partial class ChatEndpoints
     private static async Task<IResult> SendMessageAsync(
         SendMessageRequest request,
         SendChatMessageHandler handler,
+        IConnectorRegistry connectors,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
@@ -61,7 +63,8 @@ internal static partial class ChatEndpoints
         return outcome switch
         {
             ReplyStarted started =>
-                await StreamReplyAsync(started.Reply, loggerFactory.CreateLogger(typeof(ChatEndpoints)), cancellationToken),
+                await StreamReplyAsync(
+                    started.Reply, connectors.Sources, loggerFactory.CreateLogger(typeof(ChatEndpoints)), cancellationToken),
             InvalidChatInput invalid =>
                 TypedResults.ValidationProblem(new Dictionary<string, string[]> { [invalid.Field] = [invalid.Error] }),
             ConversationNotFound notFound =>
@@ -73,7 +76,8 @@ internal static partial class ChatEndpoints
         };
     }
 
-    private static async Task<IResult> StreamReplyAsync(PendingReply reply, ILogger logger, CancellationToken cancellationToken)
+    private static async Task<IResult> StreamReplyAsync(
+        PendingReply reply, IReadOnlyList<ConnectorSource> connectors, ILogger logger, CancellationToken cancellationToken)
     {
         // Wait for the model's first piece before answering 200. If Ollama is down, the exception
         // still becomes a proper 503 (see ApiExceptionHandler) instead of an error inside an open stream.
@@ -91,11 +95,11 @@ internal static partial class ChatEndpoints
             throw;
         }
 
-        return TypedResults.ServerSentEvents(ToEventsAsync(reply, updates, logger));
+        return TypedResults.ServerSentEvents(ToEventsAsync(reply, updates, connectors, logger));
     }
 
     private static async IAsyncEnumerable<SseItem<object>> ToEventsAsync(
-        PendingReply reply, IAsyncEnumerator<ReplyUpdate> updates, ILogger logger)
+        PendingReply reply, IAsyncEnumerator<ReplyUpdate> updates, IReadOnlyList<ConnectorSource> connectors, ILogger logger)
     {
         await using (updates)
         {
@@ -108,7 +112,7 @@ internal static partial class ChatEndpoints
                 if (updates.Current is ReplySourceChosen { ChosenBy: AnswerSourceChosenBy.Fallback } fallback)
                 {
                     // The question itself is not logged: it may hold personal data.
-                    LogPickerFallback(logger, reply.ConversationId, AnswerSourceNames.Of(fallback.Source));
+                    LogPickerFallback(logger, reply.ConversationId, AnswerSourceNames.Of(fallback.Source, fallback.ConnectorId));
                 }
 
                 if (updates.Current is ReplySourceChosen { DocumentSearchFailure: { } searchFailure })
@@ -116,7 +120,7 @@ internal static partial class ChatEndpoints
                     LogDocumentSearchBeforePickerFailed(logger, reply.ConversationId, searchFailure);
                 }
 
-                yield return ToEvent(updates.Current);
+                yield return ToEvent(updates.Current, connectors);
 
                 // The 200 status is already sent, so failures from here on travel as an "error" event.
                 ChatErrorEvent? error = null;
@@ -158,14 +162,18 @@ internal static partial class ChatEndpoints
         _ => null,
     };
 
-    private static SseItem<object> ToEvent(ReplyUpdate update) => update switch
+    private static SseItem<object> ToEvent(ReplyUpdate update, IReadOnlyList<ConnectorSource> connectors) => update switch
     {
         ReplySourceChosen chosen => new SseItem<object>(
-            new AnswerSourceEvent(AnswerSourceNames.Of(chosen.Source), AnswerSourceNames.Of(chosen.ChosenBy)), "source"),
+            new AnswerSourceEvent(
+                AnswerSourceNames.Of(chosen.Source, chosen.ConnectorId),
+                AnswerSourceNames.Of(chosen.ChosenBy),
+                AnswerSourceLabels.Of(chosen.Source, chosen.ConnectorId, connectors)),
+            "source"),
         ReplySourcesFound found => new SseItem<object>(new SourcesEvent(MessageSourceResponse.FromAll(found.Sources)!), "sources"),
         ReplyText text => new SseItem<object>(new TextDeltaEvent(text.Text), "delta"),
         ReplyToolCalled called => new SseItem<object>(MessageToolCallResponse.From(called.ToolCall), "toolCall"),
-        ReplyFinished finished => new SseItem<object>(MessageResponse.From(finished.AssistantMessage), "done"),
+        ReplyFinished finished => new SseItem<object>(MessageResponse.From(finished.AssistantMessage, connectors), "done"),
         _ => throw new UnreachableException($"Unhandled reply update {update.GetType().Name}."),
     };
 

@@ -46,6 +46,8 @@ public sealed class ApiTestHost(
         builder.UseSetting("Chat:DefaultModel", DefaultModel);
         builder.UseSetting("Chat:AllowedModels:0", DefaultModel);
         builder.UseSetting("Chat:AllowedModels:1", FastModel);
+        // No connector files: the API's own folder registers real systems, which need a token tests do not have.
+        builder.UseSetting("Connectors:Folder", string.Empty);
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {
             builder.UseSetting(key, value);

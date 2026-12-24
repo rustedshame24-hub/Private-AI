@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { KnowledgeDocumentDto, ModelsDto } from "@/lib/api-types";
+import { isConnector } from "@/lib/answer-source";
 import { chatApi, knowledgeApi } from "@/lib/api-client";
 import { chatReducer, initialChatState, type ChatState } from "@/lib/chat-state";
 import { shortModelName } from "@/lib/format";
@@ -194,7 +195,7 @@ function announce(chat: ChatState): string {
       case "documents":
         return "Mencari di dokumen.";
       default:
-        return "Menunggu jawaban.";
+        return chat.answerSource && isConnector(chat.answerSource) ? "Mengambil data." : "Menunggu jawaban.";
     }
   }
   if (chat.phase === "streaming") {

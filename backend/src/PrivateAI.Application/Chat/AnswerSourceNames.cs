@@ -2,7 +2,10 @@ using PrivateAI.Domain.Conversations;
 
 namespace PrivateAI.Application.Chat;
 
-/// <summary>The names the API uses for answer sources, in requests ("source") and in replies.</summary>
+/// <summary>
+/// The names the API uses for answer sources, in requests ("source") and in replies. A connector's name is its id,
+/// which its file sets.
+/// </summary>
 public static class AnswerSourceNames
 {
     /// <summary>Lets the model choose the answer source.</summary>
@@ -19,7 +22,11 @@ public static class AnswerSourceNames
     /// <summary>Every name a request may use, <see cref="Auto"/> first.</summary>
     public static IReadOnlyList<string> All { get; } = [Auto, .. Names.Values];
 
-    public static string Of(AnswerSource source) => Names[source];
+    /// <param name="connectorId">Which connector, when <paramref name="source"/> is <see cref="AnswerSource.Connector"/>.</param>
+    public static string Of(AnswerSource source, string? connectorId = null) =>
+        source == AnswerSource.Connector
+            ? connectorId ?? throw new ArgumentException("A connector answer source needs its connector id.", nameof(connectorId))
+            : Names[source];
 
     /// <summary>The answer source <paramref name="name"/> stands for; false for <see cref="Auto"/> and unknown names.</summary>
     public static bool TryParse(string name, out AnswerSource source)
