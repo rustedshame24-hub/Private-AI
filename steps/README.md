@@ -77,31 +77,19 @@ Upload dokumen (PDF, TXT, Markdown, DOCX), lalu AI menjawab berdasarkan isinya d
 | 25c | [Pemilih sumber jawaban otomatis](step25c-answer-source-picker/README.md) | Setup ✅ · Uji kualitas ✅ · Hands-on ⬜👤 | Dropdown *Sumber jawaban* dihapus: satu ronde model yang tidak ditampilkan memilih biasa/dokumen/absensi/karyawan (JSON schema, suhu 0), lalu "Dijawab dari: …" tampil di setiap jawaban (ADR-0020); field `source` di API (`auto` bawaan), event SSE `source`, sumber disimpan per pesan; potongan dokumen terdekat ikut dibaca pemilih, jadi dokumen bertopik apa pun dikenali (98% vs 95% tanpa itu, 228 pertanyaan); chat biasa tahu apa lagi yang bisa ditanyakan dan bahwa grafik hanya pie/batang |
 | 25d | [Connector MCP: sistem vendor lewat konfigurasi](step25d-mcp-connector/README.md) | Setup ✅ · Uji kualitas ✅ · Verifikasi di browser ⬜👤 · Hands-on ⬜👤 | `simulators/MaintenanceSimulator` di port 5095 sebagai vendor: 7 alat MCP read-only (mesin, work order, downtime, jadwal perawatan, suku cadang) bertoken, plus REST baca tanpa token untuk memeriksa data; backend menjadi MCP client (`ModelContextProtocol.Core`) dan sistem didaftarkan dengan satu file `Connectors/<id>.json` + token di user-secrets, tanpa kode C# khusus vendor (ADR-0021); allowlist alat dengan hash SHA-256, alat yang berubah otomatis nonaktif, `GET /api/connectors`; sumber jawaban kelima di pemilih (268/274, 98%), grafik dari baris hasil vendor; uji kualitas: alat benar 20/25, 0 angka karangan; [alur satu pertanyaan](../docs/alur-pertanyaan-maintenance.md) |
 
-> **Step 25b–25d** adalah perluasan Phase 3 yang dikerjakan setelah laporan Phase 3, sebelum Phase 4 dilanjutkan (rencana 11.4).
+> **Step 25b–25d** adalah perluasan Phase 3 yang dikerjakan setelah laporan Phase 3 (rencana 11.4).
 >
 > **Untuk uji coba, pakai dokumen dan data absensi dummy.** Sebelum memakai dokumen kantor atau data absensi asli (data pribadi; status "Sakit" termasuk data kesehatan), kabari tim AIX dulu di aix@bizcover.com.au. API belum punya login sampai Phase 6.
 
-## Phase 4 – Source Code Intelligence
+## Phase 4 – Source Code Intelligence (dikeluarkan dari PoC)
 
-AI memahami repository .NET: daftarkan folder repo, lalu tanyakan "di mana logika refund?" atau "test mana yang menguji fitur ini?". Jawabannya menyebut path file dan baris. Kode hanya dibaca: tidak pernah dijalankan atau diubah. File rahasia tidak dibaca, dan nilai yang mirip password atau key disensor sebelum di-index. Dikerjakan di branch git `phase-4-code`.
-
-Keputusan (2026-12-18):
-- Repo uji: repo .NET kecil fiktif (alur pembayaran, refund, payment provider, unit test) dan repo Private AI ini sendiri.
-- Model embedding: `bge-m3` diukur dulu untuk kode; model khusus kode hanya kalau hasilnya kurang.
-- Indexing: manual ("Index ulang"), hanya file yang berubah.
-
-| No | Step | Status | Ringkasan |
-|---|---|---|---|
-| 26 | Domain & use case repository kode | ⬜ | Repo terdaftar, daftar file + hash, rencana indexing bertahap (tambah/ubah/hapus), use case daftar/index/cari/hapus |
-| 27 | Pemindai + penyaring secret | ⬜ | `.gitignore` + aturan pengecualian, lewati file biner/build, file rahasia tidak dibaca, nilai rahasia disensor |
-| 28 | Pemotongan kode + metadata | ⬜ | C# per class/method (namespace, nama, baris), JSON/XML/YAML/SQL/Markdown per bagian |
-| 29 | Embedding + Qdrant + ukur kualitas | ⬜ | Collection `code_chunks`, tabel PostgreSQL, uji kualitas bge-m3 untuk pertanyaan tentang kode |
-| 30 | Endpoint + indexing di background | ⬜ | Daftarkan/index ulang/hapus/cari repo, hanya folder yang diizinkan setelan |
-| 31 | Kode di chat | ⬜ | Sumber jawaban "Kode": kutipan `[n]` dengan path:baris; uji kualitas dengan pertanyaan kriteria penerimaan |
-| 32 | UI Repositori | ⬜ | Pilihan sumber "Kode", halaman repositori (daftar, status, index ulang, hapus) |
-| 33 | Verifikasi + laporan Phase 4 | ⬜ | Verifikasi live, ADR, laporan akhir |
-
-> Kode perusahaan belum dipakai. Sebelum meng-index repository kantor, kabari tim AIX dulu di aix@bizcover.com.au.
+> **Diputuskan 2026-12-24: Phase 4 tidak dikerjakan di PoC.** Rencananya: daftarkan folder repo, lalu tanyakan "di mana logika refund?" atau "test mana yang menguji fitur ini?", dan jawabannya menyebut path file dan baris.
+>
+> - **Alasan:** untuk pertanyaan seperti itu sudah ada agen coding seperti OpenCode, yang membaca repository langsung dan bisa memakai model lokal di Ollama. Agen seperti itu juga lebih kuat untuk pertanyaan lintas file daripada RAG atas potongan kode.
+> - **Di produk:** index kode terpusat dengan kontrol akses menjadi bagian modul Developer Assistant.
+> - **Kode yang sempat dibuat** (domain `Codebase` dan `IndexPlan`, 53 unit test hijau) tidak di-merge. Kodenya disimpan di `git stash`; `IndexPlan` bisa dipakai ulang untuk sinkronisasi Notion.
+>
+> Alasan lengkap dan acceptance criteria yang dibawa ke produk ada di bagian Phase 4 di [PRIVATE_AI_PROJECT_PLAN.md](../PRIVATE_AI_PROJECT_PLAN.md). Nomor step 26–33 tidak dipakai.
 
 ## Phase 5 – 6
 
