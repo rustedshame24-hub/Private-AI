@@ -7,7 +7,7 @@ namespace PrivateAI.UnitTests.Application.Attendance;
 
 /// <summary>
 /// What can be asked about attendance, run through the generic query engine over the dummy HR system's December
-/// (<see cref="DummyAttendance"/>): the scenarios A–E of docs/plans/2026-12-20-attendance-query-design.md, with the
+/// (<see cref="DummyAttendance"/>): the scenarios A–E of docs/arsitektur/03-hasil-ukur.md ("Query absensi"), with the
 /// arguments a model sends. The code filters, counts and works out late days, shares and averages.
 /// </summary>
 public sealed class AttendanceFieldsTests

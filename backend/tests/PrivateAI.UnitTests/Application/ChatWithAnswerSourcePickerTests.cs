@@ -11,7 +11,7 @@ namespace PrivateAI.UnitTests.Application;
 
 /// <summary>
 /// Chat without a chosen answer source ("auto"): a round that is not shown picks it, then the reply is written from
-/// that source (docs/plans/2026-12-23-answer-source-picker-design.md).
+/// that source (docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban")).
 /// </summary>
 public sealed class ChatWithAnswerSourcePickerTests
 {

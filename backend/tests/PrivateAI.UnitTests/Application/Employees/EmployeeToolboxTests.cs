@@ -11,7 +11,7 @@ namespace PrivateAI.UnitTests.Application.Employees;
 /// <summary>
 /// The employee tools the model may call when the user picks the answer source "Karyawan", run over the six
 /// fictional employees of the dummy HR system on Sunday 20 December 2026. The scenarios (A–I) are those of
-/// docs/plans/2026-12-20-employee-query-design.md: the code filters, sorts, counts and works out every age, year and
+/// docs/arsitektur/03-hasil-ukur.md ("Query karyawan"): the code filters, sorts, counts and works out every age, year and
 /// percentage, so a small model only copies them.
 /// </summary>
 public sealed partial class EmployeeToolboxTests

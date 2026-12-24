@@ -18,7 +18,7 @@ using PrivateAI.TestSupport;
 namespace PrivateAI.QualityTests.Chat;
 
 /// <summary>
-/// The scenarios of docs/plans/2026-12-23-answer-source-picker-design.md (section 5) end to end: the API with its
+/// The scenarios of docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban") (section 5) end to end: the API with its
 /// real settings, PostgreSQL and Qdrant (throwaway containers), the dummy HR API (simulators/HrSimulator/src/HrSimulator), bge-m3 and the
 /// chat model in Ollama. No question names its answer source, so the picker chooses it from the message, the
 /// answer source of the reply before it (saved in the database) and whether a document is ready. Each scenario

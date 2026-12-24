@@ -460,7 +460,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         // The user's own wording. Measured before the help tool: "Maaf, saya tidak bisa mengetahui pilihan chart apa yang
         // tersedia", and with a rule to answer without a tool it still called cari_absensi or grafik_absensi, the tools then (4 of 4).
         // As the first message the picker should answer from Chat, which lists what can be asked (decision 7 of
-        // docs/plans/2026-12-23-answer-source-picker-design.md); after an attendance question it chooses Absensi.
+        // docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban")); after an attendance question it chooses Absensi.
         const string question = "ada pilihan chart apa aja?";
         var answer = await AskAsync(client, failures, question, report, pickerShouldChoose: ChatSource);
         if (answer.Source == ChatSource)

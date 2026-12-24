@@ -8,7 +8,7 @@ namespace PrivateAI.UnitTests.Application.Attendance;
 /// <summary>
 /// The attendance tools the model may call when the user picks the answer source "Absensi", over the dummy HR
 /// system's December (<see cref="DummyAttendance"/>) on Sunday 20 December 2026: the scenarios A–G of
-/// docs/plans/2026-12-20-attendance-query-design.md as the model sends them. The toolbox reads the period and the
+/// docs/arsitektur/03-hasil-ukur.md ("Query absensi") as the model sends them. The toolbox reads the period and the
 /// arguments, gets whole months from the daily cache, and the query engine filters, counts and draws; what each kind of
 /// question returns is tested in <see cref="AttendanceFieldsTests"/>.
 /// </summary>

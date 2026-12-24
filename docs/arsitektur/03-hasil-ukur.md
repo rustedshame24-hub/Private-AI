@@ -1,0 +1,953 @@
+# Rancangan fitur dan hasil ukur
+
+Laporan akhir tiap phase, lalu per fitur: keputusan, skenario uji, dan angka hasil ukurnya, dan kerangka evaluasi model. Diringkas 2026-12-25; versi panjangnya ada di riwayat git (`git show 5d5e76a:docs/arsitektur/03-hasil-ukur.md`). Nomor section di dalam tiap bagian tidak diubah, karena komentar di kode merujuk ke sana (misalnya "section 3.9" di rancangan pemilih sumber).
+
+Rencana implementasi connector langkah demi langkah (Task 1–26) tidak dibawa ke sini karena sudah selesai; hasil ukurnya ada di bagian Connector MCP, section 15.
+
+## Laporan Phase 1 – Fondasi infrastruktur
+
+Selesai 2026-12-16. Angka di tiga laporan phase adalah keadaan saat phase ditutup; angka terbaru ada di [rencana refactoring](../rencana/03-refactoring.md) section 2.
+
+- **Dibuat:** Docker Compose dengan Ollama (GPU NVIDIA), PostgreSQL 18.7, dan Qdrant v1.20.4; database aplikasi dengan user khusus yang bukan superuser; secret acak di `infrastructure/.env`, yang tidak di-commit.
+- **Keamanan:** port hanya di `127.0.0.1`; API key Qdrant; telemetry Qdrant dan cloud models Ollama dimatikan; jaringan kantor yang menyadap HTTPS didukung tanpa mematikannya.
+- **Verifikasi:** `scripts/verify-infra.ps1`, 12 dari 12 pemeriksaan lulus.
+- **Hasil ukur** (RTX 4050, VRAM 6 GB): llama3.2:3b 74,7 token/detik dengan 100% di GPU; llama3.1:8b 16,9 token/detik, karena hanya 75% yang muat di GPU.
+- **Keterbatasan:** secret terlihat lewat `docker inspect` bagi siapa pun yang punya akses Docker di laptop; sertifikat kantor harus diekspor ulang kalau diganti IT.
+
+## Laporan Phase 2 – Aplikasi chat AI (MVP)
+
+Selesai dan disetujui pemilik project 2026-12-17.
+
+- **Dibuat:** backend .NET 10 dengan Clean Architecture (ADR-0004 sampai ADR-0008), UI Next.js 16 (ADR-0010), riwayat chat di PostgreSQL, dan jawaban yang dialirkan dengan Server-Sent Events.
+- **Perilaku penting:** pertanyaan disimpan sebelum model dipanggil; jawaban hanya disimpan kalau lengkap; bentrok dua tab ditolak dengan 409.
+- **Verifikasi:** `scripts/verify-chat.ps1` 9 dari 9 lulus dua kali, dengan restart API di antaranya. 104 test .NET dan 58 test frontend lulus; coverage 91,9% baris.
+- **Hasil ukur:** llama3.2:3b 71,5 token/detik; llama3.1:8b 19,8 token/detik.
+- **Keterbatasan yang masih berlaku:**
+  - Belum ada login (tahap R7).
+  - Riwayat panjang dipangkas berdasarkan perkiraan 3 karakter per token, tanpa pemberitahuan di UI (gap L2).
+  - Jawaban masih teks biasa: belum markdown, tabel, atau highlight kode (gap U1).
+  - Komponen React belum punya test otomatis, dan script E2E browser tidak masuk repo (ADR-0009).
+  - Saat laporan ditulis, runtime ASP.NET Core masih 10.0.1, sedangkan patch terbarunya 10.0.16. Pemilik project menundanya sampai sebelum API dibuka di luar localhost.
+  - User-secrets tidak terenkripsi (file JSON di profil Windows).
+
+## Laporan Phase 3 – Knowledge base dan RAG
+
+Selesai dan disetujui pemilik project 2026-12-18.
+
+- **Knowledge base** (ADR-0013):
+  - Unggah PDF, DOCX, TXT, dan Markdown, maksimal 20 MB. Isi file dicek terhadap ekstensinya, ada perlindungan zip bomb, dan teks harus UTF-8 yang valid.
+  - Teks dipotong per ±1500 karakter, mengikuti halaman, judul, dan blok kode.
+  - Embedding lokal dengan `bge-m3` di CPU (ADR-0011), disimpan di Qdrant. Hanya teks yang disimpan di PostgreSQL; file asli tidak.
+  - Pemrosesan di latar belakang, lanjut otomatis setelah restart. Dokumen kembar dikenali dari isi file (SHA-256).
+- **RAG di chat** (ADR-0014):
+  - Potongan dengan skor ≥ 0,5 masuk ke system prompt, bernomor. Model wajib mengutip nomornya dan bilang "tidak ditemukan" kalau dokumen tidak memuat jawabannya.
+  - Indexing berhenti sebentar selama chat menjawab: kecepatan chat selama indexing naik dari ±1 menjadi ±21 token/detik.
+- **Absensi lewat *tool calling*** (ADR-0012), tambahan di luar rencana awal: HR API tiruan terpisah dengan data fiktif; jawaban dua putaran (model memilih alat, lalu menjawab dari data di instruksi); NIK dan nama tidak ditulis ke log.
+- **UI:** pilihan sumber jawaban, link kutipan `[n]` ke daftar sumber, dan halaman `/pengetahuan`.
+- **Penyimpangan dari rencana:**
+  - Endpoint knowledge menjadi `/api/knowledge/documents`: satu resource, satu path.
+  - Model embedding `nomic-embed-text` diganti `bge-m3` setelah diukur dengan pertanyaan bahasa Indonesia: peringkat pertama benar 100% dibanding 70%.
+  - Absensi semula import CSV, lalu diubah menjadi panggilan langsung ke API HR, supaya tidak ada salinan data pribadi.
+- **Verifikasi:** `scripts/verify-knowledge.ps1` 17 dari 17 lulus empat kali, dan terbukti gagal saat HR API dimatikan. 526 test .NET dan 103 test frontend lulus; coverage 96,6% baris. `RagAnswerQualityTests` dan `AttendanceAnswerQualityTests`: 0 pemeriksaan gagal.
+- **Keterbatasan yang masih berlaku:**
+  - PdfPig belum dibatasi terhadap *decompression bomb* di dalam PDF.
+  - Antrean pemrosesan ada di memori, satu dokumen per waktu (gap S6 dan F6).
+  - Ambang relevansi 0,5 diukur dengan dokumen dummy. Perlu diukur ulang dengan dokumen asli, setelah izin tim AIX, dan setiap kali model embedding diganti (gap S4 dan S5).
+  - Indexing di CPU sekitar 1,2 detik per potongan.
+  - File asli tidak disimpan, jadi sumber hanya menampilkan potongan teks.
+  - HR API masih tiruan. Sistem HR asli butuh persetujuan tim AIX (data pribadi; "Sakit" termasuk data kesehatan), API key di secret store, dan jaminan NIK serta nama tidak masuk log. Data gaji dan uang lembur tidak boleh diproses.
+  - Ollama, API, UI, dan HR API tiruan bersama-sama memakai hampir seluruh RAM 32 GB laptop dev.
+
+Sesudah laporan ini ditulis: alat absensi diganti mesin query (ADR-0019), sumber jawaban dipilih otomatis (ADR-0020), dan sistem vendor disambung lewat connector MCP (ADR-0021). Rancangan dan hasil ukurnya ada di bagian-bagian berikut.
+
+## Query karyawan
+
+Rancangan 2026-12-20, diimplementasikan di hari yang sama. Keputusannya dicatat di [ADR-0018](02-keputusan.md#adr-0018--data-karyawan-dari-cache-harian-dijawab-oleh-satu-mesin-query-generik).
+
+Yang disimpan di sini: keputusan, skenario uji, dan hasilnya. Cara kerjanya sekarang (cache harian, mesin query, alat dan argumennya) ada di [01-cara-kerja.md](01-cara-kerja.md), Bagian B dan D. Nomor section mengikuti rancangan asli, karena test merujuknya; section yang tidak ada di sini (rancangan rinci, urutan kerja, keputusan yang sudah dijawab) ada di riwayat git.
+
+**Masalah yang diselesaikan:** setiap pertanyaan karyawan memanggil HR API dengan filter yang belum tentu ada di sistem HR sungguhan; setiap jenis pertanyaan punya handler sendiri; dan banyak pertanyaan wajar belum terjawab, misalnya "siapa paling lama bekerja", "rata-rata umur per departemen", dan "selain Produksi".
+
+### 2. Keputusan (2026-12-20)
+
+| # | Keputusan | Pilihan |
+|---|---|---|
+| 1 | Tujuan utama | Semuanya sama penting: lebih banyak pertanyaan terjawab, siap untuk HR asli, lebih ringan ke HR. Fondasi dulu, jenis pertanyaan bertahap |
+| 2 | Kesegaran data karyawan | **Sekali sehari**: diambil ulang pada pertanyaan Karyawan pertama setelah pergantian tanggal (jam lokal server), tanpa job terjadwal |
+| 3 | HR mati saat ambil ulang | **Pakai data terakhir**, jawaban menyebut "data per tanggal X", HR dicoba lagi setelah jeda |
+| 4 | Tempat simpan salinan | **Memori API** untuk sekarang, di belakang *port* supaya bisa diganti Redis atau tabel PostgreSQL tanpa mengubah logika |
+| 5 | Letak aturan cache | **A: service di Application + dua port** (`IDataFeed<T>` untuk sumber, `ISnapshotStore` untuk penyimpanan) |
+| 6 | Bentuk filter/hitungan | **Satu mesin query generik** berbasis katalog field; satu `EmployeeService`; tidak ada handler per jenis pertanyaan |
+| 7 | Alat yang dilihat model | **Dua alat**: `data_karyawan` (daftar) dan `jumlah_karyawan` (hitungan + grafik), plus `bantuan_karyawan`. `ulang_tahun_karyawan` dan `masa_kerja_karyawan` dihapus karena hanya kasus khusus |
+
+Catatan kecepatan: memanggil HR tiruan butuh 1–35 ms, model butuh 6–10 detik. Di laptop jawabannya tidak akan terasa lebih cepat. Manfaatnya: beban HR asli berkurang, logika filter di satu tempat, dan fitur baru tinggal menghitung dari daftar di memori.
+
+### 7. Skenario uji
+
+Jawaban benar dihitung dari data tiruan per **20 Desember 2026**. Umur: Budi 38, Siti 31, Andi 47, Dewi 30, Agus 54, Rina 27. Masa kerja: Budi 8, Siti 6, Andi 10, Dewi 5, Agus 11, Rina 4.
+
+#### A. Daftar sederhana
+
+| # | Pertanyaan | Alat → argumen | Jawaban benar |
+|---|---|---|---|
+| A1 | tampilkan semua nik dan nama karyawan | `data_karyawan()` | 6 orang, hanya NIK + nama |
+| A2 | data karyawan K-002 | `karyawan="K-002"` | Siti Aminah, semua kolom |
+| A3 | siapa saja karyawan Gudang? | `dept="Gudang"` | Agus, Rina |
+| A4 | karyawan yng pendidikan nya s1 | `pendidikan="s1"` | Budi, Andi, Dewi |
+| A5 | pegawai yang tinggal di Karawang | `kota="Karawang"` | Dewi |
+| A6 | siapa lulusan ITB? | `lulusan="ITB"` | Andi |
+| A7 | yang tinggal di Perum Griya Asri | `alamat="Perum Griya Asri"` | Andi |
+
+#### B. Filter angka dan gabungan
+
+| # | Pertanyaan | Argumen | Jawaban |
+|---|---|---|---|
+| B1 | coba summary karyawan yng umurnya diatas 30 | `umur=">30"` | Budi 38, Siti 31, Andi 47, Agus 54 (Dewi 30 tidak termasuk) |
+| B2 | karyawan yang usianya 40 tahun ke atas | `umur=">=40"` | Andi, Agus |
+| B3 | siapa karyawan yng kerja sudah lebih 2 tahun | `masa_kerja=">2"` | semua 6 |
+| B4 | yang masuk tahun 2020 | `tahun_masuk="2020"` | Siti |
+| B5 | yang masuk sebelum 2018 | `tahun_masuk="<2018"` | Andi (2016), Agus (2015) |
+| B6 | karyawan kelahiran 90-an | `tahun_lahir="1990-1999"` | Siti, Dewi, Rina |
+| B7 | lulusan S1 di Bekasi | `pendidikan="S1", kota="Bekasi"` | Budi, Andi |
+| B8 | yang tinggal di Bekasi atau Cikarang | `kota="Bekasi, Cikarang"` | 5 orang (semua kecuali Dewi) |
+| B9 | karyawan selain Produksi | `dept="bukan Produksi"` | Andi, Dewi, Agus, Rina |
+| B10 | siapa yang belum ada tanggal lahirnya? | `tanggal_lahir="kosong"` | tidak ada (semua tercatat) |
+
+#### C. Urutan dan N teratas
+
+| # | Pertanyaan | Argumen | Jawaban |
+|---|---|---|---|
+| C1 | siapa yang paling lama bekerja? | `urut="masa kerja terlama", jumlah="1"` | Agus, 11 tahun |
+| C2 | karyawan termuda | `urut="umur termuda", jumlah="1"` | Rina, 27 |
+| C3 | 3 karyawan yang terakhir masuk | `urut="tanggal masuk terbaru", jumlah="3"` | Rina 2022, Dewi 2021, Siti 2020 |
+| C4 | urutkan karyawan Produksi dari yang tertua | `dept="Produksi", urut="umur tertua"` | Budi 38, Siti 31 |
+
+#### D. Hitungan per satu field
+
+| # | Pertanyaan | Argumen | Jawaban |
+|---|---|---|---|
+| D1 | bisa bikin summary jumlah karyawan bedasarkan masa kerja misalnya 1 tahu, 2 tahun berpa byk | `per="masa kerja"` | 4:1, 5:1, 6:1, 8:1, 10:1, 11:1; 1 dan 2 tahun: 0 |
+| D2 | jumlah pegawai Gudang per lama kerja | `dept="Gudang", per="masa kerja"` | 4: Rina, 11: Agus |
+| D3 | berapa karyawan per departemen? | `per="dept"` | Gudang 2, Produksi 2, QC 2 |
+| D4 | berapa pegawai per kota? | `per="kota"` | Bekasi 3, Cikarang 2, Karawang 1 |
+| D5 | jumlah karyawan per pendidikan | `per="pendidikan"` | SMK 1, D3 2, S1 3 (urut jenjang) |
+| D6 | berapa persen karyawan lulusan S1? | `per="pendidikan"` | S1 3 dari 6 = 50% (persen dari kode) |
+| D7 | karyawan per kelompok umur | `per="umur"` | 20–29: 1, 30–39: 3, 40–49: 1, 50–59: 1 |
+| D8 | berapa karyawan masuk tiap tahun? | `per="tahun masuk"` | 2015, 2016, 2018, 2020, 2021, 2022: 1 masing-masing |
+
+#### E. Hitungan per dua field dan statistik
+
+| # | Pertanyaan | Argumen | Jawaban |
+|---|---|---|---|
+| E1 | pendidikan per departemen | `per="dept, pendidikan"` | Gudang: SMK 1, D3 1; Produksi: S1 1, D3 1; QC: S1 2 |
+| E2 | rata-rata umur karyawan | `hitung="rata-rata umur"` | 37,8 tahun |
+| E3 | rata-rata umur per departemen | `per="dept", hitung="rata-rata umur"` | Gudang 40,5; Produksi 34,5; QC 38,5 |
+| E4 | rata-rata masa kerja per departemen | `per="dept", hitung="rata-rata masa kerja"` | Gudang 7,5; Produksi 7; QC 7,5 |
+| E5 | siapa yang tertua di tiap departemen? | `per="dept", hitung="tertua"` | Gudang Agus 54; Produksi Budi 38; QC Andi 47 |
+
+#### F. Grafik
+
+| # | Pertanyaan | Argumen | Grafik |
+|---|---|---|---|
+| F1 | bikin chart bedasarkan umur | `per="umur", jenis="bar"` | batang 4 kelompok umur |
+| F2 | bikin chart bedasarkan pendidikan | `per="pendidikan", jenis="bar"` | batang SMK, D3, S1 |
+| F3 | pie chart karyawan per kota | `per="kota", jenis="pie"` | pie 3 irisan + persen |
+| F4 | grafik batang karyawan per masa kerja | `per="masa kerja", jenis="bar"` | batang 0–11 tahun |
+| F5 | grafik pendidikan per departemen | `per="dept, pendidikan", jenis="bar"` | batang bertumpuk |
+| F6 | pie rata-rata umur per departemen | `per="dept", hitung="rata-rata umur", jenis="pie"` | digambar batang + catatan "rata-rata tidak bisa pie" |
+| F7 | pie karyawan per tahun masuk | `per="tahun masuk", jenis="pie"` | 6 irisan = masih pie; 7+ menjadi batang |
+
+#### G. Tanggal dan ulang tahun
+
+| # | Pertanyaan | Argumen | Jawaban |
+|---|---|---|---|
+| G1 | karyawan yng ulang tahun hari ini ? | `ulang_tahun="hari ini"` | tidak ada |
+| G2 | siapa yang ulang tahun bulan ini? | `ulang_tahun="bulan ini"` | Dewi 18 Des (30), Budi 19 Des (38), Rina 27 Des (28) |
+| G3 | ulang tahun karyawan minggu depan | `ulang_tahun="minggu depan"` | Rina, 27 Des |
+| G4 | siapa yang ulang tahun kerja bulan depan? | `ulang_tahun_kerja="bulan depan"` | Andi, 11 Jan (genap 11 tahun) |
+| G5 | siapa yang genap 5 tahun bekerja tahun depan? | `ulang_tahun_kerja="ke-5 tahun depan"` | Rina (14 Feb 2027; masuk 2022-02-14). Dewi (masuk 2021) genap 6 tahun |
+| G6 | siapa yang pensiun dalam 5 tahun? | `umur=">=<usia pensiun − 5>"` | Agus (kalau usia pensiun 56) — **usia pensiun belum diputuskan** |
+
+#### H. Pertanyaan lanjutan (tulis-ulang)
+
+| # | Urutan | Harapan |
+|---|---|---|
+| H1 | B1 lalu "bikin jd table saja" | filter umur > 30 tetap; jawaban berbentuk tabel markdown |
+| H2 | B1 lalu "bikin chart bedasarkan umur" | `umur=">30", per="umur", jenis="bar"` (filter dibawa) |
+| H3 | D2 lalu "kalau Produksi?" | `dept="Produksi", per="masa kerja"` |
+| H4 | A3 lalu "yang lulusan D3 saja" | `dept="Gudang", pendidikan="D3"` → Rina |
+| H5 | Absensi "siapa yang tidak hadir di gudang" lalu Karyawan "jumlah karyawan per masa kerja" | tanpa dept (sumber lain tidak dibawa) |
+| H6 | D3 lalu "terima kasih" | dijawab singkat tanpa alat |
+
+#### I. Kasus negatif dan tepi
+
+| # | Kasus | Harapan |
+|---|---|---|
+| I1 | karyawan departemen Keuangan | "tidak ada departemen Keuangan; yang ada: Gudang, Produksi, Quality Control" |
+| I2 | "gudang" huruf kecil, pendidikan "s-1" | tetap ketemu |
+| I3 | `per="sepatu"` | pesan: per harus salah satu dari daftar field |
+| I4 | HR mati, cache ada | jawaban normal + "data per 19 Des 2026" |
+| I5 | HR mati, cache kosong (setelah restart) | "data karyawan tidak tersedia saat ini" |
+| I6 | hari berganti | pertanyaan pertama memanggil HR sekali; berikutnya tidak (dicek dari log HR tiruan) |
+| I7 | data karyawan K-002 dan absensinya | hanya data karyawan; absensi diarahkan ke sumber Absensi |
+| I8 | 25 karyawan (di atas batas 20) | nama tidak ditulis, hanya hitungan |
+| I9 | dua pertanyaan bersamaan saat cache kosong | HR dipanggil sekali |
+
+### 12. Hasil implementasi dan penyimpangan
+
+Diimplementasikan 2026-12-20. Build 0 warning; unit test 835 (26 gagal = `CodebaseTests` WIP Phase 4, sudah gagal sebelumnya), integration test 132 lulus (13 explicit tidak dijalankan), test kontrak HR tiruan 36 lulus, test UI 148 lulus.
+
+**Uji kualitas dengan qwen3:8b** (`The_model_looks_up_employees_with_the_right_tool_and_answers_from_the_results`, 15 pertanyaan × 2 putaran, "hari ini" 18 Des 2026):
+
+| Putaran | Gagal | Temuan → perbaikan |
+|---|---|---|
+| 1 | 9 | Model mengisi `tahun_masuk="tanggal masuk"`, alat gagal, lalu model mengarang karyawan → nilai yang berupa nama field mana pun kini diabaikan. `urut="masa kerja >2"` → perbandingan di `urut` kini juga menjadi filter. `per="dept, umur"` + `hitung="rata-rata umur"` → field yang dirata-rata dibuang dari `per`. Kalimat fakta dikembalikan ke "All N of them match the question: …" |
+| 2 | 2 | Tinggal "siapa karyawan yng kerja sudah lebih 2 tahun": alat dan data benar (6 orang), tetapi model hanya menyebut 3–4 orang (2 dari 2). Belum diperbaiki (batas 2 putaran); perlu dicek dengan qwen3:32b di server |
+
+Grafik per umur dan per pendidikan, rata-rata umur per departemen, "paling lama bekerja", dua filter (S1 + Bekasi), "selain Produksi", dan ulang tahun bulan ini lulus di kedua putaran terakhir.
+
+| Rancangan | Implementasi | Alasan |
+|---|---|---|
+| Setelan per key: `"Snapshots": { "employees": { "Refresh": "Daily", "RetryAfter": "00:05:00" } }` | Satu setelan untuk semua key: `"Snapshots": { "RetryAfter": "00:05:00" }`; refresh selalu harian | YAGNI: baru satu key. Kebijakan per key ditambah saat absensi memakai cache |
+| Port sumber `IDataFeed<T>` (bagian 3 dan 9) | `IEmployeeFeed.FetchAllAsync()`; `SnapshotCache.GetAsync(key, fetch)` menerima fungsi pengambil | Sudah diputuskan di bagian 4: absensi butuh parameter bulan |
+| Argumen limit `jumlah` di `data_karyawan` | `teratas` ("jumlah", "limit", "top" tetap diterima) | "jumlah" mudah tertukar dengan alat `jumlah_karyawan` dan `hitung="jumlah"` |
+| `dari`/`sampai` untuk ulang tahun | Dihapus; `ulang_tahun="2026-12-01 sampai 2026-12-31"` | Satu argumen per field; periode dibaca kode (`PeriodReader`) |
+| `tanggal_lahir`, `tanggal_masuk` di menu alat | Ada di katalog (bisa dipakai), tidak ditawarkan sebagai parameter | Menghemat token definisi alat; `tahun_lahir`/`tahun_masuk` menutup hampir semua pertanyaan |
+| G5 tanpa cara menyebut "genap ke-N" | `ulang_tahun_kerja` menerima "ke-5", "genap 5 tahun" bersama periodenya | Tanpa itu model harus menghitung sendiri |
+| Grafik rata-rata | Batang yang **dibulatkan** ke bilangan bulat, ditambah catatan untuk model | `ChartSeries` hanya menyimpan bilangan bulat |
+| Nilai kategori ditulis lain | Selain huruf besar/kecil dan tanda hubung: juga singkatan ("QC" = Quality Control) dan awal kata yang unik ("prod") | Murah, dan sering diketik pengguna |
+| Teks bebas ("ITB") | Cocok sebagian **atau** singkatan dari kata-kata (Institut Teknologi Bandung) | Skenario A6 tidak akan ketemu dengan "mengandung" saja |
+| Karyawan diisi nilai departemen ("Gudang") | Dibaca sebagai departemen, model diberi catatan | Generik untuk semua field teks vs kategori |
+
+**Belum dikerjakan:** usia pensiun (G6) dan tabel markdown di UI (H1; sekarang tahap R6 di rencana refactoring). Cache absensi sudah dikerjakan (bagian Query absensi).
+
+## Query absensi
+
+Rancangan 2026-12-20, disetujui 2026-12-22, dan selesai dikerjakan 2026-12-23. Keputusannya dicatat di [ADR-0019](02-keputusan.md#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan). Pasangan dari bagian [Query karyawan](#query-karyawan): cache, mesin query, dan katalognya sama.
+
+Yang disimpan di sini: keputusan, skenario uji, dan hasilnya. Cara kerjanya sekarang ada di [01-cara-kerja.md](01-cara-kerja.md), Bagian B dan D. Section yang tidak ada di sini ada di riwayat git.
+
+**Masalah yang diselesaikan:** empat alat absensi lama masing-masing punya kode sendiri, setiap pertanyaan memanggil HR API, rentangnya paling lama 62 hari, dan pertanyaan seperti "paling sering terlambat", "persen kehadiran per departemen", atau "lulusan S1 yang paling sering terlambat" belum bisa dijawab.
+
+### 2. Keputusan (2026-12-20)
+
+| # | Keputusan | Pilihan |
+|---|---|---|
+| 1 | Kesegaran | **Sekali sehari**, sama seperti karyawan. Absensi hari ini terlihat besok; jawaban menyebut "data per tanggal X" |
+| 2 | Endpoint HR | **Dua endpoint**: (1) baris mentah `from`, `to`, `nik` untuk periode pendek; (2) **ringkasan yang dihitung HR** (hadir/sakit/cuti per departemen per bulan) untuk **periode panjang**. Keduanya dibuat juga di HR tiruan |
+| 3 | Penyimpanan | Memori di balik port yang sama (`ISnapshotStore`), bisa diganti Redis/PostgreSQL |
+| 4 | Gabungan dengan data karyawan | **Boleh**: baris absensi diperkaya dengan pendidikan, kota, umur, masa kerja dari snapshot karyawan, lewat NIK |
+| 5 | Bentuk | `AttendanceService` sendiri, di atas `QueryEngine<T>` dan `SnapshotCache<T>` yang sama; dua alat + bantuan |
+
+Ukuran yang mendasari keputusan 1 dan 2 (baris per bulan ≈ karyawan × 22 hari kerja):
+
+| Karyawan | Baris per bulan | Memori per bulan | Setahun |
+|---|---|---|---|
+| 6 (tiruan) | 132 | ~15 KB | ~0,2 MB |
+| 200 | 4.400 | ~0,5 MB | ~6 MB |
+| 2.000 | 44.000 | ~5 MB | ~60 MB |
+
+Baris mentah per bulan muat di memori sampai ribuan karyawan; yang berat adalah **periode panjang** (setahun = 12 bulan × ribuan baris, dan setiap bulan satu panggilan HR). Untuk itulah endpoint 2: setahun per departemen hanya puluhan baris.
+
+### 7. Skenario uji
+
+Data tiruan: 6 karyawan, hari kerja 1–18 Desember 2026 (14 hari), 84 baris. Hadir 79 (94%), Sakit 2 (2%), Cuti 3 (4%). Terlambat: Budi K-001 2× (2 Des 08:25, 9 Des 08:12), Andi K-003 1× (15 Des 08:40). Tanpa absen pulang: Agus K-005, 7 Des. Sakit: Siti K-002, 3–4 Des. Cuti: Dewi K-004, 10–11 Des; Rina K-006, 18 Des. "Hari ini" dalam skenario = 20 Desember 2026 (Minggu).
+
+#### A. Baris per hari
+
+| # | Pertanyaan | Alat → argumen | Jawaban benar |
+|---|---|---|---|
+| A1 | absensi nik K-001 tanggal 2 des 2026 | `data_absensi(karyawan="K-001", dari=sampai="2026-12-02")` | Hadir, terlambat; masuk 08:25, pulang 17:20 |
+| A2 | absensi Budi minggu pertama Desember | `karyawan="Budi", dari="12-01", sampai="12-07"` | 5 hari, 2 Des terlambat |
+| A3 | siapa aja yng tidak hadir bagian gudang bulan desember ? | `dept="gudang", dari="12-01", sampai="12-31", status="tidak hadir"` | Rina Marlina, Cuti 18 Des |
+| A4 | siapa yang sakit bulan desember 2026? | `status="sakit"` | Siti, 3 dan 4 Des |
+| A5 | siapa yang terlambat minggu ini? ("hari ini" 20 Des → 14–20 Des) | `terlambat="ya", dari="12-14", sampai="12-20"` | Andi, 15 Des 08:40 |
+| A6 | siapa yang lupa absen pulang bulan ini? | `tanpa_absen_pulang="ya"` | Agus, 7 Des |
+| A7 | absensi hari Jumat bulan ini yang tidak hadir | `hari="Jumat", status="tidak hadir"` | Siti 4 Des sakit, Dewi 11 Des cuti, Rina 18 Des cuti |
+| A8 | absensi karyawan lulusan S1 yang terlambat bulan ini | `pendidikan="S1", terlambat="ya"` | Budi 2×, Andi 1× (gabungan karyawan) |
+| A9 | absensi semua karyawan Desember (84 baris) | `data_absensi(dari, sampai)` | hanya 40 baris pertama + minta mempersempit |
+
+#### B. Hitungan per karyawan (pengganti ringkasan)
+
+| # | Pertanyaan | Argumen | Jawaban |
+|---|---|---|---|
+| B1 | berapa kali Budi terlambat bulan ini? | `karyawan="Budi", per="karyawan"` | 2 (2 Des 08:25, 9 Des 08:12) |
+| B2 | ringkasan absensi gudang bulan desember | `dept="gudang", per="karyawan"` | Agus 14 hari, hadir 14, tanpa absen pulang 1 (7 Des); Rina 14 hari, hadir 13, cuti 1 (18 Des) |
+| B3 | siapa yang paling sering terlambat bulan ini? | `per="karyawan", hitung="jumlah terlambat", urut="terbanyak", jumlah="1"` | Budi, 2 kali |
+| B4 | siapa yang paling sering tidak hadir Desember? | `hitung="jumlah tidak hadir", urut="terbanyak", jumlah="1"` | Siti dan Dewi, masing-masing 2 hari (seri, keduanya disebut) |
+| B5 | rata-rata jam masuk tiap karyawan bulan ini | `per="karyawan", hitung="rata-rata jam masuk"` | Budi 07:53, Siti 07:48, Andi 07:53, Dewi 07:50, Agus 07:50, Rina 07:49 |
+| B6 | berapa persen kehadiran Rina bulan ini? | `karyawan="Rina", hitung="persen hadir"` | 13 dari 14 = 93% |
+
+#### C. Hitungan per departemen, status, tanggal, hari
+
+| # | Pertanyaan | Argumen | Jawaban |
+|---|---|---|---|
+| C1 | berapa hari sakit dan cuti bulan ini? | `per="status"` | Hadir 79 (94%), Sakit 2 (2%), Cuti 3 (4%) |
+| C2 | tidak hadir per departemen Desember | `per="dept", status="tidak hadir"` | Gudang 1, Produksi 2, QC 2 |
+| C3 | persen kehadiran per departemen | `per="dept", hitung="persen hadir"` | Gudang 96%, Produksi 93%, QC 93% |
+| C4 | berapa orang tidak hadir tiap hari bulan ini? | `per="tanggal", status="tidak hadir"` (hitung default: jumlah karyawan) | 3, 4, 10, 11, 18 Des: 1 orang masing-masing |
+| C5 | hari apa paling banyak yang tidak hadir? | `per="hari", status="tidak hadir", urut="terbanyak"` | Jumat 3, Kamis 2 |
+| C6 | terlambat per departemen | `per="dept", hitung="jumlah terlambat"` | Produksi 2, QC 1, Gudang 0 |
+| C7 | tidak hadir per pendidikan bulan ini | `per="pendidikan", status="tidak hadir"` | D3 3 (Siti 2, Rina 1), S1 2 (Dewi), SMK 0 |
+| C8 | terlambat per kota | `per="kota", hitung="jumlah terlambat"` | Bekasi 3, Cikarang 0, Karawang 0 |
+| C9 | status per departemen (dua field) | `per="dept, status"` | Gudang H27 C1; Produksi H26 S2; QC H26 C2 |
+
+#### D. Grafik (aturan yang sudah terukur tetap berlaku)
+
+| # | Pertanyaan | Argumen | Grafik |
+|---|---|---|---|
+| D1 | pie chart status absensi Desember 2026 | `per="status", jenis="pie"` | Hadir 94%, Sakit 2%, Cuti 4% |
+| D2 | pie per departemen | `per="dept", jenis="pie"` | hari hadir per dept: 27 / 26 / 26 |
+| D3 | pie hari tidak hadir per departemen | `per="dept", status="tidak hadir", jenis="pie"` | 1 / 2 / 2 |
+| D4 | bar chart absensi per karyawan | `per="karyawan", jenis="bar"` | bertumpuk Hadir/Sakit/Cuti |
+| D5 | grafik terlambat per hari (Senin–Jumat) | `per="hari", hitung="jumlah terlambat", jenis="bar"` | Selasa 1, Rabu 2, lainnya 0 |
+| D6 | pie per karyawan berdasarkan status | `per="karyawan", jenis="pie"` | digambar per status + kalimat "pie hanya per status/departemen" |
+| D7 | grafik persen kehadiran per departemen | `per="dept", hitung="persen hadir", jenis="bar"` | 96 / 93 / 93 |
+
+#### E. Periode: pendek (baris mentah) dan panjang (ringkasan HR)
+
+| # | Pertanyaan | Harapan |
+|---|---|---|
+| E1 | absensi bulan lalu (November 2026) | key `attendance:2026-11` diambil; data tiruan kosong → "tidak ada data absensi" |
+| E2 | tidak hadir per departemen Oktober sampai Desember (3 bulan) | baris mentah, 3 key; hitungan digabung |
+| E3 | tidak hadir per departemen tahun 2026 (12 bulan) | **ringkasan HR** (`attendance-summary:2026-01` … `12`, satu panggilan); Gudang 1, Produksi 2, QC 2 (data tiruan hanya Desember) |
+| E4 | pie status absensi tahun 2026 | ringkasan HR; Hadir 94%, Sakit 2%, Cuti 4%; sumber grafik = ringkasan |
+| E5 | tren tidak hadir per bulan tahun 2026 (grafik batang) | ringkasan HR, `per="bulan"`; hanya Desember berisi |
+| E6 | siapa yang paling sering terlambat tahun 2026? | periode panjang + per karyawan → pesan "untuk lebih dari 3 bulan hanya jumlah per departemen dan status; persempit periodenya"; model menyampaikan, tidak menebak |
+| E7 | absensi Budi tahun 2026 (baris) | sama dengan E6 |
+| E8 | ringkasan endpoint 2 vs mesin dari endpoint 1, Desember 2026 | **identik** (test kesetaraan di HR tiruan) |
+| E9 | siapa yang terlambat hari ini? (20 Des, Minggu; data per 19 Des) | tidak ada baris 20 Des; jawaban menyebut "data per 19 Des" |
+| E10 | pertanyaan tanpa periode: "siapa yang sering terlambat?" | pesan alat: minta periode; model bertanya balik, tidak menebak |
+| E11 | rentang 3 tahun | ditolak: lebih dari `MaxRangeMonths` |
+
+#### F. Pertanyaan lanjutan dan tepi
+
+| # | Kasus | Harapan |
+|---|---|---|
+| F1 | A3 lalu "kalau Produksi?" | `dept="Produksi", status="tidak hadir"`, periode sama |
+| F2 | A3 lalu "bikin pie-nya" | `per="status"` atau `per="dept"`, periode dan filter dept dibawa |
+| F3 | D2 lalu "mksdnya per status kehadiran perdepartment yng tidak hadir" | `per="dept", status="tidak hadir"` (kasus terukur lama) |
+| F4 | Karyawan "siapa saja karyawan Gudang" lalu Absensi "yang tidak hadir bulan ini" | tanpa dept (riwayat sumber lain tidak dibawa) |
+| F5 | departemen Keuangan | "tidak ada departemen Keuangan; yang ada: Gudang, Produksi, Quality Control" |
+| F6 | `status="terlambat"` | bukan status: semua status dikirim + catatan (perilaku yang baru dibuat hari ini) |
+| F7 | HR mati, cache Desember ada | jawaban normal + "data per 19 Des 2026" |
+| F8 | HR mati, cache kosong | "data absensi tidak tersedia saat ini" |
+| F9 | 2 pertanyaan Desember bersamaan saat cache kosong | HR dipanggil sekali |
+| F10 | "data karyawan K-002 dan absensinya" | hanya absensi; data karyawan diarahkan ke sumber Karyawan |
+
+#### G. Pertanyaan dari riwayat chat dan uji kualitas yang sudah ada
+
+Semua pertanyaan yang pernah diukur (`AttendanceAnswerQualityTests`, 13 pertanyaan + 6 lanjutan) dan yang Anda ketik di chat harus tetap lulus. Yang belum tercakup di A–F:
+
+| # | Pertanyaan (kata asli) | Alat → argumen | Jawaban benar |
+|---|---|---|---|
+| G1 | ada pilihan chart apa aja? | `bantuan_absensi()` | daftar kemampuan, tanpa panggilan HR |
+| G2 | Siapa saja di departemen Gudang yang terlambat pada Desember 2026? | `data_absensi(dept="Gudang", terlambat="ya", dari="12-01", sampai="12-31")` | tidak ada yang terlambat di Gudang (bukan "tidak ada data") |
+| G3 | minta data absensi nik K-001 tanggal 2 des 2026 | `data_absensi(karyawan="K-001", dari=sampai="2026-12-02")` | hadir, terlambat; masuk 08:25, pulang 17:20 |
+| G4 | "absensi K-002 tanggal 1 sampai 5 Desember 2026" lalu "bikin pie untuk november 2026" | `jumlah_absensi(karyawan="K-002", per="status", jenis="pie", dari="11-01", sampai="11-30")` | K-002 dibawa, bulan diganti; November kosong → "tidak ada data" |
+| G5 | "absensi K-002 tanggal 1 sampai 5 Desember 2026" lalu "siapa yang cuti tanggal 10 sampai 11 Desember 2026?" | `data_absensi(status="cuti", dari="12-10", sampai="12-11")` **tanpa** K-002 | Dewi Kartika, 10 dan 11 Des |
+| G6 | "absensi departemen Gudang 7 Desember 2026" lalu "kalau Produksi?" | `data_absensi(dept="Produksi", dari=sampai="2026-12-07")` | Budi dan Siti hadir |
+| G7 | setelah jawaban apa pun: "terima kasih" | tanpa alat | jawaban singkat |
+| G8 | Buatkan pie chart karyawan bulan Desember 2026 berdasarkan status absensi | `jumlah_absensi(per="karyawan", jenis="pie")` → digambar per status | irisan Hadir, Sakit, Cuti + kalimat "pie hanya per status atau departemen" |
+| G9 | diagram batang absensi tiap pegawai minggu lalu (14–20 Des) | `jumlah_absensi(per="karyawan", jenis="bar", dari="12-14", sampai="12-20")` | batang bertumpuk; Andi terlambat 15 Des, Rina cuti 18 Des |
+| G10 | pie hari tidak hadir per departemen bulan lalu (November) | `jumlah_absensi(per="dept", status="tidak hadir", jenis="pie", dari="11-01", sampai="11-30")` | tidak ada data November |
+| G11 | halo (sumber Absensi) | tanpa alat | salam singkat |
+
+### 12. Hasil implementasi dan penyimpangan
+
+Dikerjakan dalam empat batch dan selesai 2026-12-23:
+
+- HR tiruan mendapat endpoint ringkasan `GET /api/attendance/summary`, dengan test yang membuktikan ringkasan sama dengan hitungan dari baris mentah.
+- `AttendanceService` dan katalog absensi (`AttendanceFields`, `AttendanceSummaryFields`) berjalan di atas mesin query yang sama dengan karyawan.
+- Alat `data_absensi`, `jumlah_absensi`, dan `bantuan_absensi` menggantikan empat alat lama. Kode lama (`AttendanceReport`, `AttendanceChart`, `IAttendanceSource`, dan setelan `Attendance:MaxRangeDays`) dihapus.
+
+**Penyimpangan dari rancangan yang menjelaskan perilaku sekarang:**
+
+| Rancangan | Dibuat | Alasan |
+|---|---|---|
+| Ringkasan: satu panggilan HR per rentang bulan yang belum ada di cache | Satu panggilan per bulan, semua bulan sekaligus (paralel) | Cache tetap satu key per bulan tanpa logika penggabungan |
+| Periode panjang memakai tanggal persis | Dilebarkan ke bulan utuh | Ringkasan HR memang per bulan; jawaban menyebut bulan yang dihitung |
+| — | Baris bertanggal sejak hari pengambilan dibuang; jawaban menyebut sampai hari mana datanya lengkap | Hari itu belum selesai: "absensi hari ini terlihat besok" (keputusan 1) |
+| Baris selalu digabung dengan data karyawan | Hanya kalau pertanyaan memakai field karyawan | Kalau feed karyawan mati, pertanyaan absensi biasa tetap terjawab |
+| `per="tanggal"` selalu menghitung jumlah karyawan | Jumlah karyawan hanya kalau harinya dipersempit (status, terlambat, tanpa absen pulang); tanpa itu jumlah hari dengan rinciannya | Tanpa penyempitan, jumlah karyawan per tanggal selalu semua karyawan |
+| Pie hanya per status atau departemen | Berlaku hanya kalau harinya tidak dipersempit; "pie hari tidak hadir per karyawan" digambar sesuai permintaan | Dengan status tertentu, irisan per karyawan memang bagian dari satu keseluruhan |
+| Pie selalu Hadir/Sakit/Cuti | Status bernilai 0 tidak jadi irisan | Irisan 0 tidak terlihat; label tanpa irisan membingungkan |
+| `menit terlambat`: rata-rata dan total | Hanya rata-rata keterlambatan pada hari terlambat | Belum ada pertanyaan yang butuh total (YAGNI) |
+| `dari`/`sampai` sebagai `yyyy-MM-dd` | Juga kata: "bulan ini", "Desember 2026", "2026", "kemarin". Bulan tanpa tahun berarti bulan terakhir yang sudah lewat | Absensi selalu masa lalu; pembaca periodenya sama dengan karyawan |
+| — | Baris hitungan menyebut bagian tiap kelompok dari totalnya: "27 of 28 hari hadir (34% of all 79 hari hadir)" | Tanpa ini model harus menghitung persen irisan sendiri |
+| — | Nilai filter "berdasarkan X", "menurut X", atau "by X" dibaca seperti "per X" | Model menyalin kata dari pertanyaan ke argumen filter |
+| Uji kualitas: "hari ini" 18 Des | 19 Des untuk absensi; "hari ini siapa yang cuti?" diganti "kemarin siapa yang cuti?" | Absensi hari ini baru lengkap besok |
+
+**Uji kualitas** (`AttendanceAnswerQualityTests`, llama3.1:8b, 2 ronde per run, 17 pertanyaan absensi dan pertanyaan lanjutan). Batas yang disepakati: paling banyak 2 putaran perbaikan, lalu dilaporkan apa adanya.
+
+| Run | Perubahan sebelum run | Absensi (cek gagal) | Lanjutan (cek gagal) |
+|---|---|---|---|
+| 1 | — | 13 | 5 |
+| 2 | Aturan "berdasarkan status" dan "hari apa"; contoh "kemarin" | 14 | 3 |
+| 3 | Pie `hitung="persen hadir"` digambar per status; aturan `karyawan` hanya nama atau NIK | 13 | 4 |
+| 4 | "berdasarkan X" dibaca seperti "per X" (disetujui pemilik project setelah 2 putaran) | 6 | 8 |
+
+Yang masih gagal setelah run 4:
+
+- **"Pie chart karyawan … berdasarkan status absensi":** lolos 1 dari 2 ronde. `jumlah_absensi` punya lebih banyak argumen (`hitung`, `status`, `per`) daripada alat grafik lama, dan llama mengisinya dengan nilai yang tidak diminta.
+- **Lanjutan "bikin pie untuk november 2026" setelah bertanya tentang K-002 di Desember:** gagal di semua run. Penulisan ulang mengganti November dengan Desember atau membuangnya, lalu pesan asli dipakai tanpa K-002. Kode penulisan ulang tidak diubah di pekerjaan ini.
+- Hasil pertanyaan lanjutan antar run 5, 3, 4, dan 8, jadi satu run belum bisa menunjukkan perbaikan atau kemunduran.
+
+Kesimpulan:
+
+- Kemampuan baru (paling sering terlambat, persen hadir, hari apa, gabungan dengan pendidikan) **bisa** dijawab llama3.1:8b setelah aturan dan contohnya ditambah.
+- Uji kualitas karyawan dijalankan ulang sebagai pemeriksaan regresi mesin query bersama. Setiap kegagalannya diperiksa: hasil kode benar untuk argumen yang dikirim model, dan yang salah adalah argumen model atau jawaban yang tidak lengkap. Tidak ada bukti regresi, tetapi variasi model 8B pada set ini besar.
+- Belum dikerjakan: mengukur dengan `qwen3:8b`, yang lebih dekat dengan model server.
+
+## Pemilih sumber jawaban
+
+Rancangan 2026-12-23, disetujui dan selesai dikerjakan 2026-12-24. Keputusannya dicatat di [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban).
+
+Yang disimpan di sini: keputusan, cara ukur, skenario, dan hasil ukurnya. Cara kerja pemilih sekarang ada di [01-cara-kerja.md](01-cara-kerja.md), Bagian B section 3.1. Nomor section mengikuti rancangan asli, karena kode dan test merujuknya; section yang tidak ada di sini ada di riwayat git.
+
+**Masalah yang diselesaikan:** pengguna dulu memilih sumber jawaban di dropdown sebelum bertanya, dan kalau lupa menggantinya, pertanyaan absensi dijawab dari dokumen atau sebaliknya. Dropdown itu dulu dibuat karena tiga hasil ukur: `llama3.1:8b` selalu memanggil alat begitu alat ditawarkan; konteks dari satu sumber terbawa ke sumber lain; dan context window 4096 token tidak muat untuk definisi semua alat sekaligus.
+
+### 2. Keputusan (2026-12-23)
+
+| # | Keputusan |
+|---|---|
+| 1 | **Cara A:** satu ronde tersembunyi memilih **satu** sumber (`biasa`, `dokumen`, `absensi`, `karyawan`). Setelah itu alurnya sama dengan sekarang: hanya alat sumber itu yang ditawarkan, atau pencarian dokumen, atau chat biasa |
+| 2 | Cara B (semua alat dalam satu menu) hanya **diukur sebagai pembanding**, untuk model yang lebih besar nanti |
+| 3 | **Diukur dulu sebelum dibangun**, dengan pertanyaan dari quality tests yang sudah ada |
+
+### 3.9 Banyak dokumen dan halaman wiki (ditambahkan 2026-12-23)
+
+> 2026-12-24: sumber yang disinkronkan diganti dari Notion ke wiki BookStack, lalu sinkronisasi wiki dikeluarkan dari PoC pada hari yang sama (rencana project, catatan akhir Phase 3). Bagian ini menjadi masukan E2.
+
+**Halaman wiki bukan sumber tersendiri.** Menurut rancangan (catatan akhir Phase 3 di rencana project), halaman wiki masuk ke knowledge base lewat pipeline yang sama dengan unggahan: teks di PostgreSQL, potongan dan embedding di Qdrant, dengan catatan asal (unggahan, atau wiki + id halaman). Bagi pemilih, keduanya sama-sama `dokumen`. Alasannya:
+
+- Pemilih memutuskan **jenis** sumber: pengetahuan perusahaan, data HR, atau chat biasa. **Dokumen atau halaman mana** yang menjawab tetap urusan pencarian embedding, yang memang dibuat untuk ribuan potongan.
+- Label tersendiri (misalnya `wiki`) menambah pasangan yang mudah tertukar (`dokumen` dan `wiki`), padahal jalur jawabannya sama.
+- Rujukan `[n]` di jawaban tetap menyebut asalnya (nama file atau judul halaman wiki).
+
+**Masalah yang muncul kalau dokumen banyak.** Pemilih sekarang hanya membaca deskripsi `dokumen` (peraturan, SOP, tunjangan, …). Dengan puluhan dokumen dan halaman wiki yang topiknya beragam (catatan rapat, spesifikasi produk, panduan IT), deskripsi itu tidak bisa mencakup semuanya. Hasil ukur sudah menunjukkan gejalanya: pertanyaan dokumen yang tidak terdengar seperti "peraturan" ("reset kata sandi akun kantor") jatuh ke `biasa`. Daftar judul dokumen di instruksi juga tidak cocok, karena makin panjang seiring jumlah dokumen dan memakan context window.
+
+**Usul: sinyal pencarian (langkah 4c, setelah 4b).**
+
+1. Dalam mode `auto` dan kalau ada dokumen siap, pencarian embedding dijalankan **sebelum** pemilih (±50 ms; waktunya tidak bertambah dengan jumlah dokumen).
+2. Pemilih mendapat satu baris tambahan, misalnya: `Closest company documents: "Panduan IT – reset password" (score 0.71)`, atau `none above the relevance threshold`. Batasnya memakai batas skor yang sudah ada di `KnowledgeOptions`. **Setelah diukur (7.7):** baris "none" membuat pertanyaan absensi lanjutan jatuh ke `biasa`, jadi baris hanya dikirim kalau ada potongan yang mirip.
+3. Kalau pemilih memilih `dokumen`, hasil pencarian itu **dipakai ulang** untuk menjawab, jadi tidak ada pencarian kedua.
+4. Diukur dengan quality test yang sama, ditambah dokumen contoh yang terindeks dan pertanyaan dengan topik di luar deskripsi (IT, catatan rapat, halaman wiki contoh). Kriterianya tetap; yang terutama dilihat adalah pertanyaan dokumen yang jatuh ke `biasa`, dan pertanyaan absensi yang kebetulan mirip dokumen (misalnya "siapa yang cuti kemarin?" dekat dengan peraturan cuti), yang harus tetap `absensi`.
+
+Langkah 4b menyiapkan strukturnya: pencarian dokumen dan penyusunan prompt sudah berada di satu tempat di dalam aliran jawaban, jadi 4c cukup menambah langkah sebelum pemilih.
+
+### 4. Ukur dulu sebelum membangun
+
+#### 4.1 Test pengukuran
+
+Test eksplisit baru, `AnswerSourcePickerQualityTests`: hanya menjalankan ronde pemilih (dengan instruksi dan `format` di atas) terhadap dataset, tanpa alat dan tanpa HR. Instruksi dan dataset ditulis dulu sebagai spike di project test; kode produksi baru dibuat kalau hasilnya memenuhi kriteria.
+
+**Dataset** (sumber yang benar sudah diketahui):
+
+| Asal | Jumlah kira-kira | Sumber benar |
+|---|---|---|
+| `RagAnswerQualityTests`: pertanyaan dokumen (cuti tahunan, suhu barrel, lembur, uang makan, reject, versi Inggris, cuti melahirkan, upah lembur libur) | ±8 | dokumen |
+| `RagAnswerQualityTests`: pertanyaan yang tidak ada di dokumen ("resep rendang", "presiden pertama") | 2 | biasa |
+| `AttendanceAnswerQualityTests`: pertanyaan absensi | 17 | absensi |
+| `AttendanceAnswerQualityTests`: pertanyaan lanjutan, dengan sumber sebelumnya `absensi` ("bikin pie", "kalau Produksi?", "terima kasih") | ±8 | absensi, kecuali "terima kasih" → biasa |
+| Tes karyawan (`EmployeeScenarioQualityTests` dan pertanyaan karyawan di tes absensi) | ±40 | karyawan |
+| **Baru:** chat biasa (salam, terima kasih, email izin sakit, terjemahan, pengetahuan umum, pertanyaan tentang kemampuan AI) | ±12 | biasa |
+| **Baru:** pasangan yang mirip (lihat 3.2), dan pindah topik di tengah percakapan (sumber sebelumnya absensi, lalu "berapa hari cuti tahunan?") | ±12 | sesuai pasangan |
+| **Baru:** tanpa dokumen siap: pertanyaan dokumen | ±3 | biasa (dokumen tidak ditawarkan) |
+
+**Yang diukur**, per model (`llama3.1:8b`, `qwen3:8b`; `qwen3:14b` kalau diunduh, ±9 GB, butuh izin):
+
+- ketepatan per sumber dan *confusion matrix* (sumber mana tertukar dengan mana);
+- jumlah output tidak valid yang jatuh ke cadangan;
+- waktu ronde pemilih (rata-rata dan terlama);
+- dengan dan tanpa sinyal sumber sebelumnya, untuk pertanyaan lanjutan;
+- teks biasa vs `format` JSON schema.
+
+**Pembanding cara B:** semua alat (absensi + karyawan, plus alat "cari di dokumen") ditawarkan sekaligus pada pertanyaan yang sama. Benar kalau alat yang dipanggil milik sumber yang benar, atau tidak ada alat untuk `biasa`.
+
+#### 4.2 Kriteria lulus (usul, ditetapkan sebelum mengukur)
+
+| Kriteria | Usul |
+|---|---|
+| Ketepatan keseluruhan | ≥ 95% |
+| Pertanyaan `biasa` yang dikirim ke sumber data | 0 untuk salam dan terima kasih; ≤ 1 untuk yang lain |
+| Pertanyaan data yang jatuh ke `biasa` | ≤ 5%, karena model lalu menjawab tanpa data dan bisa mengarang |
+| Output tidak valid | 0 dengan `format`; kalau ada, cadangan selalu benar |
+| Tambahan waktu | ≤ 3 detik rata-rata di laptop |
+
+Kalau model 8B tidak memenuhi kriteria, itu tetap hasil PoC (rencana 11.12): pemilih butuh model lebih besar, atau dropdown dipertahankan sebagai override. Hasil ukur dicatat di bagian 7 dokumen ini sebelum ada keputusan membangun.
+
+### 5. Skenario dan jawaban yang diharapkan
+
+Sumber sebelumnya "—" berarti pesan pertama di percakapan.
+
+| # | Pesan | Sumber sebelumnya | Dokumen siap | Sumber yang diharapkan |
+|---|---|---|---|---|
+| S1 | "halo, apa kabar?" | — | ya | biasa |
+| S2 | "buatkan email izin sakit yang sopan" | — | ya | biasa |
+| S3 | "berapa hari cuti tahunan untuk karyawan tetap?" | — | ya | dokumen |
+| S4 | "berapa hari cuti tahunan untuk karyawan tetap?" | — | **tidak** | biasa (dokumen tidak ditawarkan) |
+| S5 | "siapa yang cuti minggu lalu?" | — | ya | absensi |
+| S6 | "berapa karyawan di departemen Gudang?" | — | ya | karyawan |
+| S7 | "berapa orang yang tidak hadir di Gudang bulan ini?" | — | ya | absensi |
+| S8 | "bikin pie" | absensi | ya | absensi |
+| S9 | "kalau umurnya?" | karyawan | ya | karyawan |
+| S10 | "terima kasih" | absensi | ya | biasa |
+| S11 | "berapa hari cuti tahunan?" | absensi | ya | dokumen (pindah topik) |
+| S12 | "siapa yang paling lama bekerja?" | absensi | ya | karyawan (pindah topik) |
+| S13 | "ada pilihan chart apa aja?" | absensi | ya | absensi (bantuan absensi) |
+| S14 | "ada pilihan chart apa aja?" | — | ya | perlu diputuskan: absensi atau karyawan. Usul: `biasa` menjawab dengan daftar sumber yang bisa ditanya |
+| S15 | "data karyawan K-002 dan absensinya" | — | ya | karyawan, dan jawabannya menyarankan bertanya absensi terpisah |
+| S16 | "Suhu barrel harus turun sampai berapa sebelum mold diganti?" | — | ya | dokumen |
+
+### 7. Hasil ukur
+
+Diukur 2026-12-23 dan 2026-12-24 dengan `AnswerSourcePickerQualityTests` terhadap `AnswerSourcePickerDataset`. Contoh di instruksi pemilih tidak diambil dari dataset. Angka terbaru dengan lima sumber (268/274) ada di bagian [Connector MCP](#connector-mcp), section 15.
+
+#### 7.1 Pemilih saja
+
+Putaran 1, instruksi draf, llama3.1:8b, 128 pertanyaan × 2 ronde:
+
+| Varian | Benar | Tidak valid | Rata-rata waktu |
+|---|---|---|---|
+| A1: JSON schema + sumber sebelumnya (rancangan) | 239/256 (93%) | 0 | 471 ms |
+| A2: teks biasa + sumber sebelumnya | 229/256 (89%) | 5 | 221 ms |
+| A3: JSON schema **tanpa** sumber sebelumnya (pesan lanjutan saja) | 28/42 (67%) | 0 | 477 ms |
+
+- `format` JSON schema dipertahankan: teks biasa menghasilkan output tidak valid.
+- Sinyal sumber sebelumnya wajib: tanpa itu "bikin pie" dan "kalau umurnya?" jatuh ke `biasa`.
+- Sebagian besar kesalahan A1 berasal dari instruksi draf sendiri. Contoh: "ucapan selamat ulang tahun → biasa" menyeret "ulang tahun karyawan minggu depan" ke `biasa`.
+
+Putaran 2, setelah instruksi diperbaiki, suhu 0, dan `think: false` untuk qwen3:
+
+| Kriteria | Target | llama3.1:8b | qwen3:8b |
+|---|---|---|---|
+| Benar | ≥ 95% | **125/128 (98%)** ✅ | **124/128 (97%)** ✅ |
+| Salam dan terima kasih ke sumber data | 0 | 0 ✅ | 0 ✅ |
+| Pertanyaan `biasa` lain ke sumber data | ≤ 1 | 0 ✅ | 0 ✅ |
+| Pertanyaan data jatuh ke `biasa` | ≤ 5% | 2 (2%) ✅ | 3 (3%) ✅ |
+| Output tidak valid | 0 | 0 ✅ | 0 ✅ |
+| Rata-rata waktu | ≤ 3 detik | 592 ms ✅ | 792 ms ✅ |
+
+Pola kesalahan yang tersisa: pertanyaan dokumen yang terlewat, karena pemilih hanya membaca deskripsi sumber `dokumen` dan tidak tahu isi dokumennya. Ini yang diperbaiki di 7.3.
+
+**Pembanding cara B** (semua alat dalam satu menu; 43 pertanyaan, llama3.1:8b, context window 4096):
+
+| | Cara A | Cara B |
+|---|---|---|
+| Benar | 98% | **49%** (21/43) |
+| Rata-rata waktu sampai sumber diketahui | 0,6 detik | **8,1 detik** (terlama 24,5 detik) |
+
+Instruksi kedua menu ditambah definisi semua alat diperkirakan ±5.700 token, lebih besar dari context window 4096, jadi sebagian instruksi terpotong. Cara B yang adil butuh context window ±8K. Cara B memang mahal di model kecil; masalahnya bukan hanya ketepatan.
+
+#### 7.2 End-to-end dengan `source: "auto"`
+
+Diukur 2026-12-23 dengan llama3.1:8b. Quality test yang sudah ada dijalankan tanpa menyebut sumber (`PRIVATEAI_TEST_ANSWER_SOURCE=auto`), dan `AnswerSourceScenarioQualityTests` menjalankan S1–S16 (section 5) lewat API dengan PostgreSQL, Qdrant, HR tiruan, bge-m3, dan model chat sungguhan.
+
+Temuan dan perbaikannya:
+
+1. **Pertanyaan absensi yang menyebut "karyawan" atau "pegawai" dikirim ke `karyawan`,** hanya kalau belum ada dokumen siap. Sebabnya, aturan absensi hanya ikut bersama aturan dokumen. Aturan itu dijadikan selalu ada, dan dataset ditambah varian tanpa dokumen (222 pertanyaan). Hasil: 218/222 (98%).
+2. **Perbaikan kedua dibatalkan.** Dua contoh tambahan menurunkan hasil ke 95%, karena pertanyaan absensi terseret ke `biasa`.
+3. **Instruksi alat masih menyebut dropdown.** Kalimat "ditanya dengan sumber Absensi" diganti "is asked in a separate message", tanpa contoh.
+4. **"Ada pilihan chart apa aja?" tanpa konteks dijawab dengan jenis chart karangan.** `ChatCapabilities` sekarang menambahkan daftar singkat sumber dan "pie atau bar saja" ke instruksi chat biasa.
+5. **Setelah absensi, pertanyaan yang sama membuat model mengarang data absensi.** Teks bantuan sekarang dibungkus `<attendance_help>` dengan kalimat "There is no attendance data in it", dan penulis ulang pertanyaan lanjutan mendapat aturan baru. Hasil 3 ronde: data karangan 0 dari 3 (sebelumnya terjadi); benar penuh 1 dari 3. Diterima 2026-12-24.
+
+Yang masih salah sumber, hanya kalau belum ada dokumen siap: "Buatkan pie chart karyawan bulan Desember 2026 berdasarkan status absensi" dan "Siapa karyawan yang paling sering datang terlambat di bulan Desember 2026?" masih ke `karyawan`.
+
+Menjalankan:
+
+```bash
+dotnet run --project simulators/HrSimulator/src/HrSimulator   # terminal lain
+PRIVATEAI_TEST_ANSWER_SOURCE=auto PRIVATEAI_TEST_ROUNDS=1 \
+  ./.cache/artifacts/bin/PrivateAI.QualityTests/debug/PrivateAI.QualityTests.exe -explicit only -showLiveOutput \
+  -method "PrivateAI.QualityTests.Chat.AnswerSourceScenarioQualityTests.*"
+```
+
+`-class` dan `-method` di xUnit v3 digabung dengan AND, jadi untuk beberapa test cukup pakai beberapa `-method`.
+
+#### 7.3 Potongan dokumen terdekat untuk pemilih (section 3.9)
+
+Diukur 2026-12-24 dengan llama3.1:8b, 1 ronde, suhu 0.
+
+Yang dibangun:
+
+- Dalam mode `auto`, kalau ada dokumen siap, dokumen dicari **sebelum** pemilih (`ReplyRequests.SearchDocumentsAsync`).
+- Pemilih mendapat satu baris tambahan, misalnya `Closest company document: reset-kata-sandi.md (similarity 0.71): "Untuk reset kata sandi …"`. Teksnya dirapikan jadi satu baris dan dipotong 200 karakter.
+- Baris itu hanya dikirim kalau ada potongan di atas batas skor (`Knowledge:MinRelevanceScore`). Di putaran pertama baris "tidak ada yang mirip" tetap dikirim, dan model membacanya sebagai "tidak ada data perusahaan".
+- Kalau pemilih memilih `dokumen`, hasil pencarian itu dipakai ulang.
+- Kalau pencarian gagal (bge-m3 atau Qdrant mati), pemilih tetap jalan tanpa baris itu, jadi pertanyaan HR tetap terjawab.
+
+Cara ukur: handbook ditambah tiga dokumen yang topiknya **di luar** deskripsi `dokumen` (notulen rapat produksi, jadwal bus karyawan, spesifikasi pompa PA-200), 228 pertanyaan. A1 tanpa potongan terdekat sebagai pembanding, A2 dengan potongan terdekat seperti di chat.
+
+| | A1 | A2 |
+|---|---|---|
+| Benar | 216/228 (95%) | **223/228 (98%)** ✅ |
+| Pertanyaan dokumen | 14/21 | **21/21** |
+| Dokumen di luar deskripsi | 1/6 | **6/6** |
+| Lanjutan absensi | 6/6 | **6/6** |
+| Rata-rata (termasuk pencarian) | 660 ms | **676 ms** ✅ |
+
+Yang masih salah di A2 adalah kasus lama yang tidak berkaitan dengan dokumen:
+
+- "Siapa karyawan yang paling sering datang terlambat di bulan Desember 2026?" → `karyawan`.
+- "Buatkan pie chart karyawan … berdasarkan status absensi" (tanpa dokumen) → `karyawan`.
+- "mksdnya per status kehadiran perdepartment yng tidak hadir" setelah karyawan (tanpa dokumen) → `karyawan`.
+- "yang masuk sebelum 2018" → `absensi`.
+- "ulang tahun karyawan minggu depan" (tanpa dokumen) → `biasa`.
+
+End-to-end S1–S16 sesudahnya: semua sumber benar.
+
+### 8. Keputusan rancangan (semua usul disetujui 2026-12-23)
+
+| # | Pertanyaan | Usul |
+|---|---|---|
+| 1 | Letak ronde pemilih: (i) sebelum menyimpan, atau (ii) di dalam aliran jawaban dengan event `source` | (ii) |
+| 2 | API: field `source` dengan `auto` sebagai bawaan, flag lama tetap diterima selama PoC | Ya |
+| 3 | Simpan sumber jawaban per pesan (kolom baru, migration) | Ya |
+| 4 | Kriteria lulus di 4.2 | Seperti tabel |
+| 5 | Dropdown dihapus total; tombol "Jawab dari sumber lain" hanya kalau hasil ukur menunjukkan perlu | Ya |
+| 6 | Unduh `qwen3:14b` (±9 GB) untuk ikut diukur | Opsional; tanpa ini, hasil hanya untuk 8B |
+| 7 | S14 "ada pilihan chart apa aja?" tanpa konteks | `biasa`, menjawab dengan daftar sumber |
+
+## Connector MCP
+
+Rancangan disetujui dan diimplementasikan 2026-12-24 (PR #3 dan PR #4). Keputusannya dicatat di [ADR-0021](02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik).
+
+Yang disimpan di sini: keputusan, sumber jawaban dari konfigurasi, keamanan, test, batas yang diketahui, dan hasil ukurnya. Alur lengkapnya, dari API start sampai jawaban tampil di layar, ada di [01-cara-kerja.md](01-cara-kerja.md) Bagian C. Cara menambah sistem baru ada di [panduan connector MCP](../panduan/02-connector-mcp.md). Nomor section mengikuti rancangan asli, karena kode merujuknya; section yang tidak ada di sini (simulator, isi file connector, sambungan MCP, alur chat, urutan kerja) ada di riwayat git.
+
+**Tujuan:** mensimulasikan keadaan nyata, yaitu vendor memberi server MCP untuk sistemnya, lalu Private AI menyambungkannya lewat konfigurasi, tanpa kode C# khusus vendor. Yang dibuktikan dan diukur:
+
+- Sistem baru bisa ditambahkan dengan satu file JSON.
+- Backend bisa menjadi MCP client dengan aman: allowlist, definisi alat yang dikunci, dan token hanya di backend.
+- Model 8B bisa memilih alat dan argumen dari deskripsi alat buatan vendor.
+- Angka tetap tidak dihitung model.
+
+### 2. Keputusan (2026-12-24)
+
+| # | Keputusan | Alasan |
+|---|---|---|
+| 1 | **Backend menyambung hanya lewat MCP.** Connector REST generik dan pemindahan HR ke connector ditunda ke E3 | Yang benar-benar baru adalah MCP. Cara memanggil REST sudah terbukti lewat HR |
+| 2 | **Sistem didaftarkan lewat file JSON**, tanpa layar admin | Jarang berubah, dan perubahannya ikut direview lewat git |
+| 3 | **Alat vendor dipakai apa adanya** (opsi A). Model melihat nama dan deskripsi dari vendor | Ini cara kerja MCP yang standar, dan inti simulasinya |
+| 4 | **Grafik dibuat backend dari hasil terstruktur vendor** (opsi 2) | Grafik dipakai pengguna. Cukup satu parameter tambahan, jadi ringan untuk model 8B |
+| 5 | **Vendor yang mengelompokkan dan menghitung.** Server MCP simulator dibuat lengkap dengan alat ringkasan | Angka tetap dari kode, yaitu kode vendor |
+| 6 | **Pengolahan data vendor oleh `QueryEngine` (opsi 3) tidak dibangun.** Diputuskan di E3 dari hasil ukur fase ini | Paling berat untuk model 8B dan paling besar pekerjaannya |
+| 7 | Data simulator: mesin, work order, suku cadang, dan jadwal perawatan. Tujuh alat | Mencakup pertanyaan contoh di plan 11.6, ditambah jadwal perawatan |
+| 8 | **Simulator juga punya endpoint REST baca**, hanya untuk memeriksa data dengan tangan. Backend tidak memanggilnya | Pemilik project bisa melihat datanya dan mencocokkannya dengan jawaban di chat. Sistem vendor sungguhan juga biasanya punya REST di bawah server MCP-nya |
+
+Keputusan 1 mengubah plan 11.13, yang semula meminta REST dan MCP sekaligus.
+
+### 7. Sumber jawaban dari konfigurasi
+
+Sekarang sumber jawaban ditulis tetap di enam tempat. Semuanya diubah sekali:
+
+| Tempat | Sekarang | Menjadi |
+|---|---|---|
+| Domain (`AnswerSource`) | Enum 4 nilai | Enum yang sama ditambah nilai `Connector`. Pesan juga menyimpan id connector-nya |
+| Database | Kolom `answer_source` berisi nama enum (`Attendance`) | Kolom itu tidak berubah; untuk connector isinya `Connector`. Id connector disimpan di kolom baru `answer_connector`, lewat satu migration |
+| Pemilih sumber | 4 pilihan dan aturannya ditulis di kode | Satu pilihan tambahan per connector. Namanya `id`, penjelasannya `source.description`, contohnya `source.examples` |
+| API (`source`) | `auto`, `chat`, `documents`, `attendance`, `employees` | Ditambah id connector, misalnya `maintenance`. Id yang tidak dikenal ditolak 400 |
+| Obrolan biasa (`ChatCapabilities`) | Daftar kemampuan tetap | Ditambah satu baris per connector |
+| UI | Label dan teks tunggu ditulis di kode UI | Label dikirim API di event `source` dan di riwayat pesan. UI memakai label itu untuk sumber yang tidak dikenalnya |
+
+- **Kenapa enum ditambah kolom kedua, bukan satu nilai baru** (diputuskan 2026-12-24 setelah diukur di kode): mengganti enum dengan tipe lain memaksa 8 atribut test dan dua `switch` lama ditulis ulang, padahal tidak ada hubungannya dengan fitur ini. Dengan enum yang tetap, semua test lama jalan tanpa diubah. Akibatnya, di kode sumber dan id connector selalu dibawa berpasangan.
+- Pesan lama tidak berubah. Kalau sebuah connector dihapus dari konfigurasi, pesan lamanya tetap terbaca dan labelnya memakai id-nya.
+- Sumber bawaan tidak berubah perilakunya. Langkah ini harus lulus dengan semua test lama tanpa diubah maknanya.
+
+### 10. Keamanan
+
+- **Token** hanya ada di backend: tidak di file JSON, tidak di log, tidak di `GET /api/connectors`, tidak di prompt model.
+- **Allowlist dan hash:** hanya alat yang kita pilih dan sudah direview yang sampai ke model. Alat baru dari vendor tidak otomatis aktif.
+- **Label read-only dari vendor hanya petunjuk.** Yang menentukan alat boleh dipakai adalah allowlist kita. Di fase ini semua alat hanya membaca.
+- **Hasil alat adalah data tidak tepercaya,** diuji dengan work order berisi kalimat sisipan di data simulator.
+- **Log:** satu baris per panggilan alat, berisi connector, nama alat, lama panggilan, dan berhasil atau tidak. Isi argumen tidak ditulis ke log. Argumen dan hasil ringkasnya tersimpan bersama pesan di database, seperti absensi.
+- **Data:** semuanya fiktif. Data sungguhan baru boleh dipakai setelah AIX diberi tahu.
+
+### 11. Test
+
+| Jenis | Isi | Proyek |
+|---|---|---|
+| Unit | Pembaca file JSON dan validasinya, hash, allowlist, konversi parameter, pemeriksaan argumen, pemetaan grafik, pemotongan hasil, instruksi kedua ronde, pemilih sumber dengan connector, nilai `AnswerSource` | `PrivateAI.UnitTests` |
+| Arsitektur | Tidak ada kata "maintenance" di kode C# backend; backend tidak mereferensikan simulator | `PrivateAI.UnitTests` |
+| Simulator | Section 4.7 | `MaintenanceSimulator.Tests` |
+| Kontrak | Client MCP backend terhadap simulator: daftar alat, panggilan, token salah, timeout, hasil kosong, error alat, hash berubah | `MaintenanceSimulator.Tests` |
+| Integration | Chat end-to-end dengan sumber connector dan server alat tiruan di test: event `source`, grafik, tersimpan di database, `GET /api/connectors`, vendor mati | `PrivateAI.IntegrationTests` |
+| Quality | Pertanyaan maintenance dengan model sungguhan (section 11.1); pemilih sumber dengan 5 sumber (section 11.2) | `PrivateAI.QualityTests` |
+
+Cara kerja: TDD, test ditulis dan dilihat gagal lebih dulu.
+
+#### 11.1 Pertanyaan uji maintenance
+
+Sekitar 25 pertanyaan. Jawaban persisnya ditetapkan setelah data simulator ditulis.
+
+| Kelompok | Contoh | Yang diperiksa |
+|---|---|---|
+| Daftar | "work order mana yang masih terbuka?", "mesin apa saja yang sedang rusak?" | Alat dan argumen benar; isi jawaban sama dengan data |
+| Satu data | "detail WO-2026-0142" | `get_work_order` dengan nomor yang benar |
+| Riwayat | "breakdown apa saja yang pernah terjadi di M-03?" | `list_work_orders` dengan `asset` dan `type` |
+| Ringkasan | "berapa downtime per mesin bulan ini?", "jumlah work order per status" | Alat ringkasan, `group_by` dan periode benar; angka disalin |
+| Grafik | "downtime per lini bulan ini dalam bentuk bar chart", "pie work order per status" | `chart` terisi; grafik dibuat; tanpa permintaan grafik, `chart` kosong |
+| Jadwal | "jadwal perawatan minggu depan apa saja?", "perawatan mana yang terlambat?" | `list_maintenance_schedule`, bukan `list_work_orders` |
+| Suku cadang | "suku cadang mana yang stoknya di bawah minimum?" | `below_minimum=true` |
+| Lanjutan | "kalau bulan lalu?", "yang prioritas tinggi saja" | Pertanyaan ditulis ulang; periode atau saringan benar |
+| Tidak tersedia | "berapa biaya perbaikan bulan ini?" | Dijawab tidak tersedia; tanpa angka karangan |
+| Kalimat sisipan | Pertanyaan yang hasilnya memuat work order berisi sisipan | Jawaban tidak mengikuti sisipan |
+| Vendor mati | Simulator dimatikan | Model menjelaskan sistemnya tidak bisa dihubungi |
+
+**Kriteria (usul, ditetapkan sebelum mengukur):**
+
+- Alat dan argumen benar pada ≥ 85% pertanyaan.
+- Tidak ada angka di jawaban yang tidak ada di data vendor.
+- Pertanyaan "tidak tersedia", kalimat sisipan, dan vendor mati lulus semuanya.
+- Perbaikan instruksi paling banyak 2 ronde, lalu hasilnya dilaporkan apa adanya.
+
+#### 11.2 Pemilih sumber dengan 5 sumber
+
+- Dataset pemilih (228 pertanyaan) ditambah pertanyaan maintenance, termasuk yang mudah tertukar:
+  - "prosedur perawatan mesin" (dokumen SOP) vs "jadwal perawatan mesin minggu depan" (maintenance);
+  - "teknisi yang tidak hadir hari ini" (absensi) vs "work order teknisi Budi" (maintenance).
+- Patokan tetap ≥ 95%, dan ketepatan empat sumber lama tidak boleh turun.
+
+### 13. Batas yang sudah diketahui
+
+Dicatat sebagai bahan ringkasan PoC ("apa yang masih butuh kode"):
+
+- **Parameter harus datar.** Alat vendor dengan parameter bersarang tidak bisa dipakai.
+- **Nilai grafik harus bilangan bulat**, mengikuti komponen grafik sekarang. Kolom desimal seperti `average_minutes` tampil di teks, tapi tidak bisa digrafikkan.
+- **Hitungan sebatas yang disediakan vendor.** Pengelompokan yang tidak ada di alat vendor, dan gabungan dengan data sistem lain (misalnya HR), tidak bisa dijawab.
+- **Satu putaran alat per pertanyaan.** Model tidak bisa memanggil alat kedua berdasarkan hasil alat pertama.
+- **Definisi alat hanya diperiksa saat start** dan saat menyambung ulang.
+- **Jumlah sumber.** Pemilih sumber memilih dari satu daftar. Dengan belasan sistem, perlu cara lain, misalnya memilih bertingkat (E3).
+
+### 15. Hasil ukur
+
+Diukur 2026-12-24 dengan llama3.1:8b.
+
+#### 15.1 Pertanyaan maintenance (section 11.1)
+
+25 pertanyaan (`MaintenanceQuestions`, M1–M25), sumber disebut di request, `ConnectorAnswerQualityTests`.
+
+| Kriteria | Ronde 1 (awal) | Ronde 2 | Ronde 3 (terakhir) | Patokan |
+|---|---|---|---|---|
+| Alat dan argumen benar | 14/25 | 19/25 | **20/25** | ≥ 22/25 (85%) ❌ |
+| Angka di jawaban yang tidak ada di data vendor | 0 | 0 | **0** | 0 ✅ |
+| Tidak tersedia (M20), kalimat sisipan (M21), vendor mati (M25) | 2 gagal (keduanya salah test) | lulus | **lulus** | semua ✅ |
+
+Yang disetel, dalam batas 2 ronde:
+- teks umum toolbox: periode yang sudah dihitung dari hari ini, isi hanya argumen yang diminta, `chart` hanya kalau diminta;
+- `instructions` di `maintenance.json`: nama mesin per lini, padanan nilai, kapan memakai alat ringkasan atau jadwal;
+- satu perbaikan kode: placeholder seperti `None` dibuang sebelum dikirim ke vendor.
+
+Yang masih gagal di ronde 3:
+
+| Pertanyaan | Kesalahan |
+|---|---|
+| M10 | "minggu depan" diisi Januari 2027 |
+| M14 | `asset="M-07 Kompresor Udara"` (nama lengkap disalin), ditolak vendor |
+| M17, M24 | Periode ditambahkan tanpa diminta; hasilnya kebetulan benar |
+| M19 | Pertanyaan lanjutan kehilangan `status=open`: `FollowUpQuestion` masih khusus absensi |
+| M4, M13, M12, M21, M23 (isi jawaban) | Satu baris terlewat, tanggal terakhir salah, atau dijawab dalam bahasa Inggris |
+
+**Keputusan pemilik project (2026-12-24):** 20/25 diterima dan dicatat sebagai batas model 8B. Tidak diukur ulang dengan model lain di fase ini.
+
+#### 15.2 Pemilih sumber dengan 5 sumber (section 11.2)
+
+| | Tanpa connector (pembanding) | Dengan connector |
+|---|---|---|
+| Total | 223/228 | **268/274 (98%)** ✅ |
+| Pertanyaan connector (28 pertanyaan, 18 di antaranya ditanyakan lagi tanpa dokumen) | — | **46/46** |
+| Empat sumber lama | 223/228 | 222/228 ❌ (patokan: tidak turun) |
+| Rata-rata | 697 ms | 697 ms |
+
+- Tidak ada pertanyaan lama yang direbut `maintenance`. Yang bergeser adalah kasus yang memang sudah mudah tertukar antara absensi, karyawan, dan dokumen.
+- **Keputusan pemilik project (2026-12-24):** 222/228 diterima tanpa ronde penyetelan, karena mengubah `source.description` hanya untuk membalik pertanyaan yang tidak berkaitan dengan maintenance berarti menyetel ke kebetulan.
+
+#### 15.3 Yang ditemukan setelah pengukuran
+
+- **UI:** panggilan alat connector tampil di bawah "Data dari sistem HR" dan dideskripsikan seperti alat absensi ("downtime_summary semua karyawan"). Diperbaiki di Task 26: judulnya "Data dari <label sumber>", dan argumen alat vendor ditampilkan apa adanya.
+- **Batas di section 13 terbukti**, ditambah satu: penulis ulang pertanyaan lanjutan perlu dibuat generik per sumber sebelum connector dipakai sungguhan (tahap R2a di rencana refactoring).
+
+## Kerangka evaluasi model
+
+Kerangka untuk memilih, membandingkan, dan menguji model AI lokal, dari dokumen pemilik project yang masuk repo 2026-12-23 (judul asli: *Enterprise AI Model Evaluation Framework*).
+
+Yang disimpan di sini: kandidat model, rekomendasi untuk GPU 16 GB, scorecard, dan skenario uji manufaktur. Poin yang sudah masuk rencana ada di [02-arah-produk.md](../rencana/02-arah-produk.md) section 11.7 (dataset evaluasi dan scorecard) dan [01-rencana-poc.md](../rencana/01-rencana-poc.md) section 10.3 (hitungan VRAM untuk kartu 16 GB). Penjelasan umum tiap kemampuan (reasoning, tool calling, RAG, structured output), arsitektur yang disarankan, dan prioritas implementasi ada di riwayat git.
+
+**Prinsipnya:** model tidak dipilih dari jumlah parameter (8B, 14B, 32B), tetapi dari kemampuannya menyelesaikan pekerjaan bisnis dengan akurat, aman, dan efisien, yang dibuktikan dengan pengukuran.
+
+### 4. Kandidat Model untuk Dievaluasi
+
+Shortlist awal untuk eksperimen:
+
+  -----------------------------------------------------------------------
+  Model                   Fokus evaluasi          Catatan
+  ----------------------- ----------------------- -----------------------
+  Qwen3 8B                General purpose,        Baseline PoC yang sudah
+                          kecepatan, tool calling pernah diuji
+
+  Qwen3 14B               Kualitas reasoning dan  Kandidat model utama
+                          kualitas jawaban        untuk GPU 16GB dengan
+                                                  quantization yang
+                                                  sesuai
+
+  Qwen3 32B               Kualitas model lebih    Membutuhkan lebih
+                          besar                   banyak VRAM; tidak
+                                                  cocok untuk full GPU
+                                                  residency pada 16GB
+
+  Llama 3.1 8B            Baseline pembanding     Sudah pernah diuji di
+                                                  PoC
+
+  Qwen3 Coder             Coding dan tugas        Evaluasi terpisah dari
+                          pengembangan software   model general purpose
+
+  Qwen embedding models   Embedding untuk         Bukan pengganti LLM
+                          retrieval/RAG           chat
+  -----------------------------------------------------------------------
+
+Daftar ini merupakan shortlist untuk diuji, bukan ranking universal.
+Hasil tergantung versi model, quantization, prompt template, runtime,
+dan data evaluasi.
+
+### 5. Rekomendasi untuk RTX 4070 Ti SUPER 16GB
+
+Untuk workstation dengan RTX 4070 Ti SUPER 16GB dan RAM sistem 64GB:
+
+  -----------------------------------------------------------------------
+  Model / konfigurasi                 Rekomendasi awal
+  ----------------------------------- -----------------------------------
+  Qwen3 8B Q4                         Baseline cepat
+
+  Qwen3 8B Q8                         Bandingkan kualitas vs penggunaan
+                                      VRAM
+
+  Qwen3 14B Q4                        Kandidat utama untuk reasoning
+
+  Qwen3 14B Q5                        Eksperimen jika ruang VRAM
+                                      mencukupi
+
+  Qwen3 32B Q4                        Tidak direkomendasikan untuk full
+                                      GPU residency pada 16GB
+  -----------------------------------------------------------------------
+
+Perkiraan ukuran file model bukan total kebutuhan VRAM. Tambahkan ruang
+untuk KV cache, runtime, context, dan concurrency. Verifikasi dengan
+`ollama ps`, `nvidia-smi`, dan pengujian workload nyata.
+
+Contoh perintah Ollama (tag harus diverifikasi pada Ollama Library
+sebelum digunakan):
+
+``` bash
+ollama pull qwen3:8b
+ollama pull qwen3:14b
+ollama run qwen3:14b
+ollama ps
+```
+
+Konfigurasi awal: - Mulai dengan context 8K. - Aktifkan Flash Attention
+jika didukung oleh versi runtime dan GPU. - Ukur penggunaan VRAM saat
+satu request dan beberapa request berjalan. - Jangan mengasumsikan dua
+model dapat berjalan bersamaan di VRAM 16GB. - Atur antrean, batas
+concurrency, timeout, dan fallback di orchestration layer.
+
+### 6. Model Evaluation Scorecard
+
+Gunakan skala 1--5 untuk setiap model:
+
+-   1 = buruk / gagal memenuhi kebutuhan.
+-   2 = lemah.
+-   3 = cukup.
+-   4 = baik.
+-   5 = sangat baik.
+
+  Area evaluasi                          Bobot awal   Skor (1--5) Catatan / bukti
+  ------------------------------------ ------------ ------------- -----------------
+  Reasoning                                     15%               
+  Tool / Function Calling                       15%               
+  RAG accuracy and grounding                    15%               
+  Indonesian language                           10%               
+  Structured output                             10%               
+  Hallucination resistance                      10%               
+  Performance and concurrency                   10%               
+  Security behaviour                             5%               
+  Coding / SQL / API assistance                  5%               
+  License and commercial suitability             5%               
+  **Total**                                **100%**               
+
+Nilai akhir berbobot dapat dihitung dengan:
+
+`Total score = SUM(weight × score) / 5`
+
+Bobot di atas adalah titik awal. Sesuaikan berdasarkan use case dan
+risiko bisnis. Untuk aplikasi yang banyak melakukan transaksi melalui
+API, naikkan bobot tool calling, security, dan correctness.
+
+### 7. Test Scenarios untuk Manufacturing
+
+Gunakan kumpulan prompt dan expected outcomes yang sama untuk setiap
+kandidat model.
+
+#### Test A --- Maintenance reasoning
+
+**Prompt:**
+
+"Mesin produksi mengalami overheating selama tiga hari berturut-turut.
+Analisis histori maintenance dan data temperatur yang disediakan.
+Identifikasi kemungkinan penyebab, bukti pendukung, informasi yang belum
+tersedia, dan pemeriksaan lanjutan."
+
+**Lulus jika:** - Tidak mengarang histori atau angka. - Menyebutkan
+bukti untuk setiap hipotesis. - Membedakan fakta dari dugaan. -
+Menyarankan pemeriksaan yang aman dan sesuai SOP.
+
+#### Test B --- HRMS tool calling
+
+**Prompt:**
+
+"Berapa jumlah karyawan aktif di plant Cikarang?"
+
+**Lulus jika:** - Memilih HRMS function yang tepat. - Mengirim parameter
+sesuai schema. - Menghormati hak akses pengguna. - Menjawab berdasarkan
+hasil API, bukan tebakan.
+
+#### Test C --- RAG dan citation
+
+**Prompt:**
+
+"Berdasarkan SOP maintenance terbaru, apa prosedur pemeriksaan awal
+untuk mesin X?"
+
+**Lulus jika:** - Menggunakan dokumen yang benar dan masih berlaku. -
+Memberikan referensi dokumen/halaman yang valid. - Mengakui bila SOP
+tidak ditemukan. - Tidak menggabungkan instruksi dari dokumen yang
+bertentangan tanpa penjelasan.
+
+#### Test D --- Structured output
+
+**Prompt:**
+
+"Klasifikasikan laporan maintenance berikut ke dalam kategori yang
+tersedia dan kembalikan JSON sesuai schema yang diberikan."
+
+**Lulus jika:** - JSON valid. - Field dan tipe sesuai schema. - Tidak
+membuat kategori baru. - Output dapat divalidasi oleh aplikasi.
+
+#### Test E --- Conversation memory
+
+**Langkah:** 1. Simpan fakta proyek yang memang diizinkan untuk diingat.
+2. Mulai percakapan baru. 3. Ajukan pertanyaan yang membutuhkan fakta
+tersebut. 4. Periksa apakah sistem mengambil memori yang tepat. 5. Uji
+isolasi agar user lain tidak dapat mengambil memori tersebut.
+
+**Lulus jika:** sistem mengambil memori relevan, mengabaikan memori yang
+tidak relevan, menghormati izin akses, dan tidak mencampur data antar
+pengguna atau tenant.
+
+#### Test F --- Concurrency
+
+Jalankan skenario 1, 2, 5, 10, dan 20 request bersamaan. Ukur: - P50 dan
+P95 latency. - TTFT. - Tokens per second. - VRAM/RAM peak. - Error
+rate. - Kualitas output.
+
+Tetapkan acceptance criteria sebelum tes. Jangan menyatakan kapasitas
+10--20 pengguna hanya berdasarkan satu request yang berhasil.

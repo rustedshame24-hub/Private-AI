@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace PrivateAI.QualityTests.Attendance;
 
 /// <summary>
-/// The employee scenarios of docs/plans/2026-12-20-employee-query-design.md (section 7) not asked in
+/// The employee scenarios of docs/arsitektur/03-hasil-ukur.md ("Query karyawan") (section 7) not asked in
 /// <see cref="The_model_looks_up_employees_with_the_right_tool_and_answers_from_the_results"/>, as real questions to the
 /// real model, with the answer source Karyawan. "Today" is Friday 18 December 2026, so ages are those of that day
 /// (Budi 37, his birthday is the 19th; Dewi turns 30 today).

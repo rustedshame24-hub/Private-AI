@@ -8,7 +8,7 @@ using PrivateAI.UnitTests.Application.Knowledge;
 namespace PrivateAI.UnitTests.Application;
 
 /// <summary>
-/// Chat answered from a system registered by a connector file (docs/plans/2026-12-24-mcp-connector-design.md,
+/// Chat answered from a system registered by a connector file (docs/arsitektur/03-hasil-ukur.md ("Connector MCP"),
 /// section 7). The system here is made up ("gudang"): the chat must work for any connector.
 /// </summary>
 public sealed class ChatWithConnectorTests

@@ -5,7 +5,7 @@ namespace PrivateAI.Application.Chat;
 /// <summary>
 /// What else the assistant answers from, added to the system prompt of a plain chat reply. Since the answer source is
 /// chosen for the user, plain chat is where "what can you do?" and "which charts are there?" land without context
-/// (decision 7 of docs/plans/2026-12-23-answer-source-picker-design.md). Measured without it: llama3.1:8b offered
+/// (decision 7 of docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban")). Measured without it: llama3.1:8b offered
 /// line charts and histograms, which the application cannot draw.
 /// </summary>
 internal static class ChatCapabilities

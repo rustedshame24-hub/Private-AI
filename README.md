@@ -12,25 +12,22 @@ Yang sudah bisa dilakukan:
 
 Dokumen penting:
 
-- Rencana lengkap 6 phase: [PRIVATE_AI_PROJECT_PLAN.md](PRIVATE_AI_PROJECT_PLAN.md)
-- **Panduan belajar step-by-step: [steps/README.md](steps/README.md)** ← kalau ingin paham cara kerjanya, mulai dari sini
-- Referensi infrastruktur: [docs/infrastructure.md](docs/infrastructure.md)
-- **Cara kerja AI (pedoman): [docs/cara-kerja-ai.md](docs/cara-kerja-ai.md)**: dari chat, ke permintaan data, ke jawaban; plus kapan perlu menambah kode
-- Daftar semua alat AI per sumber jawaban: [docs/daftar-alat-ai.md](docs/daftar-alat-ai.md)
-- Alur satu pertanyaan ke sistem vendor (MCP), dari chat sampai layar: [docs/alur-pertanyaan-maintenance.md](docs/alur-pertanyaan-maintenance.md)
-- Catatan keputusan arsitektur (ADR): [docs/adr/](docs/adr/)
+- **Peta semua dokumen: [docs/README.md](docs/README.md)** ← mulai dari sini
+- Rencana: [rencana PoC](docs/rencana/01-rencana-poc.md), [arah produk](docs/rencana/02-arah-produk.md), dan **[rencana refactoring](docs/rencana/03-refactoring.md)**
+- Arsitektur: [cara kerja sistem](docs/arsitektur/01-cara-kerja.md), [catatan keputusan (ADR)](docs/arsitektur/02-keputusan.md), dan [rancangan fitur beserta hasil ukurnya](docs/arsitektur/03-hasil-ukur.md)
+- Panduan: [setup dan infrastruktur](docs/panduan/01-setup-dan-infrastruktur.md), [connector MCP](docs/panduan/02-connector-mcp.md), dan [troubleshooting](docs/panduan/03-troubleshooting.md)
 
 ## Status
 
 | Phase | Status |
 |---|---|
-| 1. Fondasi infrastruktur | ✅ Selesai ([laporan](docs/phase-1-report.md)) |
-| 2. Aplikasi chat AI (MVP) | ✅ Selesai dan terverifikasi, disetujui 2026-12-17 ([laporan](docs/phase-2-report.md)) |
-| 3. Knowledge base & RAG | ✅ Selesai dan terverifikasi, disetujui 2026-12-18 ([laporan](docs/phase-3-report.md)) |
+| 1. Fondasi infrastruktur | ✅ Selesai ([laporan](docs/arsitektur/03-hasil-ukur.md#laporan-phase-1--fondasi-infrastruktur)) |
+| 2. Aplikasi chat AI (MVP) | ✅ Selesai dan terverifikasi, disetujui 2026-12-17 ([laporan](docs/arsitektur/03-hasil-ukur.md#laporan-phase-2--aplikasi-chat-ai-mvp)) |
+| 3. Knowledge base & RAG | ✅ Selesai dan terverifikasi, disetujui 2026-12-18 ([laporan](docs/arsitektur/03-hasil-ukur.md#laporan-phase-3--knowledge-base-dan-rag)) |
 | Perluasan Phase 3 | ✅ Query absensi dan karyawan (step 25b), pemilih sumber otomatis (25c), connector MCP (25d) |
 | 4. Source code intelligence | ➖ Dikeluarkan dari PoC (2026-12-24): untuk pertanyaan kode sudah ada agen coding seperti OpenCode dengan model lokal; index kode terpusat menjadi modul Developer Assistant di produk |
 | Sinkronisasi wiki | ➖ Dikeluarkan dari PoC (2026-12-24): unggah dokumen sudah membuktikan alur knowledge; sinkronisasi wiki dikerjakan di produk (E2) |
-| Berikutnya | ⬜ Hybrid search untuk dokumen, frontend dinamis, lalu CI/CD ke VPS (langkah terakhir PoC) dan ringkasan hasil PoC ([catatan 11.15](PRIVATE_AI_PROJECT_PLAN.md#1115-catatan-arsitektur-2026-12-24-pencarian-dokumen-frontend-dinamis-dan-backend-enterprise)) |
+| Berikutnya | ⬜ Refactoring menuju skala enterprise (pencarian dokumen, belajar dari pemakaian, frontend dinamis, fondasi enterprise), lalu CI/CD ke VPS dan ringkasan hasil PoC ([rencana refactoring](docs/rencana/03-refactoring.md)) |
 | 5–6. Developer assistant, keamanan | ⬜ Belum dimulai |
 
 ---
@@ -91,16 +88,16 @@ flowchart TD
 
 ### Alur jawaban
 
-0. **Memilih sumber jawaban:** pengguna tidak memilih. Sebelum menjawab, model memilih sumbernya (biasa, dokumen, absensi, atau karyawan) dalam satu ronde singkat yang tidak ditampilkan. Kalau ada dokumen siap, potongan dokumen yang paling mirip ikut dibaca. Sumber yang dipilih dikirim sebagai event SSE `source` dan tampil di bawah jawaban. Alasannya ada di [ADR-0020](docs/adr/0020-answer-source-chosen-by-a-picker-round.md).
+0. **Memilih sumber jawaban:** pengguna tidak memilih. Sebelum menjawab, model memilih sumbernya (biasa, dokumen, absensi, atau karyawan) dalam satu ronde singkat yang tidak ditampilkan. Kalau ada dokumen siap, potongan dokumen yang paling mirip ikut dibaca. Sumber yang dipilih dikirim sebagai event SSE `source` dan tampil di bawah jawaban. Alasannya ada di [ADR-0020](docs/arsitektur/02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban).
 1. **Chat biasa:** UI → `POST /api/chat` → riwayat percakapan diambil dari PostgreSQL → Llama menjawab → potongan jawaban dikirim ke browser lewat SSE → jawaban lengkap disimpan.
 2. **Dari dokumen (RAG):**
    - *Saat unggah:* teks diekstrak dan disimpan di PostgreSQL, lalu background worker memotongnya (±375 token per potongan), mengubah tiap potongan menjadi vector dengan `bge-m3`, dan menyimpannya di Qdrant.
    - *Saat bertanya:* pertanyaan diubah menjadi vector → Qdrant mencari potongan paling mirip (skor ≥ 0,5) → potongan diberi nomor dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
-3. **Dari data absensi atau karyawan (*tool calling*):** putaran 1, model memilih alat (`data_absensi`, `jumlah_absensi`, `data_karyawan`, atau `jumlah_karyawan`) beserta argumennya → kode mengambil data HR (sekali sehari: karyawan semuanya, absensi per bulan) lalu menyaring, menghitung, dan menggambar grafik dengan satu mesin query generik → putaran 2, model menjawab dari hasil yang dimasukkan ke prompt. Alasannya ada di [ADR-0012](docs/adr/0012-attendance-via-tool-calling.md), [ADR-0018](docs/adr/0018-employee-data-daily-cache-and-query-engine.md), dan [ADR-0019](docs/adr/0019-attendance-monthly-cache-and-query-engine.md).
+3. **Dari data absensi atau karyawan (*tool calling*):** putaran 1, model memilih alat (`data_absensi`, `jumlah_absensi`, `data_karyawan`, atau `jumlah_karyawan`) beserta argumennya → kode mengambil data HR (sekali sehari: karyawan semuanya, absensi per bulan) lalu menyaring, menghitung, dan menggambar grafik dengan satu mesin query generik → putaran 2, model menjawab dari hasil yang dimasukkan ke prompt. Alasannya ada di [ADR-0012](docs/arsitektur/02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), [ADR-0018](docs/arsitektur/02-keputusan.md#adr-0018--data-karyawan-dari-cache-harian-dijawab-oleh-satu-mesin-query-generik), dan [ADR-0019](docs/arsitektur/02-keputusan.md#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan).
 
-4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `backend/src/PrivateAI.API/Connectors/*.json`, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/adr/0021-vendor-systems-through-a-generic-mcp-connector.md); alur lengkapnya di [docs/alur-pertanyaan-maintenance.md](docs/alur-pertanyaan-maintenance.md).
+4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `backend/src/PrivateAI.API/Connectors/*.json`, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001–0021).
+Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0021).
 
 ---
 
@@ -114,7 +111,7 @@ Alasan di balik setiap pilihan teknologi ada di [docs/adr/](docs/adr/) (ADR 0001
 | RAM | 16 GB | 32 GB | 32 GB |
 | Disk kosong | ±20 GB (image Docker ±9,6 GB, model AI ±8 GB, paket NuGet/npm ±2 GB) | 50 GB+ | Data di D: |
 
-VRAM adalah batas utama, karena menentukan model mana yang muat di GPU. Tabel pemilihan model per ukuran VRAM ada di [step 01](steps/step01-environment-check/README.md).
+VRAM adalah batas utama, karena menentukan model mana yang muat di GPU. Tabel pemilihan model per ukuran VRAM ada di [setup lanjutan](docs/panduan/01-setup-dan-infrastruktur.md#memilih-model-berdasarkan-vram).
 
 ### Software
 
@@ -164,7 +161,7 @@ cd D:\Development\Private-AI
 
 ### 2. (Disarankan) Pindahkan disk Docker ke drive data
 
-Image, model AI, dan database bisa memakan ±20 GB. Supaya C: tidak penuh, pindahkan disk Docker Desktop ke D: lewat **Docker Desktop → Settings → Resources → Advanced → Disk image location**. Langkah lengkapnya ada di [step 02](steps/step02-docker-disk-to-d/README.md).
+Image, model AI, dan database bisa memakan ±20 GB. Supaya C: tidak penuh, pindahkan disk Docker Desktop ke D: lewat **Docker Desktop → Settings → Resources → Advanced → Disk image location**. Langkah lengkapnya ada di [setup lanjutan](docs/panduan/01-setup-dan-infrastruktur.md#memindahkan-disk-docker-ke-d).
 
 ### 3. Buat file `.env` berisi secret acak
 
@@ -182,7 +179,7 @@ Lakukan ini kalau unduhan model gagal dengan error sertifikat/TLS. Defaultnya me
 powershell -ExecutionPolicy Bypass -File scripts\export-corporate-ca.ps1
 ```
 
-Sertifikat publiknya disimpan di `infrastructure/certs/` (tidak di-commit). Penjelasannya ada di [step 05](steps/step05-create-llm/README.md).
+Sertifikat publiknya disimpan di `infrastructure/certs/` (tidak di-commit). Penjelasannya ada di [setup lanjutan](docs/panduan/01-setup-dan-infrastruktur.md#jaringan-kantor-cloudflare-warp--proxy).
 
 ### 5. Nyalakan Ollama, PostgreSQL, dan Qdrant
 
@@ -296,7 +293,7 @@ Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap ja
 1. **Chat biasa:** ketik "Halo, kamu siapa?" (Dijawab dari: Biasa). Jawaban pertama bisa butuh 10–30 detik karena model sedang dimuat ke GPU; jawaban berikutnya lebih cepat.
 2. **Dokumen:** buka `/pengetahuan`, unggah dokumen dummy (PDF/DOCX/TXT/MD), lalu tunggu statusnya menjadi siap. Kembali ke chat, lalu tanyakan sesuatu dari isi dokumen itu (Dijawab dari: Dokumen). Jawabannya memuat kutipan `[1]` yang bisa diklik.
 3. **Absensi:** tanyakan misalnya "Siapa saja di departemen Gudang yang terlambat pada Desember 2026?" (Dijawab dari: Absensi). Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
-4. **Maintenance (connector MCP):** tanyakan "work order mana yang masih terbuka?" atau "pie work order per status" (Dijawab dari: Maintenance). Datanya bisa dicocokkan di http://localhost:5095/api/work-orders?status=open. Contoh lain dan jawaban yang diharapkan ada di [step 25d](steps/step25d-mcp-connector/README.md).
+4. **Maintenance (connector MCP):** tanyakan "work order mana yang masih terbuka?" atau "pie work order per status" (Dijawab dari: Maintenance). Datanya bisa dicocokkan di http://localhost:5095/api/work-orders?status=open. Contoh lain dan jawaban yang diharapkan ada di [panduan connector MCP](docs/panduan/02-connector-mcp.md).
 
 ### 12. Jalankan test dan verifikasi otomatis
 
@@ -386,23 +383,16 @@ Private-AI/
 ├── scripts/                        PowerShell: init-env, pull-models, verify-infra, set-api-secrets,
 │                                   set-connector-secrets, verify-chat, verify-knowledge, export-corporate-ca,
 │                                   coverage-summary
-├── steps/                          panduan belajar step 01–25d (konsep, hands-on, eksperimen, troubleshooting)
-├── docs/
-│   ├── adr/                        ADR 0001–0021: catatan keputusan arsitektur
-│   ├── plans/                      rancangan dan rencana implementasi per fitur, dengan hasil ukurnya
-│   ├── cara-kerja-ai.md            cara kerja AI, versi ringkas (mulai dari sini)
-│   ├── cara-kerja-ai-teknis.md     cara kerja AI, detail teknis
-│   ├── daftar-alat-ai.md           semua alat yang bisa dipanggil model, per sumber jawaban
-│   ├── alur-pertanyaan-maintenance.md  satu pertanyaan ke connector MCP, dari chat sampai layar
-│   ├── infrastructure.md           referensi service, model, dan perintah
-│   └── phase-N-report.md           laporan akhir tiap phase
+├── docs/                           semua dokumen; petanya di docs/README.md
+│   ├── rencana/                    rencana PoC, arah produk, rencana refactoring
+│   ├── arsitektur/                 cara kerja sistem, catatan keputusan (ADR), rancangan fitur dan hasil ukur
+│   └── panduan/                    setup dan infrastruktur, connector MCP, troubleshooting
 ├── .config/dotnet-tools.json       tool .NET lokal (dotnet-ef)
 ├── Directory.Build.props           setelan build bersama (.NET 10, nullable, warning = error, analyzer)
 ├── Directory.Packages.props        versi paket NuGet terpusat
 ├── global.json                     versi .NET SDK + test runner
 ├── nuget.config                    paket NuGet disimpan di .cache/ (bukan di C:)
-├── PrivateAI.sln
-└── PRIVATE_AI_PROJECT_PLAN.md      rencana lengkap 6 phase
+└── PrivateAI.sln
 ```
 
 Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `Debug/`, `Release/`), `node_modules/`, `.next/`, cache `.cache/`, log, hasil test/coverage, dan semua secret (`.env`, sertifikat, key).
@@ -413,7 +403,7 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 
 - Semua port hanya terbuka di `127.0.0.1`, jadi tidak bisa diakses dari jaringan.
 - Secret disimpan di `infrastructure/.env` (dibuat acak oleh script) dan di .NET user-secrets, termasuk token connector. Keduanya **tidak pernah di-commit**. File connector (`Connectors/*.json`) tidak boleh berisi token.
-- Connector MCP: hanya alat yang ada di allowlist dan definisinya tidak berubah (hash) yang ditawarkan ke model, dan hasil dari vendor diperlakukan sebagai data, bukan instruksi ([ADR-0021](docs/adr/0021-vendor-systems-through-a-generic-mcp-connector.md)).
+- Connector MCP: hanya alat yang ada di allowlist dan definisinya tidak berubah (hash) yang ditawarkan ke model, dan hasil dari vendor diperlakukan sebagai data, bukan instruksi ([ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik)).
 - Aplikasi memakai user database khusus dengan hak terbatas, bukan admin.
 - Qdrant wajib memakai API key, dan telemetry-nya dimatikan. Cloud model Ollama juga dimatikan (`OLLAMA_NO_CLOUD=true`).
 - CORS hanya mengizinkan `http://localhost:3000`, dan unggah dokumen dilindungi dari CSRF (header `Origin` dicek).
@@ -430,7 +420,7 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 | `docker compose up` gagal dengan pesan `could not select device driver "nvidia"` | Komputer tanpa GPU NVIDIA (atau driver/dukungan GPU Docker belum aktif). Buat file override di langkah 5. |
 | `docker compose up` gagal dengan pesan `port is already allocated` | Port dipakai program lain, misalnya PostgreSQL yang terinstall langsung di Windows (5432). Matikan program itu. Khusus PostgreSQL, bisa juga ganti `POSTGRES_PORT` di `.env`, lalu ulangi `docker compose up -d` dan langkah 9. |
 | `npm test` gagal membaca file `.ts` | Versi Node.js di bawah 22.18. Update Node.js. |
-| Ollama tidak memakai GPU (jawaban sangat lambat) | Pastikan `docker info` menampilkan runtime `nvidia`, update driver NVIDIA, lalu restart Docker Desktop. Lihat [step 05](steps/step05-create-llm/README.md). |
+| Ollama tidak memakai GPU (jawaban sangat lambat) | Pastikan `docker info` menampilkan runtime `nvidia`, update driver NVIDIA, lalu restart Docker Desktop. Lihat [setup lanjutan](docs/panduan/01-setup-dan-infrastruktur.md#jaringan-kantor-cloudflare-warp--proxy). |
 | Unduh model atau `npm ci` gagal dengan error TLS/sertifikat | Jaringan kantor menyadap HTTPS. Jalankan langkah 4. Untuk npm, set juga `$env:NODE_EXTRA_CA_CERTS = "<path file .pem di infrastructure\certs>"`. |
 | API `/health` menjawab 503 | Ada service yang mati. Cek dengan `cd infrastructure; docker compose ps`. |
 | API langsung berhenti saat start karena connection string `ChatDb` kosong | Langkah 9 belum dijalankan di komputer ini. |
@@ -438,4 +428,4 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 | `/health` menjawab `Degraded` | Ada connector yang belum tersambung, biasanya simulator maintenance belum jalan (terminal 3). Chat lain tetap jalan. |
 | UI menampilkan "API tidak bisa dihubungi" | Jalankan API (Terminal 1) di port 5080. |
 
-Troubleshooting lengkap ada di bagian akhir README setiap step di [steps/](steps/README.md).
+Troubleshooting lengkap ada di [docs/panduan/03-troubleshooting.md](docs/panduan/03-troubleshooting.md).
