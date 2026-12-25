@@ -284,7 +284,7 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | Persiapan | Review dokumen, keputusan, dan rencana ini | — | ✅ Selesai 2026-12-25 | #8, #9 |
 | R0 | Angka awal quality test, 3 run per kelas | — | ✅ Selesai 2026-12-25 | #10 |
 | R1a | Kode dipindah ke project per modul; class tidak diubah | K4 | ✅ Selesai 2026-12-25 | Bersama R1c |
-| R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 | 🔄 Dikerjakan | Bersama R1c |
+| R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 | ✅ Selesai 2026-12-25 | Bersama R1c |
 | R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) | ⬜ Belum | — |
 | R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O1, O2, O5, C3–C5, sebagian U2 | ⬜ Belum | — |
 | R2b | Connector REST generik | C1, C2 | ⬜ Belum | — |
@@ -340,13 +340,14 @@ Dua PR. Gap analysis nomor 1, 2, dan 5.
 
 - Sumber bawaan (Biasa, Dokumen, Absensi, Karyawan) dan connector memakai satu kontrak modul dan satu registry.
 - Penulis ulang pertanyaan lanjutan menjadi generik: instruksi dasar, ditambah aturan dari modul sumbernya.
+- Pertanyaan bantuan ("ada pilihan chart apa aja?") dikenali kode, bukan model (keputusan 2026-12-25). Kalau cocok, penulisan ulang dilewati, backend memanggil alat bantuan sumbernya, dan model hanya menyusun jawabannya. Pesan yang memuat nama, tanggal, atau status tidak pernah dianggap pertanyaan bantuan. Sebabnya diukur di [Rancangan R1b](../arsitektur/03-hasil-ukur.md#rancangan-r1b-mediator-pipeline-dan-cqrs) section 13: 17 dari 18 percakapan gagal walaupun prompt-nya sudah melarang.
 - Modul bisa mencocokkan nama ke kode di backend sebelum alat dipanggil ("kompresor" ke M-07, "bagian gudang" ke Gudang, nama salah ketik, istilah khas pelanggan). Kandidat caranya: embedding atas daftar nilai dan sinonimnya, bukan atas baris data.
 - Katalog alat: setiap alat punya metadata (baca atau ubah, izin, tingkat risiko, perlu approval, timeout, versi, aktif atau nonaktif), dan argumennya divalidasi dengan skema. Semua alat tetap hanya membaca.
 - Kebijakan per connector: timeout, retry, dan circuit breaker.
 - Folder konfigurasi per pelanggan (section 4.2), diperiksa saat aplikasi start. Kesalahan isi membuat aplikasi menolak start dengan pesan yang menunjuk file dan barisnya.
 - Sumber bawaan (Absensi, Karyawan) bisa dimatikan lewat konfigurasi.
 - Pemeriksa connector: satu perintah yang menguji sambungan, login, dan daftar alat sebuah connector, lalu menjalankan pertanyaan uji yang ditulis di konfigurasinya.
-- **Selesai kalau:** tidak ada lagi `switch` per sumber di orkestrasi chat; M19 dan M14 lolos; sumber tiruan untuk test bisa ditambahkan tanpa mengubah orkestrasi; aplikasi berjalan benar dengan Absensi dan Karyawan dimatikan; quality test memenuhi aturan section 2.
+- **Selesai kalau:** tidak ada lagi `switch` per sumber di orkestrasi chat; M19 dan M14 lolos; test pilihan chart 0 cek gagal di bagian alat, dan permintaan ke model untuk pertanyaan lain tidak berubah karena pengenal ini; sumber tiruan untuk test bisa ditambahkan tanpa mengubah orkestrasi; aplikasi berjalan benar dengan Absensi dan Karyawan dimatikan; quality test memenuhi aturan section 2.
 
 **R2b. Connector REST generik (C1, C2)**
 
@@ -503,3 +504,4 @@ Keputusan produk (pelanggan pilot, model deploy, sistem bisnis sungguhan) dicata
 | 2026-12-25 | Persiapan | Target "mudah disesuaikan per pelanggan" dicatat (section 3.8). R2 dipecah menjadi R2a dan R2b, dengan connector REST generik di R2b |
 | 2026-12-25 | R0 | Ketujuh kelas quality test dijalankan 3 kali dengan llama3.1:8b, selesai pukul 03:39, 42 sampai 49 menit per run. Angka pencarian dokumen dan pemilih sumber sama di ketiga run. Jawaban dokumen 0 cek gagal. Absensi dan karyawan paling acak (total cek gagal 46, 46, 55). Connector: alat dan argumen 18 sampai 21 dari 25. Test biasa semuanya lolos: unit 1042, integration 124, simulator 49 dan 68, frontend 158. Angkanya di section 2 |
 | 2026-12-25 | R1a | Kode dipindah ke project per modul dalam lima commit. Unit test 1052 (10 test arsitektur baru), integration 124, simulator 49 dan 68, frontend 158, semuanya lolos. Dokumen OpenAPI sama persis dengan `main`, dan tidak ada perubahan model EF. Quality test memenuhi aturan section 2; pertanyaan lanjutan perlu diulang sekali (11, lalu 7). Rinciannya di [Rancangan R1a](../arsitektur/03-hasil-ukur.md#rancangan-r1a-satu-project-per-modul) section 13 |
+| 2026-12-25 | R1b | Lima belas use case lewat mediator dengan pipeline log dan pemeriksaan input, dalam lima commit ditambah satu untuk unit of work per modul. Unit test 1105, integration 125, simulator 49 dan 68, frontend 158, semuanya lolos. Dokumen OpenAPI sama persis dengan `main`, tidak ada perubahan model EF, dan permintaan ke model sama persis dengan R1a. Quality test dalam rentang R0 kecuali pilihan chart (10, diulang 10, R0 paling buruk 9). Pemilik project menerimanya sebagai pengecualian, karena kode R1a juga menghasilkan 10; perbaikannya masuk R2a. Rinciannya di [Rancangan R1b](../arsitektur/03-hasil-ukur.md#rancangan-r1b-mediator-pipeline-dan-cqrs) section 13 |

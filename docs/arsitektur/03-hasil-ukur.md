@@ -1333,9 +1333,12 @@ Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0):
 | Scenario pemilih, cek gagal | 2 | 1 |
 | Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 22/25; 0; 0 |
 
-**Pilihan chart tidak memenuhi aturan section 2 rencana refactoring:** ulangannya juga di atas angka terburuk R0. Yang ditemukan saat ditelusuri:
+**Pilihan chart tidak memenuhi aturan section 2 rencana refactoring:** ulangannya juga di atas angka terburuk R0. Pemilik project menerimanya sebagai pengecualian (2026-12-25), dan perbaikannya masuk R2a. Yang ditemukan saat ditelusuri:
 
 - Test ini berisi dua percakapan "ada pilihan chart apa aja?" setelah pertanyaan absensi, dan setiap percakapan yang gagal menghasilkan 3 sampai 5 cek gagal. Di R0, lima dari enam percakapan sudah gagal.
-- Sebabnya sama sejak R0: pertanyaannya ditulis ulang menjadi permintaan data absensi (gap O1, digarap di R2a).
+- Polanya sama sejak R0. Dari 18 percakapan di semua run (R0, R1a, R1b), hanya 1 yang benar:
+  - 15 kali pertanyaannya ditulis ulang menjadi permintaan data absensi: 7 kali diganti seluruhnya dengan pertanyaan sebelumnya, 8 kali ditempelkan ke pertanyaan sebelumnya. Aturan dan contoh untuk kasus ini sudah ada di prompt penulis ulang, tetapi model 8B tidak menurutinya (gap O1).
+  - 3 kali pertanyaannya tidak diubah, dan 2 di antaranya tetap memanggil alat hitung, bukan alat bantuan.
+  - Tanpa percakapan sebelumnya, pertanyaan yang sama benar 9 dari 10 kali.
 - Kode R1a yang dijalankan pada malam yang sama menghasilkan 10 dan 8. Kode R1b yang dijalankan sekali lagi untuk mengukur waktu menghasilkan 7.
 - Waktu jawab R1b setara dengan R1a kalau diukur berurutan. Run penuhnya 15–25% lebih lambat, termasuk pengukuran pemilih yang memanggil model tanpa lewat pipeline.
