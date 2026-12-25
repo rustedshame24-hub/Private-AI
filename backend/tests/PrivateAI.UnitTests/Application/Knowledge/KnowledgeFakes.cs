@@ -1,5 +1,5 @@
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 

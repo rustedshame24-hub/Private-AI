@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>Use case "the user deletes a document": remove its chunks from the index, then the document.</summary>
 /// <remarks>

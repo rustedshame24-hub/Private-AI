@@ -5,11 +5,11 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
-using PrivateAI.Domain.Knowledge;
 using PrivateAI.IntegrationTests.Knowledge;
 using PrivateAI.IntegrationTests.Persistence;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
 using PrivateAI.TestSupport;
 using static PrivateAI.TestSupport.KnowledgeApiCalls;
 

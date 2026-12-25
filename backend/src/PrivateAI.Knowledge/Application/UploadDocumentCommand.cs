@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>A file the user wants to add to the knowledge base.</summary>
 /// <param name="FileName">Name of the file on the user's computer, as the browser sent it. Untrusted.</param>

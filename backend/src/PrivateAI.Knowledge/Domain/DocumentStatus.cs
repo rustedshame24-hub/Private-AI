@@ -1,4 +1,4 @@
-namespace PrivateAI.Domain.Knowledge;
+namespace PrivateAI.Knowledge.Domain;
 
 /// <summary>Where a document is in its life: just uploaded, searchable, or given up on.</summary>
 public enum DocumentStatus

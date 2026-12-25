@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using PrivateAI.Application.Knowledge;
+using PrivateAI.Knowledge.Application;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 

@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// Turns text into vectors whose distance reflects meaning. Implemented by an adapter in PrivateAI.AI

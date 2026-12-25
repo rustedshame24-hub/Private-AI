@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.API.Contracts;
-using PrivateAI.Application.Knowledge;
+using PrivateAI.Knowledge.Application;
 
 namespace PrivateAI.API.Endpoints;
 

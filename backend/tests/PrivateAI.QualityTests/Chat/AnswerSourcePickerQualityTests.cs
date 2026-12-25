@@ -10,7 +10,7 @@ using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
 using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Employees;
-using PrivateAI.Application.Knowledge;
+using PrivateAI.Knowledge.Application;
 using PrivateAI.QualityTests.Knowledge;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;

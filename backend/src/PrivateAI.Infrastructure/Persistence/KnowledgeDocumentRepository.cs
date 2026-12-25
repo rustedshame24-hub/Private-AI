@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
 using PrivateAI.Infrastructure.Persistence.Configurations;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.Infrastructure.Persistence;
 

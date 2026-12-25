@@ -1,5 +1,5 @@
 using System.Text;
-using PrivateAI.Application.Knowledge;
+using PrivateAI.Knowledge.Application;
 
 namespace PrivateAI.RAG.Chunking;
 

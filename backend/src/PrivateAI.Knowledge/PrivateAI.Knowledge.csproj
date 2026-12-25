@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Knowledge module: company documents, from upload to the passages a question is answered from.
+       Domain holds the document and its rules; Application holds the use cases and the ports the adapters fill
+       (RAG for reading, chunking and the vector index, AI for embeddings, Infrastructure for storage). -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PrivateAI.UnitTests" />
+  </ItemGroup>
+
+</Project>

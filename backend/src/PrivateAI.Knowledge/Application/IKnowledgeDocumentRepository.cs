@@ -1,6 +1,6 @@
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// Stores documents and their extracted text. Implemented in PrivateAI.Infrastructure (PostgreSQL);

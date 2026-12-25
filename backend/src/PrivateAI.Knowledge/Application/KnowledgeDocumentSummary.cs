@@ -1,6 +1,6 @@
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// One row of the document list: everything about a document except its text. A read model,

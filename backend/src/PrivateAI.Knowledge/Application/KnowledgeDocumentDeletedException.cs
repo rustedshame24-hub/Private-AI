@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// A document was deleted while it was still being processed, so its status change could not be saved.

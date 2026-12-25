@@ -1,4 +1,4 @@
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.UnitTests.Domain;
 

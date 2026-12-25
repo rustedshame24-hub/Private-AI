@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// Use case "the user uploads a document": check the file, extract and clean its text, store it, and

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>Settings from the "Knowledge" section of appsettings.json; validated when the API starts.</summary>
 public sealed class KnowledgeOptions : IValidatableObject

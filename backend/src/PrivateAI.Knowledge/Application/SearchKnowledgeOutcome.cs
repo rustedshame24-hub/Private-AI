@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// Result of <see cref="SearchKnowledgeHandler.SearchAsync"/>. Bad input is returned as a value;

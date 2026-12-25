@@ -1,4 +1,4 @@
-namespace PrivateAI.Domain.Knowledge;
+namespace PrivateAI.Knowledge.Domain;
 
 /// <summary>File formats the knowledge base can read.</summary>
 public enum DocumentKind

@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>A question to look up in the uploaded documents.</summary>
 /// <param name="Query">The question, as the user typed it.</param>

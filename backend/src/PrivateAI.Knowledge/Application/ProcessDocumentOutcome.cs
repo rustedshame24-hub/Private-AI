@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>Result of <see cref="ProcessDocumentHandler.ProcessAsync"/>, for the background worker to log.</summary>
 public abstract record ProcessDocumentOutcome(Guid DocumentId);

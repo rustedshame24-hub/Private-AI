@@ -1,4 +1,4 @@
-namespace PrivateAI.Domain.Knowledge;
+namespace PrivateAI.Knowledge.Domain;
 
 /// <summary>
 /// A file the user added to the knowledge base, with its extracted text. The original file is not

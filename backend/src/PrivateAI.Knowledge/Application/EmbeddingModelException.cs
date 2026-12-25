@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>Why the embedding model could not produce vectors.</summary>
 public enum EmbeddingModelError

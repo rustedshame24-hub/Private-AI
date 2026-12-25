@@ -1,6 +1,6 @@
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>Which file extensions the knowledge base accepts, and the format each one claims.</summary>
 /// <remarks>The extension is only a claim: the extractor checks the bytes really are that format.</remarks>

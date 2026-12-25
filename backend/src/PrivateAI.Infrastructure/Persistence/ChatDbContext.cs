@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PrivateAI.Domain.Conversations;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.Infrastructure.Persistence;
 

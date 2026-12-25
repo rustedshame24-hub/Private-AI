@@ -6,7 +6,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
 using PrivateAI.Application.Chat;
-using PrivateAI.Application.Knowledge;
+using PrivateAI.Knowledge.Application;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
 using PrivateAI.TestSupport;

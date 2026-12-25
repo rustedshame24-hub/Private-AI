@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.API.Knowledge;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.UnitTests.Application.Knowledge;
 

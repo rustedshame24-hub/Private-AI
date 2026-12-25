@@ -1,5 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
-using PrivateAI.Application.Knowledge;
+using PrivateAI.Knowledge.Application;
 using PrivateAI.TestSupport;
 using Qdrant.Client;
 

@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// Vector index of document chunks. Implemented in PrivateAI.RAG (Qdrant). Holds each chunk's text

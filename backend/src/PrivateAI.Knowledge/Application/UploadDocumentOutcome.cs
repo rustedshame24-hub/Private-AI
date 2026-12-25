@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// Result of <see cref="UploadDocumentHandler.UploadAsync"/>. Expected problems are returned as values

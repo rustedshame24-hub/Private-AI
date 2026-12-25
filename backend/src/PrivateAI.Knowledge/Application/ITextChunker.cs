@@ -1,6 +1,6 @@
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// Splits a document's text into chunks small enough to embed and to quote in a prompt.

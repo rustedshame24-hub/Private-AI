@@ -1,4 +1,4 @@
-namespace PrivateAI.Domain.Knowledge;
+namespace PrivateAI.Knowledge.Domain;
 
 /// <summary>
 /// A piece of a document's extracted text. PDFs give one section per page, so answers can cite the

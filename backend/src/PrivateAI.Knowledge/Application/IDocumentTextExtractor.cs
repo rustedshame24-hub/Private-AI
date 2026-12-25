@@ -1,6 +1,6 @@
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// Reads the text out of an uploaded file. Implemented in PrivateAI.RAG with one reader per format.

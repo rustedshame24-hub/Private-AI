@@ -8,12 +8,12 @@ using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Application.Employees;
-using PrivateAI.Application.Knowledge;
 using PrivateAI.Application.Snapshots;
 using PrivateAI.Infrastructure.Connectors;
 using PrivateAI.Infrastructure.HrApi;
-using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Infrastructure.Persistence;
+using PrivateAI.Infrastructure.Snapshots;
+using PrivateAI.Knowledge.Application;
 
 namespace PrivateAI.Infrastructure;
 

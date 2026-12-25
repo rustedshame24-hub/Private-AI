@@ -1,8 +1,8 @@
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Employees;
-using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
+using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 

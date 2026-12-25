@@ -1,6 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 using PrivateAI.RAG.Extraction;
 
 namespace PrivateAI.UnitTests.RAG;

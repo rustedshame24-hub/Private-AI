@@ -1,7 +1,7 @@
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 
-namespace PrivateAI.Application.Knowledge;
+namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// Use case "make an uploaded document searchable", run in the background: split the stored text into
