@@ -1,5 +1,7 @@
 using System.Diagnostics;
-using PrivateAI.Knowledge.Application;
+using Mediator;
+using PrivateAI.Knowledge.Application.ListUnfinishedDocuments;
+using PrivateAI.Knowledge.Application.ProcessDocument;
 
 namespace PrivateAI.API.Knowledge;
 
@@ -27,7 +29,7 @@ internal sealed partial class DocumentProcessingWorker(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var ids = await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().ListProcessingIdsAsync(stoppingToken);
+            var ids = await scope.ServiceProvider.GetRequiredService<ISender>().Send(new ListUnfinishedDocumentsQuery(), stoppingToken);
             foreach (var id in ids)
             {
                 channel.Schedule(id);
@@ -52,7 +54,7 @@ internal sealed partial class DocumentProcessingWorker(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var outcome = await scope.ServiceProvider.GetRequiredService<ProcessDocumentHandler>().ProcessAsync(documentId, stoppingToken);
+            var outcome = await scope.ServiceProvider.GetRequiredService<ISender>().Send(new ProcessDocumentCommand(documentId), stoppingToken);
             var elapsedMs = timer.ElapsedMilliseconds;
             switch (outcome)
             {

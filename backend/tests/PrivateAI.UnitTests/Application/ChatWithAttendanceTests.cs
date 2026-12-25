@@ -674,9 +674,7 @@ public sealed class ChatWithAttendanceTests
             _conversations,
             model,
             new ChatActivity(),
-            new SearchKnowledgeHandler(
-                new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
-            new InMemoryKnowledgeDocumentRepository(),
+            KnowledgeSender.Empty(),
             AttendanceTools.Create(_hr, _employees, _clock),
             EmployeeTools.Create(_employees, _clock),
             new ChatOptions
@@ -690,7 +688,6 @@ public sealed class ChatWithAttendanceTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            new KnowledgeOptions(),
             _clock,
             NoConnectors.Instance);
 

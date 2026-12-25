@@ -129,7 +129,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
             await SaveNewAsync(document);
         }
 
-        var list = await InNewScopeAsync(repository => repository.ListAsync(limit: 2, Ct));
+        var list = await ReadInNewScopeAsync(repository => repository.ListAsync(limit: 2, Ct));
 
         Assert.Equal([newest.Id, middle.Id], list.Select(summary => summary.Id));
         Assert.Equal(KnowledgeDocumentSummary.From(newest), list[0]);
@@ -191,7 +191,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         await SaveNewAsync(ready);
         await SaveNewAsync(processing);
 
-        var names = await InNewScopeAsync(repository =>
+        var names = await ReadInNewScopeAsync(repository =>
             repository.GetReadyFileNamesAsync([ready.Id, processing.Id, Guid.CreateVersion7()], Ct));
 
         Assert.Equal(new Dictionary<Guid, string> { [ready.Id] = "siap-dikutip.pdf" }, names);
@@ -206,7 +206,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         async Task<bool> AnyReadyAsync()
         {
             await using var scope = services.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().AnyReadyAsync(Ct);
+            return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentReadOnlyRepository>().AnyReadyAsync(Ct);
         }
 
         async Task SaveAsync(KnowledgeDocument document)
@@ -247,7 +247,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
             await SaveNewAsync(document);
         }
 
-        var ids = await InNewScopeAsync(repository => repository.ListProcessingIdsAsync(Ct));
+        var ids = await ReadInNewScopeAsync(repository => repository.ListProcessingIdsAsync(Ct));
 
         // The shared test database holds other tests' documents too, so only look at these four.
         Assert.Equal([earlier.Id, later.Id], ids.Where(id => id == earlier.Id || id == later.Id || id == ready.Id || id == failed.Id));
@@ -294,6 +294,12 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
     {
         await using var scope = postgres.Services.CreateAsyncScope();
         return await action(scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>());
+    }
+
+    private async Task<T> ReadInNewScopeAsync<T>(Func<IKnowledgeDocumentReadOnlyRepository, Task<T>> action)
+    {
+        await using var scope = postgres.Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentReadOnlyRepository>());
     }
 
     private Task InNewScopeAsync(Func<IKnowledgeDocumentRepository, Task> action) =>

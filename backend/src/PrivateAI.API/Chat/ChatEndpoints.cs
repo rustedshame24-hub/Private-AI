@@ -4,7 +4,7 @@ using Mediator;
 using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.ListModels;
-using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Connectors;
 

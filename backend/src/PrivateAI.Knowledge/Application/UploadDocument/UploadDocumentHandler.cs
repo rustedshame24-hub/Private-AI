@@ -1,44 +1,46 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Mediator;
 using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Messaging;
 
-namespace PrivateAI.Knowledge.Application;
+namespace PrivateAI.Knowledge.Application.UploadDocument;
 
 /// <summary>
-/// Use case "the user uploads a document": check the file, extract and clean its text, store it, and
-/// hand it to background processing. Cheap checks run first, so a bad request never reads the file.
+/// Use case "the user uploads a document": read the file, extract and clean its text, store it, and hand it to
+/// background processing. The file name is already checked by <see cref="UploadDocumentValidator"/>, so a file of the
+/// wrong type is never read.
 /// </summary>
 public sealed class UploadDocumentHandler(
     IKnowledgeDocumentRepository repository,
     IDocumentTextExtractor extractor,
     IDocumentProcessingScheduler scheduler,
     KnowledgeOptions options,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider) : ICommandHandler<UploadDocumentCommand, Validated<UploadDocumentOutcome>>
 {
-    private const string FileField = "file";
     private const int CopyBufferBytes = 81_920;
 
-    public async Task<UploadDocumentOutcome> UploadAsync(UploadDocumentCommand command, CancellationToken cancellationToken)
+    public async ValueTask<Validated<UploadDocumentOutcome>> Handle(UploadDocumentCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-
-        var fileName = UploadText.CleanFileName(command.FileName);
-        if (ValidateFileName(fileName, out var kind) is { } invalidName)
-        {
-            return invalidName;
-        }
 
         var content = await ReadAtMostAsync(command.Content, options.MaxUploadBytes, cancellationToken);
         if (content is null)
         {
-            return new InvalidUpload(FileField, $"File must be at most {FormatSize(options.MaxUploadBytes)}.");
+            return Refused($"File must be at most {FormatSize(options.MaxUploadBytes)}.");
         }
 
-        if (content.Length == 0)
-        {
-            return new InvalidUpload(FileField, "File is empty.");
-        }
+        return content.Length == 0
+            ? Refused("File is empty.")
+            : Validated.Accept(await StoreAsync(UploadText.CleanFileName(command.FileName), content, cancellationToken));
+    }
 
+    private static Validated<UploadDocumentOutcome> Refused(string error) =>
+        Validated.Reject<UploadDocumentOutcome>(new InvalidInput(UploadDocumentValidator.FileField, error));
+
+    private async Task<UploadDocumentOutcome> StoreAsync(string fileName, byte[] content, CancellationToken cancellationToken)
+    {
+        var kind = DocumentFileTypes.KindOf(fileName);
         var contentHash = Convert.ToHexStringLower(SHA256.HashData(content));
         if (await repository.FindByContentHashAsync(contentHash, cancellationToken) is { } existing)
         {
@@ -69,25 +71,6 @@ public sealed class UploadDocumentHandler(
 
         scheduler.Schedule(document.Id);
         return new DocumentAccepted(KnowledgeDocumentSummary.From(document));
-    }
-
-    private static InvalidUpload? ValidateFileName(string fileName, out DocumentKind kind)
-    {
-        kind = default;
-        if (fileName.Length == 0)
-        {
-            return new InvalidUpload(FileField, "File name is missing.");
-        }
-
-        if (fileName.Length > KnowledgeDocument.MaxFileNameLength)
-        {
-            return new InvalidUpload(
-                FileField, $"File name must be at most {KnowledgeDocument.MaxFileNameLength} characters.");
-        }
-
-        return DocumentFileTypes.TryGetKind(fileName, out kind)
-            ? null
-            : new InvalidUpload(FileField, $"File type is not supported. Upload one of: {DocumentFileTypes.SupportedExtensions}.");
     }
 
     private UnreadableDocument? ReadSections(TextExtractionResult extraction, out List<DocumentSection> sections)

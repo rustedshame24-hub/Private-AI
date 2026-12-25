@@ -1,4 +1,5 @@
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.API.Knowledge;

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using PrivateAI.Chat.Domain;
-using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Connectors;
 

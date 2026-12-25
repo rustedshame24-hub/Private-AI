@@ -6,9 +6,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
-    <!-- Temporary: Knowledge until R1b and Sources until R2a, when Chat reaches them through their Contracts projects.
-         DependencyRuleTests lists both with the stage that removes them. -->
-    <ProjectReference Include="..\PrivateAI.Knowledge\PrivateAI.Knowledge.csproj" />
+    <ProjectReference Include="..\PrivateAI.Knowledge.Contracts\PrivateAI.Knowledge.Contracts.csproj" />
+    <!-- Temporary, until R2a, when Chat reaches the answer sources through their Contracts project.
+         DependencyRuleTests lists it with the stage that removes it. -->
     <ProjectReference Include="..\PrivateAI.Sources\PrivateAI.Sources.csproj" />
   </ItemGroup>
 

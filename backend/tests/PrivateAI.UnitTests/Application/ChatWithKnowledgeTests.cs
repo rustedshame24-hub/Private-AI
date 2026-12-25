@@ -1,6 +1,7 @@
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Attendance;
@@ -236,13 +237,11 @@ public sealed class ChatWithKnowledgeTests
         KnowledgeOptions? knowledgeOptions = null,
         Guid? conversationId = null)
     {
-        knowledgeOptions ??= new KnowledgeOptions();
         var handler = new SendChatMessageHandler(
             _conversations,
             model,
             new ChatActivity(),
-            new SearchKnowledgeHandler(_documents, _embedder, _index, knowledgeOptions),
-            _documents,
+            new KnowledgeSender(_documents, _embedder, _index, knowledgeOptions ?? new KnowledgeOptions()),
             AttendanceTools.Empty(),
             EmployeeTools.Create(new FakeEmployeeFeed(), TimeProvider.System),
             chatOptions ?? new ChatOptions
@@ -254,7 +253,6 @@ public sealed class ChatWithKnowledgeTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            knowledgeOptions,
             _clock,
             NoConnectors.Instance);
 

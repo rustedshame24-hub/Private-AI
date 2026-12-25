@@ -7,15 +7,16 @@ namespace PrivateAI.UnitTests.Architecture;
 /// depend on the adapters or the host, and the adapters (Infrastructure, AI, RAG) never depend on each other. No Private
 /// AI project may reference the dummy HR system or the maintenance simulator: like the real ones, they are reached over
 /// the network only. The MCP library stays in Infrastructure: the modules know a remote tool server only by its port.
-/// Modules reach each other only through a Contracts project; until those exist, the direct references between them
-/// are listed one by one with the stage that removes them (docs/arsitektur/03-hasil-ukur.md, "Rancangan R1a",
-/// section 5).
+/// Modules reach each other only through a Contracts project, which knows none of the modules; until every module has
+/// one, the direct references between them are listed one by one with the stage that removes them
+/// (docs/arsitektur/03-hasil-ukur.md, "Rancangan R1a", section 5).
 /// </summary>
 public sealed class DependencyRuleTests
 {
     private const string SharedKernel = "PrivateAI.SharedKernel";
     private const string Chat = "PrivateAI.Chat";
     private const string Knowledge = "PrivateAI.Knowledge";
+    private const string KnowledgeContracts = "PrivateAI.Knowledge.Contracts";
     private const string Sources = "PrivateAI.Sources";
     private const string Infrastructure = "PrivateAI.Infrastructure";
     private const string Ai = "PrivateAI.AI";
@@ -27,7 +28,8 @@ public sealed class DependencyRuleTests
 
     public static TheoryData<string, string[]> ForbiddenDependencies => new()
     {
-        { SharedKernel, [Chat, Knowledge, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { SharedKernel, [Chat, Knowledge, KnowledgeContracts, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { KnowledgeContracts, [Chat, Knowledge, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Chat, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Knowledge, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Sources, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
@@ -42,7 +44,6 @@ public sealed class DependencyRuleTests
     /// <summary>Direct references between modules that are allowed for now, and the stage that removes each.</summary>
     private static readonly Dictionary<(string From, string To), string> TemporaryModuleReferences = new()
     {
-        [(Chat, Knowledge)] = "R1b: Chat sends SearchKnowledgeQuery through the mediator (Knowledge.Contracts)",
         [(Chat, Sources)] = "R2a: answer sources become modules behind one registry (Sources.Contracts)",
     };
 

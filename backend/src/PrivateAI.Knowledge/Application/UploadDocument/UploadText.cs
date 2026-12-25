@@ -1,7 +1,7 @@
 using System.Text;
 using PrivateAI.Knowledge.Domain;
 
-namespace PrivateAI.Knowledge.Application;
+namespace PrivateAI.Knowledge.Application.UploadDocument;
 
 /// <summary>Cleans untrusted names and text from uploads before they are stored.</summary>
 internal static class UploadText

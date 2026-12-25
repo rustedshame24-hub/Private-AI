@@ -1,3 +1,5 @@
+using PrivateAI.Knowledge.Contracts;
+
 namespace PrivateAI.Knowledge.Application;
 
 /// <summary>

@@ -1,4 +1,6 @@
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.DeleteDocument;
+using PrivateAI.Knowledge.Contracts;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -45,5 +47,6 @@ public sealed class DeleteDocumentHandlerTests
         Assert.Single(_repository.Documents);
     }
 
-    private Task<bool> DeleteAsync(Guid id) => new DeleteDocumentHandler(_repository, _index).DeleteAsync(id, Ct);
+    private async Task<bool> DeleteAsync(Guid id) =>
+        await new DeleteDocumentHandler(_repository, _index).Handle(new DeleteDocumentCommand(id), Ct);
 }

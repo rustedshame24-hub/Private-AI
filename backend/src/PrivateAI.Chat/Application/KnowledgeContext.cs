@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using PrivateAI.Chat.Domain;
-using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 
 namespace PrivateAI.Chat.Application;
 

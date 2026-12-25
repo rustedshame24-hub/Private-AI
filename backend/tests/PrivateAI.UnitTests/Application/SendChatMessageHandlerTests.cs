@@ -268,9 +268,7 @@ public sealed class SendChatMessageHandlerTests
             _repository,
             model,
             _chatActivity,
-            new SearchKnowledgeHandler(
-                new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
-            new InMemoryKnowledgeDocumentRepository(),
+            KnowledgeSender.Empty(),
             AttendanceTools.Empty(),
             EmployeeTools.Create(new FakeEmployeeFeed(), _clock),
             new ChatOptions
@@ -284,7 +282,6 @@ public sealed class SendChatMessageHandlerTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            new KnowledgeOptions(),
             _clock,
             NoConnectors.Instance);
 

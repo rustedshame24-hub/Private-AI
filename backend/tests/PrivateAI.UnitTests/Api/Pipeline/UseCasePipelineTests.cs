@@ -3,6 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.API.Pipeline;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.ListModels;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.ListDocuments;
+using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.UnitTests.Api.Pipeline;
 
@@ -53,6 +56,20 @@ public sealed class UseCasePipelineTests
     [Fact]
     public void A_message_without_input_rules_is_only_logged() =>
         Assert.Equal([typeof(LoggingBehavior<ListModelsQuery, AvailableModels>)], BehaviorsOf<ListModelsQuery, AvailableModels>());
+
+    /// <summary>Logging is the outermost, so refused input is logged too.</summary>
+    [Fact]
+    public void A_message_with_input_rules_is_logged_and_then_checked()
+    {
+        var behaviors = BehaviorsOf<ListDocumentsQuery, Validated<IReadOnlyList<KnowledgeDocumentSummary>>>();
+
+        Assert.Equal(
+            [
+                typeof(LoggingBehavior<ListDocumentsQuery, Validated<IReadOnlyList<KnowledgeDocumentSummary>>>),
+                typeof(ValidationBehavior<ListDocumentsQuery, Validated<IReadOnlyList<KnowledgeDocumentSummary>>>),
+            ],
+            behaviors);
+    }
 
     /// <summary>The behaviors around a message's handler, outermost first.</summary>
     private static IEnumerable<Type?> BehaviorsOf<TMessage, TResponse>()

@@ -1,5 +1,6 @@
+using Mediator;
 using PrivateAI.Chat.Domain;
-using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
@@ -25,17 +26,16 @@ public sealed class MessageTooLongForDocumentsException()
 /// the model is told to say so.
 /// </summary>
 internal sealed class ReplyRequests(
-    SearchKnowledgeHandler knowledgeSearch,
-    IKnowledgeDocumentRepository documents,
+    ISender sender,
     AttendanceToolbox attendanceTools,
     EmployeeToolbox employeeTools,
     IConnectorRegistry connectors,
     ChatOptions options,
-    KnowledgeOptions knowledgeOptions,
     TimeProvider timeProvider)
 {
     /// <summary>Whether any document can be searched; when not, the answer source picker does not offer them.</summary>
-    public Task<bool> DocumentsReadyAsync(CancellationToken cancellationToken) => documents.AnyReadyAsync(cancellationToken);
+    public async Task<bool> DocumentsReadyAsync(CancellationToken cancellationToken) =>
+        await sender.Send(new AnyDocumentReadyQuery(), cancellationToken);
 
     /// <param name="searched">
     /// The passages <see cref="SearchDocumentsAsync"/> already found for the last message, for the answer source picker;
@@ -101,20 +101,8 @@ internal sealed class ReplyRequests(
     /// </summary>
     /// <exception cref="EmbeddingModelException">The message could not be turned into a search vector.</exception>
     /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
-    public async Task<IReadOnlyList<KnowledgeSearchResult>> SearchDocumentsAsync(string message, CancellationToken cancellationToken)
-    {
-        var question = message.Trim();
-        if (question.Length > knowledgeOptions.MaxQueryLength)
-        {
-            question = question[..knowledgeOptions.MaxQueryLength];
-        }
-
-        // The message was already checked and cut to the query limit, so the search cannot refuse it.
-        var outcome = await knowledgeSearch.SearchAsync(new SearchKnowledgeQuery(question, Limit: null), cancellationToken);
-        return outcome is KnowledgeSearchCompleted completed
-            ? completed.Results
-            : throw new InvalidOperationException($"The chat message was refused as a search query: {outcome}");
-    }
+    public async Task<IReadOnlyList<KnowledgeSearchResult>> SearchDocumentsAsync(string message, CancellationToken cancellationToken) =>
+        await sender.Send(new FindPassagesQuery(message), cancellationToken);
 
     /// <summary>The system prompt with the passages found for the message.</summary>
     private KnowledgePrompt KnowledgePrompt(string message, IReadOnlyList<KnowledgeSearchResult> results)

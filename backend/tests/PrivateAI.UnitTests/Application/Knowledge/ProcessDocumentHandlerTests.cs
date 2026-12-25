@@ -1,4 +1,6 @@
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.ProcessDocument;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 
@@ -255,7 +257,7 @@ public sealed class ProcessDocumentHandlerTests
         using var reply = _chatActivity.BeginReply();
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
 
-        var processing = CreateHandler().ProcessAsync(document.Id, stopping.Token);
+        var processing = CreateHandler().Handle(new ProcessDocumentCommand(document.Id), stopping.Token).AsTask();
         await stopping.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => processing);
@@ -279,7 +281,8 @@ public sealed class ProcessDocumentHandlerTests
         return document;
     }
 
-    private Task<ProcessDocumentOutcome> ProcessAsync(Guid documentId) => CreateHandler().ProcessAsync(documentId, Ct);
+    private Task<ProcessDocumentOutcome> ProcessAsync(Guid documentId) =>
+        CreateHandler().Handle(new ProcessDocumentCommand(documentId), Ct).AsTask();
 
     private ProcessDocumentHandler CreateHandler() =>
         new(_repository, _chunker, _embedder, _index, _chatActivity, _options, _clock);

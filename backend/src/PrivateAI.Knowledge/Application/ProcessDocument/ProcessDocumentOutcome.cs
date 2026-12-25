@@ -1,6 +1,6 @@
-namespace PrivateAI.Knowledge.Application;
+namespace PrivateAI.Knowledge.Application.ProcessDocument;
 
-/// <summary>Result of <see cref="ProcessDocumentHandler.ProcessAsync"/>, for the background worker to log.</summary>
+/// <summary>Result of <see cref="ProcessDocumentCommand"/>, for the background worker to log.</summary>
 public abstract record ProcessDocumentOutcome(Guid DocumentId);
 
 /// <summary>Every chunk is indexed and the document is ready to search.</summary>

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
 using PrivateAI.AI.Ollama;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.RAG.Qdrant;
 
 namespace PrivateAI.QualityTests.Ollama;

@@ -138,13 +138,11 @@ public sealed class ChatWithConnectorTests
     private async Task<StartReplyOutcome> SendAsync(
         ScriptedChatModel model, IConnectorRegistry connectors, string message, string? source = null, Guid? conversationId = null)
     {
-        var knowledgeOptions = new KnowledgeOptions();
         var handler = new SendChatMessageHandler(
             _conversations,
             model,
             new ChatActivity(),
-            new SearchKnowledgeHandler(_documents, new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), knowledgeOptions),
-            _documents,
+            new KnowledgeSender(_documents, new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
             AttendanceTools.Empty(),
             EmployeeTools.Create(new FakeEmployeeFeed(), _clock),
             new ChatOptions
@@ -156,7 +154,6 @@ public sealed class ChatWithConnectorTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            knowledgeOptions,
             _clock,
             connectors);
 

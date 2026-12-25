@@ -6,6 +6,7 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Knowledge;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.TestSupport;
 using static PrivateAI.TestSupport.KnowledgeApiCalls;
 

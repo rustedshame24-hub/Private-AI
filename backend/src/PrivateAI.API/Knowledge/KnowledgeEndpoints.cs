@@ -1,6 +1,11 @@
 using System.Diagnostics;
+using Mediator;
 using Microsoft.AspNetCore.Http.HttpResults;
-using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.DeleteDocument;
+using PrivateAI.Knowledge.Application.ListDocuments;
+using PrivateAI.Knowledge.Application.SearchKnowledge;
+using PrivateAI.Knowledge.Application.UploadDocument;
+using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.API.Knowledge;
 
@@ -8,8 +13,6 @@ namespace PrivateAI.API.Knowledge;
 internal static class KnowledgeEndpoints
 {
     private const string FileField = "file";
-    private const int DefaultListLimit = 50;
-    private const int MaxListLimit = 200;
 
     public static IEndpointRouteBuilder MapKnowledgeEndpoints(this IEndpointRouteBuilder app)
     {
@@ -33,7 +36,7 @@ internal static class KnowledgeEndpoints
 
         knowledge.MapGet("/documents", ListAsync)
             .WithName("ListDocuments")
-            .WithSummary($"List documents with their status, newest upload first (limit 1-{MaxListLimit}, default {DefaultListLimit})");
+            .WithSummary($"List documents with their status, newest upload first (limit 1-{ListLimit.Max}, default {ListLimit.Default})");
 
         knowledge.MapDelete("/documents/{id:guid}", DeleteAsync)
             .WithName("DeleteDocument")
@@ -53,7 +56,7 @@ internal static class KnowledgeEndpoints
     /// Reads the form itself instead of binding an IFormFile parameter, so <see cref="AllowedOriginFilter"/>
     /// runs before a single byte of the body is read.
     /// </summary>
-    private static async Task<IResult> UploadAsync(HttpRequest request, UploadDocumentHandler handler, CancellationToken cancellationToken)
+    private static async Task<IResult> UploadAsync(HttpRequest request, ISender sender, CancellationToken cancellationToken)
     {
         IFormCollection form;
         try
@@ -71,11 +74,15 @@ internal static class KnowledgeEndpoints
         }
 
         await using var content = file.OpenReadStream();
-        var outcome = await handler.UploadAsync(new UploadDocumentCommand(file.FileName, content), cancellationToken);
-        return outcome switch
+        var result = await sender.Send(new UploadDocumentCommand(file.FileName, content), cancellationToken);
+        if (result.Invalid is { } invalid)
+        {
+            return invalid.ToValidationProblem();
+        }
+
+        return result.Value switch
         {
             DocumentAccepted accepted => TypedResults.Accepted((string?)null, KnowledgeDocumentResponse.From(accepted.Document)),
-            InvalidUpload invalid => TypedResults.ValidationProblem(new Dictionary<string, string[]> { [invalid.Field] = [invalid.Error] }),
             UnreadableDocument unreadable => TypedResults.Problem(
                 statusCode: StatusCodes.Status422UnprocessableEntity,
                 title: "The document cannot be read",
@@ -92,29 +99,25 @@ internal static class KnowledgeEndpoints
                     ["fileName"] = duplicate.Existing.FileName,
                     ["status"] = KnowledgeDocumentResponse.StatusName(duplicate.Existing.Status),
                 }),
-            _ => throw new UnreachableException($"Unhandled outcome {outcome.GetType().Name}."),
+            var outcome => throw new UnreachableException($"Unhandled outcome {outcome.GetType().Name}."),
         };
     }
 
     private static async Task<Results<Ok<IReadOnlyList<KnowledgeDocumentResponse>>, ValidationProblem>> ListAsync(
-        IKnowledgeDocumentRepository repository, int? limit, CancellationToken cancellationToken)
+        ISender sender, int? limit, CancellationToken cancellationToken)
     {
-        var take = limit ?? DefaultListLimit;
-        if (take is < 1 or > MaxListLimit)
+        var result = await sender.Send(new ListDocumentsQuery(limit), cancellationToken);
+        if (result.Invalid is { } invalid)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["limit"] = [$"limit must be between 1 and {MaxListLimit}."],
-            });
+            return invalid.ToValidationProblem();
         }
 
-        var documents = await repository.ListAsync(take, cancellationToken);
-        return TypedResults.Ok<IReadOnlyList<KnowledgeDocumentResponse>>([.. documents.Select(KnowledgeDocumentResponse.From)]);
+        return TypedResults.Ok<IReadOnlyList<KnowledgeDocumentResponse>>([.. result.Value.Select(KnowledgeDocumentResponse.From)]);
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(
-        Guid id, DeleteDocumentHandler handler, CancellationToken cancellationToken) =>
-        await handler.DeleteAsync(id, cancellationToken)
+        Guid id, ISender sender, CancellationToken cancellationToken) =>
+        await sender.Send(new DeleteDocumentCommand(id), cancellationToken)
             ? TypedResults.NoContent()
             : TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
@@ -122,19 +125,16 @@ internal static class KnowledgeEndpoints
                 detail: $"Document {id} does not exist.");
 
     private static async Task<Results<Ok<SearchKnowledgeResponse>, ValidationProblem>> SearchAsync(
-        SearchKnowledgeRequest request, SearchKnowledgeHandler handler, CancellationToken cancellationToken)
+        SearchKnowledgeRequest request, ISender sender, CancellationToken cancellationToken)
     {
-        var outcome = await handler.SearchAsync(new SearchKnowledgeQuery(request.Query, request.Limit), cancellationToken);
-        return outcome switch
+        var result = await sender.Send(new SearchKnowledgeQuery(request.Query, request.Limit), cancellationToken);
+        if (result.Invalid is { } invalid)
         {
-            KnowledgeSearchCompleted completed =>
-                TypedResults.Ok(new SearchKnowledgeResponse([.. completed.Results.Select(KnowledgeSearchResultResponse.From)])),
-            InvalidSearchInput invalid =>
-                TypedResults.ValidationProblem(new Dictionary<string, string[]> { [invalid.Field] = [invalid.Error] }),
-            _ => throw new UnreachableException($"Unhandled outcome {outcome.GetType().Name}."),
-        };
+            return invalid.ToValidationProblem();
+        }
+
+        return TypedResults.Ok(new SearchKnowledgeResponse([.. result.Value.Select(KnowledgeSearchResultResponse.From)]));
     }
 
-    private static ValidationProblem FileError(string error) =>
-        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [FileField] = [error] });
+    private static ValidationProblem FileError(string error) => new InvalidInput(FileField, error).ToValidationProblem();
 }

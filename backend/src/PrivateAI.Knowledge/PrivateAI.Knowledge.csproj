@@ -6,6 +6,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
+    <ProjectReference Include="..\PrivateAI.Knowledge.Contracts\PrivateAI.Knowledge.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Command, query and handler interfaces only; the one package a module may install (ModuleSourceTests). -->
+    <PackageReference Include="Mediator.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>

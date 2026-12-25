@@ -7,52 +7,18 @@ using PrivateAI.Knowledge.Domain;
 namespace PrivateAI.Infrastructure.Persistence;
 
 /// <summary>
-/// <see cref="IKnowledgeDocumentRepository"/> on PostgreSQL via EF Core. Summaries are projected in
-/// SQL, so lists never load the (possibly megabytes of) extracted text.
+/// <see cref="IKnowledgeDocumentRepository"/> on PostgreSQL via EF Core. Loaded documents are tracked, so their
+/// changes are written by the next save.
 /// </summary>
 internal sealed class KnowledgeDocumentRepository(ChatDbContext db) : IKnowledgeDocumentRepository
 {
     public Task<KnowledgeDocument?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.KnowledgeDocuments.SingleOrDefaultAsync(document => document.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<KnowledgeDocumentSummary>> ListAsync(int limit, CancellationToken cancellationToken)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
-
-        return await Summaries(db.KnowledgeDocuments.AsNoTracking()
-                .OrderByDescending(document => document.UploadedAt)
-                .ThenByDescending(document => document.Id)
-                .Take(limit))
-            .ToListAsync(cancellationToken);
-    }
-
-    public async Task<IReadOnlyList<Guid>> ListProcessingIdsAsync(CancellationToken cancellationToken) =>
-        await db.KnowledgeDocuments
-            .AsNoTracking()
-            .Where(document => document.Status == DocumentStatus.Processing)
-            .OrderBy(document => document.UploadedAt)
-            .ThenBy(document => document.Id)
-            .Select(document => document.Id)
-            .ToListAsync(cancellationToken);
-
     public Task<KnowledgeDocumentSummary?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken) =>
-        Summaries(db.KnowledgeDocuments.AsNoTracking().Where(document => document.ContentHash == contentHash))
+        KnowledgeDocumentReadOnlyRepository
+            .Summaries(db.KnowledgeDocuments.AsNoTracking().Where(document => document.ContentHash == contentHash))
             .SingleOrDefaultAsync(cancellationToken);
-
-    public async Task<IReadOnlyDictionary<Guid, string>> GetReadyFileNamesAsync(
-        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(ids);
-
-        var idList = ids.ToArray();
-        return await db.KnowledgeDocuments
-            .AsNoTracking()
-            .Where(document => idList.Contains(document.Id) && document.Status == DocumentStatus.Ready)
-            .ToDictionaryAsync(document => document.Id, document => document.FileName, cancellationToken);
-    }
-
-    public Task<bool> AnyReadyAsync(CancellationToken cancellationToken) =>
-        db.KnowledgeDocuments.AnyAsync(document => document.Status == DocumentStatus.Ready, cancellationToken);
 
     public void Add(KnowledgeDocument document) => db.KnowledgeDocuments.Add(document);
 
@@ -81,16 +47,4 @@ internal sealed class KnowledgeDocumentRepository(ChatDbContext db) : IKnowledge
             throw new DuplicateKnowledgeDocumentException(contentHash, exception);
         }
     }
-
-    private static IQueryable<KnowledgeDocumentSummary> Summaries(IQueryable<KnowledgeDocument> documents) =>
-        documents.Select(document => new KnowledgeDocumentSummary(
-            document.Id,
-            document.FileName,
-            document.Kind,
-            document.SizeBytes,
-            document.Status,
-            document.FailureReason,
-            document.ChunkCount,
-            document.UploadedAt,
-            document.ProcessedAt));
 }

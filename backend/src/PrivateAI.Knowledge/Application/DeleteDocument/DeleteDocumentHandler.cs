@@ -1,4 +1,7 @@
-namespace PrivateAI.Knowledge.Application;
+using Mediator;
+using PrivateAI.Knowledge.Contracts;
+
+namespace PrivateAI.Knowledge.Application.DeleteDocument;
 
 /// <summary>Use case "the user deletes a document": remove its chunks from the index, then the document.</summary>
 /// <remarks>
@@ -6,12 +9,14 @@ namespace PrivateAI.Knowledge.Application;
 /// order would leave chunks behind that no document points to.
 /// </remarks>
 public sealed class DeleteDocumentHandler(IKnowledgeDocumentRepository repository, IKnowledgeIndex index)
+    : ICommandHandler<DeleteDocumentCommand, bool>
 {
-    /// <returns><c>false</c> when there was no such document.</returns>
     /// <exception cref="KnowledgeIndexException">The index is unreachable; the document is kept.</exception>
-    public async Task<bool> DeleteAsync(Guid documentId, CancellationToken cancellationToken)
+    public async ValueTask<bool> Handle(DeleteDocumentCommand command, CancellationToken cancellationToken)
     {
-        await index.DeleteDocumentAsync(documentId, cancellationToken);
-        return await repository.DeleteAsync(documentId, cancellationToken);
+        ArgumentNullException.ThrowIfNull(command);
+
+        await index.DeleteDocumentAsync(command.DocumentId, cancellationToken);
+        return await repository.DeleteAsync(command.DocumentId, cancellationToken);
     }
 }

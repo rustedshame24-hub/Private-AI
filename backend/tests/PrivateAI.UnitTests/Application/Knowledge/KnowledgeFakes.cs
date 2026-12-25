@@ -153,10 +153,10 @@ internal sealed class InMemoryKnowledgeIndex : IKnowledgeIndex
 }
 
 /// <summary>
-/// Repository in a dictionary. Counts saves, and can act as if another request deleted a document or
+/// Both repositories on one dictionary. Counts saves, and can act as if another request deleted a document or
 /// saved the same file first.
 /// </summary>
-internal sealed class InMemoryKnowledgeDocumentRepository : IKnowledgeDocumentRepository
+internal sealed class InMemoryKnowledgeDocumentRepository : IKnowledgeDocumentRepository, IKnowledgeDocumentReadOnlyRepository
 {
     private readonly Dictionary<Guid, KnowledgeDocument> _saved = [];
     private readonly List<KnowledgeDocument> _added = [];

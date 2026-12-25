@@ -1,5 +1,5 @@
+using Mediator;
 using PrivateAI.Chat.Domain;
-using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
@@ -16,12 +16,10 @@ public sealed class SendChatMessageHandler(
     IConversationRepository repository,
     IChatModel chatModel,
     ChatActivity chatActivity,
-    SearchKnowledgeHandler knowledgeSearch,
-    IKnowledgeDocumentRepository documents,
+    ISender sender,
     AttendanceToolbox attendanceTools,
     EmployeeToolbox employeeTools,
     ChatOptions options,
-    KnowledgeOptions knowledgeOptions,
     TimeProvider timeProvider,
     IConnectorRegistry connectors)
 {
@@ -58,8 +56,7 @@ public sealed class SendChatMessageHandler(
         // Saved before asking the model, so the question survives even when the model fails.
         await repository.SaveChangesAsync(cancellationToken);
 
-        var requests = new ReplyRequests(
-            knowledgeSearch, documents, attendanceTools, employeeTools, connectors, options, knowledgeOptions, timeProvider);
+        var requests = new ReplyRequests(sender, attendanceTools, employeeTools, connectors, options, timeProvider);
         return new ReplyStarted(new PendingReply(
             conversation,
             model,

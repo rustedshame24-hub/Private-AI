@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using PrivateAI.Chat.Application;
-using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 
 namespace PrivateAI.API;
 

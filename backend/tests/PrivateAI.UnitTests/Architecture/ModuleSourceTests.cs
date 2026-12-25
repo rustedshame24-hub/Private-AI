@@ -16,7 +16,7 @@ public sealed partial class ModuleSourceTests
 
     public static TheoryData<string> Modules => new()
     {
-        "PrivateAI.SharedKernel", "PrivateAI.Chat", "PrivateAI.Knowledge", "PrivateAI.Sources",
+        "PrivateAI.SharedKernel", "PrivateAI.Chat", "PrivateAI.Knowledge", "PrivateAI.Knowledge.Contracts", "PrivateAI.Sources",
     };
 
     /// <summary>

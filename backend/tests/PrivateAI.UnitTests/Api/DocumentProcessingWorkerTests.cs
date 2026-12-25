@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.API.Knowledge;
+using PrivateAI.API.Pipeline;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.ProcessDocument;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.UnitTests.Application.Knowledge;
@@ -84,14 +86,15 @@ public sealed class DocumentProcessingWorkerTests
     {
         var services = new ServiceCollection()
             .AddLogging()
+            .AddUseCasePipeline()
             .AddSingleton<IKnowledgeDocumentRepository>(repository)
+            .AddSingleton<IKnowledgeDocumentReadOnlyRepository>(repository)
             .AddSingleton<ITextChunker>(new FakeTextChunker())
             .AddSingleton(embedder ?? new FakeTextEmbedder())
             .AddSingleton<IKnowledgeIndex>(new InMemoryKnowledgeIndex())
             .AddSingleton(new KnowledgeOptions())
             .AddSingleton<ChatActivity>()
             .AddSingleton(TimeProvider.System)
-            .AddScoped<ProcessDocumentHandler>()
             .AddSingleton<DocumentProcessingChannel>()
             .AddSingleton<IDocumentProcessingScheduler>(provider => provider.GetRequiredService<DocumentProcessingChannel>())
             .AddSingleton<DocumentProcessingWorker>();

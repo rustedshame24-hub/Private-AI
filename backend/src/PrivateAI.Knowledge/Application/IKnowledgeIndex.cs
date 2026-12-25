@@ -1,3 +1,5 @@
+using PrivateAI.Knowledge.Contracts;
+
 namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
@@ -29,12 +31,3 @@ public sealed record KnowledgeChunk(Guid DocumentId, int Index, int? PageNumber,
 
 /// <summary>A chunk found by a search, with how similar it is to the question (higher is closer).</summary>
 public sealed record KnowledgeIndexHit(Guid DocumentId, int ChunkIndex, int? PageNumber, string Text, double Score);
-
-/// <summary>An expected failure of the vector index, as opposed to a bug in this application.</summary>
-public sealed class KnowledgeIndexException : Exception
-{
-    public KnowledgeIndexException(string message, Exception? innerException = null)
-        : base(message, innerException)
-    {
-    }
-}

@@ -9,6 +9,8 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Knowledge;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.UploadDocument;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.TestSupport;
 using static PrivateAI.TestSupport.KnowledgeApiCalls;

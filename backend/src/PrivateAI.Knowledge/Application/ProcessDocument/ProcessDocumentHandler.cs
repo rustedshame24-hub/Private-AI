@@ -1,7 +1,9 @@
+using Mediator;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 
-namespace PrivateAI.Knowledge.Application;
+namespace PrivateAI.Knowledge.Application.ProcessDocument;
 
 /// <summary>
 /// Use case "make an uploaded document searchable", run in the background: split the stored text into
@@ -19,13 +21,16 @@ public sealed class ProcessDocumentHandler(
     IKnowledgeIndex index,
     ChatActivity chatActivity,
     KnowledgeOptions options,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider) : ICommandHandler<ProcessDocumentCommand, ProcessDocumentOutcome>
 {
     private const string NoChunksReason = "The document's text produced no chunks to index.";
     private const string UnexpectedErrorReason = "An unexpected error stopped processing. The API log has the details.";
 
-    public async Task<ProcessDocumentOutcome> ProcessAsync(Guid documentId, CancellationToken cancellationToken)
+    public async ValueTask<ProcessDocumentOutcome> Handle(ProcessDocumentCommand command, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var documentId = command.DocumentId;
         var document = await repository.GetAsync(documentId, cancellationToken);
         if (document is null)
         {

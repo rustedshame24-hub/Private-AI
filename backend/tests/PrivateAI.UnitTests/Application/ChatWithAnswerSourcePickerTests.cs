@@ -1,6 +1,7 @@
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Connectors;
@@ -323,13 +324,11 @@ public sealed class ChatWithAnswerSourcePickerTests
     private async Task<StartReplyOutcome> SendAsync(
         ScriptedChatModel model, string message, string? source = null, bool useKnowledge = false, Guid? conversationId = null)
     {
-        var knowledgeOptions = new KnowledgeOptions();
         var handler = new SendChatMessageHandler(
             _conversations,
             model,
             new ChatActivity(),
-            new SearchKnowledgeHandler(_documents, _embedder, _index, knowledgeOptions),
-            _documents,
+            new KnowledgeSender(_documents, _embedder, _index, new KnowledgeOptions()),
             AttendanceTools.Empty(),
             EmployeeTools.Create(new FakeEmployeeFeed(), _clock),
             new ChatOptions
@@ -341,7 +340,6 @@ public sealed class ChatWithAnswerSourcePickerTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            knowledgeOptions,
             _clock,
             NoConnectors.Instance);
 
