@@ -1,8 +1,9 @@
 using Mediator;
+using PrivateAI.SharedKernel.Identity;
 
 namespace PrivateAI.API.Pipeline;
 
-/// <summary>How a message is named in the log, worked out once per message type.</summary>
+/// <summary>How a message is named in the log and to the access policy, worked out once per message type.</summary>
 /// <typeparam name="TMessage">The command or query.</typeparam>
 internal static class UseCase<TMessage>
 {
@@ -20,4 +21,13 @@ internal static class UseCase<TMessage>
         typeof(TMessage).IsAssignableTo(typeof(IBaseCommand)) || typeof(TMessage).IsAssignableTo(typeof(IBaseStreamCommand))
             ? LogLevel.Information
             : LogLevel.Debug;
+
+    /// <exception cref="AccessDeniedException">The policy does not allow <paramref name="user"/> this use case.</exception>
+    public static void RequireAccess(IAccessPolicy policy, ICurrentUser user)
+    {
+        if (!policy.Allows(user, Module, Name))
+        {
+            throw new AccessDeniedException(Module, Name);
+        }
+    }
 }

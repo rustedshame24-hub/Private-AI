@@ -24,6 +24,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0021 – Sistem vendor disambung lewat connector MCP generik](#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik)
 - [ADR-0022 – Satu project per modul (modular monolith)](#adr-0022--satu-project-per-modul-modular-monolith)
 - [ADR-0023 – Mediator, pipeline, dan CQRS](#adr-0023--mediator-pipeline-dan-cqrs)
+- [ADR-0024 – Pemilik, tenant, dan izin sebelum login](#adr-0024--pemilik-tenant-dan-izin-sebelum-login)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
