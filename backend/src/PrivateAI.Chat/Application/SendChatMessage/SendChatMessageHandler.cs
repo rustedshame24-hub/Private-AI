@@ -1,5 +1,6 @@
 using Mediator;
 using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Identity;
 using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.Chat.Application.SendChatMessage;
@@ -12,6 +13,7 @@ namespace PrivateAI.Chat.Application.SendChatMessage;
 public sealed class SendChatMessageHandler(
     IConversationRepository repository,
     IChatUnitOfWork unitOfWork,
+    ICurrentUser user,
     ChatOptions options,
     TimeProvider timeProvider) : ICommandHandler<SendChatMessageCommand, Validated<StartReplyOutcome>>
 {
@@ -35,7 +37,7 @@ public sealed class SendChatMessageHandler(
         }
 
         var now = timeProvider.GetUtcNow();
-        var conversation = existing ?? Conversation.Start(command.Message!, now);
+        var conversation = existing ?? Conversation.Start(user.UserId, user.TenantId, command.Message!, now);
         if (existing is null)
         {
             repository.Add(conversation);

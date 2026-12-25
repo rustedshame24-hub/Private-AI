@@ -7,6 +7,7 @@ using PrivateAI.RAG.Extraction;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.UnitTests.Application;
 using PrivateAI.UnitTests.Application.Knowledge;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.RAG;
 
@@ -75,7 +76,7 @@ public sealed class KnowledgePipelineTests
     {
         var extractor = new DocumentTextExtractor(
             [new PdfTextReader(), new WordTextReader(), new PlainTextReader()], NullLogger<DocumentTextExtractor>.Instance);
-        var result = await new UploadDocumentHandler(_repository, _repository, extractor, _scheduler, _options, _clock)
+        var result = await new UploadDocumentHandler(_repository, _repository, TestUser.BuiltIn, extractor, _scheduler, _options, _clock)
             .Handle(new UploadDocumentCommand(fileName, new MemoryStream(content)), Ct);
         return result.Value;
     }

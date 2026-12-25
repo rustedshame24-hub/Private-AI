@@ -1,4 +1,5 @@
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Identity;
 
 namespace PrivateAI.Chat.Domain;
 
@@ -13,15 +14,22 @@ public sealed class Conversation
 
     private readonly List<Message> _messages = [];
 
-    private Conversation(Guid id, string title, DateTimeOffset createdAt)
+    private Conversation(Guid id, UserId ownerId, TenantId tenantId, string title, DateTimeOffset createdAt)
     {
         Id = id;
+        OwnerId = ownerId;
+        TenantId = tenantId;
         Title = title;
         CreatedAt = createdAt;
         UpdatedAt = createdAt;
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Who started it, and the only one who sees it. Never changes.</summary>
+    public UserId OwnerId { get; private set; }
+
+    public TenantId TenantId { get; private set; }
 
     public string Title { get; private set; }
 
@@ -33,14 +41,20 @@ public sealed class Conversation
     public IReadOnlyList<Message> Messages => _messages.AsReadOnly();
 
     /// <summary>Starts a conversation with the user's first message, which also becomes its title.</summary>
+    /// <param name="owner">Who starts it.</param>
+    /// <param name="tenant">The organisation it belongs to.</param>
     /// <param name="firstUserMessage">What the user typed; must not be blank.</param>
     /// <param name="now">Current time, passed in so the domain never reads the clock itself.</param>
-    public static Conversation Start(string firstUserMessage, DateTimeOffset now)
+    public static Conversation Start(UserId owner, TenantId tenant, string firstUserMessage, DateTimeOffset now)
     {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(tenant);
         ArgumentException.ThrowIfNullOrWhiteSpace(firstUserMessage);
 
         var conversation = new Conversation(
             Guid.CreateVersion7(now),
+            owner,
+            tenant,
             ConversationTitle.FromFirstMessage(firstUserMessage, MaxTitleLength),
             now);
         conversation.AddUserMessage(firstUserMessage, now);

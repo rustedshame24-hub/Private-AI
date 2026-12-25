@@ -5,6 +5,8 @@ namespace PrivateAI.UnitTests.Identity;
 /// <summary>A user for tests of a single request.</summary>
 internal sealed record TestUser(UserId UserId, TenantId TenantId) : ICurrentUser
 {
+    public static readonly TestUser BuiltIn = new(DefaultIdentity.User, DefaultIdentity.Tenant);
+
     public static TestUser New() => new(new UserId(Guid.NewGuid()), new TenantId(Guid.NewGuid()));
 }
 

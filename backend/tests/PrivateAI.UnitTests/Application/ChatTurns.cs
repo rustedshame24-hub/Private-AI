@@ -5,10 +5,12 @@ using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Identity;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Employees;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application;
 
@@ -25,11 +27,12 @@ internal sealed class ChatTurns(
     EmployeeToolbox employeeTools,
     ChatOptions options,
     TimeProvider timeProvider,
-    IConnectorRegistry connectors)
+    IConnectorRegistry connectors,
+    ICurrentUser? user = null)
 {
     public async Task<ChatTurn> StartAsync(SendChatMessageCommand command, CancellationToken cancellationToken)
     {
-        var handler = new SendChatMessageHandler(conversations, conversations, options, timeProvider);
+        var handler = new SendChatMessageHandler(conversations, conversations, user ?? TestUser.BuiltIn, options, timeProvider);
         var check = new ValidationBehavior<SendChatMessageCommand, Validated<StartReplyOutcome>>(
             new SendChatMessageValidator(options, connectors));
         return new ChatTurn(await check.Handle(command, handler.Handle, cancellationToken), StreamAsync);

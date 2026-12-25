@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using Mediator;
 using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Identity;
 using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.Knowledge.Application.UploadDocument;
@@ -14,6 +15,7 @@ namespace PrivateAI.Knowledge.Application.UploadDocument;
 public sealed class UploadDocumentHandler(
     IKnowledgeDocumentRepository repository,
     IKnowledgeUnitOfWork unitOfWork,
+    ICurrentUser user,
     IDocumentTextExtractor extractor,
     IDocumentProcessingScheduler scheduler,
     KnowledgeOptions options,
@@ -56,7 +58,7 @@ public sealed class UploadDocumentHandler(
         }
 
         var document = KnowledgeDocument.Upload(
-            fileName, kind, content.Length, contentHash, sections, timeProvider.GetUtcNow());
+            user.UserId, user.TenantId, fileName, kind, content.Length, contentHash, sections, timeProvider.GetUtcNow());
         repository.Add(document);
         try
         {

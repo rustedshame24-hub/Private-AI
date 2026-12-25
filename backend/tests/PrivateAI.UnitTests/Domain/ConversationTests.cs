@@ -1,4 +1,5 @@
 using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Identity;
 
 namespace PrivateAI.UnitTests.Domain;
 
@@ -24,6 +25,17 @@ public sealed class ConversationTests
         Assert.Equal(conversation.Id, message.ConversationId);
         Assert.Null(message.Model);
         Assert.Null(message.Stats);
+    }
+
+    [Fact]
+    public void Start_records_whose_conversation_it_is()
+    {
+        var (owner, tenant) = (new UserId(Guid.NewGuid()), new TenantId(Guid.NewGuid()));
+
+        var conversation = Conversation.Start(owner, tenant, "Halo", StartTime);
+
+        Assert.Equal(owner, conversation.OwnerId);
+        Assert.Equal(tenant, conversation.TenantId);
     }
 
     [Fact]

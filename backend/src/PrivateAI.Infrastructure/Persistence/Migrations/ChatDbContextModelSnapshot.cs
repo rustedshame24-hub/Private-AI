@@ -23,7 +23,7 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("PrivateAI.Domain.Conversations.Conversation", b =>
+            modelBuilder.Entity("PrivateAI.Chat.Domain.Conversation", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
@@ -32,6 +32,14 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -45,13 +53,13 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UpdatedAt")
-                        .HasDatabaseName("ix_conversations_updated_at");
+                    b.HasIndex("TenantId", "OwnerId", "UpdatedAt")
+                        .HasDatabaseName("ix_conversations_tenant_owner_updated_at");
 
                     b.ToTable("conversations", (string)null);
                 });
 
-            modelBuilder.Entity("PrivateAI.Domain.Conversations.Message", b =>
+            modelBuilder.Entity("PrivateAI.Chat.Domain.Message", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
@@ -103,7 +111,7 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("tool_calls");
 
-                    b.ComplexProperty(typeof(Dictionary<string, object>), "Stats", "PrivateAI.Domain.Conversations.Message.Stats#GenerationStats", b1 =>
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Stats", "PrivateAI.Chat.Domain.Message.Stats#GenerationStats", b1 =>
                         {
                             b1.Property<int>("CompletionTokens")
                                 .HasColumnType("integer")
@@ -127,7 +135,7 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                     b.ToTable("messages", (string)null);
                 });
 
-            modelBuilder.Entity("PrivateAI.Domain.Knowledge.KnowledgeDocument", b =>
+            modelBuilder.Entity("PrivateAI.Knowledge.Domain.KnowledgeDocument", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
@@ -161,6 +169,10 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("kind");
 
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
                     b.Property<DateTimeOffset?>("ProcessedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at");
@@ -180,32 +192,36 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<DateTimeOffset>("UploadedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("uploaded_at");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ContentHash")
+                    b.HasIndex("TenantId", "ContentHash")
                         .IsUnique()
-                        .HasDatabaseName("ux_knowledge_documents_content_hash");
+                        .HasDatabaseName("ux_knowledge_documents_tenant_content_hash");
 
-                    b.HasIndex("UploadedAt")
-                        .HasDatabaseName("ix_knowledge_documents_uploaded_at");
+                    b.HasIndex("TenantId", "UploadedAt")
+                        .HasDatabaseName("ix_knowledge_documents_tenant_uploaded_at");
 
                     b.ToTable("knowledge_documents", (string)null);
                 });
 
-            modelBuilder.Entity("PrivateAI.Domain.Conversations.Message", b =>
+            modelBuilder.Entity("PrivateAI.Chat.Domain.Message", b =>
                 {
-                    b.HasOne("PrivateAI.Domain.Conversations.Conversation", null)
+                    b.HasOne("PrivateAI.Chat.Domain.Conversation", null)
                         .WithMany("Messages")
                         .HasForeignKey("ConversationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("PrivateAI.Domain.Conversations.Conversation", b =>
+            modelBuilder.Entity("PrivateAI.Chat.Domain.Conversation", b =>
                 {
                     b.Navigation("Messages");
                 });

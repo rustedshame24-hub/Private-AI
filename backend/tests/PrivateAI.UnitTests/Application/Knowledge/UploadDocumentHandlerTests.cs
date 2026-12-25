@@ -4,6 +4,7 @@ using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Application.UploadDocument;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Messaging;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -14,6 +15,7 @@ public sealed class UploadDocumentHandlerTests
     private static readonly byte[] PdfBytes = Encoding.ASCII.GetBytes("%PDF-1.7 fake pdf body");
 
     private readonly InMemoryKnowledgeDocumentRepository _repository = new();
+    private readonly TestUser _user = TestUser.New();
     private readonly RecordingProcessingScheduler _scheduler = new();
     private readonly FixedTimeProvider _clock = new(T0);
     private readonly KnowledgeOptions _options = new() { MaxUploadBytes = 1024, MaxExtractedCharacters = 1000 };
@@ -220,12 +222,21 @@ public sealed class UploadDocumentHandlerTests
         Assert.Empty(_scheduler.Scheduled);
     }
 
+    [Fact]
+    public async Task A_document_belongs_to_who_uploaded_it()
+    {
+        await UploadAsync("sop-mold.pdf", PdfBytes);
+
+        var document = Assert.Single(_repository.Documents);
+        Assert.Equal((_user.UserId, _user.TenantId), (document.OwnerId, document.TenantId));
+    }
+
     private async Task<UploadDocumentOutcome> UploadAsync(string fileName, byte[] content) => (await SendAsync(fileName, content)).Value;
 
     private async Task<InvalidInput?> RefusedAsync(string fileName, byte[] content) => (await SendAsync(fileName, content)).Invalid;
 
     private ValueTask<Validated<UploadDocumentOutcome>> SendAsync(string fileName, byte[] content) =>
-        new UploadDocumentHandler(_repository, _repository, _extractor, _scheduler, _options, _clock)
+        new UploadDocumentHandler(_repository, _repository, _user, _extractor, _scheduler, _options, _clock)
             .Handle(new UploadDocumentCommand(fileName, new MemoryStream(content)), Ct);
 
     private void AssertNothingStored()

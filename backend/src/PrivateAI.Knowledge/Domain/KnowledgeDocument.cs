@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Identity;
+
 namespace PrivateAI.Knowledge.Domain;
 
 /// <summary>
@@ -22,12 +24,16 @@ public sealed class KnowledgeDocument
     // Used only by EF Core to rebuild documents read from the database.
     private KnowledgeDocument()
     {
+        OwnerId = null!;
+        TenantId = null!;
         FileName = string.Empty;
         ContentHash = string.Empty;
         Sections = [];
     }
 
     private KnowledgeDocument(
+        UserId ownerId,
+        TenantId tenantId,
         string fileName,
         DocumentKind kind,
         long sizeBytes,
@@ -36,6 +42,8 @@ public sealed class KnowledgeDocument
         DateTimeOffset uploadedAt)
     {
         Id = Guid.CreateVersion7(uploadedAt);
+        OwnerId = ownerId;
+        TenantId = tenantId;
         FileName = fileName;
         Kind = kind;
         SizeBytes = sizeBytes;
@@ -46,6 +54,12 @@ public sealed class KnowledgeDocument
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Who uploaded it. Never changes.</summary>
+    public UserId OwnerId { get; private set; }
+
+    /// <summary>The organisation whose users may all see and ask it. Never changes.</summary>
+    public TenantId TenantId { get; private set; }
 
     /// <summary>Name the file had on the user's computer. Only a label: never used as a path.</summary>
     public string FileName { get; private set; }
@@ -75,6 +89,8 @@ public sealed class KnowledgeDocument
     public IReadOnlyList<DocumentSection> Sections { get; private set; }
 
     /// <summary>Adds a document whose text was extracted; it still has to be chunked and indexed.</summary>
+    /// <param name="owner">Who uploads it.</param>
+    /// <param name="tenant">The organisation it belongs to.</param>
     /// <param name="fileName">Label shown to the user, at most <see cref="MaxFileNameLength"/> characters.</param>
     /// <param name="kind">Format the text was extracted from.</param>
     /// <param name="sizeBytes">Size of the uploaded file.</param>
@@ -82,6 +98,8 @@ public sealed class KnowledgeDocument
     /// <param name="sections">Extracted text; at least one section.</param>
     /// <param name="now">Current time, passed in so the domain never reads the clock itself.</param>
     public static KnowledgeDocument Upload(
+        UserId owner,
+        TenantId tenant,
         string fileName,
         DocumentKind kind,
         long sizeBytes,
@@ -89,6 +107,8 @@ public sealed class KnowledgeDocument
         IReadOnlyList<DocumentSection> sections,
         DateTimeOffset now)
     {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(tenant);
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(fileName.Length, MaxFileNameLength, nameof(fileName));
         if (!Enum.IsDefined(kind))
@@ -108,7 +128,7 @@ public sealed class KnowledgeDocument
             throw new ArgumentException("A document needs at least one section of text.", nameof(sections));
         }
 
-        return new KnowledgeDocument(fileName, kind, sizeBytes, contentHash, [.. sections], now);
+        return new KnowledgeDocument(owner, tenant, fileName, kind, sizeBytes, contentHash, [.. sections], now);
     }
 
     /// <summary>Every chunk is indexed: the document can now be searched.</summary>
