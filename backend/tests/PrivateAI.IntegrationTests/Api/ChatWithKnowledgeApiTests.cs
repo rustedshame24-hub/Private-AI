@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Knowledge;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.Knowledge.Application;

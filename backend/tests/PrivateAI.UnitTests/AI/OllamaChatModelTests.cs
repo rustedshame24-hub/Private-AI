@@ -3,8 +3,8 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using PrivateAI.AI.Ollama;
-using PrivateAI.Application.Chat;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.UnitTests.AI;

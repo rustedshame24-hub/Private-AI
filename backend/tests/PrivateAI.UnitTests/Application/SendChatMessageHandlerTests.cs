@@ -1,5 +1,5 @@
-using PrivateAI.Application.Chat;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Attendance;

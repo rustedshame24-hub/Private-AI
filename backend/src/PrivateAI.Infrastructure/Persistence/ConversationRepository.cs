@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using PrivateAI.Application.Conversations;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 
 namespace PrivateAI.Infrastructure.Persistence;
 

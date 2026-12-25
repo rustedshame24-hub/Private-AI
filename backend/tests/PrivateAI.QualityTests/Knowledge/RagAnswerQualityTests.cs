@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
-using PrivateAI.Application.Chat;
+using PrivateAI.Chat.Application;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;

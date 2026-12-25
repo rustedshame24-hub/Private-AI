@@ -1,5 +1,5 @@
-using PrivateAI.Application.Chat;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 
 namespace PrivateAI.IntegrationTests.Api;
 

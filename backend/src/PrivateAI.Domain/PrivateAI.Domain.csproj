@@ -1,9 +1,0 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
-  <!-- Innermost layer: entities and business rules. References only PrivateAI.SharedKernel. -->
-
-  <ItemGroup>
-    <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
-  </ItemGroup>
-
-</Project>

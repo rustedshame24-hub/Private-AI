@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using PrivateAI.Application.Chat;
+using PrivateAI.Chat.Application;
 using PrivateAI.QualityTests.Attendance;
 using PrivateAI.QualityTests.Knowledge;
 using PrivateAI.QualityTests.Ollama;

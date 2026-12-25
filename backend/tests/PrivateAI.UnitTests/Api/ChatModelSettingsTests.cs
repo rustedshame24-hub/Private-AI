@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
-using PrivateAI.Application.Chat;
+using PrivateAI.Chat.Application;
 
 namespace PrivateAI.UnitTests.Api;
 

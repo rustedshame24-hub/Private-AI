@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Knowledge;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.Knowledge.Application;

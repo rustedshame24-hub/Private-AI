@@ -1,6 +1,6 @@
 using System.Net;
 using Microsoft.Extensions.Options;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Domain;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Api;

@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.Infrastructure.Persistence;

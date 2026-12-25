@@ -3,15 +3,17 @@ using System.Reflection;
 namespace PrivateAI.UnitTests.Architecture;
 
 /// <summary>
-/// Guards the Clean Architecture dependency rule: inner layers never depend on outer layers,
-/// and the adapters (Infrastructure, AI, RAG) never depend on each other. No Private AI project may
-/// reference the dummy HR system or the maintenance simulator: like the real ones, they are reached over the network
-/// only. The MCP library stays in Infrastructure: the inner layers know a remote tool server only by its port.
+/// Guards the Clean Architecture dependency rule: the modules (Chat, Knowledge, Sources) and the shared kernel never
+/// depend on the adapters or the host, and the adapters (Infrastructure, AI, RAG) never depend on each other. No Private
+/// AI project may reference the dummy HR system or the maintenance simulator: like the real ones, they are reached over
+/// the network only. The MCP library stays in Infrastructure: the modules know a remote tool server only by its port.
 /// </summary>
 public sealed class DependencyRuleTests
 {
-    private const string Domain = "PrivateAI.Domain";
-    private const string Application = "PrivateAI.Application";
+    private const string SharedKernel = "PrivateAI.SharedKernel";
+    private const string Chat = "PrivateAI.Chat";
+    private const string Knowledge = "PrivateAI.Knowledge";
+    private const string Sources = "PrivateAI.Sources";
     private const string Infrastructure = "PrivateAI.Infrastructure";
     private const string Ai = "PrivateAI.AI";
     private const string Rag = "PrivateAI.RAG";
@@ -22,8 +24,10 @@ public sealed class DependencyRuleTests
 
     public static TheoryData<string, string[]> ForbiddenDependencies => new()
     {
-        { Domain, [Application, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
-        { Application, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { SharedKernel, [Chat, Knowledge, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { Chat, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { Knowledge, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { Sources, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Infrastructure, [Ai, Rag, Api, HrSimulator, MaintenanceSimulator] },
         { Ai, [Infrastructure, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Rag, [Infrastructure, Ai, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },

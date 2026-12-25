@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Domain;
 
 namespace PrivateAI.Infrastructure.Persistence.Configurations;
 

@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using PrivateAI.Application.Chat;
+using PrivateAI.Chat.Application;
 
 namespace PrivateAI.API.OpenApi;
 

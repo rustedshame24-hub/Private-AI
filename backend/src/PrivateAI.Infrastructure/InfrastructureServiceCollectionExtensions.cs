@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
-using PrivateAI.Application.Conversations;
+using PrivateAI.Chat.Application;
 using PrivateAI.Infrastructure.Connectors;
 using PrivateAI.Infrastructure.HrApi;
 using PrivateAI.Infrastructure.Persistence;

@@ -1,4 +1,4 @@
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Domain;
 
 namespace PrivateAI.UnitTests.Domain;
 

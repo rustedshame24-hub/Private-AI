@@ -1,6 +1,5 @@
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Conversations;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 

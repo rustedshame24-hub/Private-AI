@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using PrivateAI.Application.Conversations;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 using PrivateAI.Infrastructure.Persistence;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
