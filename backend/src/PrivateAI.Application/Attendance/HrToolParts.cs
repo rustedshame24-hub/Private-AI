@@ -1,4 +1,5 @@
-using PrivateAI.Application.Chat;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Application.Attendance;
 
@@ -16,7 +17,7 @@ internal static class HrToolParts
 
     /// <summary>Tokens the tools' names, descriptions and parameters take in the model's context window.</summary>
     public static int DefinitionTokens(IEnumerable<ChatTool> tools) =>
-        ChatContext.EstimateTokens(string.Concat(tools.Select(tool =>
+        TokenEstimate.Of(string.Concat(tools.Select(tool =>
             tool.Name + tool.Description + string.Concat(tool.Parameters.Select(parameter => parameter.Name + parameter.Description)))))
         + DefinitionFrameTokens;
 

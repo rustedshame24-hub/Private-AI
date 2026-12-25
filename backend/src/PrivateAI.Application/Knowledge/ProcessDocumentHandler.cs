@@ -1,5 +1,5 @@
-using PrivateAI.Application.Chat;
 using PrivateAI.Domain.Knowledge;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.Application.Knowledge;
 

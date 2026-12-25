@@ -1,4 +1,5 @@
 using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Application.Chat;
 

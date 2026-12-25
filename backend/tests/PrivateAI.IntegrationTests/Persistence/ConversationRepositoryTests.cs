@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.Infrastructure.Persistence;
+using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Persistence;

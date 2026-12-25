@@ -1,4 +1,4 @@
-namespace PrivateAI.Application.Chat;
+namespace PrivateAI.SharedKernel.Chat;
 
 /// <summary>
 /// Knows whether a chat reply is being written right now, so background work can give way to it.

@@ -4,6 +4,7 @@ using PrivateAI.Application.Conversations;
 using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.Application.Chat;
 

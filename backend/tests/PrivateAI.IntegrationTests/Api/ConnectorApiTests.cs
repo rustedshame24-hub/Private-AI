@@ -8,6 +8,7 @@ using PrivateAI.Application.Chat;
 using PrivateAI.Application.Connectors;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.IntegrationTests.Persistence;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Api;

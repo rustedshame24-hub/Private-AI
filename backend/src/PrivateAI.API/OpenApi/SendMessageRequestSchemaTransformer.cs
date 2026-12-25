@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using PrivateAI.API.Contracts;
 using PrivateAI.Application.Chat;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.API.OpenApi;
 

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using PrivateAI.Application.Querying;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Charts;
 
 namespace PrivateAI.Application.Attendance;
 

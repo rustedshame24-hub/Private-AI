@@ -8,11 +8,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PrivateAI.Application.Chat;
 using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Conversations;
 using PrivateAI.QualityTests.Attendance;
 using PrivateAI.QualityTests.Knowledge;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.QualityTests.Chat;

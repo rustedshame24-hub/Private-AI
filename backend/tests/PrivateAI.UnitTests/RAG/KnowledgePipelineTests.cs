@@ -1,9 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using PrivateAI.Application.Chat;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Knowledge;
 using PrivateAI.RAG.Chunking;
 using PrivateAI.RAG.Extraction;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.UnitTests.Application;
 using PrivateAI.UnitTests.Application.Knowledge;
 

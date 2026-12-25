@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
-using PrivateAI.Application.Chat;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Application.Connectors;
 
@@ -34,8 +35,8 @@ public sealed class ConnectorToolbox(
 
     /// <summary>The tool definitions go with the first round, and up to the largest result with the second.</summary>
     public int ReservedTokens =>
-        ChatContext.EstimateTokens(string.Concat(Tools.Select(Describe)))
-        + ChatContext.EstimateTokens(new string(' ', definition.MaxResultCharacters));
+        TokenEstimate.Of(string.Concat(Tools.Select(Describe)))
+        + TokenEstimate.Of(new string(' ', definition.MaxResultCharacters));
 
     public string Instructions(DateOnly today)
     {

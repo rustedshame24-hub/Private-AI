@@ -6,6 +6,7 @@ using PrivateAI.Application.Chat;
 using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Application.Knowledge;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.API.Endpoints;
 

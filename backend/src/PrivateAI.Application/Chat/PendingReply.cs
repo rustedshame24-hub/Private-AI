@@ -3,6 +3,8 @@ using System.Text;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Application.Chat;
 

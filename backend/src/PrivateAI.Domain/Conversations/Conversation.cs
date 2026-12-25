@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Chat;
+
 namespace PrivateAI.Domain.Conversations;
 
 /// <summary>

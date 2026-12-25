@@ -1,4 +1,4 @@
-namespace PrivateAI.Domain.Conversations;
+namespace PrivateAI.SharedKernel.Chat;
 
 /// <summary>Where the answer to a question comes from.</summary>
 public enum AnswerSource
@@ -17,7 +17,7 @@ public enum AnswerSource
 
     /// <summary>
     /// A system registered by a connector file, through that system's own tools. The reply says which system
-    /// (<see cref="Message.AnswerConnector"/>): systems are configured, not known to the code.
+    /// (<c>Message.AnswerConnector</c>): systems are configured, not known to the code.
     /// </summary>
     Connector = 4,
 }

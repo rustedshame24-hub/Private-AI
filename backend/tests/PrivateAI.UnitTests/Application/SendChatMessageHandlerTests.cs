@@ -3,9 +3,10 @@ using PrivateAI.Application.Chat;
 using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
-using PrivateAI.UnitTests.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.UnitTests.Application.Attendance;
+using PrivateAI.UnitTests.Application.Knowledge;
 
 namespace PrivateAI.UnitTests.Application;
 

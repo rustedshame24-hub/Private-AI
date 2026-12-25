@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
-using PrivateAI.Application.Chat;
 using PrivateAI.Application.Querying;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Application.Connectors;
 

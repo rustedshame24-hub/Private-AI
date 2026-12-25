@@ -1,5 +1,5 @@
 using System.Globalization;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Charts;
 
 namespace PrivateAI.Application.Querying;
 

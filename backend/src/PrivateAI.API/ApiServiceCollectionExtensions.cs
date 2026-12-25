@@ -8,6 +8,7 @@ using PrivateAI.Application.Chat;
 using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Employees;
 using PrivateAI.Application.Snapshots;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.API;
 

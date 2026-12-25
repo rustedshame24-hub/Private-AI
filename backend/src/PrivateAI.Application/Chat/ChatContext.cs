@@ -1,4 +1,5 @@
 using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.Application.Chat;
 
@@ -9,13 +10,6 @@ namespace PrivateAI.Application.Chat;
 /// </summary>
 public static class ChatContext
 {
-    // Rough rule for Llama 3's tokenizer: about 3 characters per token for Indonesian or mixed text
-    // (English alone is closer to 4). Overestimating is safer than overflowing the window.
-    private const double CharactersPerToken = 3.0;
-
-    // Chat-template markers the model server adds around every message.
-    private const int TokensPerMessage = 4;
-
     /// <param name="systemPrompt">Instructions placed before the conversation.</param>
     /// <param name="history">The whole conversation, oldest message first, ending with the new question.</param>
     /// <param name="tokenBudget">Tokens available for system prompt plus history.</param>
@@ -49,8 +43,7 @@ public static class ChatContext
     }
 
     /// <summary>Rough token count of one message, shared with <see cref="KnowledgeContext"/>.</summary>
-    internal static int EstimateTokens(string text) =>
-        (int)Math.Ceiling(text.Length / CharactersPerToken) + TokensPerMessage;
+    internal static int EstimateTokens(string text) => TokenEstimate.Of(text);
 
     private static ChatRole ToChatRole(MessageRole role) => role switch
     {

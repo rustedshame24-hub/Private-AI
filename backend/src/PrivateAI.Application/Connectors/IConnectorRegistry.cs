@@ -1,4 +1,4 @@
-using PrivateAI.Application.Chat;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Application.Connectors;
 

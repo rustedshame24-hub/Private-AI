@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using PrivateAI.Application.Chat;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.Application.Connectors;
 
@@ -30,7 +30,7 @@ public static partial class ConnectorDefinitionReader
 
     /// <summary>Names an id must not take: the API's and the picker's names of the built-in sources.</summary>
     private static readonly HashSet<string> Reserved =
-        [.. AnswerSourceNames.All, .. AnswerSourcePicker.BuiltInLabels, "connector"];
+        [.. AnswerSourceNames.All, .. AnswerSourceNames.PickerLabels.Values, "connector"];
 
     /// <exception cref="ConnectorConfigurationException">The file cannot be used; the message says why.</exception>
     public static ConnectorDefinition Read(string fileName, string json)

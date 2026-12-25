@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using PrivateAI.AI.Ollama;
 using PrivateAI.Application.Chat;
 using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.UnitTests.AI;
 

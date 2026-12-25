@@ -1,6 +1,6 @@
-using PrivateAI.Application.Chat;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Knowledge;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 

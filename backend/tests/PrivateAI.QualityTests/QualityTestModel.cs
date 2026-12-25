@@ -1,5 +1,5 @@
 using System.Globalization;
-using PrivateAI.Application.Chat;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.QualityTests;

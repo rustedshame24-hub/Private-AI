@@ -1,7 +1,7 @@
 using System.Text.Json;
-using PrivateAI.Application.Chat;
 using PrivateAI.Application.Connectors;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.UnitTests.Application.Connectors;
 

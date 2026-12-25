@@ -1,4 +1,4 @@
-namespace PrivateAI.Domain.Conversations;
+namespace PrivateAI.SharedKernel.Charts;
 
 /// <summary>How a <see cref="MessageChart"/> is drawn.</summary>
 public enum ChartKind

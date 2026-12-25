@@ -4,21 +4,9 @@ using System.Text.Json;
 using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.Application.Chat;
-
-/// <summary>How the answer source of a question was decided.</summary>
-public enum AnswerSourceChosenBy
-{
-    /// <summary>The model chose it in the picker round.</summary>
-    Picker = 0,
-
-    /// <summary>The request named it, so no picker round ran.</summary>
-    Request = 1,
-
-    /// <summary>The picker's reply was unusable: the previous answer source, or plain chat.</summary>
-    Fallback = 2,
-}
 
 /// <summary>
 /// The answer source of a question, how it was decided, and what the picker round cost; <c>null</c> stats when the
@@ -64,10 +52,6 @@ public sealed record PickerQuestion(
 public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options, IReadOnlyList<ConnectorSource>? connectors = null)
 {
     private const string Field = "sumber";
-    private const string ChatLabel = "biasa";
-    private const string DocumentsLabel = "dokumen";
-    private const string AttendanceLabel = "absensi";
-    private const string EmployeesLabel = "karyawan";
 
     /// <summary>
     /// The start of a message is enough to tell its source; a whole pasted text (up to <see cref="ChatOptions.MaxMessageLength"/>)
@@ -80,18 +64,9 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
 
     private const string ClosestDocumentLabel = "Closest company document";
 
-    private static readonly Dictionary<AnswerSource, string> Labels = new()
-    {
-        [AnswerSource.Chat] = ChatLabel,
-        [AnswerSource.Documents] = DocumentsLabel,
-        [AnswerSource.Attendance] = AttendanceLabel,
-        [AnswerSource.Employees] = EmployeesLabel,
-    };
+    private static readonly IReadOnlyDictionary<AnswerSource, string> Labels = AnswerSourceNames.PickerLabels;
 
     private readonly IReadOnlyList<ConnectorSource> _connectors = connectors ?? [];
-
-    /// <summary>The names the model replies with for the built-in sources; a connector's id must not be one of them.</summary>
-    internal static IReadOnlyCollection<string> BuiltInLabels => Labels.Values;
 
     /// <summary>
     /// Asks the model for the answer source of <paramref name="message"/>. An unusable reply is not an error: the
@@ -258,7 +233,7 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
     private static string Instructions(List<Choice> offered, bool documentsReady, IReadOnlyList<ConnectorSource> connectors)
     {
         var labels = string.Join(", ", offered.Select(choice => choice.Label));
-        var example = $"{{\"{Field}\": \"{AttendanceLabel}\"}}";
+        var example = $"{{\"{Field}\": \"{Labels[AnswerSource.Attendance]}\"}}";
         var documents = documentsReady
             ? """
               - dokumen: the company's documents: rules, policies, SOPs and procedures, such as leave entitlement, overtime rules, allowances (meals, transport, business trips), safety, machines and materials, and how to use the company's own systems and accounts.

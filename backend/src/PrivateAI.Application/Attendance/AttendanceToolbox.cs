@@ -1,7 +1,7 @@
 using System.Globalization;
-using PrivateAI.Application.Chat;
 using PrivateAI.Application.Employees;
 using PrivateAI.Application.Querying;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Application.Attendance;
 

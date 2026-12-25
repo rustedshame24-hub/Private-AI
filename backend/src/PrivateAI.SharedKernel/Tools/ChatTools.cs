@@ -1,6 +1,6 @@
-using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Charts;
 
-namespace PrivateAI.Application.Chat;
+namespace PrivateAI.SharedKernel.Tools;
 
 /// <summary>
 /// A function the model may ask the application to run while it writes a reply ("tool calling").
@@ -27,19 +27,6 @@ public sealed record ChatToolCall(string Name, IReadOnlyDictionary<string, strin
 /// draws no chart or had nothing to draw.
 /// </param>
 public sealed record ChatToolResult(string Content, bool Succeeded, int RecordCount, MessageChart? Chart = null);
-
-/// <summary>The tools offered for one reply, and what the system prompts of its two rounds are built from.</summary>
-/// <param name="BaseSystemPrompt">The configured system prompt, before any tool instructions.</param>
-/// <param name="Today">The user's date, for relative dates such as "kemarin".</param>
-internal sealed record ToolUse(IChatToolbox Toolbox, string BaseSystemPrompt, DateOnly Today)
-{
-    /// <summary>System prompt of the first round, in which the model may call the tools.</summary>
-    public string ChoosingPrompt => $"{BaseSystemPrompt}\n\n{Toolbox.Instructions(Today)}";
-
-    /// <summary>System prompt of the second round, in which the model answers from the results.</summary>
-    public string AnsweringPrompt(IReadOnlyList<ChatToolResult> results) =>
-        $"{BaseSystemPrompt}\n\n{Toolbox.AnswerInstructions(Today, results)}";
-}
 
 /// <summary>
 /// A set of tools offered to the model together, and the code that runs them. A reply takes two rounds: in the

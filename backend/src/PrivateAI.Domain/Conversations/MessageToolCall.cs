@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Charts;
+
 namespace PrivateAI.Domain.Conversations;
 
 /// <summary>

@@ -1,4 +1,5 @@
 using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Charts;
 
 namespace PrivateAI.UnitTests.Domain;
 

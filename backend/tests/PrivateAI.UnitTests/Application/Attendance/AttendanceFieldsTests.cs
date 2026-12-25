@@ -1,7 +1,7 @@
 using System.Globalization;
 using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Querying;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Charts;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
 

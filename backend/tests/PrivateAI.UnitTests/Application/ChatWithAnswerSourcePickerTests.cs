@@ -4,6 +4,7 @@ using PrivateAI.Application.Employees;
 using PrivateAI.Application.Knowledge;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.Domain.Knowledge;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Knowledge;
 

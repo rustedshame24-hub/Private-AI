@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Tools;
+
 namespace PrivateAI.Application.Chat;
 
 /// <summary>

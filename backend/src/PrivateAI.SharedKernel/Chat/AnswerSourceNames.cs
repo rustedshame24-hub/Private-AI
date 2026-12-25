@@ -1,6 +1,4 @@
-using PrivateAI.Domain.Conversations;
-
-namespace PrivateAI.Application.Chat;
+namespace PrivateAI.SharedKernel.Chat;
 
 /// <summary>
 /// The names the API uses for answer sources, in requests ("source") and in replies. A connector's name is its id,
@@ -17,6 +15,18 @@ public static class AnswerSourceNames
         [AnswerSource.Documents] = "documents",
         [AnswerSource.Attendance] = "attendance",
         [AnswerSource.Employees] = "employees",
+    };
+
+    /// <summary>
+    /// The names the answer source picker's model replies with for the built-in sources. A connector's id must not be
+    /// one of them, nor one of <see cref="All"/>.
+    /// </summary>
+    public static IReadOnlyDictionary<AnswerSource, string> PickerLabels { get; } = new Dictionary<AnswerSource, string>
+    {
+        [AnswerSource.Chat] = "biasa",
+        [AnswerSource.Documents] = "dokumen",
+        [AnswerSource.Attendance] = "absensi",
+        [AnswerSource.Employees] = "karyawan",
     };
 
     /// <summary>Every name a request may use, <see cref="Auto"/> first.</summary>

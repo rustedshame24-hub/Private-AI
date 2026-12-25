@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using PrivateAI.Application.Chat;
 using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.AI.Ollama;
 

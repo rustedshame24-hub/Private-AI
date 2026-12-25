@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Chat;
+
 namespace PrivateAI.Domain.Conversations;
 
 /// <summary>One turn in a conversation, written by the user or by the model.</summary>
