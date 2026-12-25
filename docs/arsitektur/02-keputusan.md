@@ -1185,3 +1185,40 @@ Chat juga masih memakai handler dan repository milik Knowledge secara langsung (
 - (−) Satu lompatan tak langsung antara endpoint dan handler. Pesan, validator, dan handler ditaruh dalam satu folder supaya mudah ditemukan.
 - (−) Satu paket pihak ketiga (`Mediator.Abstractions`) di setiap modul.
 - (−) Handler harus `public`, karena kode yang dibuat generator berada di API.
+
+## ADR-0024 – Pemilik, tenant, dan izin sebelum login
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-25
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R1c")](03-hasil-ukur.md#rancangan-r1c-pengguna-aktif-pemilik-tenant-dan-izin). Tahap R1c di [rencana refactoring](../rencana/03-refactoring.md)
+- **Terkait:** ADR-0004 (kegagalan yang diharapkan sebagai nilai), ADR-0006 (riwayat chat di PostgreSQL), ADR-0008 (akses hanya dari localhost), ADR-0023 (pipeline)
+
+### Konteks
+
+Login baru datang di R7, tetapi index dokumen (R3), jejak jawaban (R4), dan memori (R5) menyimpan data milik pengguna. Kalau pemilik baru ditambahkan bersama login, setiap tempat itu harus dimigrasi dan diindeks ulang. Sekarang tidak ada pengertian pengguna di kode, dan semua orang yang bisa membuka API melihat semua data.
+
+### Keputusan
+
+1. **Percakapan dan dokumen mencatat pemilik dan tenant sejak dibuat.** Domain yang meminta keduanya, dan setelah itu tidak bisa diubah.
+2. **ID pengguna dan tenant dibuat sendiri** (`UserId`, `TenantId`), bukan ID dari penyedia login. Di R7 login dipetakan ke ID itu.
+3. **Penyaringan terpusat di `ChatDbContext`** lewat query filter bernama: percakapan menurut pemilik dan tenant, dokumen menurut tenant. Melewatinya harus tertulis terang-terangan dan dijaga test.
+4. **Data milik orang lain dijawab 404,** sama seperti data yang tidak ada.
+5. **Izin diperiksa di pipeline,** setelah log dan sebelum pemeriksaan input. Yang ditolak menjadi exception dan HTTP 403.
+6. **Pekerjaan di belakang layar berjalan atas nama pengunggah dokumen,** bukan tanpa pengguna.
+7. **Sampai R7 pengguna dan tenant-nya satu, dan semua boleh.** `PrivateAI.Identity` dibuat di R7 bersama login.
+
+### Alternatif yang dipertimbangkan
+
+- **Menyaring di setiap repository.** Lebih mudah dilihat, tetapi satu yang lupa berarti data bocor.
+- **Pemilik diisi otomatis saat menyimpan, tanpa terlihat di domain.** Test lebih sedikit berubah, tetapi kepemilikan adalah aturan bisnis dan harus terlihat.
+- **ID dari penyedia login.** Tanpa tabel pemetaan, tetapi data lama kehilangan pemilik kalau penyedianya diganti.
+- **Izin sebagai policy di endpoint.** Bawaan ASP.NET Core, tetapi worker dan pemanggil lain tidak ikut diperiksa.
+- **Penolakan izin sebagai nilai,** seperti input yang salah. Tidak dipakai karena penolakan berlaku untuk semua pesan, dan banyak hasilnya (misalnya daftar) tidak punya tempat untuk itu.
+- **Database terpisah per tenant.** Baru relevan kalau model deploy-nya diputuskan begitu.
+
+### Konsekuensi
+
+- (+) R3, R4, dan R5 tinggal memakai pemilik dan tenant yang sudah ada.
+- (+) Query baru otomatis tersaring.
+- (−) Setiap query punya syarat tambahan, dan kode yang memang perlu melihat semua data harus menulisnya.
+- (−) Banyak tenant dalam satu instalasi belum didukung: cache data HR dan connector masih dipakai bersama, dan tenant belum ada di index Qdrant sampai R3.

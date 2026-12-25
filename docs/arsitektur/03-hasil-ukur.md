@@ -1342,3 +1342,128 @@ Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0):
   - Tanpa percakapan sebelumnya, pertanyaan yang sama benar 9 dari 10 kali.
 - Kode R1a yang dijalankan pada malam yang sama menghasilkan 10 dan 8. Kode R1b yang dijalankan sekali lagi untuk mengukur waktu menghasilkan 7.
 - Waktu jawab R1b setara dengan R1a kalau diukur berurutan. Run penuhnya 15–25% lebih lambat, termasuk pengukuran pemilih yang memanggil model tanpa lewat pipeline.
+
+## Rancangan R1c: pengguna aktif, pemilik, tenant, dan izin
+
+**Status: disetujui 2026-12-25.** Tahap R1c di [rencana refactoring](../rencana/03-refactoring.md) (bentuk dari gap F2; gap analysis nomor 3 dan 4). Keputusannya dicatat sebagai [ADR-0024](02-keputusan.md#adr-0024--pemilik-tenant-dan-izin-sebelum-login); section 11 adalah drafnya.
+
+### 1. Tujuan dan batas
+
+- Setiap percakapan dan dokumen mencatat pemilik dan tenant sejak dibuat. Dengan begitu index (R3), jejak (R4), dan memori (R5) tidak perlu dibongkar saat login datang di R7.
+- Setiap use case berjalan atas nama satu pengguna dan melewati pemeriksaan izin di pipeline.
+- **Tidak berubah:** tampilan, kontrak API, prompt, dan jawaban. Sampai R7 hanya ada satu pengguna bawaan, dan izinnya "semua boleh".
+- **Bukan bagian R1c:** login, tabel pengguna, peran, dan audit (R7); tenant di index Qdrant (R3).
+
+### 2. Keadaan sekarang
+
+- Tidak ada pengertian pengguna di kode. Semua orang yang bisa membuka API melihat semua percakapan dan dokumen.
+- File yang sama ditolak di seluruh database (`ux_knowledge_documents_content_hash`). Dengan dua tenant, penolakan itu membocorkan bahwa tenant lain punya file tersebut.
+- `DeleteDocumentHandler` menghapus potongan dari index sebelum mengecek dokumennya. Dengan dua tenant, permintaan hapus dengan id milik tenant lain akan merusak index dokumen itu.
+- Worker dokumen berjalan tanpa request, jadi tidak punya pengguna.
+
+### 3. Pengguna aktif
+
+Di `PrivateAI.SharedKernel/Identity/`:
+
+- `UserId` dan `TenantId`: dua tipe kecil berisi `Guid`, supaya compiler menolak kalau tertukar.
+- `ICurrentUser`: `UserId` dan `TenantId` dari yang sedang meminta.
+
+Di API, implementasinya (`RequestUser`, scoped) berisi pengguna dan tenant bawaan. Di R7 isinya diganti dari login, dan kode modul tidak berubah.
+
+**ID-nya buatan sendiri, bukan ID dari penyedia login.** ID dari penyedia berubah kalau penyedianya diganti, dan data lama jadi yatim. Di R7 cukup ada tabel yang memetakan login ke `UserId`. Login pertama juga bisa dipetakan ke pengguna bawaan, sehingga riwayat yang sudah ada tetap miliknya.
+
+**`PrivateAI.Identity` belum dibuat,** berbeda dari rencana section 4.1. Di R1c isinya hanya akan satu class. Project itu dibuat di R7 bersama login, pengguna, dan peran.
+
+### 4. Siapa melihat apa
+
+| Data | Terlihat oleh |
+|---|---|
+| Percakapan dan pesannya | Pemiliknya, di tenant yang sama |
+| Dokumen | Semua pengguna di tenant yang sama; pemiliknya adalah yang mengunggah |
+| Potongan dokumen di Qdrant | Disaring lewat daftar dokumen siap milik tenant, sebelum masuk ke prompt. Disaring di index sendiri mulai R3 |
+| Absensi, karyawan, connector | Belum disaring. Izin per sumber masuk R7 |
+
+- Data milik orang lain dijawab **404, sama seperti data yang tidak ada,** supaya keberadaannya tidak bocor.
+- Sampai R3, potongan milik tenant lain masih memakan jatah hasil pencarian. Isinya tidak pernah sampai ke prompt.
+- **Banyak tenant dalam satu instalasi belum didukung.** Cache data HR dan connector dipakai bersama satu instalasi. Model deploy-nya tetap keputusan produk (rencana section 6).
+
+### 5. Penyaringan di satu tempat
+
+- Penyaringan memakai *query filter* bernama di `ChatDbContext`: `Owner` dan `Tenant`. Semua query, termasuk yang ditulis nanti, otomatis tersaring. Kalau ditulis sebagai `Where` di setiap repository, satu yang lupa berarti data bocor.
+- Hanya satu query yang sengaja melewatinya: daftar dokumen yang belum selesai, yang dibaca worker saat start. Test menjaga supaya tidak bertambah diam-diam.
+- Pemilik diisi domain saat objek dibuat: `Conversation.Start` dan `KnowledgeDocument.Upload` menerima `UserId` dan `TenantId`, yang diambil handler dari `ICurrentUser`. Setelah itu tidak bisa diubah.
+- `DeleteDocumentHandler` mengecek dokumennya dulu, baru menghapus potongan di index.
+
+### 6. Database
+
+Satu migrasi, `AddOwnerAndTenant`:
+
+- Kolom `owner_id` dan `tenant_id` (`uuid`, wajib diisi) di `conversations` dan `knowledge_documents`. Tabel `messages` tidak perlu, karena pesan hanya dibaca lewat percakapannya.
+- Baris yang sudah ada diisi pengguna dan tenant bawaan. Setelah itu nilai bawaan kolomnya dihapus, supaya kode yang lupa mengisi pemilik langsung gagal.
+- Index disesuaikan: daftar percakapan per pemilik, daftar dokumen per tenant, dan file ganda diperiksa per tenant.
+
+Migrasi berjalan sendiri saat API start di laptop. Sebelum API dijalankan untuk uji UI, database lokal dicadangkan dulu.
+
+### 7. Worker dokumen
+
+- Antrean membawa id dokumen beserta pemilik dan tenant-nya.
+- Setiap dokumen diproses dalam scope sendiri, atas nama pengunggahnya. Jadi penyaringan dan izin berlaku juga di belakang layar.
+
+### 8. Izin di pipeline
+
+Urutannya menjadi: **log → izin → pemeriksaan input → handler.** Berlaku untuk pesan biasa dan jawaban yang dialirkan.
+
+- `IAccessPolicy` di API menjawab "boleh atau tidak" dari pengguna, modul, dan nama use case. Di R1c jawabannya selalu boleh. Peran dan izin diisi di R7.
+- Tidak ada penanda izin di setiap pesan, jadi tidak ada yang bisa lupa dipasang.
+- Yang ditolak menjadi `AccessDeniedException`, lalu HTTP 403 di `ApiExceptionHandler`. Ini pengecualian dari "kegagalan yang diharapkan dikembalikan sebagai nilai" (ADR-0004), karena penolakan berlaku untuk semua pesan, dan banyak hasilnya (misalnya daftar) tidak punya tempat untuk itu.
+- Behavior audit kosong tidak dibuat. Di R7 audit cukup ditambahkan ke daftar pipeline.
+
+### 9. Test dan urutan kerja
+
+Lima commit di branch yang sama, test ditulis lebih dulu:
+
+1. Tipe identitas, `RequestUser`, `IAccessPolicy`, dan behavior izin beserta 403.
+2. Pemilik dan tenant di domain, handler, dan database, beserta migrasinya.
+3. Penyaringan, dan perbaikan urutan hapus dokumen.
+4. Worker atas nama pengunggah.
+5. Test arsitektur, ADR-0024, dokumen, lalu quality test.
+
+**Bukti yang diminta:**
+
+- **Pemisahan,** lewat HTTP dengan database sungguhan dan tiga pengguna tiruan (A dan B satu tenant, C tenant lain):
+  - B tidak bisa melihat, melanjutkan, atau menghapus percakapan A.
+  - A dan B melihat dokumen yang sama. C tidak melihat, menemukan lewat pencarian, atau menghapusnya, dan index-nya tetap utuh.
+  - C boleh mengunggah file yang sama dengan A.
+- **Migrasi:** database dengan data lama dinaikkan, lalu semua percakapan dan dokumen tetap tampil untuk pengguna bawaan.
+- **Izin:** aturan tiruan yang menolak menghasilkan 403, dan handler tidak berjalan.
+- **Arsitektur:** setiap tabel utama punya penyaring, dan penyaring hanya dilewati di satu tempat.
+- **Perilaku tetap:** OpenAPI sama dengan `main`, permintaan ke model sama persis dengan R1b, dan quality test memenuhi aturan section 2 rencana refactoring.
+
+Sekitar 77 pemanggilan `Conversation.Start` dan `KnowledgeDocument.Upload` di test ikut berubah, karena keduanya sekarang meminta pemilik. Yang diperiksa test itu tetap.
+
+### 10. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Riwayat lama hilang dari tampilan setelah migrasi | Test migrasi dengan data lama; database lokal dicadangkan dulu |
+| Ada query yang lolos dari penyaring | Penyaring terpusat; test memeriksa setiap tabel utama |
+| Hapus langsung di database tidak ikut tersaring | Dibuktikan test di commit 3; kalau tidak ikut, pemilik ditulis di query hapusnya |
+| Worker berhenti memproses karena salah pengguna | Test dokumen tenant lain yang dilanjutkan setelah restart |
+
+### 11. Draf ADR-0024
+
+- **Konteks.** Login baru datang di R7, tetapi index, jejak, dan memori (R3–R5) menyimpan data milik pengguna. Menambah pemilik belakangan berarti migrasi dan index ulang berkali-kali.
+- **Keputusan.** Pemilik dan tenant dicatat sejak R1c dengan ID buatan sendiri, disaring terpusat di `DbContext`, dan izin diperiksa di pipeline. Sampai R7 pengguna dan tenant-nya satu, dan semua boleh.
+- **Alternatif yang ditolak.**
+  - Menyaring di setiap repository: satu yang lupa berarti data bocor.
+  - Pemilik diisi otomatis saat menyimpan, tanpa terlihat di domain: test lebih sedikit berubah, tetapi kepemilikan adalah aturan bisnis dan harus terlihat.
+  - ID dari penyedia login: data yatim kalau penyedianya diganti.
+  - Izin sebagai policy di endpoint: worker dan pemanggil lain tidak ikut diperiksa.
+  - Database terpisah per tenant: baru relevan kalau model deploy-nya diputuskan begitu.
+- **Akibatnya.** R3 sampai R5 tinggal memakai pemilik dan tenant yang sudah ada. Bayarannya: setiap query punya syarat tambahan, dan kode yang memang perlu melihat semua data harus menulisnya terang-terangan.
+
+### 12. Yang perlu diputuskan
+
+| # | Pertanyaan | Usul |
+|---|---|---|
+| 1 | Rancangan ini, termasuk `PrivateAI.Identity` yang ditunda ke R7 (section 3) | **Diputuskan 2026-12-25: setuju.** |

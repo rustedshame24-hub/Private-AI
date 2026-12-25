@@ -232,7 +232,7 @@ backend/src/
 ├── PrivateAI.Knowledge.Contracts/  command, query, dan hasil yang boleh dipakai modul lain
 ├── PrivateAI.Sources/              Absensi, Karyawan, Connector, mesin query
 ├── PrivateAI.Sources.Contracts/
-├── PrivateAI.Identity/             masuk di R1c
+├── PrivateAI.Identity/             masuk di R7, bersama login
 ├── PrivateAI.Learning/             masuk di R4
 ├── PrivateAI.Infrastructure/       adapter: EF Core, HR API, client MCP
 ├── PrivateAI.AI/                   adapter: Ollama
@@ -285,7 +285,7 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R0 | Angka awal quality test, 3 run per kelas | — | ✅ Selesai 2026-12-25 | #10 |
 | R1a | Kode dipindah ke project per modul; class tidak diubah | K4 | ✅ Selesai 2026-12-25 | Bersama R1c |
 | R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 | ✅ Selesai 2026-12-25 | Bersama R1c |
-| R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) | ⬜ Belum | — |
+| R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) | 🔄 Dikerjakan | — |
 | R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O1, O2, O5, C3–C5, sebagian U2 | ⬜ Belum | — |
 | R2b | Connector REST generik | C1, C2 | ⬜ Belum | — |
 | R3 | Pipeline pencarian dokumen dan pemeriksa jawabannya | S1–S5, S7, S8, K3 | ⬜ Belum | — |
