@@ -1,4 +1,4 @@
-namespace PrivateAI.API.Contracts;
+namespace PrivateAI.API.Chat;
 
 // JSON shapes of the chat endpoints. Kept separate from domain classes so the API can stay
 // stable while the inside changes.

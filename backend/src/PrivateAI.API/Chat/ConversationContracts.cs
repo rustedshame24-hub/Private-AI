@@ -3,7 +3,7 @@ using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Connectors;
 
-namespace PrivateAI.API.Contracts;
+namespace PrivateAI.API.Chat;
 
 /// <summary>Body of GET /api/conversations/{id}.</summary>
 internal sealed record ConversationResponse(

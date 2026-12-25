@@ -1,9 +1,8 @@
 using Microsoft.AspNetCore.Http.HttpResults;
-using PrivateAI.API.Contracts;
 using PrivateAI.Chat.Application;
 using PrivateAI.Sources.Connectors;
 
-namespace PrivateAI.API.Endpoints;
+namespace PrivateAI.API.Chat;
 
 /// <summary>GET/DELETE /api/conversations: simple reads and deletes go straight to the repository.</summary>
 internal static class ConversationEndpoints

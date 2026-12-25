@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using PrivateAI.Sources.Connectors;
 
-namespace PrivateAI.API;
+namespace PrivateAI.API.Sources;
 
 /// <summary>
 /// Degraded, not unhealthy, while a connector is not connected: the chat still works, and that system's questions are

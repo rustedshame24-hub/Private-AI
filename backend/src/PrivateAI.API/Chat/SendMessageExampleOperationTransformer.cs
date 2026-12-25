@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using PrivateAI.Chat.Application;
 
-namespace PrivateAI.API.OpenApi;
+namespace PrivateAI.API.Chat;
 
 /// <summary>
 /// Gives POST /api/chat a request example that works as-is. Without it Swagger pre-fills

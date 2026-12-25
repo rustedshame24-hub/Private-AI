@@ -1,8 +1,7 @@
 using Microsoft.AspNetCore.Http.HttpResults;
-using PrivateAI.API.Contracts;
 using PrivateAI.Sources.Connectors;
 
-namespace PrivateAI.API.Endpoints;
+namespace PrivateAI.API.Sources;
 
 /// <summary>GET /api/connectors: the systems registered by connector files, for the administrator who pins their tools.</summary>
 internal static class ConnectorEndpoints

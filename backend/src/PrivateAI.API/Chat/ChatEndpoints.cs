@@ -1,13 +1,12 @@
 using System.Diagnostics;
 using System.Net.ServerSentEvents;
 using Microsoft.AspNetCore.Http.HttpResults;
-using PrivateAI.API.Contracts;
 using PrivateAI.Chat.Application;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Connectors;
 
-namespace PrivateAI.API.Endpoints;
+namespace PrivateAI.API.Chat;
 
 /// <summary>POST /api/chat (streamed reply) and GET /api/models.</summary>
 internal static partial class ChatEndpoints

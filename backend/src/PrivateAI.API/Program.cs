@@ -1,8 +1,8 @@
 using PrivateAI.AI;
 using PrivateAI.API;
-using PrivateAI.API.Endpoints;
+using PrivateAI.API.Chat;
 using PrivateAI.API.Knowledge;
-using PrivateAI.API.OpenApi;
+using PrivateAI.API.Sources;
 using PrivateAI.Infrastructure;
 using PrivateAI.RAG;
 

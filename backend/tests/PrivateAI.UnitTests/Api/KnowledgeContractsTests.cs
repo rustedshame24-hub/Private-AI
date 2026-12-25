@@ -1,4 +1,4 @@
-using PrivateAI.API.Contracts;
+using PrivateAI.API.Knowledge;
 using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.UnitTests.Api;

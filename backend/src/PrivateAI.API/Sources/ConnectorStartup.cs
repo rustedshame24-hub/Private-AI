@@ -1,6 +1,6 @@
 using PrivateAI.Sources.Connectors;
 
-namespace PrivateAI.API;
+namespace PrivateAI.API.Sources;
 
 /// <summary>
 /// Reaches every connector once at the start and writes its state to the log: which tools are offered and, for the

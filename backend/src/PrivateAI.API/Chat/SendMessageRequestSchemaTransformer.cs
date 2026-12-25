@@ -1,10 +1,9 @@
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
-using PrivateAI.API.Contracts;
 using PrivateAI.Chat.Application;
 using PrivateAI.SharedKernel.Chat;
 
-namespace PrivateAI.API.OpenApi;
+namespace PrivateAI.API.Chat;
 
 /// <summary>
 /// Describes each field of POST /api/chat in Swagger using the real settings, so the allowed

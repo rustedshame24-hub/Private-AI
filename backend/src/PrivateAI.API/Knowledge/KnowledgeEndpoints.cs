@@ -1,9 +1,8 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Http.HttpResults;
-using PrivateAI.API.Contracts;
 using PrivateAI.Knowledge.Application;
 
-namespace PrivateAI.API.Endpoints;
+namespace PrivateAI.API.Knowledge;
 
 /// <summary>/api/knowledge: upload, list, delete and search the documents the AI may answer from.</summary>
 internal static class KnowledgeEndpoints

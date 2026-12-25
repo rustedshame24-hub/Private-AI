@@ -1,6 +1,6 @@
 using PrivateAI.Sources.Connectors;
 
-namespace PrivateAI.API.Contracts;
+namespace PrivateAI.API.Sources;
 
 /// <summary>A system registered by a connector file, as it is now. Never its token.</summary>
 /// <param name="Connected">Whether the system answered the last time it was asked for its tools.</param>

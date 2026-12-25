@@ -1,7 +1,7 @@
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Domain;
 
-namespace PrivateAI.API.Contracts;
+namespace PrivateAI.API.Knowledge;
 
 /// <summary>One document in the knowledge base; body of the upload answer and items of the list.</summary>
 /// <param name="Kind">"pdf", "text", "markdown" or "word".</param>
