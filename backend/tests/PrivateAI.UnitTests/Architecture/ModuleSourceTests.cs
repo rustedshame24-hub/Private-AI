@@ -9,6 +9,8 @@ namespace PrivateAI.UnitTests.Architecture;
 /// </summary>
 public sealed partial class ModuleSourceTests
 {
+    private const string MediatorInterfaces = "Mediator.Abstractions";
+
     /// <summary>The modules split into Domain and Application folders.</summary>
     public static TheoryData<string> LayeredModules => new() { "PrivateAI.Chat", "PrivateAI.Knowledge" };
 
@@ -38,18 +40,18 @@ public sealed partial class ModuleSourceTests
     }
 
     /// <summary>
-    /// Modules hold the business rules; libraries belong to the adapters. A package a module does need (the mediator
-    /// abstractions in R1b) is allowed here by name.
+    /// Modules hold the business rules; libraries belong to the adapters. The mediator's interfaces are the one
+    /// exception: they are what makes a class a command, a query or a handler (ADR-0023).
     /// </summary>
     [Theory]
     [MemberData(nameof(Modules))]
-    public void Module_installs_no_packages(string module)
+    public void Module_installs_no_package_but_the_mediator_interfaces(string module)
     {
         var project = XDocument.Load(Path.Combine(Repository.BackendSource, module, $"{module}.csproj"));
 
         var packages = project.Descendants("PackageReference").Select(package => (string?)package.Attribute("Include"));
 
-        Assert.Empty(packages);
+        Assert.DoesNotContain(packages, package => package != MediatorInterfaces);
     }
 
     [GeneratedRegex(@"\bPrivateAI\.\w+\.Application\b")]

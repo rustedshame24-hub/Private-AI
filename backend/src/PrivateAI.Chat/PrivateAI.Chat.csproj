@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Command, query and handler interfaces only; the one package a module may install (ModuleSourceTests). -->
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="PrivateAI.UnitTests" />
   </ItemGroup>
 

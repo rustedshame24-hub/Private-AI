@@ -1,5 +1,6 @@
+using Mediator;
 using Microsoft.AspNetCore.Http.HttpResults;
-using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Connectors.ListConnectors;
 
 namespace PrivateAI.API.Sources;
 
@@ -16,11 +17,9 @@ internal static class ConnectorEndpoints
         return app;
     }
 
-    // A system not connected yet is tried first (at most once per ConnectorRegistry.RetryAfter), so the list shows the
-    // state now, also right after the start, when the administrator reads it to pin the tools.
-    private static async Task<Ok<IReadOnlyList<ConnectorResponse>>> ListAsync(ConnectorRegistry registry, CancellationToken cancellationToken)
+    private static async Task<Ok<IReadOnlyList<ConnectorResponse>>> ListAsync(ISender sender, CancellationToken cancellationToken)
     {
-        await registry.ConnectAllAsync(cancellationToken);
-        return TypedResults.Ok<IReadOnlyList<ConnectorResponse>>([.. registry.Statuses.Select(ConnectorResponse.From)]);
+        var connectors = await sender.Send(new ListConnectorsQuery(), cancellationToken);
+        return TypedResults.Ok<IReadOnlyList<ConnectorResponse>>([.. connectors.Select(ConnectorResponse.From)]);
     }
 }

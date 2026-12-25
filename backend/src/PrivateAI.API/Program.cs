@@ -2,6 +2,7 @@ using PrivateAI.AI;
 using PrivateAI.API;
 using PrivateAI.API.Chat;
 using PrivateAI.API.Knowledge;
+using PrivateAI.API.Pipeline;
 using PrivateAI.API.Sources;
 using PrivateAI.Infrastructure;
 using PrivateAI.RAG;
@@ -16,6 +17,9 @@ builder.Services.AddOpenApi(options =>
 });
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+
+// Every command and query handler of the modules, and what runs around each of them (logging, input checks).
+builder.Services.AddUseCasePipeline();
 
 builder.Services.AddChatUseCases(builder.Configuration);
 builder.Services.AddChatUiCors(builder.Configuration);

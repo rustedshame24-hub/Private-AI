@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Net.ServerSentEvents;
+using Mediator;
 using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.ListModels;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Connectors;
@@ -34,7 +36,7 @@ internal static partial class ChatEndpoints
             .ProducesProblem(StatusCodes.Status502BadGateway)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-        api.MapGet("/models", GetModels)
+        api.MapGet("/models", GetModelsAsync)
             .WithName("GetModels")
             .WithSummary("Models the user can choose from, and the default");
 
@@ -176,8 +178,11 @@ internal static partial class ChatEndpoints
         _ => throw new UnreachableException($"Unhandled reply update {update.GetType().Name}."),
     };
 
-    private static Ok<ModelsResponse> GetModels(ChatOptions options) =>
-        TypedResults.Ok(new ModelsResponse(options.DefaultModel, [.. options.AllowedModels]));
+    private static async Task<Ok<ModelsResponse>> GetModelsAsync(ISender sender, CancellationToken cancellationToken)
+    {
+        var models = await sender.Send(new ListModelsQuery(), cancellationToken);
+        return TypedResults.Ok(new ModelsResponse(models.DefaultModel, models.AllowedModels));
+    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Reply for conversation {ConversationId} failed while streaming")]
     private static partial void LogReplyFailed(ILogger logger, Guid conversationId, Exception exception);

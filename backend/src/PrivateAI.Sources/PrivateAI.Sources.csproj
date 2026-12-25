@@ -9,6 +9,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Command, query and handler interfaces only; the one package a module may install (ModuleSourceTests). -->
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The query engine and its fields are internal; their tests use a small catalog of their own. -->
     <InternalsVisibleTo Include="PrivateAI.UnitTests" />
   </ItemGroup>

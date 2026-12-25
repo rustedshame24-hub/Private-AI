@@ -13,6 +13,13 @@
     <PackageVersion Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
   </ItemGroup>
 
+  <ItemGroup Label="Use cases: mediator (MIT); the code is generated during the build, without reflection">
+    <!-- The message and handler interfaces, for the modules. -->
+    <PackageVersion Include="Mediator.Abstractions" Version="3.0.2" />
+    <!-- The generator, for the API only: it finds the handlers of every module. Same version as the abstractions. -->
+    <PackageVersion Include="Mediator.SourceGenerator" Version="3.0.2" />
+  </ItemGroup>
+
   <ItemGroup Label="Data access: EF Core + PostgreSQL (stay on the 10.0.x line)">
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
