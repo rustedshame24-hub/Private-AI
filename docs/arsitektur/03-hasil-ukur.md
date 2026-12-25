@@ -1295,3 +1295,47 @@ Lima commit di branch yang sama. Test ditulis lebih dulu, dan setiap commit lolo
 | # | Pertanyaan | Usul |
 |---|---|---|
 | 1 | Jawaban yang dialirkan ikut lewat pipeline sebagai pesan kedua (section 6), atau tetap di luar pipeline seperti sekarang | **Diputuskan 2026-12-25: pesan kedua.** Pemanggilan model adalah bagian yang paling lama dan paling sering gagal. Kalau di luar pipeline, R4 dan R7 harus menambah log dan trace-nya dengan cara tersendiri. Bayarannya: isi `PendingReply` pindah ke handler baru, dan helper di lima file unit test Chat ikut berubah |
+
+### 13. Pelaksanaan (2026-12-25)
+
+Lima commit sesuai section 9, ditambah satu untuk unit of work. Yang berbeda dari rancangan:
+
+- **Unit of work ditambahkan** atas keputusan pemilik project (section 3). `SaveChanges` keluar dari kedua repository ke `IChatUnitOfWork` dan `IKnowledgeUnitOfWork`.
+- **`Mediator.Abstractions` tidak dipasang di SharedKernel.** Tipe di sana (`Validated<T>`, `InvalidInput`, `IInputValidator<T>`) tidak memakainya. Paketnya ada di Knowledge.Contracts, ketiga modul, dan API.
+- **Referensi `Chat` → `Knowledge` dihapus di commit 2,** bukan commit 4, karena `Knowledge.Contracts` sudah cukup untuk Chat sejak saat itu.
+- **`ListLimit` di SharedKernel** memuat batas `limit` yang sama untuk daftar percakapan dan daftar dokumen.
+- **`ReplyRequests` dan `AnswerSourcePicker` didaftarkan di DI.** Keduanya service bersama, jadi tetap langsung di `Application/`.
+- **Test arsitektur yang ditambah:**
+  - `UseCaseRuleTests`: endpoint hanya menerima `ISender`, logger, dan isi request; setiap validator terdaftar; pesan punya validator tepat kalau hasilnya `Validated<T>`; repository tidak menyimpan; unit of work hanya dipegang handler command.
+  - Setiap aturan dilihat gagal dulu pada pelanggaran yang disengaja.
+- **Alur chat diuji lewat mediator asli** dengan pendaftaran produksi (`ChatThroughMediatorTests`): jawaban tersimpan, log tidak memuat isi pesan, dan jawaban yang ditinggal di tengah tidak membuat chat dianggap sibuk.
+
+Bukti perilaku tetap sama (section 9), diperiksa setelah setiap commit:
+
+- Build 0 warning. Unit test 1052 menjadi 1105, integration 124 menjadi 125, simulator 49 dan 68, frontend 158, semuanya lolos.
+- Test lewat HTTP (`IntegrationTests/Api`) hanya berubah di baris `using`, kecuali satu helper yang menyiapkan data: ia sekarang menyimpan lewat unit of work.
+- Dokumen OpenAPI sama persis dengan `main`. `has-pending-model-changes`: tidak ada perubahan model.
+- **Permintaan ke model sama persis dengan R1a.** Dua percakapan tetap (sumber disebut, dan sumber dipilih otomatis) dijalankan lewat API dengan kode R1a dan R1b, memakai model tiruan dan jam tetap. Ke-19 permintaan ke model dan semua event SSE sama byte demi byte.
+
+Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0):
+
+| Test | R0 | R1b |
+|---|---|---|
+| Pencarian dokumen: kode, makna, di luar topik | 7/10, 20/20, 6/6 | 7/10, 20/20, 6/6 |
+| Pertanyaan bahasa Indonesia, hit@1 | 20/20 | 20/20 |
+| Jawaban dokumen, cek gagal | 0 | 0 |
+| Cari absensi, cek gagal | 5–11 | 8 |
+| Pertanyaan lanjutan, cek gagal | 6–9 | 8 |
+| Pilihan chart, cek gagal | 5–9 | **10, diulang sekali: 10** |
+| Cari karyawan, cek gagal | 3–6 | 2 |
+| Scenario karyawan lain, cek gagal | 15–29 | 18 |
+| Pemilih sumber: semua, empat sumber lama, connector | 268/274, 222/228, 46/46 | 268/274, 222/228, 46/46 |
+| Scenario pemilih, cek gagal | 2 | 1 |
+| Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 22/25; 0; 0 |
+
+**Pilihan chart tidak memenuhi aturan section 2 rencana refactoring:** ulangannya juga di atas angka terburuk R0. Yang ditemukan saat ditelusuri:
+
+- Test ini berisi dua percakapan "ada pilihan chart apa aja?" setelah pertanyaan absensi, dan setiap percakapan yang gagal menghasilkan 3 sampai 5 cek gagal. Di R0, lima dari enam percakapan sudah gagal.
+- Sebabnya sama sejak R0: pertanyaannya ditulis ulang menjadi permintaan data absensi (gap O1, digarap di R2a).
+- Kode R1a yang dijalankan pada malam yang sama menghasilkan 10 dan 8. Kode R1b yang dijalankan sekali lagi untuk mengukur waktu menghasilkan 7.
+- Waktu jawab R1b setara dengan R1a kalau diukur berurutan. Run penuhnya 15–25% lebih lambat, termasuk pengukuran pemilih yang memanggil model tanpa lewat pipeline.
