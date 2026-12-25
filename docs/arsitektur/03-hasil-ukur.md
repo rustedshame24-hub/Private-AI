@@ -975,13 +975,13 @@ Dihitung dari kode 2026-12-25: `PrivateAI.Application` 89 file dalam 8 folder, `
 | Knowledge | Chat | `ChatActivity` (indexing menunggu saat jawaban sedang dialirkan) |
 | Querying, Attendance, Connectors | Domain/Conversations | `MessageChart`, `ChartKind`, `ChartSeries` |
 
-Artinya Chat dan sumber jawaban saling memakai, begitu juga Chat dan Knowledge. Referensi antar project tidak boleh melingkar, jadi tipe yang dipakai bersama harus pindah ke `PrivateAI.Shared` lebih dulu.
+Artinya Chat dan sumber jawaban saling memakai, begitu juga Chat dan Knowledge. Referensi antar project tidak boleh melingkar, jadi tipe yang dipakai bersama harus pindah ke `PrivateAI.SharedKernel` lebih dulu.
 
 ### 3. Susunan project
 
 ```text
 backend/src/
-├── PrivateAI.Shared/        dipakai semua modul; tidak mereferensikan project Private AI lain
+├── PrivateAI.SharedKernel/  dipakai semua modul; tidak mereferensikan project Private AI lain
 │   ├── Tools/               IChatToolbox, ChatTool, ChatToolCall, ChatToolParameter, ChatToolResult
 │   ├── Charts/              MessageChart, ChartKind, ChartSeries
 │   └── Chat/                ChatActivity, AnswerSourceNames, perkiraan token
@@ -1008,15 +1008,16 @@ backend/src/
 - Sources tidak dibagi Domain dan Application, karena isinya bukan entitas milik sistem ini, melainkan data dari sistem luar dan mesin untuk membacanya. Foldernya per sumber.
 - `PrivateAI.Identity` ditambahkan di R1c, `PrivateAI.Learning` di R4.
 
-### 4. Isi `PrivateAI.Shared`: pemindahan untuk memutus siklus
+### 4. Isi `PrivateAI.SharedKernel`: pemindahan untuk memutus siklus
 
 | Tipe | Dari | Catatan |
 |---|---|---|
 | `IChatToolbox`, `ChatTool`, `ChatToolCall`, `ChatToolParameter`, `ChatToolResult` | `Application/Chat/ChatTools.cs` | File dipecah. `ToolUse` (internal) tetap di Chat |
 | `MessageChart`, `ChartKind`, `ChartSeries` | `Domain/Conversations` | Disimpan sebagai JSON di kolom `tool_calls`; nama tipe tidak ikut tersimpan, jadi data lama tetap terbaca |
 | `ChatActivity` | `Application/Chat` | Dipakai Knowledge dan API |
+| `AnswerSource`, `AnswerSourceChosenBy` | `Domain/Conversations`, `AnswerSourcePicker.cs` | Ditambah saat pelaksanaan: `AnswerSourceNames` memakai keduanya |
 | `AnswerSourceNames` | `Application/Chat` | Ditambah daftar label sumber bawaan, dipindah dari `AnswerSourcePicker.BuiltInLabels` (perubahan kode 1) |
-| Perkiraan token | `ChatContext.EstimateTokens` | Pindah ke Shared. `ChatContext.EstimateTokens` tetap ada dan memanggilnya, jadi pemanggil di Chat tidak berubah (perubahan kode 2) |
+| Perkiraan token | `ChatContext.EstimateTokens` | Pindah ke SharedKernel. `ChatContext.EstimateTokens` tetap ada dan memanggilnya, jadi pemanggil di Chat tidak berubah (perubahan kode 2) |
 
 Hanya dua baris di tabel ini yang mengubah isi class. Kalau saat build muncul pemakaian lain lintas modul (misalnya member `internal`), penyelesaiannya sama, dan setiap kasus dicatat di PR.
 
@@ -1024,9 +1025,9 @@ Hanya dua baris di tabel ini yang mengubah isi class. Kalau saat build muncul pe
 
 | Project | Boleh mereferensikan |
 |---|---|
-| `Shared` | Tidak ada project Private AI |
-| `Chat`, `Knowledge`, `Sources` | `Shared` |
-| `Infrastructure`, `AI`, `RAG` | Modul yang port-nya mereka isi, dan `Shared`. Tidak saling mereferensikan (aturan lama) |
+| `SharedKernel` | Tidak ada project Private AI |
+| `Chat`, `Knowledge`, `Sources` | `SharedKernel` |
+| `Infrastructure`, `AI`, `RAG` | Modul yang port-nya mereka isi, dan `SharedKernel`. Tidak saling mereferensikan (aturan lama) |
 | `API` | Semua |
 
 - **Referensi sementara,** ditulis satu per satu di test beserta tahap yang menghapusnya:
@@ -1046,7 +1047,7 @@ Hanya dua baris di tabel ini yang mengubah isi class. Kalau saat build muncul pe
 | `PrivateAI.Domain.Knowledge` | `PrivateAI.Knowledge.Domain` |
 | `PrivateAI.Application.Knowledge` | `PrivateAI.Knowledge.Application` |
 | `PrivateAI.Application.{Attendance, Employees, Connectors, Querying, Snapshots}` | `PrivateAI.Sources.{Attendance, Employees, Connectors, Querying, Snapshots}` |
-| Tipe di section 4 | `PrivateAI.Shared.{Tools, Charts, Chat}` |
+| Tipe di section 4 | `PrivateAI.SharedKernel.{Tools, Charts, Chat}` |
 
 Nama class tidak diganti.
 
@@ -1062,7 +1063,7 @@ Nama class tidak diganti.
 
 Satu PR, lima commit. Setelah setiap commit: build tanpa warning, lalu unit test, integration test, dan test simulator.
 
-1. Buat `PrivateAI.Shared` dan pindahkan tipe di section 4. Project lama mereferensikannya.
+1. Buat `PrivateAI.SharedKernel` dan pindahkan tipe di section 4. Project lama mereferensikannya.
 2. Buat `PrivateAI.Knowledge` dari `Domain/Knowledge` dan `Application/Knowledge`.
 3. Buat `PrivateAI.Sources` dari Attendance, Employees, Connectors, Querying, dan Snapshots.
 4. Sisanya (Chat dan Conversations) menjadi `PrivateAI.Chat`. `PrivateAI.Domain` dan `PrivateAI.Application` dihapus.
@@ -1088,7 +1089,7 @@ Ukurannya sekitar 240 file (151 di `backend/src`, 87 di `backend/tests`, 2 di te
 ### 11. Draf ADR-0022
 
 - **Konteks.** ADR-0004 memilih 5 project berlapis tanpa mediator. Satu fitur tersebar di Domain, Application, Infrastructure, dan API, dan batas antar fitur tidak dijaga. Tim akan bertambah, dan beberapa tim harus bisa bekerja per modul tanpa saling mengganggu.
-- **Keputusan.** Satu project per modul (`Chat`, `Knowledge`, `Sources`, nanti `Identity` dan `Learning`), ditambah `Shared`. Domain dan use case dalam satu modul dipisah dengan folder yang dijaga test. Adapter dan host tetap project sendiri. Modul lain hanya dipakai lewat project `Contracts`-nya, yang dibuat saat dibutuhkan. Referensi sementara ditulis di test beserta tahap penghapusnya. Mediator dan CQRS diputuskan terpisah di R1b.
+- **Keputusan.** Satu project per modul (`Chat`, `Knowledge`, `Sources`, nanti `Identity` dan `Learning`), ditambah `SharedKernel`. Domain dan use case dalam satu modul dipisah dengan folder yang dijaga test. Adapter dan host tetap project sendiri. Modul lain hanya dipakai lewat project `Contracts`-nya, yang dibuat saat dibutuhkan. Referensi sementara ditulis di test beserta tahap penghapusnya. Mediator dan CQRS diputuskan terpisah di R1b.
 - **Alternatif yang ditolak.**
   - Folder modul di dalam project berlapis: batasnya hanya dijaga test, dan mudah bocor kalau banyak orang mengubah kode yang sama.
   - Project per lapisan di setiap modul: belasan sampai dua puluh project dengan hasil yang hampir sama.
@@ -1103,3 +1104,42 @@ Ukurannya sekitar 240 file (151 di `backend/src`, 87 di `backend/tests`, 2 di te
 | 1 | Referensi sementara Chat → Knowledge dan Chat → Sources di R1a, atau project `Contracts` langsung dibuat sekarang | **Diputuskan 2026-12-25: sementara.** `SendChatMessageHandler` menerima `SearchKnowledgeHandler`, `AttendanceToolbox`, dan `EmployeeToolbox` konkret, dan enam file unit test membuatnya langsung. Membuat `Contracts` sekarang berarti constructor dan test itu ikut berubah, sehingga test tidak lagi membuktikan perilakunya sama. Bentuk kontraknya juga baru ditentukan di R1b (query lewat mediator) dan R2a (kontrak modul sumber) |
 | 2 | Aturan folder Domain dan Application dijaga dengan membaca source, atau dengan library architecture test (misalnya NetArchTest, butuh persetujuan memasang paket) | **Diputuskan 2026-12-25: membaca source,** seperti `NoVendorCodeTests`, tanpa paket baru. Aturannya satu dan folder `Domain`-nya dua. Kalau aturan arsitektur bertambah banyak, pindah ke library cukup mengganti satu file test |
 | 3 | Test tetap di satu project dengan folder yang sama | **Diputuskan 2026-12-25: satu project dulu, untuk sementara.** Project test per modul tetap direncanakan; usulnya setelah R2a, saat test lintas modul sudah lewat `Contracts`. Yang menghalangi sekarang: 12 file di `Application/` (misalnya `ChatWithAttendanceTests`) menguji Chat bersama sumber jawaban, dan fake dipakai lintas modul (`KnowledgeFakes` di Api, Application, Knowledge, dan RAG; `AttendanceFakes` di Chat, Attendance, dan Employees; `FakeToolServer` di Api, Chat, dan Connectors). Saat dipecah, fake bersama pindah ke `PrivateAI.TestSupport` |
+
+### 13. Pelaksanaan (2026-12-25)
+
+Lima commit sesuai section 8. Yang berbeda dari rancangan:
+
+- **Nama `PrivateAI.SharedKernel`, bukan `PrivateAI.Shared`.** Aturan analisis CA1716 menolak namespace `Shared`, karena itu kata kunci Visual Basic. Pemilik project memilih nama *shared kernel* dari DDD daripada mematikan aturan itu.
+- **`AnswerSource` dan `AnswerSourceChosenBy` ikut pindah ke SharedKernel** (section 4), karena `AnswerSourceNames` memakai keduanya. Rujukan dokumentasi ke `Message.AnswerConnector` di `AnswerSource` menjadi teks biasa.
+- **Dua file dipecah:** `ToolUse` keluar dari `ChatTools.cs` ke file sendiri di Chat, dan `AnswerSourceChosenBy` keluar dari `AnswerSourcePicker.cs`.
+- **File migrasi tidak diubah.** Nama entity di dalamnya hanya teks (`"PrivateAI.Domain.Conversations.Message"`), dan EF menyatakan tidak ada perubahan model. Snapshot menulis nama baru saat migrasi berikutnya dibuat.
+- **Folder API:** `Chat/` berisi kontrak chat dan percakapan, endpoint, dan transformer OpenAPI. `Knowledge/` berisi kontrak, endpoint, dan worker dokumen. `Sources/` berisi kontrak, endpoint, startup, dan health check connector.
+- **Test arsitektur yang ditambah:**
+  - `DependencyRuleTests`: referensi antar modul hanya lewat daftar sementara; isi daftar yang sudah tidak terpakai membuat test gagal; AI dan RAG hanya mereferensikan modul yang port-nya mereka isi.
+  - `ModuleSourceTests`: folder `Domain` tidak memakai namespace `Application`, dan modul tidak memasang paket.
+  - Setiap aturan baru dilihat gagal dulu pada pelanggaran yang disengaja.
+
+Bukti tanpa perubahan perilaku (section 9), diperiksa setelah setiap commit:
+
+- Build 0 warning. Unit test 1042 menjadi 1052 (10 test arsitektur baru), integration 124, simulator 49 dan 68, semuanya lolos. Kelima commit juga di-build ulang penuh satu per satu.
+- Diff file test hanya baris `using` dan `namespace`, kecuali test arsitektur.
+- Dokumen OpenAPI sama persis byte demi byte dengan `main`.
+- `has-pending-model-changes`: tidak ada perubahan model.
+
+Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0). Semua kelas memenuhi aturan section 2 di [rencana refactoring](../rencana/03-refactoring.md#2-use-case-yang-harus-tetap-jalan):
+
+| Test | R0 | R1a |
+|---|---|---|
+| Pencarian dokumen: kode, makna, di luar topik | 7/10, 20/20, 6/6 | 7/10, 20/20, 6/6 |
+| Pertanyaan bahasa Indonesia, hit@1 | 20/20 | 20/20 |
+| Jawaban dokumen, cek gagal | 0 | 0 |
+| Cari absensi, cek gagal | 5–11 | 3 |
+| Pertanyaan lanjutan, cek gagal | 6–9 | 11, diulang sekali: 7 |
+| Pilihan chart, cek gagal | 5–9 | 7 |
+| Cari karyawan, cek gagal | 3–6 | 5 |
+| Scenario karyawan lain, cek gagal | 15–29 | 18 |
+| Pemilih sumber: semua, empat sumber lama, connector | 268/274, 222/228, 46/46 | 268/274, 222/228, 46/46 |
+| Scenario pemilih, cek gagal | 2 | 0 |
+| Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 19/25; 0; 0 |
+
+Run-nya terbagi dua, karena yang pertama berhenti saat memori laptop habis di kelas pemilih. Kelas yang belum selesai dijalankan sesudahnya. Kode produknya sama di kedua run; yang berubah di antaranya hanya baris `using` di dua file test simulator.

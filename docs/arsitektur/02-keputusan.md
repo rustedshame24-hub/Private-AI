@@ -1112,7 +1112,7 @@ Sekarang developernya satu orang, tetapi tim akan bertambah. Beberapa tim harus 
 
 ### Keputusan
 
-1. **Satu project per modul:** `PrivateAI.Chat`, `PrivateAI.Knowledge`, `PrivateAI.Sources`, ditambah `PrivateAI.Shared` untuk tipe yang dipakai semua modul. `PrivateAI.Identity` menyusul di R1c, `PrivateAI.Learning` di R4. `PrivateAI.Domain` dan `PrivateAI.Application` dihapus.
+1. **Satu project per modul:** `PrivateAI.Chat`, `PrivateAI.Knowledge`, `PrivateAI.Sources`, ditambah `PrivateAI.SharedKernel` untuk tipe yang dipakai semua modul. Namanya istilah DDD *shared kernel*: perubahan di situ menyentuh semua modul, jadi harus disepakati semuanya. Nama `Shared` ditolak aturan analisis CA1716, karena `Shared` adalah kata kunci Visual Basic. `PrivateAI.Identity` menyusul di R1c, `PrivateAI.Learning` di R4. `PrivateAI.Domain` dan `PrivateAI.Application` dihapus.
 2. **Adapter dan host tetap project sendiri:** Infrastructure, AI, RAG, dan API.
 3. **Di dalam modul, Domain dan Application dipisah dengan folder.** Kode di folder `Domain` tidak boleh memakai namespace `Application`. Aturan ini dijaga test yang membaca source, seperti `NoVendorCodeTests`, tanpa paket baru.
 4. **Modul lain hanya dipakai lewat project `Contracts`-nya,** yang dibuat saat dibutuhkan. Di R1a ada dua referensi sementara, ditulis satu per satu di test beserta tahap penghapusnya:

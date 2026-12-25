@@ -238,8 +238,8 @@ Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dip
 | Alamat HR API | `backend/src/PrivateAI.API/appsettings.json`, bagian `HrApi` |
 | Password database, key Qdrant | user-secrets (diisi dari `infrastructure/.env` oleh `scripts/set-api-secrets.ps1`). **Tidak masuk git** |
 | Ukuran ingatan model (context) | `infrastructure/.env` (`OLLAMA_CONTEXT_LENGTH`). Nilainya harus sama dengan `Chat:ContextWindowTokens` |
-| Contoh kalimat dan aturan untuk model | Kode: `backend/src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` (Absensi) dan `backend/src/PrivateAI.Application/Employees/EmployeeToolbox.cs` (Karyawan) |
-| Aturan dan contoh pemilih sumber | Kode: `backend/src/PrivateAI.Application/Chat/AnswerSourcePicker.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
+| Contoh kalimat dan aturan untuk model | Kode: `backend/src/PrivateAI.Sources/Attendance/AttendanceToolbox.cs` (Absensi) dan `backend/src/PrivateAI.Sources/Employees/EmployeeToolbox.cs` (Karyawan) |
+| Aturan dan contoh pemilih sumber | Kode: `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
 | Batas kemiripan dokumen (untuk jawaban dan pemilih) | `backend/src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
 | Data dummy HR | `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` |
 | Sistem vendor yang disambung (connector MCP): alamat, label, penjelasan, contoh, petunjuk, alat yang boleh dipakai, grafik | `backend/src/PrivateAI.API/Connectors/<id>.json`, satu file per sistem |
@@ -318,15 +318,15 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Komponen | Peran | Lokasi |
 |---|---|---|
 | UI (Next.js) | Kotak chat, pilihan model, menampilkan jawaban dengan label "Dijawab dari: …", daftar "Data dari sistem HR" (atau "Data dari <sistem vendor>"), dan grafik. Tidak ada pilihan sumber jawaban | `frontend/private-ai-web/` |
-| Endpoint chat | `POST /api/chat`, mengirim jawaban sebagai aliran SSE (`text/event-stream`) | `backend/src/PrivateAI.API/Endpoints/ChatEndpoints.cs` |
-| Use case | Validasi, menyimpan pertanyaan, menyiapkan permintaan ke model | `backend/src/PrivateAI.Application/Chat/SendChatMessageHandler.cs` |
-| Alur ronde | Pencarian dokumen → pemilih sumber → rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `backend/src/PrivateAI.Application/Chat/PendingReply.cs` |
-| Pemilih sumber | Ronde yang tidak ditampilkan: memilih `biasa`, `dokumen`, `absensi`, atau `karyawan` | `backend/src/PrivateAI.Application/Chat/AnswerSourcePicker.cs` |
-| Permintaan per sumber | System prompt, riwayat, dan alat untuk sumber yang terpilih; pencarian dokumen | `backend/src/PrivateAI.Application/Chat/ReplyRequests.cs` |
-| Kemampuan chat biasa | Daftar singkat sumber lain dan jenis grafik untuk sumber Biasa | `backend/src/PrivateAI.Application/Chat/ChatCapabilities.cs` |
-| Alat absensi | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Absensi) | `backend/src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` |
-| Alat karyawan | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Karyawan) | `backend/src/PrivateAI.Application/Employees/EmployeeToolbox.cs` |
-| Bagian bersama | Aturan grafik ronde 2 dan hasil gagal, dipakai kedua menu | `backend/src/PrivateAI.Application/Attendance/HrToolParts.cs` |
+| Endpoint chat | `POST /api/chat`, mengirim jawaban sebagai aliran SSE (`text/event-stream`) | `backend/src/PrivateAI.API/Chat/ChatEndpoints.cs` |
+| Use case | Validasi, menyimpan pertanyaan, menyiapkan permintaan ke model | `backend/src/PrivateAI.Chat/Application/SendChatMessageHandler.cs` |
+| Alur ronde | Pencarian dokumen → pemilih sumber → rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `backend/src/PrivateAI.Chat/Application/PendingReply.cs` |
+| Pemilih sumber | Ronde yang tidak ditampilkan: memilih `biasa`, `dokumen`, `absensi`, atau `karyawan` | `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs` |
+| Permintaan per sumber | System prompt, riwayat, dan alat untuk sumber yang terpilih; pencarian dokumen | `backend/src/PrivateAI.Chat/Application/ReplyRequests.cs` |
+| Kemampuan chat biasa | Daftar singkat sumber lain dan jenis grafik untuk sumber Biasa | `backend/src/PrivateAI.Chat/Application/ChatCapabilities.cs` |
+| Alat absensi | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Absensi) | `backend/src/PrivateAI.Sources/Attendance/AttendanceToolbox.cs` |
+| Alat karyawan | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Karyawan) | `backend/src/PrivateAI.Sources/Employees/EmployeeToolbox.cs` |
+| Bagian bersama | Aturan grafik ronde 2 dan hasil gagal, dipakai kedua menu | `backend/src/PrivateAI.Sources/Attendance/HrToolParts.cs` |
 | Pembaca argumen | Membersihkan argumen dari model menjadi `QuerySpec` (filter, `per`, `hitung`, `urut`, `jenis`); periode dibaca `PeriodReader` | `Querying/QuerySpecReader.cs`, `Querying/PeriodReader.cs`, `Querying/QueryText.cs` |
 | Mesin query | Menyaring, mengurutkan, mengelompokkan, menghitung (jumlah, persen, rata-rata, tertinggi) | `Querying/QueryEngine.cs` |
 | Penulis data untuk model | Teks hasil (satu kalimat per baris) dan data grafik | `Querying/QueryResultWriter.cs`, `Querying/QueryResultChart.cs` |
@@ -336,9 +336,9 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Adapter HR | `GET api/attendance` (semua absensi satu bulan), `GET api/attendance/summary` (jumlah hari per bulan, departemen, dan status) dan `GET api/employees` (semua karyawan). Hanya periode yang dikirim, tanpa filter lain | `backend/src/PrivateAI.Infrastructure/HrApi/HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs` |
 | HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090 | `simulators/HrSimulator/src/HrSimulator/` |
 | File connector | Satu sistem vendor per file: alamat, sumber jawaban (label, deskripsi, contoh), instruksi, allowlist alat dengan `sha256`, pemetaan grafik | `backend/src/PrivateAI.API/Connectors/*.json` |
-| Pembaca file connector | Membaca dan memvalidasi file, mengambil token dan alamat pengganti dari setelan | `ConnectorDefinitionReader.cs` (Application), `Infrastructure/Connectors/ConnectorFiles.cs` |
-| Daftar connector | Menyambung ke tiap sistem, memeriksa hash dan parameter alat, menyambung ulang, keadaan untuk `GET /api/connectors` dan `/health` | `Application/Connectors/ConnectorRegistry.cs`, `ToolDefinitionHash.cs`, `API/ConnectorStartup.cs`, `API/ConnectorsHealthCheck.cs` |
-| Alat connector | Menu dari alat vendor, instruksi kedua ronde, pemeriksaan argumen, panggilan, dan grafik dari baris hasil | `Application/Connectors/ConnectorToolbox.cs`, `ToolParameters.cs`, `ConnectorChart.cs` |
+| Pembaca file connector | Membaca dan memvalidasi file, mengambil token dan alamat pengganti dari setelan | `Sources/Connectors/ConnectorDefinitionReader.cs`, `Infrastructure/Connectors/ConnectorFiles.cs` |
+| Daftar connector | Menyambung ke tiap sistem, memeriksa hash dan parameter alat, menyambung ulang, keadaan untuk `GET /api/connectors` dan `/health` | `Sources/Connectors/ConnectorRegistry.cs`, `ToolDefinitionHash.cs`, `API/Sources/ConnectorStartup.cs`, `API/Sources/ConnectorsHealthCheck.cs` |
+| Alat connector | Menu dari alat vendor, instruksi kedua ronde, pemeriksaan argumen, panggilan, dan grafik dari baris hasil | `Sources/Connectors/ConnectorToolbox.cs`, `ToolParameters.cs`, `ConnectorChart.cs` |
 | Client MCP | `tools/list` dan `tools/call` lewat Streamable HTTP dengan token | `backend/src/PrivateAI.Infrastructure/Connectors/McpToolServer.cs`, `McpToolServerFactory.cs` |
 | Maintenance tiruan (vendor) | Server MCP bertoken dengan 7 alat read-only dan REST baca, data fiktif, port 5095 | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/` |
 | PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik) | `backend/src/PrivateAI.Infrastructure/Persistence/` |
@@ -1165,7 +1165,7 @@ Urutan pemeriksaan:
 | Cache harian dan mesin query karyawan | [ADR-0018](02-keputusan.md#adr-0018--data-karyawan-dari-cache-harian-dijawab-oleh-satu-mesin-query-generik), `Snapshots/`, `Querying/`, `Employees/EmployeeFields.cs` |
 | Absensi per bulan dan mesin query yang sama | [ADR-0019](02-keputusan.md#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan), `Attendance/AttendanceService.cs`, `AttendanceFields.cs`, `AttendanceSummaryFields.cs` |
 | Adapter dan HR tiruan | `HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs`, `HrApiContracts.cs`, `simulators/HrSimulator/src/HrSimulator/` |
-| Connector MCP | [ADR-0021](02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik), [rancangan dan hasil ukur](03-hasil-ukur.md#connector-mcp), [alur satu pertanyaan](#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar), [panduan connector MCP](../panduan/02-connector-mcp.md), `Application/Connectors/`, `Infrastructure/Connectors/`, `ConnectorAnswerQualityTests.cs`, `simulators/MaintenanceSimulator/` |
+| Connector MCP | [ADR-0021](02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik), [rancangan dan hasil ukur](03-hasil-ukur.md#connector-mcp), [alur satu pertanyaan](#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar), [panduan connector MCP](../panduan/02-connector-mcp.md), `Sources/Connectors/`, `Infrastructure/Connectors/`, `ConnectorAnswerQualityTests.cs`, `simulators/MaintenanceSimulator/` |
 | Uji | `backend/tests/PrivateAI.UnitTests/Application/Attendance/`, `backend/tests/PrivateAI.UnitTests/Application/ChatWithAttendanceTests.cs`, `backend/tests/PrivateAI.QualityTests/Attendance/AttendanceAnswerQualityTests.cs` |
 
 ## Bagian C – Alur satu pertanyaan maintenance, dari chat sampai layar
@@ -1299,7 +1299,7 @@ Alamat API diambil dari `frontend/private-ai-web/src/lib/config.ts` (bawaan `htt
 
 ### 2. Pertanyaan diperiksa dan disimpan
 
-`ChatEndpoints.SendMessageAsync` → `SendChatMessageHandler.StartAsync` (`backend/src/PrivateAI.Application/Chat/SendChatMessageHandler.cs`):
+`ChatEndpoints.SendMessageAsync` → `SendChatMessageHandler.StartAsync` (`backend/src/PrivateAI.Chat/Application/SendChatMessageHandler.cs`):
 
 - pesan tidak kosong dan tidak lebih dari `Chat:MaxMessageLength` (8000, `appsettings.json`);
 - model ada di `Chat:AllowedModels` (`appsettings.Development.json`);
@@ -1411,7 +1411,7 @@ Model hanya **mengusulkan**. Belum ada data yang diambil.
 
 ### 6. Backend memanggil vendor lewat MCP
 
-`ConnectorToolbox.RunAsync` (`backend/src/PrivateAI.Application/Connectors/ConnectorToolbox.cs`):
+`ConnectorToolbox.RunAsync` (`backend/src/PrivateAI.Sources/Connectors/ConnectorToolbox.cs`):
 
 1. **Alatnya harus aktif.** Nama di luar 7 alat dijawab "There is no tool …" tanpa memanggil vendor.
 2. **`chart` dipisahkan** (`SplitChart`). Nilainya `bar`, dan argumen ini tidak dikirim ke vendor.
@@ -1639,8 +1639,8 @@ Pemilih sumber memilih satu sumber untuk tiap pertanyaan. Model hanya melihat **
 |---|---|---|---|---|
 | Biasa | `chat` | tidak ada | — | pengetahuan model saja |
 | Dokumen | `documents` | tidak ada | — | potongan dokumen yang dicari **kode** di Qdrant, lalu dimasukkan ke prompt |
-| Absensi | `attendance` | `data_absensi`, `jumlah_absensi`, `bantuan_absensi` | kita, di `backend/src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` | HR API (simulator HR, port 5090), disimpan sebagai salinan per bulan |
-| Karyawan | `employees` | `data_karyawan`, `jumlah_karyawan`, `bantuan_karyawan` | kita, di `backend/src/PrivateAI.Application/Employees/EmployeeToolbox.cs` | HR API, disimpan sebagai salinan harian |
+| Absensi | `attendance` | `data_absensi`, `jumlah_absensi`, `bantuan_absensi` | kita, di `backend/src/PrivateAI.Sources/Attendance/AttendanceToolbox.cs` | HR API (simulator HR, port 5090), disimpan sebagai salinan per bulan |
+| Karyawan | `employees` | `data_karyawan`, `jumlah_karyawan`, `bantuan_karyawan` | kita, di `backend/src/PrivateAI.Sources/Employees/EmployeeToolbox.cs` | HR API, disimpan sebagai salinan harian |
 | Maintenance | `maintenance` (connector) | 7 alat, lihat di bawah | **vendor**, di server MCP-nya (`simulators/MaintenanceSimulator/src/MaintenanceSimulator/MaintenanceTools.cs`) | server MCP maintenance (simulator, port 5095), ditanya langsung setiap kali |
 
 Aturan yang berlaku untuk semua alat:

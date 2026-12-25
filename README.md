@@ -65,7 +65,7 @@ flowchart LR
 
 ### Lapisan backend (Clean Architecture)
 
-Ketergantungan hanya boleh mengarah **ke dalam**: Domain tidak tahu apa-apa tentang database atau Ollama. Aturan ini dicek otomatis oleh test di `backend/tests/PrivateAI.UnitTests/Architecture`.
+Satu project per modul (modular monolith, [ADR-0022](docs/arsitektur/02-keputusan.md#adr-0022--satu-project-per-modul-modular-monolith)). Ketergantungan hanya boleh mengarah **ke dalam**: modul tidak tahu apa-apa tentang database atau Ollama, dan modul hanya saling memakai lewat project `Contracts` milik modul lain. Dua referensi langsung masih diizinkan sementara (garis putus-putus), masing-masing dengan tahap yang menghapusnya. Aturan ini dicek otomatis oleh test di `backend/tests/PrivateAI.UnitTests/Architecture`.
 
 ```mermaid
 flowchart TD
@@ -73,17 +73,20 @@ flowchart TD
     Infra["PrivateAI.Infrastructure<br/>EF Core + PostgreSQL, adapter HR API, client MCP"]
     AI["PrivateAI.AI<br/>adapter Ollama: chat, tool calling, embedding"]
     RAG["PrivateAI.RAG<br/>baca PDF/DOCX/TXT/MD, chunking, adapter Qdrant"]
-    App["PrivateAI.Application<br/>use case + port (interface)"]
-    Domain["PrivateAI.Domain<br/>entity dan aturan bisnis, tanpa library luar"]
+    Chat["PrivateAI.Chat<br/>percakapan dan jawaban (Domain + Application)"]
+    Knowledge["PrivateAI.Knowledge<br/>dokumen perusahaan (Domain + Application)"]
+    Sources["PrivateAI.Sources<br/>absensi, karyawan, connector, mesin query"]
+    Kernel["PrivateAI.SharedKernel<br/>tipe yang dipakai semua modul: alat, chart, sumber jawaban"]
 
-    API --> Infra & AI & RAG & App
-    Infra --> App
-    AI --> App
-    RAG --> App
-    App --> Domain
+    API --> Infra & AI & RAG & Chat
+    Infra --> Chat & Knowledge & Sources
+    AI --> Chat & Knowledge
+    RAG --> Knowledge
+    Chat -. "sementara: Knowledge sampai R1b, Sources sampai R2a" .-> Knowledge & Sources
+    Chat & Knowledge & Sources --> Kernel
 ```
 
-- **Port dan adapter:** Application mendefinisikan interface (misalnya `ITextEmbedder`, `IKnowledgeIndex`); project luar mengisinya dengan teknologi nyata. Untuk mengganti Ollama atau Qdrant, cukup tulis adapter baru.
+- **Port dan adapter:** folder `Application` di tiap modul mendefinisikan interface (misalnya `ITextEmbedder`, `IKnowledgeIndex`); project luar mengisinya dengan teknologi nyata. Untuk mengganti Ollama atau Qdrant, cukup tulis adapter baru.
 - **API** hanya merangkai semuanya (dependency injection) dan menerjemahkan HTTP ke use case.
 
 ### Alur jawaban
@@ -97,7 +100,7 @@ flowchart TD
 
 4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `backend/src/PrivateAI.API/Connectors/*.json`, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0021).
+Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0022).
 
 ---
 
@@ -353,15 +356,17 @@ Private-AI/
 │   └── postgres/init/              script pembuat database + user aplikasi (hak terbatas)
 ├── backend/                        Private AI (.NET 10)
 │   ├── src/
-│   │   ├── PrivateAI.Domain/           entity + aturan bisnis: Conversation, Message, KnowledgeDocument
-│   │   ├── PrivateAI.Application/      use case + port: Chat, Conversations, Knowledge, Attendance, Employees
+│   │   ├── PrivateAI.SharedKernel/     tipe yang dipakai semua modul: alat untuk model, chart, sumber jawaban
+│   │   ├── PrivateAI.Chat/             modul chat: Conversation, Message (Domain); kirim pesan, pemilih sumber (Application)
+│   │   ├── PrivateAI.Knowledge/        modul dokumen: KnowledgeDocument (Domain); unggah, proses, cari, hapus (Application)
+│   │   ├── PrivateAI.Sources/          modul sumber data: Attendance, Employees, Connectors, Querying, Snapshots
 │   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository), adapter HR API, client MCP + pembaca file connector
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
-│   │   └── PrivateAI.API/              minimal API: endpoint, SSE, Swagger, CORS/CSRF, worker pemrosesan dokumen
+│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen
 │   │       └── Connectors/             satu file JSON per sistem vendor (maintenance.json); token di user-secrets
 │   └── tests/
-│       ├── PrivateAI.UnitTests/        unit test per lapisan + aturan arsitektur
+│       ├── PrivateAI.UnitTests/        unit test + aturan arsitektur (referensi antar modul, folder Domain, paket)
 │       ├── PrivateAI.IntegrationTests/ PostgreSQL dan Qdrant sementara (Testcontainers), tanpa model; aman untuk CI
 │       ├── PrivateAI.QualityTests/     butuh Ollama: adapter Ollama + uji kualitas jawaban (kebanyakan explicit)
 │       └── PrivateAI.TestSupport/      fixture bersama: PostgreSQL, Qdrant, API di memori, pembaca SSE
