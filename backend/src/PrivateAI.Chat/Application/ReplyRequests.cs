@@ -25,7 +25,7 @@ public sealed class MessageTooLongForDocumentsException()
 /// that fits next to it. A connector's toolbox comes from the connector registry; when its system cannot be used,
 /// the model is told to say so.
 /// </summary>
-internal sealed class ReplyRequests(
+public sealed class ReplyRequests(
     ISender sender,
     AttendanceToolbox attendanceTools,
     EmployeeToolbox employeeTools,
@@ -34,11 +34,11 @@ internal sealed class ReplyRequests(
     TimeProvider timeProvider)
 {
     /// <summary>Whether any document can be searched; when not, the answer source picker does not offer them.</summary>
-    public async Task<bool> DocumentsReadyAsync(CancellationToken cancellationToken) =>
+    internal async Task<bool> DocumentsReadyAsync(CancellationToken cancellationToken) =>
         await sender.Send(new AnyDocumentReadyQuery(), cancellationToken);
 
     /// <summary>The name to show for a connector; <c>null</c> for the built-in sources (<see cref="AnswerSourceLabels"/>).</summary>
-    public string? LabelOf(AnswerSource source, string? connectorId) => AnswerSourceLabels.Of(source, connectorId, connectors.Sources);
+    internal string? LabelOf(AnswerSource source, string? connectorId) => AnswerSourceLabels.Of(source, connectorId, connectors.Sources);
 
     /// <param name="searched">
     /// The passages <see cref="SearchDocumentsAsync"/> already found for the last message, for the answer source picker;
@@ -48,7 +48,7 @@ internal sealed class ReplyRequests(
     /// <exception cref="MessageTooLongForDocumentsException">Passages were found, but none fits next to the message.</exception>
     /// <exception cref="EmbeddingModelException">The question could not be turned into a search vector.</exception>
     /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
-    public async Task<PreparedReply> PrepareAsync(
+    internal async Task<PreparedReply> PrepareAsync(
         Conversation conversation,
         string model,
         AnswerSource source,
@@ -101,7 +101,7 @@ internal sealed class ReplyRequests(
     /// </summary>
     /// <exception cref="EmbeddingModelException">The message could not be turned into a search vector.</exception>
     /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
-    public async Task<IReadOnlyList<KnowledgeSearchResult>> SearchDocumentsAsync(string message, CancellationToken cancellationToken) =>
+    internal async Task<IReadOnlyList<KnowledgeSearchResult>> SearchDocumentsAsync(string message, CancellationToken cancellationToken) =>
         await sender.Send(new FindPassagesQuery(message), cancellationToken);
 
     /// <summary>The system prompt with the passages found for the message.</summary>

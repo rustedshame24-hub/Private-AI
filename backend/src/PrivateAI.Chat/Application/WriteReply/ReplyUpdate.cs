@@ -1,7 +1,7 @@
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 
-namespace PrivateAI.Chat.Application;
+namespace PrivateAI.Chat.Application.WriteReply;
 
 /// <summary>Progress of a reply as the user should see it.</summary>
 public abstract record ReplyUpdate;

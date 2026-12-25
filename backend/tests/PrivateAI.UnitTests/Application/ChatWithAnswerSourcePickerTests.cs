@@ -1,4 +1,6 @@
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Contracts;
@@ -278,7 +280,7 @@ public sealed class ChatWithAnswerSourcePickerTests
 
         var outcome = await SendAsync(model, "halo", source: source);
 
-        Assert.Equal("source", Assert.IsType<InvalidChatInput>(outcome).Field);
+        Assert.Equal("source", outcome.Refused.Field);
         Assert.Equal(0, _conversations.SaveCount);
         Assert.Empty(model.Requests);
     }
@@ -292,7 +294,7 @@ public sealed class ChatWithAnswerSourcePickerTests
 
         var outcome = await SendAsync(model, "halo", source: source, useKnowledge: true);
 
-        Assert.Equal("source", Assert.IsType<InvalidChatInput>(outcome).Field);
+        Assert.Equal("source", outcome.Refused.Field);
         Assert.Equal(0, _conversations.SaveCount);
     }
 
@@ -317,14 +319,14 @@ public sealed class ChatWithAnswerSourcePickerTests
     private static IReadOnlyList<ChatStreamUpdate> Reply(string text) =>
         [new ChatTextDelta(text), new ChatCompleted(ReplyStats)];
 
-    private async Task<PendingReply> StartAsync(
+    private async Task<ChatTurns.ChatReply> StartAsync(
         ScriptedChatModel model, string message, string? source = null, bool useKnowledge = false, Guid? conversationId = null) =>
-        Assert.IsType<ReplyStarted>(await SendAsync(model, message, source, useKnowledge, conversationId)).Reply;
+        (await SendAsync(model, message, source, useKnowledge, conversationId)).Reply;
 
-    private async Task<StartReplyOutcome> SendAsync(
+    private async Task<ChatTurns.ChatTurn> SendAsync(
         ScriptedChatModel model, string message, string? source = null, bool useKnowledge = false, Guid? conversationId = null)
     {
-        var handler = new SendChatMessageHandler(
+        var handler = new ChatTurns(
             _conversations,
             model,
             new ChatActivity(),
@@ -348,7 +350,7 @@ public sealed class ChatWithAnswerSourcePickerTests
 
     private Message SavedReply() => _conversations.Conversations.Single().Messages[^1];
 
-    private static async Task<List<ReplyUpdate>> CollectAsync(PendingReply reply)
+    private static async Task<List<ReplyUpdate>> CollectAsync(ChatTurns.ChatReply reply)
     {
         var updates = new List<ReplyUpdate>();
         await foreach (var update in reply.StreamAsync(Ct))

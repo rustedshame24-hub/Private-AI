@@ -1,8 +1,11 @@
-namespace PrivateAI.Chat.Application;
+using Mediator;
+using PrivateAI.SharedKernel.Messaging;
+
+namespace PrivateAI.Chat.Application.SendChatMessage;
 
 /// <summary>The user sent a chat message.</summary>
 /// <param name="ConversationId">Conversation to continue, or <c>null</c> to start a new one.</param>
-/// <param name="Message">What the user typed. Validated by the handler, so it may be anything here.</param>
+/// <param name="Message">What the user typed. Checked before the handler runs, so it may be anything here.</param>
 /// <param name="Model">Model to answer with, or <c>null</c> for the configured default.</param>
 /// <param name="UseKnowledge">Older way to choose the documents; the same as <paramref name="Source"/> "documents".</param>
 /// <param name="UseAttendance">Older way to choose attendance; the same as <paramref name="Source"/> "attendance".</param>
@@ -18,4 +21,4 @@ public sealed record SendChatMessageCommand(
     bool UseKnowledge = false,
     bool UseAttendance = false,
     bool UseEmployees = false,
-    string? Source = null);
+    string? Source = null) : ICommand<Validated<StartReplyOutcome>>;

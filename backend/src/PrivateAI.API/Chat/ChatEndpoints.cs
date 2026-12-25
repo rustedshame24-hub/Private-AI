@@ -4,6 +4,8 @@ using Mediator;
 using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.ListModels;
+using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
 
@@ -44,11 +46,11 @@ internal static partial class ChatEndpoints
 
     private static async Task<IResult> SendMessageAsync(
         SendMessageRequest request,
-        SendChatMessageHandler handler,
+        ISender sender,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
-        var outcome = await handler.StartAsync(
+        var result = await sender.Send(
             new SendChatMessageCommand(
                 request.ConversationId,
                 request.Message,
@@ -58,29 +60,31 @@ internal static partial class ChatEndpoints
                 request.UseEmployees ?? false,
                 request.Source),
             cancellationToken);
+        if (result.Invalid is { } invalid)
+        {
+            return invalid.ToValidationProblem();
+        }
 
-        return outcome switch
+        return result.Value switch
         {
             ReplyStarted started =>
                 await StreamReplyAsync(
-                    started.Reply, loggerFactory.CreateLogger(typeof(ChatEndpoints)), cancellationToken),
-            InvalidChatInput invalid =>
-                TypedResults.ValidationProblem(new Dictionary<string, string[]> { [invalid.Field] = [invalid.Error] }),
+                    started.Reply, sender, loggerFactory.CreateLogger(typeof(ChatEndpoints)), cancellationToken),
             ConversationNotFound notFound =>
                 TypedResults.Problem(
                     statusCode: StatusCodes.Status404NotFound,
                     title: "Conversation not found",
                     detail: $"Conversation {notFound.ConversationId} does not exist."),
-            _ => throw new UnreachableException($"Unhandled outcome {outcome.GetType().Name}."),
+            var outcome => throw new UnreachableException($"Unhandled outcome {outcome.GetType().Name}."),
         };
     }
 
     private static async Task<IResult> StreamReplyAsync(
-        PendingReply reply, ILogger logger, CancellationToken cancellationToken)
+        PendingReply reply, ISender sender, ILogger logger, CancellationToken cancellationToken)
     {
         // Wait for the model's first piece before answering 200. If Ollama is down, the exception
         // still becomes a proper 503 (see ApiExceptionHandler) instead of an error inside an open stream.
-        var updates = reply.StreamAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
+        var updates = sender.CreateStream(new WriteReplyCommand(reply), cancellationToken).GetAsyncEnumerator(cancellationToken);
         try
         {
             if (!await updates.MoveNextAsync())

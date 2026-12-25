@@ -1,4 +1,6 @@
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
@@ -71,7 +73,7 @@ public sealed class ChatWithConnectorTests
 
         var outcome = await SendAsync(model, Registry(), "stok kardus?", source: "lain");
 
-        var invalid = Assert.IsType<InvalidChatInput>(outcome);
+        var invalid = outcome.Refused;
         Assert.Equal("source", invalid.Field);
         Assert.Contains("attendance", invalid.Error, StringComparison.Ordinal);
         Assert.Contains("gudang", invalid.Error, StringComparison.Ordinal);
@@ -131,14 +133,14 @@ public sealed class ChatWithConnectorTests
     private static IReadOnlyList<ChatStreamUpdate> Reply(string text) =>
         [new ChatTextDelta(text), new ChatCompleted(ReplyStats)];
 
-    private async Task<PendingReply> StartAsync(
+    private async Task<ChatTurns.ChatReply> StartAsync(
         ScriptedChatModel model, IConnectorRegistry connectors, string message, string? source = null, Guid? conversationId = null) =>
-        Assert.IsType<ReplyStarted>(await SendAsync(model, connectors, message, source, conversationId)).Reply;
+        (await SendAsync(model, connectors, message, source, conversationId)).Reply;
 
-    private async Task<StartReplyOutcome> SendAsync(
+    private async Task<ChatTurns.ChatTurn> SendAsync(
         ScriptedChatModel model, IConnectorRegistry connectors, string message, string? source = null, Guid? conversationId = null)
     {
-        var handler = new SendChatMessageHandler(
+        var handler = new ChatTurns(
             _conversations,
             model,
             new ChatActivity(),
@@ -162,7 +164,7 @@ public sealed class ChatWithConnectorTests
 
     private Message SavedReply() => _conversations.Conversations.Single().Messages[^1];
 
-    private static async Task<List<ReplyUpdate>> CollectAsync(PendingReply reply)
+    private static async Task<List<ReplyUpdate>> CollectAsync(ChatTurns.ChatReply reply)
     {
         var updates = new List<ReplyUpdate>();
         await foreach (var update in reply.StreamAsync(Ct))
