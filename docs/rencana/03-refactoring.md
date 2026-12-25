@@ -3,7 +3,7 @@
 > **Dokumen 3 dari 3 rencana project.** Dibuat 2026-12-24 atas keputusan pemilik project. Urutan tahap diperbarui 2026-12-25 setelah review dokumen (section 8.1).
 > Lainnya: [01 Rencana PoC](01-rencana-poc.md) dan [02 Arah produk](02-arah-produk.md).
 >
-> **Status:** rencana, belum dikerjakan. Setiap tahap dimulai setelah rancangannya disetujui.
+> **Status:** lihat kolom Status di tabel tahap ([section 5](#5-tahap-refactoring)). Setiap tahap dimulai setelah rancangannya disetujui.
 
 ## 1. Tujuan dan batas
 
@@ -23,7 +23,7 @@
 - **Use case tidak berubah.** Semua yang bisa dilakukan PoC sekarang harus tetap bisa, dengan kualitas yang tidak turun (section 2).
 - **Model tetap lokal, data tetap dummy.** Data asli (dokumen kantor, HR) butuh kabar ke tim AIX lebih dulu.
 - **Model tidak dilatih.** "Belajar" di dokumen ini berarti sistemnya yang membaik: feedback menjadi dataset uji, lalu prompt dan pencarian diperbaiki dan diukur ulang. Fine-tuning tetap di luar lingkup.
-- **Prinsip yang dipertahankan:** model menerjemahkan pertanyaan menjadi panggilan alat, dan data menjadi kalimat; backend yang memeriksa, menghitung, dan memutuskan. Model tidak pernah membuat HTML atau angka.
+- **Prinsip yang dipertahankan:** model menerjemahkan pertanyaan menjadi panggilan alat, dan data menjadi kalimat; backend yang memeriksa, menghitung, dan memutuskan. Model tidak pernah membuat HTML dan tidak pernah menghitung angka. Angka yang disalin model ke tabel atau chart diperiksa backend sebelum tampil (R6).
 - **Dirancang untuk tim yang bertambah.** Sekarang developernya satu orang, tetapi struktur kode dipilih supaya beberapa tim bisa bekerja per modul (section 4).
 - **Satu codebase untuk semua pelanggan.** Yang berbeda per pelanggan hanya konfigurasi dan datanya. Pelanggan dengan bisnis lain harus bisa memasangnya dengan konfigurasi saja, terutama untuk menyambung ke sistem internal mereka (section 3.8).
 
@@ -32,24 +32,36 @@
 Test di bawah adalah jaring pengaman. Aturannya (diputuskan 2026-12-25):
 
 - **Test biasa.** Sebelum setiap PR, build tanpa warning, unit test, integration test, dan test frontend dijalankan di laptop, dan semuanya harus hijau. CI baru dipasang di R9, jadi pemeriksaan ini manual.
-- **Quality test.** Jawaban model tidak selalu sama antar run, jadi angka awalnya rentang, bukan satu angka:
+- **Quality test.** Semua diukur dengan llama3.1:8b, model bawaan laptop (keputusan 2026-12-25; model lain diukur di R8). Jawaban model tidak selalu sama antar run, jadi angka awalnya rentang, bukan satu angka:
   - R0 menjalankan setiap kelas 3 kali dan mencatat hasil terendah sampai tertinggi.
   - Setelah setiap tahap (untuk R1: setiap PR), setiap kelas dijalankan 1 kali.
   - Kalau hasilnya di bawah angka terendah R0, kelas itu diulang sekali. Kalau masih di bawah, tahap itu belum selesai.
 
 | Use case | Test penjaga | Angka terakhir |
 |---|---|---|
-| Chat biasa dengan riwayat, streaming, berhenti di tengah | Unit dan integration test | Unit 1042, integration 124, semuanya lolos (2026-12-24) |
-| Tanya isi dokumen dengan sumber bernomor; mengaku kalau tidak ada | `RagAnswerQualityTests` | Run terakhir 0 gagal (2 ronde). Satu kesalahan acak di 1 dari 8 ronde |
-| Pencarian dokumen | `DocumentSearchQualityTests`, `IndonesianRetrievalQualityTests` | Makna 20/20, di luar topik 6/6, kode 7/10 (nomor WO 0/3) |
-| Tanya absensi, termasuk grafik dan pertanyaan lanjutan | `AttendanceAnswerQualityTests` | Diukur ulang di R0 |
-| Tanya data karyawan | `EmployeeScenarioQualityTests` | Diukur ulang di R0 |
-| Sumber jawaban dipilih otomatis | `AnswerSourcePickerQualityTests`, `AnswerSourceScenarioQualityTests` | 268/274 (98%); empat sumber lama 222/228 |
-| Tanya sistem vendor lewat connector MCP | `ConnectorAnswerQualityTests` | Alat dan argumen 20/25; angka karangan 0 |
-| Simulator HR dan maintenance | `HrSimulator.Tests`, `MaintenanceSimulator.Tests` | 49 dan 68, semuanya lolos |
-| UI: chat, sumber, grafik, unduh PNG/CSV, halaman Pengetahuan | Test `lib/` frontend | 158 lolos |
+| Chat biasa dengan riwayat, streaming, berhenti di tengah | Unit dan integration test | R0: build 0 warning; unit 1042, integration 124, semuanya lolos |
+| Tanya isi dokumen dengan sumber bernomor; mengaku kalau tidak ada | `RagAnswerQualityTests` | R0: 0 cek gagal di ketiga run |
+| Pencarian dokumen | `DocumentSearchQualityTests`, `IndonesianRetrievalQualityTests` | R0, sama di ketiga run: makna 20/20, di luar topik 6/6, kode 7/10 (nomor WO 0/3). Pertanyaan bahasa Indonesia hit@1 20/20, bahasa Inggris 3/3 |
+| Tanya absensi, termasuk grafik dan pertanyaan lanjutan | `AttendanceAnswerQualityTests` | R0, cek gagal per test: cari absensi 5–11 (36 pertanyaan), pertanyaan lanjutan 6–9 (24), pilihan chart 5–9 (4) |
+| Tanya data karyawan | `AttendanceAnswerQualityTests` (file `EmployeeScenarioQualityTests.cs`) | R0, cek gagal per test: cari karyawan 3–6 (30 pertanyaan), scenario lain 15–29 (94) |
+| Sumber jawaban dipilih otomatis | `AnswerSourcePickerQualityTests`, `AnswerSourceScenarioQualityTests` | R0, sama di ketiga run: 268/274 (98%); empat sumber lama 222/228; connector 46/46. Scenario: 2 cek gagal (S14) dari 22 pertanyaan |
+| Tanya sistem vendor lewat connector MCP | `ConnectorAnswerQualityTests` | R0: alat dan argumen 18–21/25; angka karangan 0; pertanyaan wajib yang gagal 0 |
+| Simulator HR dan maintenance | `HrSimulator.Tests`, `MaintenanceSimulator.Tests` | R0: 49 dan 68, semuanya lolos |
+| UI: chat, sumber, grafik, unduh PNG/CSV, halaman Pengetahuan | Test `lib/` frontend | R0: 158 lolos |
 
 Quality test memakai model asli dan dijalankan manual (explicit). Perintahnya ada di komentar atas tiap kelas test di `backend/tests/PrivateAI.QualityTests/`.
+
+Cara membaca angka R0 (3 run, 2026-12-25, llama3.1:8b):
+
+- **Rentang** ditulis terendah sampai tertinggi. Untuk angka "cek gagal", hasil sebuah tahap dianggap di bawah angka R0 kalau jumlah cek gagalnya lebih banyak daripada angka terbanyak di R0. Pembandingnya per test, bukan per kelas.
+- **Kelas yang sudah merah di R0** tetap merah sesudah sebuah tahap, dan itu bukan kemunduran. Yang dibandingkan adalah angkanya. Di R0, semua kelas merah kecuali `IndonesianRetrievalQualityTests` dan `RagAnswerQualityTests`:
+  - nomor WO di `DocumentSearchQualityTests`, digarap di R3;
+  - satu kriteria pemilih: empat sumber lama 222/228, sedangkan tanpa connector 223/228;
+  - S14 di scenario pemilih;
+  - semua test absensi dan karyawan;
+  - connector, karena alat dan argumen di bawah kriteria 85%.
+- **Absensi dan karyawan paling acak.** Total cek gagalnya 46, 46, dan 55. Jadi kemunduran kecil di bagian ini tidak akan terlihat dari 1 run.
+- **Satu run penuh** ketujuh kelas memakan 42 sampai 49 menit. Sekitar 30 menit di antaranya untuk absensi dan karyawan.
 
 ## 3. Gap yang ditemukan
 
@@ -92,6 +104,7 @@ Kesimpulannya: pencarian makna sudah cukup. Nomor panjang yang hanya beda angka 
 | S5 | Model embedding tidak dicatat di index. Ganti model berarti collection baru dan unggah ulang manual; tidak ada perintah index ulang | [ADR-0011](../arsitektur/02-keputusan.md#adr-0011--model-embedding-bge-m3-dijalankan-di-cpu) |
 | S6 | Antrean ingest di memori, satu dokumen per waktu, tanpa retry. Tanpa OCR atau tabel, dan file asli tidak disimpan | [ADR-0013](../arsitektur/02-keputusan.md#adr-0013--dokumen-pengetahuan-hanya-teks-yang-disimpan-diproses-di-latar-belakang) |
 | S7 | Alur pencarian ditulis mati (embed → cari → saring), tanpa tahap yang bisa ditukar | `SearchKnowledgeHandler` |
+| S8 | Isi jawaban dari dokumen tidak diperiksa kode. Nomor kutipan, angka yang disalin dari dokumen, dan jawaban "tidak ditemukan" hanya aturan di prompt, jadi baru diukur, belum dijamin | `KnowledgeContext`; "reject di atas berapa persen" salah di 1 dari 8 ronde |
 
 ### 3.3 Belajar dari pemakaian (continuous learning)
 
@@ -153,7 +166,7 @@ Dua celah keamanan yang sudah diketahui:
 | U4 | Tipe API ditulis tangan | `api-types.ts` disalin dari kontrak C# |
 | U5 | Setiap potongan teks merender ulang seluruh daftar pesan | Baru terasa di percakapan panjang |
 
-**Soal chart:** markdown tidak bisa menggambar chart. Spesifikasi chart yang ditulis model di dalam markdown (`mermaid`, `vega-lite`) ditolak, karena angkanya ditulis model dan bisa dikarang. Chart tetap dibuat backend dari data; model hanya memilih jenisnya.
+**Soal chart** (diputuskan 2026-12-25): model boleh menyusun chart dan tabel di markdown (misalnya blok `mermaid` atau `vega-lite`) dari data yang diberikan backend, supaya tampilannya bisa beragam. Karena angkanya diketik model, backend menjadi penjaga gerbang: setiap blok diperiksa sebelum tampil, dan yang tidak cocok diganti chart yang disusun backend dari data yang sama (R6). Model tetap tidak menghitung angka.
 
 ### 3.7 Pemetaan ke gap analysis
 
@@ -247,7 +260,7 @@ Pola di dalamnya:
 - **Pipeline pencarian.** Tahap yang bisa ditukar: tulis ulang pertanyaan dari riwayat → ambil kandidat (makna + kata persis) → gabung → urutkan ulang (slot, diisi kalau terukur perlu) → saring status dan izin → potong ke anggaran token.
 - **Lingkar belajar.** Setiap jawaban meninggalkan jejak. Pengguna memberi penilaian. Jawaban gagal dan penilaian buruk menjadi kandidat dataset, ditinjau manusia, lalu masuk evaluasi. Prompt punya versi, jadi setiap skor bisa dikaitkan dengan prompt dan model yang menghasilkannya.
 - **Memori.** Mengikuti [02-arah-produk.md](02-arah-produk.md) section 11.11: milik satu pengguna, bisa dilihat dan dihapus, bukan salinan data bisnis, dan diperlakukan sebagai input tidak tepercaya.
-- **Blok tampilan.** Jawaban terdiri dari blok bertipe (`text`, `table`, `chart`, `stat`, `sources`) yang disusun backend dari hasil alat.
+- **Tampilan jawaban.** Model menulis jawaban dalam markdown, termasuk tabel dan chart, dari data yang diberikan backend. Backend menahan setiap blok tabel dan chart sampai lengkap, memeriksanya, lalu mengirimnya ke frontend sebagai blok terverifikasi; yang gagal diganti versi backend. Teks biasa mengalir langsung. Frontend hanya menggambar blok terverifikasi.
 - **Konfigurasi per pelanggan.** Satu folder berisi semua yang berbeda antar pelanggan: file connector (MCP dan REST), prompt, kamus istilah, label, dan setelan model. Folder itu diperiksa saat aplikasi start dan diberi versi terpisah dari kode. Build-nya sama untuk semua pelanggan.
 
 Rancangan rinci (interface, skema data, migrasi) ditulis per tahap sebagai bagian baru di [arsitektur/03-hasil-ukur.md](../arsitektur/03-hasil-ukur.md). Keputusan yang bertahan dicatat sebagai ADR baru di [arsitektur/02-keputusan.md](../arsitektur/02-keputusan.md), mulai ADR-0022.
@@ -256,22 +269,34 @@ Rancangan rinci (interface, skema data, migrasi) ditulis per tahap sebagai bagia
 
 Aturan untuk setiap tahap: rancangan disetujui dulu; test ditulis lebih dulu dan terlihat gagal; satu branch dan satu PR per tahap (R1 empat PR); dokumen diperbarui di PR yang sama; aturan section 2 dipenuhi.
 
-| Tahap | Isi singkat | Gap |
+**Status tahap** ada di kolom Status tabel ini, dan hanya di sini:
+
+| Status | Artinya | Kapan diubah |
 |---|---|---|
-| R0 | Angka awal quality test, 3 run per kelas | — |
-| R1a | Kode dipindah ke project per modul; class tidak diubah | K4 |
-| R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 |
-| R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) |
-| R1d | Domain event dan outbox | K3 |
-| R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O1, O2, O5, C3–C5, sebagian U2 |
-| R2b | Connector REST generik | C1, C2 |
-| R3 | Pipeline pencarian dokumen | S1–S5, S7 |
-| R4 | Lingkar belajar | L1, L3–L6 |
-| R5 | Memori | L2 |
-| R6 | Frontend dinamis | U1–U5 |
-| R7 | Login dan fondasi enterprise | F1–F6 |
-| R8 | Orkestrasi lanjutan | O3, O4, O6, O7 |
-| R9 | CI/CD ke VPS dan ringkasan | — |
+| ⬜ Belum | Belum dimulai | — |
+| 📝 Rancangan | Rancangan sedang ditulis atau menunggu persetujuan | Saat rancangannya mulai ditulis |
+| 🔄 Dikerjakan | Rancangan disetujui; kode sedang dikerjakan di branch tahap itu | Commit pertama di branch tahap itu |
+| ✅ Selesai | Syarat "Selesai kalau" terpenuhi dan PR-nya di-merge | Di PR tahap itu, bersama tanggal dan nomor PR. Ringkasan hasilnya dicatat di section 9 |
+
+Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terlihat ⬜ Belum atau ✅ Selesai. Status 📝 dan 🔄 terlihat di branch dan PR tahap yang sedang berjalan.
+
+| Tahap | Isi singkat | Gap | Status | PR |
+|---|---|---|---|---|
+| Persiapan | Review dokumen, keputusan, dan rencana ini | — | ✅ Selesai 2026-12-25 | #8, #9 |
+| R0 | Angka awal quality test, 3 run per kelas | — | ✅ Selesai 2026-12-25 | #10 |
+| R1a | Kode dipindah ke project per modul; class tidak diubah | K4 | ⬜ Belum | — |
+| R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 | ⬜ Belum | — |
+| R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) | ⬜ Belum | — |
+| R1d | Domain event dan outbox | K3 | ⬜ Belum | — |
+| R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O1, O2, O5, C3–C5, sebagian U2 | ⬜ Belum | — |
+| R2b | Connector REST generik | C1, C2 | ⬜ Belum | — |
+| R3 | Pipeline pencarian dokumen dan pemeriksa jawabannya | S1–S5, S7, S8 | ⬜ Belum | — |
+| R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
+| R5 | Memori | L2 | ⬜ Belum | — |
+| R6 | Frontend dinamis | U1–U5 | ⬜ Belum | — |
+| R7 | Login dan fondasi enterprise | F1–F6 | ⬜ Belum | — |
+| R8 | Orkestrasi lanjutan | O3, O4, O6, O7 | ⬜ Belum | — |
+| R9 | CI/CD ke VPS dan ringkasan | — | ⬜ Belum | — |
 
 ### R0. Jaring pengaman dan angka awal
 
@@ -324,7 +349,7 @@ Dua PR. Gap analysis nomor 1, 2, dan 5.
 
 - Sumber bawaan (Biasa, Dokumen, Absensi, Karyawan) dan connector memakai satu kontrak modul dan satu registry.
 - Penulis ulang pertanyaan lanjutan menjadi generik: instruksi dasar, ditambah aturan dari modul sumbernya.
-- Modul bisa mencocokkan nama ke kode di backend sebelum alat dipanggil.
+- Modul bisa mencocokkan nama ke kode di backend sebelum alat dipanggil ("kompresor" ke M-07, "bagian gudang" ke Gudang, nama salah ketik, istilah khas pelanggan). Kandidat caranya: embedding atas daftar nilai dan sinonimnya, bukan atas baris data.
 - Katalog alat: setiap alat punya metadata (baca atau ubah, izin, tingkat risiko, perlu approval, timeout, versi, aktif atau nonaktif), dan argumennya divalidasi dengan skema. Semua alat tetap hanya membaca.
 - Kebijakan per connector: timeout, retry, dan circuit breaker.
 - Folder konfigurasi per pelanggan (section 4.2), diperiksa saat aplikasi start. Kesalahan isi membuat aplikasi menolak start dengan pesan yang menunjuk file dan barisnya.
@@ -339,24 +364,31 @@ Dua PR. Gap analysis nomor 1, 2, dan 5.
 - Login ke sistem pelanggan: API key dan OAuth 2.0 client credentials. Cara lain ditambah saat dibutuhkan.
 - Paginasi, timeout, retry, dan batas laju.
 - Daftar field ditulis di konfigurasi, supaya saringan, hitungan, dan grafik dikerjakan mesin query di backend. Angka tetap tidak dihitung model, walaupun API pelanggan hanya memberi baris mentah.
+- Jenis field "teks bebas, cari makna" untuk kolom seperti deskripsi work order: kolom itu dicari dengan embedding, sedangkan saringan dan hitungan lain tetap dikerjakan mesin query. Baris data sendiri tidak disimpan sebagai embedding, karena pencarian embedding hanya mengembalikan beberapa yang paling mirip, bukan semua yang cocok.
 - Dibuktikan dengan sistem tiruan dari bisnis yang berbeda dari HR dan maintenance, yang hanya punya REST API.
 - **Selesai kalau:** sistem tiruan itu tersambung hanya dengan konfigurasi, termasuk hitungan dan grafiknya; tidak ada kode C# khusus sistem itu (`NoVendorCodeTests`); pertanyaan ujinya lolos; quality test memenuhi aturan section 2.
 
-### R3. Pipeline pencarian dokumen (S1–S5, S7)
+### R3. Pipeline pencarian dokumen (S1–S5, S7, S8)
 
 - Pencarian kata persis untuk kode, digabung dengan pencarian makna. Pertanyaan di luar topik tetap kosong, dan pemilih sumber tetap menerima skor cosine.
 - Pencarian ikut membaca riwayat percakapan.
 - Potongan membawa judul dokumen, heading, metadata, serta pemilik dan tenant dari R1c. Index mencatat model embedding dan versi skemanya.
 - Perintah index ulang dari teks yang sudah tersimpan di PostgreSQL, tanpa unggah ulang. Karena pemilik dan tenant sudah ada, index ulang cukup sekali.
 - Slot reranker disiapkan, tetapi baru diisi kalau pengukuran menunjukkan perlu.
+- Model embedding pembanding: Qwen3-Embedding diukur terhadap bge-m3 dengan `DocumentSearchQualityTests` dan `IndonesianRetrievalQualityTests`, lewat perintah index ulang. Bge-m3 tetap dipakai kecuali hasilnya lebih baik dan batas "tidak ditemukan" masih bisa dipisahkan. Ketersediaannya di Ollama dicek dulu, dan unduhannya butuh persetujuan pemilik project.
 - Tata kelola sumber: dokumen mencatat klasifikasi dan versinya; sitasi menyebut versi dan tanggal dokumen.
-- **Selesai kalau:** `DocumentSearchQualityTests` kode 10/10 dengan makna 20/20 dan di luar topik 6/6; `RagAnswerQualityTests` memenuhi aturan section 2; skema index bisa diganti lewat index ulang.
+- Pemeriksa jawaban dokumen, tanpa panggilan model tambahan:
+  - Kalau tidak ada potongan di atas batas skor, backend sendiri yang menjawab "tidak ditemukan".
+  - Setiap nomor kutipan harus menunjuk potongan yang benar-benar dikirim.
+  - Setiap angka di jawaban harus ada di potongan yang dikutip. Kalau tidak, jawabannya tetap tampil dengan tanda "perlu dicek". Ini peringatan, bukan penolakan, karena pencocokan teks bisa keliru: dokumen menulis "empat jam" dan model menulis "4 jam", atau angkanya hasil hitungan.
+- **Selesai kalau:** `DocumentSearchQualityTests` kode 10/10 dengan makna 20/20 dan di luar topik 6/6; `RagAnswerQualityTests` memenuhi aturan section 2; skema index bisa diganti lewat index ulang; pertanyaan tanpa potongan yang cocok dijawab "tidak ditemukan" tanpa memanggil model; jawaban dengan angka yang tidak ada di dokumen diberi tanda.
 
 ### R4. Lingkar belajar (L1, L3–L6)
 
 - Jejak jawaban: pertanyaan asli dan hasil tulis ulang, sumber dan cara dipilihnya, versi prompt, model, potongan dan skornya, panggilan alat, waktu per tahap, dan hasil akhirnya.
 - Feedback per jawaban: penilaian dan koreksi, lewat API dan UI.
 - Jejak dan feedback membawa pemilik dan tenant dari R1c.
+- Tanda "perlu dicek" dari pemeriksa jawaban (R3) ikut tercatat di jejak, supaya terukur seberapa sering peringatannya keliru sebelum dinaikkan menjadi penolakan.
 - Prompt dipindah ke file berversi; versinya tercatat di jejak.
 - Evaluasi satu perintah yang menyimpan skor per run (model, versi prompt, tanggal) dan membandingkan dua run.
 - Jawaban gagal dan penilaian buruk masuk daftar tinjau, bukan langsung ke dataset.
@@ -373,9 +405,20 @@ Dua PR. Gap analysis nomor 1, 2, dan 5.
 ### R6. Frontend dinamis (U1–U5)
 
 - Markdown yang aman (tanpa raw HTML), dengan sitasi yang tetap bisa diklik.
-- Backend mengirim keterangan tampilan dan blok bertipe; frontend memakai registry tipe blok, dengan tabel sebagai fallback.
+- **Chart dan tabel dari model, diperiksa backend** (keputusan 2026-12-25):
+  - Backend memberi data hasil alat ke model, dan model menyusun teks, tabel, dan chart dalam markdown.
+  - Backend menahan setiap blok tabel dan chart sampai lengkap, lalu memeriksa: sintaksnya valid, dan setiap angka dan label ada di data yang diberikan.
+  - Lolos: dikirim ke frontend sebagai blok terverifikasi. Gagal: diganti chart atau tabel yang disusun backend dari data yang sama.
+  - Angka turunan (persen, total, rata-rata) sudah dihitung backend dan ikut di data yang diberikan ke model. Model hanya menyalin; angka yang tidak ada di data ditolak pemeriksa.
+  - Pemeriksa juga memegang aturan jenis chart, karena angka yang cocok belum tentu chart-nya masuk akal: pie hanya untuk jumlah atau bagian dari satu keseluruhan, bukan rata-rata; line hanya untuk data per waktu. Chart yang melanggar diganti versi backend.
+  - Jenis chart yang bisa dipakai model ditentukan format yang dipilih. Untuk chart data, Vega-Lite jauh lebih lengkap daripada Mermaid (bar bertumpuk dan horizontal, line, area, pie dan donut, scatter, heatmap, boxplot, gabungan).
+  - Teks biasa tetap mengalir langsung, jadi pengguna tidak menunggu.
+  - Frontend hanya menggambar blok yang sudah diperiksa backend. Blok chart yang muncul di teks biasa ditampilkan sebagai kode.
+  - Diputuskan di rancangan R6: format chart (misalnya Mermaid atau Vega-Lite) dan library-nya. Pemasangan library butuh persetujuan pemilik project.
+  - **Diukur dulu dengan model 8B:** berapa persen blok yang lolos pemeriksaan, berapa detik tambahannya, dan bedanya untuk chart kecil dan besar. Diulang di R8 dengan model lain.
+- Keterangan tampilan (label dan warna per kategori) dikirim backend, supaya frontend tidak hafal detail domain.
 - Tipe TypeScript dibuat dari OpenAPI.
-- **Selesai kalau:** sumber atau alat baru tampil benar tanpa perubahan frontend; tabel dan daftar tampil rapi; test frontend bertambah untuk setiap tipe blok.
+- **Selesai kalau:** sumber atau alat baru tampil benar tanpa perubahan frontend; chart atau tabel yang angkanya tidak cocok dengan data tidak pernah tampil (dibuktikan test); tabel dan daftar tampil rapi; test frontend bertambah untuk setiap tipe blok.
 
 ### R7. Login dan fondasi enterprise (F1–F6)
 
@@ -387,8 +430,8 @@ Dua PR. Gap analysis nomor 1, 2, dan 5.
 ### R8. Orkestrasi lanjutan (O3, O4, O6, O7)
 
 - Beberapa putaran alat, dan gabungan dokumen dengan data API dalam satu jawaban.
-- Model per tugas; angka di jawaban dicek terhadap data sebelum dikirim.
-- Diukur dulu dengan model yang lebih besar, karena ketepatan memilih alat bergantung pada ukuran model.
+- Model per tugas; angka di jawaban dari alat dicek terhadap datanya sebelum dikirim, dengan pemeriksa yang sama seperti jawaban dokumen (R3).
+- Diukur dulu dengan model lain (qwen3:8b, lalu model yang lebih besar), karena ketepatan memilih alat bergantung pada model. Hasilnya menentukan model bawaan.
 - **Syarat keamanan:** potongan dokumen dan hasil alat tidak boleh menentukan alat berikutnya tanpa pemeriksaan backend (section 3.5).
 - **Selesai kalau:** skenario gabungan lolos tanpa menurunkan skenario lama, dan dataset instruksi tersembunyi tetap lolos.
 
@@ -446,6 +489,10 @@ Dua PR. Gap analysis nomor 1, 2, dan 5.
 - **CI dan deploy ke VPS tetap di tahap terakhir (R9).**
 - **Satu codebase dan satu build untuk semua pelanggan;** yang berbeda hanya konfigurasi (section 3.8).
 - **Connector REST generik dibuat di dalam Private AI,** di samping connector MCP, dan dikerjakan langsung setelah R2a sebagai R2b.
+- **Qwen3-Embedding diukur di R3** sebagai pembanding bge-m3.
+- **Arah R6: model menyusun tabel dan chart dalam markdown dari data backend; backend memeriksa setiap blok** (sintaks, angka, label) dan menggantinya dengan versi backend kalau gagal. Pemeriksaannya tetap ada walaupun nanti modelnya lebih kuat.
+- **Model untuk angka awal dan seluruh refactoring: llama3.1:8b.** Qwen3 (8B dan yang lebih besar) diukur di R8, supaya selama refactoring yang berubah hanya kodenya.
+- **Jawaban dari dokumen diperiksa kode** (kutipan, angka, dan "tidak ditemukan"), dikerjakan di R3. Sebelumnya prinsip "backend yang memeriksa" baru berlaku untuk data dari alat.
 
 ### 8.2 Masih terbuka
 
@@ -463,3 +510,4 @@ Keputusan produk (pelanggan pilot, model deploy, sistem bisnis sungguhan) dicata
 | 2026-12-24 | Persiapan | Scenario dokumen dan pengukuran pencarian ditambahkan (PR #8). Dokumen disusun ulang ke satu folder `docs/`, dan rencana ini ditulis |
 | 2026-12-25 | Persiapan | Dokumen direview ulang. Enam keputusan dicatat di section 8.1, dan urutan tahap disesuaikan. Run angka awal yang sempat dimulai 2026-12-24 dihentikan sebelum selesai; hasilnya tidak dipakai |
 | 2026-12-25 | Persiapan | Target "mudah disesuaikan per pelanggan" dicatat (section 3.8). R2 dipecah menjadi R2a dan R2b, dengan connector REST generik di R2b |
+| 2026-12-25 | R0 | Ketujuh kelas quality test dijalankan 3 kali dengan llama3.1:8b, selesai pukul 03:39, 42 sampai 49 menit per run. Angka pencarian dokumen dan pemilih sumber sama di ketiga run. Jawaban dokumen 0 cek gagal. Absensi dan karyawan paling acak (total cek gagal 46, 46, 55). Connector: alat dan argumen 18 sampai 21 dari 25. Test biasa semuanya lolos: unit 1042, integration 124, simulator 49 dan 68, frontend 158. Angkanya di section 2 |
