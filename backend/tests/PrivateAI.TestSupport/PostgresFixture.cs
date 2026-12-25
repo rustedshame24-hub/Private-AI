@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using PrivateAI.Infrastructure;
+using PrivateAI.SharedKernel.Identity;
 using Testcontainers.PostgreSql;
 
 namespace PrivateAI.TestSupport;
@@ -99,13 +100,15 @@ public sealed class PostgresFixture : IAsyncLifetime
         new NpgsqlConnectionStringBuilder(ConnectionString) { Database = database }.ConnectionString;
 
     /// <summary>Same registrations as the API's Program.cs, pointed at the given database.</summary>
-    public static ServiceProvider BuildServices(string connectionString)
+    /// <param name="connectionString">The database.</param>
+    /// <param name="user">Whose data is seen; the built-in user when null.</param>
+    public static ServiceProvider BuildServices(string connectionString, ICurrentUser? user = null)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:ChatDb"] = connectionString })
             .Build();
 
-        var services = new ServiceCollection().AddLogging().AddChatDatabase(configuration);
+        var services = new ServiceCollection().AddLogging().AddSingleton(user ?? FixedUser.BuiltIn).AddChatDatabase(configuration);
         services.AddHealthChecks().AddChatDatabase();
         return services.BuildServiceProvider(validateScopes: true);
     }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using PrivateAI.SharedKernel.Identity;
 
 namespace PrivateAI.Infrastructure.Persistence;
 
@@ -12,5 +13,14 @@ public sealed class DesignTimeChatDbContextFactory : IDesignTimeDbContextFactory
     public ChatDbContext CreateDbContext(string[] args) =>
         new(new DbContextOptionsBuilder<ChatDbContext>()
             .UseNpgsql("Host=localhost;Database=design_time_only")
-            .Options);
+            .Options,
+            new NoUser());
+
+    /// <summary>The model has filters by user, but nothing is ever queried here.</summary>
+    private sealed class NoUser : ICurrentUser
+    {
+        public UserId UserId => throw new NotSupportedException();
+
+        public TenantId TenantId => throw new NotSupportedException();
+    }
 }

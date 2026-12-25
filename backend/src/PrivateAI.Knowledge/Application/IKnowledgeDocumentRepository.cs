@@ -12,6 +12,9 @@ public interface IKnowledgeDocumentRepository
     /// <summary>Loads a document with its text, or <c>null</c> when it does not exist.</summary>
     Task<KnowledgeDocument?> GetAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Whether the document exists, without loading its text.</summary>
+    Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken);
+
     /// <summary>Finds the document uploaded from a file with this SHA-256, or <c>null</c>.</summary>
     Task<KnowledgeDocumentSummary?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken);
 

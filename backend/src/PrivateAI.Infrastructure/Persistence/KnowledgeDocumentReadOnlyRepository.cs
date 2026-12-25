@@ -23,6 +23,7 @@ internal sealed class KnowledgeDocumentReadOnlyRepository(ChatDbContext db) : IK
 
     public async Task<IReadOnlyList<UnprocessedDocument>> ListUnprocessedAsync(CancellationToken cancellationToken) =>
         await db.KnowledgeDocuments
+            .IgnoreQueryFilters([ChatDbContext.TenantFilter])
             .AsNoTracking()
             .Where(document => document.Status == DocumentStatus.Processing)
             .OrderBy(document => document.UploadedAt)

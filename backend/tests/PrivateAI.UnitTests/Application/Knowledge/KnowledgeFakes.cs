@@ -214,6 +214,8 @@ internal sealed class InMemoryKnowledgeDocumentRepository
 
     public void Add(KnowledgeDocument document) => _added.Add(document);
 
+    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(_saved.ContainsKey(id));
+
     public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(_saved.Remove(id));
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)

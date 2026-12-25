@@ -29,9 +29,11 @@ public sealed class DeleteDocumentHandlerTests
     }
 
     [Fact]
-    public async Task Unknown_document_is_reported_as_not_found()
+    public async Task Unknown_document_is_reported_as_not_found_and_the_index_is_left_alone()
     {
+        // It may be a document of another organisation, whose entries are in the same index.
         Assert.False(await DeleteAsync(Guid.CreateVersion7()));
+        Assert.Empty(_index.Calls);
     }
 
     [Fact]

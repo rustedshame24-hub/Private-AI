@@ -14,7 +14,10 @@ public interface IKnowledgeDocumentReadOnlyRepository
     /// <param name="cancellationToken">Cancels the read.</param>
     Task<IReadOnlyList<KnowledgeDocumentSummary>> ListAsync(int limit, CancellationToken cancellationToken);
 
-    /// <summary>Documents still <see cref="DocumentStatus.Processing"/>, oldest upload first.</summary>
+    /// <summary>
+    /// Documents still <see cref="DocumentStatus.Processing"/>, oldest upload first. The one read that covers every
+    /// tenant: the background worker resumes them all after a restart, each on behalf of who uploaded it.
+    /// </summary>
     Task<IReadOnlyList<UnprocessedDocument>> ListUnprocessedAsync(CancellationToken cancellationToken);
 
     /// <summary>
