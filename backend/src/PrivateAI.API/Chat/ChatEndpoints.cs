@@ -6,7 +6,6 @@ using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.ListModels;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
-using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.API.Chat;
 
@@ -46,7 +45,6 @@ internal static partial class ChatEndpoints
     private static async Task<IResult> SendMessageAsync(
         SendMessageRequest request,
         SendChatMessageHandler handler,
-        IConnectorRegistry connectors,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
@@ -65,7 +63,7 @@ internal static partial class ChatEndpoints
         {
             ReplyStarted started =>
                 await StreamReplyAsync(
-                    started.Reply, connectors.Sources, loggerFactory.CreateLogger(typeof(ChatEndpoints)), cancellationToken),
+                    started.Reply, loggerFactory.CreateLogger(typeof(ChatEndpoints)), cancellationToken),
             InvalidChatInput invalid =>
                 TypedResults.ValidationProblem(new Dictionary<string, string[]> { [invalid.Field] = [invalid.Error] }),
             ConversationNotFound notFound =>
@@ -78,7 +76,7 @@ internal static partial class ChatEndpoints
     }
 
     private static async Task<IResult> StreamReplyAsync(
-        PendingReply reply, IReadOnlyList<ConnectorSource> connectors, ILogger logger, CancellationToken cancellationToken)
+        PendingReply reply, ILogger logger, CancellationToken cancellationToken)
     {
         // Wait for the model's first piece before answering 200. If Ollama is down, the exception
         // still becomes a proper 503 (see ApiExceptionHandler) instead of an error inside an open stream.
@@ -96,11 +94,11 @@ internal static partial class ChatEndpoints
             throw;
         }
 
-        return TypedResults.ServerSentEvents(ToEventsAsync(reply, updates, connectors, logger));
+        return TypedResults.ServerSentEvents(ToEventsAsync(reply, updates, logger));
     }
 
     private static async IAsyncEnumerable<SseItem<object>> ToEventsAsync(
-        PendingReply reply, IAsyncEnumerator<ReplyUpdate> updates, IReadOnlyList<ConnectorSource> connectors, ILogger logger)
+        PendingReply reply, IAsyncEnumerator<ReplyUpdate> updates, ILogger logger)
     {
         await using (updates)
         {
@@ -121,7 +119,7 @@ internal static partial class ChatEndpoints
                     LogDocumentSearchBeforePickerFailed(logger, reply.ConversationId, searchFailure);
                 }
 
-                yield return ToEvent(updates.Current, connectors);
+                yield return ToEvent(updates.Current);
 
                 // The 200 status is already sent, so failures from here on travel as an "error" event.
                 ChatErrorEvent? error = null;
@@ -163,18 +161,18 @@ internal static partial class ChatEndpoints
         _ => null,
     };
 
-    private static SseItem<object> ToEvent(ReplyUpdate update, IReadOnlyList<ConnectorSource> connectors) => update switch
+    private static SseItem<object> ToEvent(ReplyUpdate update) => update switch
     {
         ReplySourceChosen chosen => new SseItem<object>(
             new AnswerSourceEvent(
                 AnswerSourceNames.Of(chosen.Source, chosen.ConnectorId),
                 AnswerSourceNames.Of(chosen.ChosenBy),
-                AnswerSourceLabels.Of(chosen.Source, chosen.ConnectorId, connectors)),
+                chosen.ConnectorLabel),
             "source"),
         ReplySourcesFound found => new SseItem<object>(new SourcesEvent(MessageSourceResponse.FromAll(found.Sources)!), "sources"),
         ReplyText text => new SseItem<object>(new TextDeltaEvent(text.Text), "delta"),
         ReplyToolCalled called => new SseItem<object>(MessageToolCallResponse.From(called.ToolCall), "toolCall"),
-        ReplyFinished finished => new SseItem<object>(MessageResponse.From(finished.AssistantMessage, connectors), "done"),
+        ReplyFinished finished => new SseItem<object>(MessageResponse.From(finished.AssistantMessage, finished.ConnectorLabel), "done"),
         _ => throw new UnreachableException($"Unhandled reply update {update.GetType().Name}."),
     };
 

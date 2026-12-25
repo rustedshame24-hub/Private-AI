@@ -37,6 +37,9 @@ internal sealed class ReplyRequests(
     public async Task<bool> DocumentsReadyAsync(CancellationToken cancellationToken) =>
         await sender.Send(new AnyDocumentReadyQuery(), cancellationToken);
 
+    /// <summary>The name to show for a connector; <c>null</c> for the built-in sources (<see cref="AnswerSourceLabels"/>).</summary>
+    public string? LabelOf(AnswerSource source, string? connectorId) => AnswerSourceLabels.Of(source, connectorId, connectors.Sources);
+
     /// <param name="searched">
     /// The passages <see cref="SearchDocumentsAsync"/> already found for the last message, for the answer source picker;
     /// <c>null</c> to search the documents here when the answer comes from them.
@@ -85,15 +88,12 @@ internal sealed class ReplyRequests(
     /// The question is about a registered system that cannot be used right now: the model says so rather than
     /// answering from memory.
     /// </summary>
-    private string UnavailablePrompt(string connectorId)
-    {
-        var label = connectors.Sources.FirstOrDefault(candidate => candidate.Id == connectorId)?.Label ?? connectorId;
-        return $"""
-            {options.SystemPrompt}
+    private string UnavailablePrompt(string connectorId) =>
+        $"""
+        {options.SystemPrompt}
 
-            The user asks about {label}, but that system cannot be reached right now. Say so in the user's language and suggest trying again later. Do not answer the question from memory.
-            """;
-    }
+        The user asks about {LabelOf(AnswerSource.Connector, connectorId)}, but that system cannot be reached right now. Say so in the user's language and suggest trying again later. Do not answer the question from memory.
+        """;
 
     /// <summary>
     /// The passages of the ready documents closest to a message, most similar first; empty when none is similar

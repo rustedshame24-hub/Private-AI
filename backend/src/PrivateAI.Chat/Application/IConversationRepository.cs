@@ -3,17 +3,13 @@ using PrivateAI.Chat.Domain;
 namespace PrivateAI.Chat.Application;
 
 /// <summary>
-/// Stores and loads conversations. Implemented in PrivateAI.Infrastructure (PostgreSQL);
-/// use cases only see this interface.
+/// Loads and stores conversations, for commands. Implemented in PrivateAI.Infrastructure (PostgreSQL); use cases only
+/// see this interface. Queries read through <see cref="IConversationReadOnlyRepository"/>.
 /// </summary>
 public interface IConversationRepository
 {
     /// <summary>Loads a conversation with all its messages in order, or <c>null</c> when it does not exist.</summary>
     Task<Conversation?> GetAsync(Guid id, CancellationToken cancellationToken);
-
-    /// <summary>Lists conversations for the sidebar, most recently updated first.</summary>
-    /// <param name="limit">Maximum number of conversations to return.</param>
-    Task<IReadOnlyList<ConversationSummary>> ListAsync(int limit, CancellationToken cancellationToken);
 
     /// <summary>Marks a new conversation to be inserted by the next <see cref="SaveChangesAsync"/>.</summary>
     void Add(Conversation conversation);

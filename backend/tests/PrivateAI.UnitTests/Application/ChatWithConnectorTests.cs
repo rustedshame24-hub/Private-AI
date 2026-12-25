@@ -40,7 +40,7 @@ public sealed class ChatWithConnectorTests
 
         var updates = await CollectAsync(await StartAsync(model, Registry(), "stok kardus tinggal berapa?"));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Picker, ConnectorId: "gudang"), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Picker, ConnectorId: "gudang", ConnectorLabel: "Gudang"), updates[0]);
         Assert.Contains("gudang", model.Requests[0].Choice!.Values);
         Assert.Equal([ToolName], model.Requests[1].Tools!.Select(tool => tool.Name));
         Assert.Contains("Use cek_stok to answer.", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
@@ -58,7 +58,7 @@ public sealed class ChatWithConnectorTests
 
         var updates = await CollectAsync(await StartAsync(model, Registry(), "stok kardus?", source: "gudang"));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Request, ConnectorId: "gudang"), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Request, ConnectorId: "gudang", ConnectorLabel: "Gudang"), updates[0]);
         Assert.Equal(2, model.Requests.Count);
         Assert.Null(model.Requests[0].Choice);
         Assert.Equal((AnswerSource.Connector, "gudang"), (SavedReply().AnswerSource, SavedReply().AnswerConnector));
@@ -106,7 +106,7 @@ public sealed class ChatWithConnectorTests
         var updates = await CollectAsync(await StartAsync(model, Registry(), "kalau lakban?", conversationId: earlier.Id));
 
         Assert.StartsWith("Previous answer source: gudang\n", model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Fallback, ConnectorId: "gudang"), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Fallback, ConnectorId: "gudang", ConnectorLabel: "Gudang"), updates[0]);
     }
 
     [Fact]

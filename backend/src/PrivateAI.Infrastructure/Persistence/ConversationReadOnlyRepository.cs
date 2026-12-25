@@ -1,0 +1,36 @@
+using Microsoft.EntityFrameworkCore;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
+
+namespace PrivateAI.Infrastructure.Persistence;
+
+/// <summary>
+/// <see cref="IConversationReadOnlyRepository"/> on PostgreSQL via EF Core. Nothing is tracked, and the list is
+/// projected in SQL, so it never loads a message.
+/// </summary>
+internal sealed class ConversationReadOnlyRepository(ChatDbContext db) : IConversationReadOnlyRepository
+{
+    public async Task<IReadOnlyList<ConversationSummary>> ListAsync(int limit, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+
+        return await db.Conversations
+            .AsNoTracking()
+            .OrderByDescending(conversation => conversation.UpdatedAt)
+            .ThenByDescending(conversation => conversation.Id)
+            .Take(limit)
+            .Select(conversation => new ConversationSummary(
+                conversation.Id,
+                conversation.Title,
+                conversation.CreatedAt,
+                conversation.UpdatedAt,
+                conversation.Messages.Count))
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<Conversation?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Conversations
+            .AsNoTracking()
+            .Include(conversation => conversation.Messages.OrderBy(message => message.Sequence))
+            .SingleOrDefaultAsync(conversation => conversation.Id == id, cancellationToken);
+}

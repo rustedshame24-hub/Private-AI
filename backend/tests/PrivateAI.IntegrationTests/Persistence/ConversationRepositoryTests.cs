@@ -226,6 +226,23 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_conversation_read_for_display_is_the_same_as_the_one_loaded_for_a_command()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Satu", T0);
+        conversation.AddAssistantMessage("Dua", ChatModel, Stats(), T0.AddSeconds(1));
+        conversation.AddUserMessage("Tiga", T0.AddSeconds(2));
+        await SaveNewAsync(conversation);
+
+        var read = await ReadInNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+
+        var loaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+        Assert.Equal(["Satu", "Dua", "Tiga"], read!.Messages.Select(message => message.Content));
+        Assert.Equal(Snapshot(loaded!), Snapshot(read));
+        Assert.Null(await ReadInNewScopeAsync(repository => repository.GetAsync(Guid.CreateVersion7(), Ct)));
+    }
+
+    [Fact]
     public async Task List_shows_the_most_recently_updated_conversations_first_up_to_the_limit()
     {
         postgres.SkipIfUnavailable();
@@ -240,7 +257,7 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
             await SaveNewAsync(conversation);
         }
 
-        var list = await InNewScopeAsync(repository => repository.ListAsync(limit: 2, Ct));
+        var list = await ReadInNewScopeAsync(repository => repository.ListAsync(limit: 2, Ct));
 
         ConversationSummary[] expected =
         [
@@ -312,6 +329,12 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
     {
         await using var scope = postgres.Services.CreateAsyncScope();
         return await action(scope.ServiceProvider.GetRequiredService<IConversationRepository>());
+    }
+
+    private async Task<T> ReadInNewScopeAsync<T>(Func<IConversationReadOnlyRepository, Task<T>> action)
+    {
+        await using var scope = postgres.Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider.GetRequiredService<IConversationReadOnlyRepository>());
     }
 
     private Task InNewScopeAsync(Func<IConversationRepository, Task> action) =>

@@ -91,7 +91,8 @@ public sealed class PendingReply
             rounds.Add(pickStats);
         }
 
-        yield return new ReplySourceChosen(pick.Source, pick.ChosenBy, choice.SearchFailure, pick.ConnectorId);
+        var connectorLabel = _requests.LabelOf(pick.Source, pick.ConnectorId);
+        yield return new ReplySourceChosen(pick.Source, pick.ChosenBy, choice.SearchFailure, pick.ConnectorId, connectorLabel);
 
         var prepared = await _requests.PrepareAsync(_conversation, Model, pick.Source, pick.ConnectorId, choice.Passages, cancellationToken);
         if (prepared.Sources is { } sources)
@@ -124,7 +125,7 @@ public sealed class PendingReply
             }
         }
 
-        yield return new ReplyFinished(await SaveAnswerAsync(answer.ToString(), Total(rounds), prepared.Sources, used, pick));
+        yield return new ReplyFinished(await SaveAnswerAsync(answer.ToString(), Total(rounds), prepared.Sources, used, pick), connectorLabel);
     }
 
     /// <summary>

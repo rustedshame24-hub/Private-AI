@@ -1,7 +1,7 @@
+using PrivateAI.Chat.Application.GetConversation;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
-using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.API.Chat;
 
@@ -13,14 +13,13 @@ internal sealed record ConversationResponse(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<MessageResponse> Messages)
 {
-    /// <param name="connectors">The registered connectors, for the labels of replies that came from one.</param>
-    public static ConversationResponse From(Conversation conversation, IReadOnlyList<ConnectorSource> connectors) =>
+    public static ConversationResponse From(ConversationDetails conversation) =>
         new(
             conversation.Id,
             conversation.Title,
             conversation.CreatedAt,
             conversation.UpdatedAt,
-            [.. conversation.Messages.Select(message => MessageResponse.From(message, connectors))]);
+            [.. conversation.Messages.Select(message => MessageResponse.From(message.Message, message.AnswerSourceLabel))]);
 }
 
 /// <summary>One message. Also the data of the "done" event that ends a reply stream.</summary>
@@ -53,8 +52,8 @@ internal sealed record MessageResponse(
     string? AnswerSource,
     string? AnswerSourceLabel)
 {
-    /// <param name="connectors">The registered connectors, for the label of a reply that came from one.</param>
-    public static MessageResponse From(Message message, IReadOnlyList<ConnectorSource> connectors) =>
+    /// <param name="answerSourceLabel">The label of the connector a reply came from; <c>null</c> for any other message.</param>
+    public static MessageResponse From(Message message, string? answerSourceLabel) =>
         new(
             message.Id,
             message.Role switch
@@ -70,20 +69,7 @@ internal sealed record MessageResponse(
             MessageSourceResponse.FromAll(message.Sources),
             message.ToolCalls is null ? null : [.. message.ToolCalls.Select(MessageToolCallResponse.From)],
             message.AnswerSource is { } source ? AnswerSourceNames.Of(source, message.AnswerConnector) : null,
-            AnswerSourceLabels.Of(message.AnswerSource, message.AnswerConnector, connectors));
-}
-
-/// <summary>The names shown for answer sources that the UI cannot know: those of connectors.</summary>
-internal static class AnswerSourceLabels
-{
-    /// <summary>
-    /// The connector's label, or its id when it is no longer registered; <c>null</c> for the built-in sources and
-    /// when there is no answer source.
-    /// </summary>
-    public static string? Of(AnswerSource? source, string? connectorId, IReadOnlyList<ConnectorSource> connectors) =>
-        source == AnswerSource.Connector
-            ? connectors.FirstOrDefault(connector => connector.Id == connectorId)?.Label ?? connectorId
-            : null;
+            answerSourceLabel);
 }
 
 /// <summary>

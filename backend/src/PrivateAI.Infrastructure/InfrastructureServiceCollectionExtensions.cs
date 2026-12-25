@@ -46,6 +46,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddDbContext<ChatDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<IConversationRepository, ConversationRepository>();
+        services.AddScoped<IConversationReadOnlyRepository, ConversationReadOnlyRepository>();
         services.AddScoped<IKnowledgeDocumentRepository, KnowledgeDocumentRepository>();
         services.AddScoped<IKnowledgeDocumentReadOnlyRepository, KnowledgeDocumentReadOnlyRepository>();
         return services;

@@ -5,7 +5,9 @@ using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using PrivateAI.API.Sources;
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.ListConversations;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Employees;
@@ -29,6 +31,7 @@ internal static class ApiServiceCollectionExtensions
         services.TryAddSingleton<ChatActivity>(); // shared with document indexing, which waits for replies
         services.TryAddSingleton<IConnectorRegistry>(NoConnectors.Instance); // AddConnectors registers the configured ones
         services.AddScoped<SendChatMessageHandler>();
+        services.AddSingleton<IInputValidator<ListConversationsQuery>, ListConversationsValidator>();
 
         return services;
     }

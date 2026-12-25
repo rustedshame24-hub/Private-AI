@@ -16,24 +16,6 @@ internal sealed class ConversationRepository(ChatDbContext db) : IConversationRe
             .Include(conversation => conversation.Messages.OrderBy(message => message.Sequence))
             .SingleOrDefaultAsync(conversation => conversation.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<ConversationSummary>> ListAsync(int limit, CancellationToken cancellationToken)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
-
-        return await db.Conversations
-            .AsNoTracking()
-            .OrderByDescending(conversation => conversation.UpdatedAt)
-            .ThenByDescending(conversation => conversation.Id)
-            .Take(limit)
-            .Select(conversation => new ConversationSummary(
-                conversation.Id,
-                conversation.Title,
-                conversation.CreatedAt,
-                conversation.UpdatedAt,
-                conversation.Messages.Count))
-            .ToListAsync(cancellationToken);
-    }
-
     public void Add(Conversation conversation) => db.Conversations.Add(conversation);
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
