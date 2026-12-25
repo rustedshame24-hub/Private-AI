@@ -1143,3 +1143,150 @@ Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0). Semua kelas mem
 | Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 19/25; 0; 0 |
 
 Run-nya terbagi dua, karena yang pertama berhenti saat memori laptop habis di kelas pemilih. Kelas yang belum selesai dijalankan sesudahnya. Kode produknya sama di kedua run; yang berubah di antaranya hanya baris `using` di dua file test simulator.
+
+## Rancangan R1b: mediator, pipeline, dan CQRS
+
+**Status: disetujui 2026-12-25.** Tahap R1b di [rencana refactoring](../rencana/03-refactoring.md) (gap K1, K2, K5). Keputusannya dicatat sebagai [ADR-0023](02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs); section 11 adalah drafnya.
+
+### 1. Tujuan dan batas
+
+- Setiap use case menjadi satu command atau query dengan satu handler, dan dikirim lewat mediator.
+- Pemeriksaan input dan log per use case punya satu tempat: pipeline.
+- Referensi sementara `Chat` → `Knowledge` dihapus. Chat memakai `PrivateAI.Knowledge.Contracts`.
+- **Tidak berubah:** path, bentuk request dan response, event SSE, dokumen OpenAPI, skema database, prompt, setelan, dan frontend. Yang bertambah hanya baris log.
+- **Bukan bagian R1b:** izin dan pengguna aktif (R1c), jejak jawaban (R4), audit dan trace (R7). Behavior transaksi juga tidak dibuat: setiap handler sudah menyimpan dalam satu `SaveChanges`, dan "kirim pesan" sengaja menyimpan dua kali supaya pertanyaan tidak hilang saat model gagal.
+
+### 2. Keadaan sekarang
+
+| Tempat | Yang dipanggil langsung |
+|---|---|
+| `ChatEndpoints` | `SendChatMessageHandler`, `IConnectorRegistry` (untuk label), `ChatOptions` |
+| `ConversationEndpoints` | `IConversationRepository`, `IConnectorRegistry` (untuk label) |
+| `KnowledgeEndpoints` | `UploadDocumentHandler`, `DeleteDocumentHandler`, `SearchKnowledgeHandler`, `IKnowledgeDocumentRepository` |
+| `ConnectorEndpoints` | `ConnectorRegistry` konkret |
+| `DocumentProcessingWorker` | `ProcessDocumentHandler`, `IKnowledgeDocumentRepository` |
+| Chat (`SendChatMessageHandler`, `ReplyRequests`) | `SearchKnowledgeHandler`, `IKnowledgeDocumentRepository`, `KnowledgeOptions` milik Knowledge |
+
+Pemeriksaan input ada di lima tempat: tiga handler (`Validate`) dan dua endpoint (`limit` pada daftar percakapan dan daftar dokumen).
+
+### 3. Command dan query
+
+Rencana menghitung sebelas use case. Setelah kodenya dibaca ada lima belas; empat yang baru ditandai.
+
+| Modul | Command | Query |
+|---|---|---|
+| Chat | `SendChatMessageCommand`, `WriteReplyCommand` (**baru**, section 6), `DeleteConversationCommand` | `ListConversationsQuery`, `GetConversationQuery`, `ListModelsQuery` |
+| Knowledge | `UploadDocumentCommand`, `ProcessDocumentCommand`, `DeleteDocumentCommand` | `SearchKnowledgeQuery`, `ListDocumentsQuery`, `ListUnfinishedDocumentsQuery` (**baru**, untuk worker) |
+| Knowledge.Contracts | — | `FindPassagesQuery` (**baru**), `AnyDocumentReadyQuery` (**baru**) |
+| Sources | — | `ListConnectorsQuery` |
+
+- **`FindPassagesQuery` terpisah dari `SearchKnowledgeQuery`.** Chat mengirim pesan pengguna apa adanya, dan pesan yang terlalu panjang dipotong. Endpoint pencarian menolak pertanyaan yang terlalu panjang. Di R3 bedanya bertambah, karena pencarian dari chat ikut membaca riwayat. Keduanya memakai satu service bersama, `PassageSearch` (embed → cari → saring), yang di R3 menjadi pipeline pencarian.
+- **Port baca dipisah dari port tulis.** `IConversationReadOnlyRepository` dan `IKnowledgeDocumentReadOnlyRepository` dipakai query, tanpa tracking; `IConversationRepository` dan `IKnowledgeDocumentRepository` dipakai command. Daftar tetap diproyeksikan di SQL seperti sekarang.
+- **Hanya handler command yang memanggil `SaveChanges`.** Service tidak menyimpan sendiri, supaya terlihat di satu tempat kapan data tersimpan. `IUnitOfWork` terpisah belum dibuat, karena setiap command hanya mengubah satu aggregate.
+- **Service adalah class biasa,** tanpa interface kalau hanya ada satu versi. Interface dipakai untuk yang keluar sistem (database, Ollama, Qdrant) atau yang memang punya beberapa versi.
+- **Label connector dihitung di Chat,** bukan di endpoint. `GetConversationQuery` dan update jawaban sudah membawa labelnya, jadi endpoint tidak perlu lagi memegang registry.
+
+### 4. Susunan kode
+
+```text
+backend/src/
+├── PrivateAI.SharedKernel/Messaging/   Validated<T>, InvalidInput, IInputValidator<T>
+├── PrivateAI.Knowledge.Contracts/      FindPassagesQuery, AnyDocumentReadyQuery, KnowledgeSearchResult,
+│                                       EmbeddingModelException, KnowledgeIndexException
+├── PrivateAI.Knowledge/Application/    command, query, validator, handler, PassageSearch
+├── PrivateAI.Chat/Application/         sama; hanya mereferensikan Knowledge.Contracts
+├── PrivateAI.Sources/Connectors/       ListConnectorsQuery dan handlernya
+└── PrivateAI.API/Pipeline/             LoggingBehavior, ValidationBehavior, LoggingStreamBehavior, pendaftaran mediator
+```
+
+- **Satu folder per use case** di dalam `Application/`, berisi pesan, validator, dan handlernya, misalnya `Application/UploadDocument/`. Service dan port yang dipakai beberapa use case tetap langsung di `Application/`.
+- **Behavior ada di API, bukan di SharedKernel** seperti tertulis di rencana section 4.1. Behavior butuh `ILogger`, dan urutannya ditentukan di host. Kalau ditaruh di SharedKernel, semua modul ikut membawa paket logging.
+- **Paket:** `Mediator.Abstractions` 3.0.2 di SharedKernel, Contracts, dan modul; `Mediator.SourceGenerator` 3.0.2 hanya di API. Lisensi keduanya MIT. Versi 3.1.0 masih rc, jadi tidak dipakai.
+- `ModuleSourceTests` mengizinkan satu paket itu saja, disebut namanya.
+
+### 5. Pipeline
+
+Urutan dari luar ke dalam: **log → pemeriksaan input → handler.** Izin masuk di R1c, audit dan trace di R7. Rencana section 4.1 menaruh log setelah pemeriksaan; di sini log paling luar, supaya permintaan yang ditolak juga tercatat.
+
+**Pemeriksaan input**
+
+- Pesan yang punya aturan input mengembalikan `Validated<T>`: hasilnya, atau `InvalidInput(Field, Error)`. Ini mengikuti ADR-0004: yang diharapkan dikembalikan sebagai nilai, exception hanya untuk kegagalan layanan.
+- Lima pesan memakainya: kirim pesan, unggah dokumen, cari dokumen, daftar percakapan, daftar dokumen. Masing-masing punya satu `IInputValidator`. Validator yang lupa didaftarkan membuat pesannya langsung gagal, bukan lolos diam-diam.
+- `InvalidChatInput`, `InvalidUpload`, dan `InvalidSearchInput` dilebur menjadi `InvalidInput`, dan pemetaannya ke HTTP 400 cukup satu tempat. Teks errornya tidak berubah.
+- Tanpa library validasi: aturannya sedikit, dan sebagian bergantung pada setelan dan daftar connector.
+- **Tetap di handler:** ukuran file dan file kosong (diketahui sambil membaca isinya), file ganda, dan file yang tidak bisa dibaca.
+
+**Log**
+
+- Isinya: nama modul, nama pesan, lama, dan hasil (selesai, ditolak beserta nama field, gagal beserta jenis exception, atau dibatalkan). Untuk jawaban yang dialirkan ditambah waktu sampai potongan pertama.
+- **Isi pesan, nama file, dan teks error tidak pernah dicatat,** karena bisa memuat data pribadi.
+- Command dicatat di level Information, query di Debug. Kegagalan di level Warning tanpa stack trace, karena detailnya sudah dicatat `ApiExceptionHandler` atau worker.
+- Log yang memuat kejadian khusus tetap di tempatnya: pemilih sumber jatuh ke cadangan, dan hasil proses dokumen di worker.
+
+### 6. Jawaban yang dialirkan
+
+Sekarang `SendChatMessageHandler` mengembalikan `PendingReply`, objek dengan sepuluh ketergantungan yang mengalirkan jawaban di luar handler mana pun. Di R1b menjadi dua pesan:
+
+1. `SendChatMessageCommand` memeriksa input, menyimpan pertanyaan, dan mengembalikan `PendingReply` yang isinya hanya data: percakapan, model, dan sumber yang diminta. Percakapan yang tidak ada tetap menjadi 404.
+2. `WriteReplyCommand(PendingReply)`, sebuah `IStreamCommand<ReplyUpdate>`, memilih sumber, memanggil model, mengalirkan jawaban, lalu menyimpannya. Isi `PendingReply.StreamAsync` pindah ke handler ini tanpa perubahan alur.
+
+- Bagian terlama dari sebuah pertanyaan jadi ikut lewat pipeline. Jejak jawaban (R4) dan trace (R7) tinggal menambah behavior.
+- Endpoint tetap menunggu update pertama sebelum menjawab 200, jadi kegagalan sebelum itu tetap menjadi 503, 502, atau 409.
+- Kedua pesan harus dikirim dalam satu request, karena percakapannya dilacak `DbContext` yang sama.
+
+### 7. Lifetime
+
+Handler dan mediator **Scoped**, karena `DbContext` scoped (bawaan library-nya Singleton). Diperiksa di source generator versi 3.0.2:
+
+- Handler baru diambil dari DI saat pesan dikirim. Jadi handler Chat boleh menerima `ISender` tanpa ketergantungan melingkar.
+- Behavior pertama di daftar adalah yang terluar.
+- Behavior dengan batasan tipe hanya didaftarkan untuk pesan yang memenuhinya. Itu yang dipakai `ValidationBehavior`.
+- Handler harus `public`, karena kode yang dibuat generator ada di API. Sekarang memang sudah `public`.
+- Pesan tanpa handler dan pesan dengan dua handler menghasilkan warning, yang di sini menjadi error build (`TreatWarningsAsErrors`).
+
+Kelimanya dibuktikan lagi dengan test di commit pertama, sebelum use case lain dipindah.
+
+### 8. Test arsitektur
+
+- `DependencyRuleTests`: `Chat` → `Knowledge` keluar dari daftar sementara. Modul boleh mereferensikan project `Contracts`, dan `Contracts` hanya boleh mereferensikan SharedKernel.
+- Baru: endpoint tidak menerima handler, repository, reader, registry, atau setelan; hanya `ISender`, isi request, dan logger.
+- Baru: setiap validator di modul terdaftar di API.
+
+### 9. Urutan kerja
+
+Lima commit di branch yang sama. Test ditulis lebih dulu, dan setiap commit lolos build tanpa warning, unit test, integration test, dan test simulator.
+
+1. Paket, tipe di SharedKernel, pipeline, dan dua query paling sederhana (daftar model, daftar connector).
+2. Knowledge: `Knowledge.Contracts`, `PassageSearch`, semua command dan query-nya, worker, dan endpoint.
+3. Percakapan: daftar, satu percakapan, hapus, port baca, dan label connector.
+4. Kirim pesan dan `WriteReplyCommand`; referensi `Chat` → `Knowledge` dihapus.
+5. Test arsitektur, ADR-0023, dokumen, lalu quality test.
+
+**Bukti perilaku tetap sama:**
+
+- Test di `IntegrationTests/Api` (lewat HTTP) tidak berubah selain baris `using`.
+- Dokumen OpenAPI sama persis dengan `main`, dan `has-pending-model-changes` menyatakan tidak ada perubahan.
+- Unit test handler berubah cara memanggilnya, tetapi yang diperiksa tetap. Test input pindah ke validator.
+- Quality test memenuhi aturan section 2 rencana refactoring.
+
+### 10. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Alur kode lebih sulit diikuti, karena endpoint tidak lagi menyebut handler | Command, validator, dan handler satu folder dengan nama yang sepadan; satu pesan satu handler |
+| Jawaban yang ditinggal di tengah tidak dibersihkan, sehingga indexing dokumen menunggu terus | Test `A_reply_abandoned_halfway_does_not_leave_the_chat_busy` dijalankan juga lewat mediator |
+| Data pribadi masuk log | Behavior hanya mencatat nama, lama, dan hasil; dijaga test |
+| Perilaku generator berbeda dari yang dibaca di source | Dibuktikan di commit pertama |
+
+### 11. Draf ADR-0023
+
+- **Konteks.** ADR-0004 memilih tanpa mediator karena baru ada satu use case, dengan catatan ditinjau ulang kalau use case dan perilaku bersamanya bertambah. Sekarang ada lima belas, dan izin, audit, serta trace akan menyusul.
+- **Keputusan.** Command dan query dengan satu handler, dikirim lewat Mediator 3.0.2 dengan lifetime Scoped. Pipeline: log, lalu pemeriksaan input. Input yang salah dikembalikan sebagai nilai. Modul saling memakai lewat query di project `Contracts`. Service bersama tetap ada dan dipanggil handler.
+- **Alternatif yang ditolak.** MediatR (lisensi komersial). Decorator per handler tanpa library (setiap handler butuh interface dan pendaftaran sendiri). Exception untuk input yang salah (bertentangan dengan ADR-0004).
+- **Akibatnya.** Satu tempat untuk perilaku bersama, dan batas Chat dengan Knowledge dijaga compiler. Bayarannya satu lompatan tak langsung antara endpoint dan handler, dan satu paket pihak ketiga di setiap modul.
+
+### 12. Yang perlu diputuskan
+
+| # | Pertanyaan | Usul |
+|---|---|---|
+| 1 | Jawaban yang dialirkan ikut lewat pipeline sebagai pesan kedua (section 6), atau tetap di luar pipeline seperti sekarang | **Diputuskan 2026-12-25: pesan kedua.** Pemanggilan model adalah bagian yang paling lama dan paling sering gagal. Kalau di luar pipeline, R4 dan R7 harus menambah log dan trace-nya dengan cara tersendiri. Bayarannya: isi `PendingReply` pindah ke handler baru, dan helper di lima file unit test Chat ikut berubah |

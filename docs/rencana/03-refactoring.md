@@ -226,7 +226,7 @@ Blok tampilan bertipe ──► Frontend (registry tipe blok → komponen)
 
 ```text
 backend/src/
-├── PrivateAI.SharedKernel/         pipeline, pengguna aktif, tipe hasil; tidak mengenal modul mana pun
+├── PrivateAI.SharedKernel/         kontrak pipeline, pengguna aktif, tipe hasil; tidak mengenal modul mana pun
 ├── PrivateAI.Chat/                 domain dan use case Chat
 ├── PrivateAI.Knowledge/            domain dan use case Knowledge
 ├── PrivateAI.Knowledge.Contracts/  command, query, dan hasil yang boleh dipakai modul lain
@@ -237,7 +237,7 @@ backend/src/
 ├── PrivateAI.Infrastructure/       adapter: EF Core, HR API, client MCP
 ├── PrivateAI.AI/                   adapter: Ollama
 ├── PrivateAI.RAG/                  adapter: Qdrant, ekstraksi, chunking
-└── PrivateAI.API/                  host dan endpoint, folder per modul
+└── PrivateAI.API/                  host, endpoint (folder per modul), dan behavior pipeline
 ```
 
 - **Batas modul dijaga compiler.** Sebuah modul hanya mereferensikan `PrivateAI.SharedKernel` dan project `Contracts` milik modul lain. Handler, service, dan port modul lain tidak bisa disentuh.
@@ -249,7 +249,7 @@ backend/src/
 Pola di dalamnya:
 
 - *CQRS:* setiap use case adalah satu command (mengubah data, lewat model domain) atau satu query (membaca, langsung ke bentuk yang dibutuhkan layar), masing-masing dengan satu handler.
-- *Mediator dan pipeline:* endpoint hanya mengirim command atau query. Pipeline menjalankan hal lintas use case secara berurutan: validasi → izin → logging dan trace → audit → transaksi.
+- *Mediator dan pipeline:* endpoint hanya mengirim command atau query. Pipeline menjalankan hal lintas use case secara berurutan: log → izin → validasi → handler; trace dan audit menyusul di R7.
 - *Service bersama tetap ada* (keputusan pemilik project, 2026-12-24): logika yang dipakai beberapa handler tetap berupa service, misalnya pemilih sumber, pipeline pencarian, mesin query, dan penyusun konteks. Handler dibuat tipis: mengatur alur dan memanggil service.
 - *Pengguna aktif:* setiap command dan query berjalan atas nama satu pengguna dan satu tenant. Sampai R7 isinya satu pengguna bawaan.
 
@@ -284,7 +284,7 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | Persiapan | Review dokumen, keputusan, dan rencana ini | — | ✅ Selesai 2026-12-25 | #8, #9 |
 | R0 | Angka awal quality test, 3 run per kelas | — | ✅ Selesai 2026-12-25 | #10 |
 | R1a | Kode dipindah ke project per modul; class tidak diubah | K4 | ✅ Selesai 2026-12-25 | Bersama R1c |
-| R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 | 📝 Rancangan | Bersama R1c |
+| R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 | 🔄 Dikerjakan | Bersama R1c |
 | R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) | ⬜ Belum | — |
 | R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O1, O2, O5, C3–C5, sebagian U2 | ⬜ Belum | — |
 | R2b | Connector REST generik | C1, C2 | ⬜ Belum | — |
@@ -316,12 +316,12 @@ Tiga bagian dalam satu branch dan satu PR, yang dibuka setelah R1c selesai. Seti
 **R1b. Mediator, pipeline, dan CQRS (K1, K2, K5)**
 
 - Mediator memakai library [Mediator](https://github.com/martinothamar/Mediator) (section 8.1). Pipeline diisi validasi dan logging.
-- Setiap use case menjadi command atau query dengan satu handler. Sekarang ada sebelas:
-  - Command: kirim pesan chat, unggah dokumen, proses dokumen, hapus dokumen, hapus percakapan.
-  - Query: cari dokumen, daftar percakapan, satu percakapan, daftar dokumen, daftar connector, daftar model.
+- Setiap use case menjadi command atau query dengan satu handler. Ada lima belas:
+  - Command: kirim pesan chat, tulis jawaban (dialirkan), unggah dokumen, proses dokumen, hapus dokumen, hapus percakapan.
+  - Query: cari dokumen, cari potongan untuk chat, ada dokumen siap, daftar percakapan, satu percakapan, daftar dokumen, dokumen yang belum selesai, daftar connector, daftar model.
 - Endpoint hanya mengirim lewat mediator.
 - Query daftar (percakapan, dokumen) membaca langsung ke bentuk yang dibutuhkan layar, tanpa memuat model domain.
-- Diputuskan di rancangannya: lifetime handler, dan cara streaming jawaban lewat mediator.
+- Diputuskan di [rancangannya](../arsitektur/03-hasil-ukur.md#rancangan-r1b-mediator-pipeline-dan-cqrs): lifetime Scoped; jawaban dialirkan sebagai command kedua; behavior berada di API.
 - **Selesai kalau:** tidak ada endpoint yang menyuntik handler, repository, atau registry konkret; validasi dan logging hanya ada di pipeline; semua test hijau; quality test memenuhi aturan section 2.
 
 **R1c. Bentuk identitas (bentuk dari F2; gap 3 dan 4)**

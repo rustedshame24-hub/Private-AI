@@ -23,6 +23,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0020 – Sumber jawaban dipilih model dalam satu ronde sebelum jawaban](#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban)
 - [ADR-0021 – Sistem vendor disambung lewat connector MCP generik](#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik)
 - [ADR-0022 – Satu project per modul (modular monolith)](#adr-0022--satu-project-per-modul-modular-monolith)
+- [ADR-0023 – Mediator, pipeline, dan CQRS](#adr-0023--mediator-pipeline-dan-cqrs)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -132,7 +133,7 @@ Rencana awal menyebut .NET 8. Dukungan resmi .NET 8 berakhir pada 10 November 20
 
 *Judul asli: ADR-0004: Clean Architecture dengan 5 project, use case sebagai class biasa (tanpa mediator)*
 
-- **Status:** Diterima. Susunan project per lapisan digantikan oleh [ADR-0022](#adr-0022--satu-project-per-modul-modular-monolith) (satu project per modul, 2026-12-25). Bagian "tanpa mediator" ditinjau ulang di tahap R1b [rencana refactoring](../rencana/03-refactoring.md)
+- **Status:** Diterima. Susunan project per lapisan digantikan oleh [ADR-0022](#adr-0022--satu-project-per-modul-modular-monolith) (satu project per modul, 2026-12-25). Bagian "tanpa mediator" dan "bacaan sederhana langsung dari endpoint" digantikan oleh [ADR-0023](#adr-0023--mediator-pipeline-dan-cqrs)
 - **Tanggal:** 2026-12-17 (diputuskan di step 09–13)
 
 ### Konteks
@@ -1099,7 +1100,7 @@ Pemilik project menerima kedua hasil yang di bawah patokan (2026-12-24):
 
 ## ADR-0022 – Satu project per modul (modular monolith)
 
-- **Status:** Diterima. Menggantikan susunan project per lapisan di [ADR-0004](#adr-0004--clean-architecture-dengan-5-project-use-case-sebagai-class-biasa-tanpa-mediator). Bagian "tanpa mediator" di ADR-0004 ditinjau di R1b
+- **Status:** Diterima. Menggantikan susunan project per lapisan di [ADR-0004](#adr-0004--clean-architecture-dengan-5-project-use-case-sebagai-class-biasa-tanpa-mediator). Bagian "tanpa mediator" di ADR-0004 digantikan oleh [ADR-0023](#adr-0023--mediator-pipeline-dan-cqrs)
 - **Tanggal:** 2026-12-25
 - **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R1a")](03-hasil-ukur.md#rancangan-r1a-satu-project-per-modul). Tahap R1a di [rencana refactoring](../rencana/03-refactoring.md)
 - **Terkait:** ADR-0004 (Clean Architecture 5 project), ADR-0021 (connector MCP, aturan `NoVendorCodeTests`)
@@ -1138,3 +1139,45 @@ Sekarang developernya satu orang, tetapi tim akan bertambah. Beberapa tim harus 
 - (−) Semua namespace di backend berubah sekali, sehingga riwayat git per file perlu `git log --follow`.
 - (−) Dua referensi sementara antar modul tetap ada sampai R1b dan R2a selesai.
 - (−) Satu `DbContext` dan satu project unit test masih dipakai bersama semua modul.
+
+## ADR-0023 – Mediator, pipeline, dan CQRS
+
+- **Status:** Diterima. Menggantikan bagian "tanpa mediator" dan "bacaan sederhana langsung dari endpoint" di [ADR-0004](#adr-0004--clean-architecture-dengan-5-project-use-case-sebagai-class-biasa-tanpa-mediator)
+- **Tanggal:** 2026-12-25
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R1b")](03-hasil-ukur.md#rancangan-r1b-mediator-pipeline-dan-cqrs). Tahap R1b di [rencana refactoring](../rencana/03-refactoring.md)
+- **Terkait:** ADR-0007 (jawaban dialirkan lewat SSE), ADR-0022 (satu project per modul)
+
+### Konteks
+
+ADR-0004 memilih use case sebagai class biasa karena baru ada satu, dengan catatan: tinjau ulang kalau use case dan perilaku bersamanya bertambah banyak. Sekarang ada lima belas use case. Endpoint memanggil handler, repository, dan registry secara langsung, pemeriksaan input ditulis di lima tempat, dan log per use case tidak ada. Izin (R1c), jejak jawaban (R4), serta audit dan trace (R7) akan menyusul, dan semuanya berlaku untuk setiap use case.
+
+Chat juga masih memakai handler dan repository milik Knowledge secara langsung (referensi sementara di ADR-0022).
+
+### Keputusan
+
+1. **Setiap use case adalah satu command atau query dengan satu handler,** dikirim lewat library [Mediator](https://github.com/martinothamar/Mediator) 3.0.2 (MIT, kode dibuat saat build). Lifetime-nya Scoped, karena handler memakai `DbContext`.
+2. **Pipeline: log, lalu pemeriksaan input, lalu handler.** Behavior dan urutannya ada di `PrivateAI.API`. Log tidak pernah memuat isi pesan.
+3. **Input yang salah dikembalikan sebagai nilai** (`Validated<T>`), sesuai ADR-0004. Exception tetap hanya untuk kegagalan layanan.
+4. **Jawaban yang dialirkan juga lewat pipeline.** Kirim pesan dipecah dua: command yang menyimpan pertanyaan, dan stream command yang menulis jawaban.
+5. **Port baca dipisah dari port tulis** (`...ReadOnlyRepository` dan `...Repository`). Hanya handler command yang memanggil `SaveChanges`.
+6. **Modul memakai modul lain lewat query di project `Contracts`.** Yang pertama `PrivateAI.Knowledge.Contracts`, dan referensi `Chat` → `Knowledge` dihapus.
+7. **Service bersama tetap ada** dan dipanggil handler. Service berupa class biasa, tanpa interface kalau hanya ada satu versi.
+
+### Alternatif yang dipertimbangkan
+
+- **MediatR.** Paling dikenal, tetapi lisensinya komersial sejak 2025.
+- **Decorator per handler, tanpa library.** Tanpa paket baru, tetapi setiap handler butuh interface dan pendaftaran sendiri, dan urutannya ditulis berulang.
+- **Exception untuk input yang salah.** Behavior-nya lebih sederhana, tetapi bertentangan dengan ADR-0004.
+- **Satu tipe hasil umum untuk semua kegagalan.** Endpoint lebih seragam, tetapi compiler tidak lagi memaksa setiap kasus ditangani, dan data tambahan (misalnya dokumen yang sama) tidak muat.
+- **FluentValidation.** Ditolak karena hanya lima pesan yang punya aturan input, dan sebagian bergantung pada setelan dan daftar connector.
+- **Jawaban yang dialirkan tetap di luar pipeline.** Perubahannya lebih sedikit, tetapi pemanggilan model, bagian yang paling lama dan paling sering gagal, tidak ikut tercatat.
+- **`IUnitOfWork` terpisah dari repository.** Belum perlu, karena setiap command hanya mengubah satu aggregate.
+
+### Konsekuensi
+
+- (+) Perilaku yang berlaku untuk semua use case ditambahkan di satu tempat.
+- (+) Endpoint hanya mengurus HTTP.
+- (+) Batas Chat dengan Knowledge dijaga compiler.
+- (−) Satu lompatan tak langsung antara endpoint dan handler. Pesan, validator, dan handler ditaruh dalam satu folder supaya mudah ditemukan.
+- (−) Satu paket pihak ketiga (`Mediator.Abstractions`) di setiap modul.
+- (−) Handler harus `public`, karena kode yang dibuat generator berada di API.
