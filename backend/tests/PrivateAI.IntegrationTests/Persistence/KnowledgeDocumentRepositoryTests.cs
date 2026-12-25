@@ -243,7 +243,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
             await SaveNewAsync(document);
         }
 
-        var ids = await ReadInNewScopeAsync(repository => repository.ListProcessingIdsAsync(Ct));
+        var ids = (await ReadInNewScopeAsync(repository => repository.ListUnprocessedAsync(Ct))).Select(document => document.Id).ToList();
 
         // The shared test database holds other tests' documents too, so only look at these four.
         Assert.Equal([earlier.Id, later.Id], ids.Where(id => id == earlier.Id || id == later.Id || id == ready.Id || id == failed.Id));

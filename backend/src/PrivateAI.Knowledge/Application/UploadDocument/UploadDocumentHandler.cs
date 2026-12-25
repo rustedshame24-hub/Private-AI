@@ -72,7 +72,7 @@ public sealed class UploadDocumentHandler(
             return new DuplicateDocument(winner);
         }
 
-        scheduler.Schedule(document.Id);
+        scheduler.Schedule(UnprocessedDocument.From(document));
         return new DocumentAccepted(KnowledgeDocumentSummary.From(document));
     }
 

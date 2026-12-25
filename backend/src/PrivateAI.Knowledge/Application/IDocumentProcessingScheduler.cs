@@ -7,5 +7,5 @@ namespace PrivateAI.Knowledge.Application;
 public interface IDocumentProcessingScheduler
 {
     /// <summary>Asks for the document to be processed soon. Never blocks.</summary>
-    void Schedule(Guid documentId);
+    void Schedule(UnprocessedDocument document);
 }

@@ -40,7 +40,7 @@ public sealed class UploadDocumentHandlerTests
         Assert.Equal(PdfBytes.Length, saved.SizeBytes);
         Assert.Equal(T0, saved.UploadedAt);
         Assert.Equal([new DocumentSection(1, "Prosedur ganti mold.")], saved.Sections);
-        Assert.Equal([saved.Id], _scheduler.Scheduled);
+        Assert.Equal([new UnprocessedDocument(saved.Id, _user.UserId, _user.TenantId)], _scheduler.Scheduled);
     }
 
     [Fact]

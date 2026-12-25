@@ -21,13 +21,13 @@ internal sealed class KnowledgeDocumentReadOnlyRepository(ChatDbContext db) : IK
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Guid>> ListProcessingIdsAsync(CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<UnprocessedDocument>> ListUnprocessedAsync(CancellationToken cancellationToken) =>
         await db.KnowledgeDocuments
             .AsNoTracking()
             .Where(document => document.Status == DocumentStatus.Processing)
             .OrderBy(document => document.UploadedAt)
             .ThenBy(document => document.Id)
-            .Select(document => document.Id)
+            .Select(document => new UnprocessedDocument(document.Id, document.OwnerId, document.TenantId))
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetReadyFileNamesAsync(

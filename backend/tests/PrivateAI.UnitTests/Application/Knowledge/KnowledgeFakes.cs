@@ -1,5 +1,6 @@
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Identity;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -172,7 +173,7 @@ internal sealed class InMemoryKnowledgeDocumentRepository
     /// <summary>Removed by "another request" just before the next save.</summary>
     public Guid? DeletedConcurrently { get; set; }
 
-    /// <summary>Thrown by <see cref="ListProcessingIdsAsync"/>, like a database that is down.</summary>
+    /// <summary>Thrown by <see cref="ListUnprocessedAsync"/>, like a database that is down.</summary>
     public Exception? ListFailure { get; set; }
 
     /// <summary>Documents whose loading throws, like a database failing in the middle of processing.</summary>
@@ -188,13 +189,13 @@ internal sealed class InMemoryKnowledgeDocumentRepository
     public Task<IReadOnlyList<KnowledgeDocumentSummary>> ListAsync(int limit, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Not used by the use case tests.");
 
-    public Task<IReadOnlyList<Guid>> ListProcessingIdsAsync(CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<UnprocessedDocument>> ListUnprocessedAsync(CancellationToken cancellationToken) =>
         ListFailure is not null
             ? throw ListFailure
-            : Task.FromResult<IReadOnlyList<Guid>>([.. _saved.Values
+            : Task.FromResult<IReadOnlyList<UnprocessedDocument>>([.. _saved.Values
                 .Where(document => document.Status == DocumentStatus.Processing)
                 .OrderBy(document => document.UploadedAt)
-                .Select(document => document.Id)]);
+                .Select(UnprocessedDocument.From)]);
 
     public Task<KnowledgeDocumentSummary?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken) =>
         Task.FromResult(_saved.Values
@@ -249,9 +250,9 @@ internal sealed class InMemoryKnowledgeDocumentRepository
 /// <summary>Remembers which documents were handed to background processing.</summary>
 internal sealed class RecordingProcessingScheduler : IDocumentProcessingScheduler
 {
-    public List<Guid> Scheduled { get; } = [];
+    public List<UnprocessedDocument> Scheduled { get; } = [];
 
-    public void Schedule(Guid documentId) => Scheduled.Add(documentId);
+    public void Schedule(UnprocessedDocument document) => Scheduled.Add(document);
 }
 
 /// <summary>Builds documents for tests.</summary>
@@ -269,6 +270,17 @@ internal static class TestDocuments
             contentHash: HashOf(fileName),
             sections.Length > 0 ? sections : [new DocumentSection(1, "Prosedur ganti mold.")],
             at ?? new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
+
+    public static KnowledgeDocument UploadedBy(ICurrentUser user, string fileName) =>
+        KnowledgeDocument.Upload(
+            user.UserId,
+            user.TenantId,
+            fileName,
+            DocumentKind.Pdf,
+            sizeBytes: 1024,
+            contentHash: HashOf(fileName),
+            sections: [new DocumentSection(1, "Prosedur ganti mold.")],
+            now: new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
 
     public static KnowledgeDocument Ready(string fileName, DateTimeOffset? at = null)
     {

@@ -16,7 +16,8 @@ internal static class UseCasePipelineServiceCollectionExtensions
     /// </remarks>
     public static IServiceCollection AddUseCasePipeline(this IServiceCollection services)
     {
-        services.AddScoped<ICurrentUser, RequestUser>();
+        services.AddScoped<RequestUser>();
+        services.AddScoped<ICurrentUser>(provider => provider.GetRequiredService<RequestUser>());
         services.AddSingleton<IAccessPolicy, AllowEverything>();
         return services.AddMediator(options =>
         {
