@@ -1,0 +1,171 @@
+using System.Globalization;
+using PrivateAI.SharedKernel.Charts;
+
+namespace PrivateAI.Sources.Querying;
+
+/// <summary>
+/// The chart of a <see cref="QueryResult{T}"/>, when one was asked for: per one field a pie (counts only, at most
+/// <see cref="MaxPieSlices"/> slices, or the smallest folded into one more when the catalog says so) or bars; per two
+/// fields stacked bars. What could not be drawn as asked is drawn another way, and the note says so for the model to
+/// pass on.
+/// </summary>
+internal static class QueryResultChart
+{
+    /// <summary>Most slices of a pie, apart from the one the smallest are folded into; more cannot be told apart.</summary>
+    public const int MaxPieSlices = 6;
+
+    /// <summary>The chart and what the model is told about it; both null when no chart was asked for.</summary>
+    /// <param name="maxCategories">Most bars or slices; a chart that needs more is not drawn.</param>
+    public static (MessageChart? Chart, string? Note) Build<T>(FieldCatalog<T> catalog, QueryResult<T> result, int maxCategories)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(result);
+
+        if (result.Spec.Chart is not { } asked || result.Matches.Count == 0)
+        {
+            return (null, null);
+        }
+
+        if (result.Groups is not { } table)
+        {
+            return (null, $"No chart was drawn: a chart needs what to count by (per), one of {catalog.Names(field => field.CanGroup)}. Tell the user so.");
+        }
+
+        var measure = result.Spec.Measure;
+        if (table.Second is not null)
+        {
+            return measure.IsCount
+                ? Stacked(catalog, result, table, asked, maxCategories)
+                : (null, "No chart was drawn: only counts can be drawn per two fields; tell the user, and give the values below.");
+        }
+
+        // Counts keep the empty groups between others when they fit; a condition is drawn for every group, also at 0.
+        var rows = table.Rows.Where(row => measure.Kind switch
+        {
+            MeasureKind.Count => row.Members.Count > 0 || table.Rows.Count <= maxCategories,
+            MeasureKind.CountWhere or MeasureKind.Distinct => row.Members.Count > 0,
+            _ => row.Value is not null,
+        }).ToList();
+        if (rows.Count > maxCategories)
+        {
+            return (null, string.Create(CultureInfo.InvariantCulture,
+                $"No chart was drawn: it would need {rows.Count} bars, more than {maxCategories}; ask the user to narrow the question."));
+        }
+
+        var notes = new List<string>(result.Spec.ChartNotes);
+        var kind = asked;
+        if (kind == ChartKind.Pie && measure.Kind is not (MeasureKind.Count or MeasureKind.CountWhere))
+        {
+            notes.Add(measure.Kind switch
+            {
+                MeasureKind.Percent => "A pie chart shows parts of a whole, not a percentage of each group, so a bar chart was drawn.",
+                MeasureKind.Distinct => $"A pie chart shows parts of a whole, and one {catalog.Distinct!.Noun} can be in several groups, so a bar chart was drawn.",
+                _ => "A pie chart shows parts of a whole, not averages or extremes, so a bar chart was drawn.",
+            });
+            kind = ChartKind.Bar;
+        }
+
+        var labels = rows.Select(row => row.Label).ToList();
+        var values = rows.Select(row => Drawn(measure, row)).ToList();
+        if (kind == ChartKind.Pie)
+        {
+            var slices = rows.Select((row, index) => (row.Label, Value: values[index])).Where(slice => slice.Value > 0).ToList();
+            if (slices.Count > MaxPieSlices && catalog.FoldsPieSlices)
+            {
+                slices = Folded(slices, table.Field);
+            }
+            else if (slices.Count > MaxPieSlices)
+            {
+                notes.Add(string.Create(CultureInfo.InvariantCulture, $"A pie chart would have {slices.Count} slices, so a bar chart was drawn."));
+                kind = ChartKind.Bar;
+                slices = [.. table.Rows.Where(row => row.Members.Count > 0 || table.Rows.Count <= maxCategories).Select(row => (row.Label, Drawn(measure, row)))];
+            }
+
+            labels = [.. slices.Select(slice => slice.Label)];
+            values = [.. slices.Select(slice => slice.Value)];
+        }
+
+        var field = measure.Field;
+        var (title, series) = measure.Kind switch
+        {
+            MeasureKind.Count => ($"Jumlah {catalog.Noun} per {table.Field.Label}", Capital(catalog.Noun)),
+            MeasureKind.CountWhere => ($"Jumlah {measure.Condition!.Label} per {table.Field.Label}", Capital(measure.Condition.Label)),
+            MeasureKind.Distinct => ($"Jumlah {catalog.Distinct!.Noun} per {table.Field.Label}", Capital(catalog.Distinct.Noun)),
+            MeasureKind.Percent => ($"Persen {measure.Condition!.Label} per {table.Field.Label}", $"Persen {measure.Condition.Label}"),
+            MeasureKind.Average => ($"Rata-rata {field!.Label} per {table.Field.Label}", $"Rata-rata {field.Label}"),
+            MeasureKind.Highest => ($"{Capital(field!.Label)} tertinggi per {table.Field.Label}", $"{Capital(field.Label)} tertinggi"),
+            _ => ($"{Capital(field!.Label)} terendah per {table.Field.Label}", $"{Capital(field.Label)} terendah"),
+        };
+        if (measure.IsNumber && rows.Any(row => row.Value!.Value % 1 != 0))
+        {
+            notes.Add("The bars are rounded to whole numbers; give the exact values from the lines below.");
+        }
+
+        var chart = new MessageChart(kind, Titled(title, result), labels, [new ChartSeries(series, values)]);
+        return (chart, Drawn(chart, notes));
+    }
+
+    /// <summary>What a group's bar or slice shows: its count (weighted), what meets the condition, or a value rounded to a whole number.</summary>
+    private static int Drawn<T>(Measure<T> measure, GroupRow<T> row) => measure.Kind switch
+    {
+        MeasureKind.Count => row.Count,
+        MeasureKind.CountWhere or MeasureKind.Distinct => row.Value!.Part,
+        _ => (int)Math.Round(row.Value!.Value, MidpointRounding.AwayFromZero),
+    };
+
+    /// <summary>
+    /// The <see cref="MaxPieSlices"/> largest slices in their own order, and one more for the rest: "Lainnya (2
+    /// departemen)". Ties at the cut keep the first in order.
+    /// </summary>
+    private static List<(string Label, int Value)> Folded<T>(List<(string Label, int Value)> slices, Field<T> field)
+    {
+        var kept = slices.Select((slice, index) => (slice, index))
+            .OrderByDescending(pair => pair.slice.Value)
+            .ThenBy(pair => pair.index)
+            .Take(MaxPieSlices)
+            .OrderBy(pair => pair.index)
+            .Select(pair => pair.slice)
+            .ToList();
+        var rest = slices.Except(kept).ToList();
+        kept.Add((string.Create(CultureInfo.InvariantCulture, $"Lainnya ({rest.Count} {field.Label})"), rest.Sum(slice => slice.Value)));
+        return kept;
+    }
+
+    private static (MessageChart?, string?) Stacked<T>(FieldCatalog<T> catalog, QueryResult<T> result, GroupTable<T> table, ChartKind asked, int maxCategories)
+    {
+        var rows = table.Rows.Where(row => row.Members.Count > 0).ToList();
+        var columns = table.Columns.Select((label, index) => (Label: label, Index: index))
+            .Where(column => rows.Any(row => row.Split[column.Index].Count > 0))
+            .ToList();
+        if (rows.Count > maxCategories || columns.Count == 0)
+        {
+            return (null, string.Create(CultureInfo.InvariantCulture,
+                $"No chart was drawn: it would need {rows.Count} bars, more than {maxCategories}; ask the user to narrow the question."));
+        }
+
+        var notes = new List<string>(result.Spec.ChartNotes);
+        if (asked == ChartKind.Pie)
+        {
+            notes.Add("A pie chart shows one split only, so a stacked bar chart was drawn.");
+        }
+
+        var chart = new MessageChart(
+            ChartKind.Bar,
+            Titled($"Jumlah {catalog.Noun} per {table.Field.Label} dan {table.Second!.Label}", result),
+            [.. rows.Select(row => row.Label)],
+            [.. columns.Select(column => new ChartSeries(column.Label, [.. rows.Select(row => catalog.Weigh(row.Split[column.Index]))]))]);
+        return (chart, Drawn(chart, notes));
+    }
+
+    /// <summary>The title, with what the data was narrowed to: "Jumlah karyawan per masa kerja (departemen Gudang)".</summary>
+    private static string Titled<T>(string title, QueryResult<T> result) =>
+        result.Filters.Count > 0 ? $"{title} ({string.Join(", ", result.Filters)})" : title;
+
+    private static string Drawn(MessageChart chart, List<string> notes)
+    {
+        var kind = chart.Kind == ChartKind.Pie ? "pie" : chart.Series.Count > 1 ? "stacked bar" : "bar";
+        return string.Join("\n", notes.Append($"A {kind} chart \"{chart.Title}\" of the data below was drawn for the user."));
+    }
+
+    private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+}

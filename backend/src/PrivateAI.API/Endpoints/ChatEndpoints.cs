@@ -3,10 +3,10 @@ using System.Net.ServerSentEvents;
 using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.API.Contracts;
 using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.API.Endpoints;
 

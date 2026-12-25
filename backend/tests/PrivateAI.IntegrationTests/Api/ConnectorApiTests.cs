@@ -5,10 +5,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Connectors;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Api;

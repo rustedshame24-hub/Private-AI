@@ -1,5 +1,5 @@
-using PrivateAI.Application.Snapshots;
 using PrivateAI.Infrastructure.Snapshots;
+using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.UnitTests.Application.Snapshots;
 

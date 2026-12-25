@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.UnitTests.Application;
 

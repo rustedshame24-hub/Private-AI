@@ -1,7 +1,7 @@
-using PrivateAI.Application.Connectors;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.API.Contracts;
 

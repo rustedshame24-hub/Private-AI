@@ -5,6 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PrivateAI.Domain\PrivateAI.Domain.csproj" />
     <ProjectReference Include="..\PrivateAI.Knowledge\PrivateAI.Knowledge.csproj" />
+    <ProjectReference Include="..\PrivateAI.Sources\PrivateAI.Sources.csproj" />
     <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
   </ItemGroup>
 

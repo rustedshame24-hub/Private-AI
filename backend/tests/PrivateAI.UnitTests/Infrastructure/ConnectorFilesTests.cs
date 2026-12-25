@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
-using PrivateAI.Application.Connectors;
 using PrivateAI.Infrastructure.Connectors;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.UnitTests.Infrastructure;
 

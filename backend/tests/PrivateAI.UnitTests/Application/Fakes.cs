@@ -1,8 +1,8 @@
 using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Conversations;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.UnitTests.Application;
 

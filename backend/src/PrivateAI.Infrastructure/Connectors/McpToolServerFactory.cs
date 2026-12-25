@@ -1,7 +1,7 @@
 using System.Net.Http.Headers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using PrivateAI.Application.Connectors;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Infrastructure.Connectors;
 

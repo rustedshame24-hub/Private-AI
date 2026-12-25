@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Sources module: the business systems questions are answered from, and the engine that reads them.
+       One folder per source (Attendance, Employees, Connectors), the query engine shared by them (Querying), and
+       the daily cache (Snapshots). No Domain/Application split: the data belongs to outside systems, not to us. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The query engine and its fields are internal; their tests use a small catalog of their own. -->
+    <InternalsVisibleTo Include="PrivateAI.UnitTests" />
+  </ItemGroup>
+
+</Project>

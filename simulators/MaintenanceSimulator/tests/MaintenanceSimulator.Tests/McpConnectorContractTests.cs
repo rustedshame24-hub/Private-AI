@@ -1,7 +1,7 @@
 using System.Net.Http.Headers;
 using Microsoft.Extensions.Logging.Abstractions;
-using PrivateAI.Application.Connectors;
 using PrivateAI.Infrastructure.Connectors;
+using PrivateAI.Sources.Connectors;
 
 namespace MaintenanceSimulator.Tests;
 

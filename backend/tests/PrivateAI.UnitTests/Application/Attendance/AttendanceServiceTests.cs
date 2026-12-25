@@ -1,7 +1,7 @@
 using System.Globalization;
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Snapshots;
 using PrivateAI.Infrastructure.Snapshots;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Snapshots;
 using Staff = PrivateAI.UnitTests.Application.Attendance.Employees;
 
 namespace PrivateAI.UnitTests.Application.Attendance;

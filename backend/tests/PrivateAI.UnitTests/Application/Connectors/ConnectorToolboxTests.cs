@@ -1,7 +1,7 @@
 using System.Text.Json;
-using PrivateAI.Application.Connectors;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.UnitTests.Application.Connectors;
 

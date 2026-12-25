@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using PrivateAI.Application.Connectors;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Application.Chat;
 

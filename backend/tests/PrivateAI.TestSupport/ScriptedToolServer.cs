@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using PrivateAI.Application.Connectors;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.TestSupport;
 

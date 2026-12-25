@@ -1,7 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Logging;
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Employees;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Employees;
 
 namespace PrivateAI.Infrastructure.HrApi;
 

@@ -1,11 +1,11 @@
-using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
-using PrivateAI.Application.Employees;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Knowledge;
 

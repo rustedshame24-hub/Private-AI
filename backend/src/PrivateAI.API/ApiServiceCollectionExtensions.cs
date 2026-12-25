@@ -3,12 +3,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
-using PrivateAI.Application.Attendance;
 using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
-using PrivateAI.Application.Employees;
-using PrivateAI.Application.Snapshots;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Employees;
+using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.API;
 

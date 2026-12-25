@@ -1,10 +1,10 @@
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Conversations;
-using PrivateAI.Application.Employees;
 using PrivateAI.Domain.Conversations;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Employees;
 
 namespace PrivateAI.Application.Chat;
 

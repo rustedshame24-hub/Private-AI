@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using PrivateAI.Application.Connectors;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.API;
 

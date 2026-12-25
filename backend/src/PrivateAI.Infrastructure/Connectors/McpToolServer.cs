@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
-using PrivateAI.Application.Connectors;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Infrastructure.Connectors;
 

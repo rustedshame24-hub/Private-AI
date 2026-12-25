@@ -4,16 +4,16 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Connectors;
 using PrivateAI.Application.Conversations;
-using PrivateAI.Application.Employees;
-using PrivateAI.Application.Snapshots;
 using PrivateAI.Infrastructure.Connectors;
 using PrivateAI.Infrastructure.HrApi;
 using PrivateAI.Infrastructure.Persistence;
 using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Employees;
+using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.Infrastructure;
 

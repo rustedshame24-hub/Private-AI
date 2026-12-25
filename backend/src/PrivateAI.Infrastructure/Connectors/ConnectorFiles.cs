@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Configuration;
-using PrivateAI.Application.Connectors;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Infrastructure.Connectors;
 
