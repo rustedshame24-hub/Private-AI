@@ -284,7 +284,7 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 |---|---|---|---|---|
 | Persiapan | Review dokumen, keputusan, dan rencana ini | — | ✅ Selesai 2026-12-25 | #8, #9 |
 | R0 | Angka awal quality test, 3 run per kelas | — | ✅ Selesai 2026-12-25 | #10 |
-| R1a | Kode dipindah ke project per modul; class tidak diubah | K4 | ⬜ Belum | — |
+| R1a | Kode dipindah ke project per modul; class tidak diubah | K4 | 🔄 Dikerjakan | — |
 | R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 | ⬜ Belum | — |
 | R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) | ⬜ Belum | — |
 | R1d | Domain event dan outbox | K3 | ⬜ Belum | — |

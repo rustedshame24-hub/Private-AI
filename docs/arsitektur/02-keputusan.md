@@ -22,6 +22,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0019 – Absensi dari cache harian per bulan, dijawab oleh mesin query yang sama dengan karyawan](#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan)
 - [ADR-0020 – Sumber jawaban dipilih model dalam satu ronde sebelum jawaban](#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban)
 - [ADR-0021 – Sistem vendor disambung lewat connector MCP generik](#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik)
+- [ADR-0022 – Satu project per modul (modular monolith)](#adr-0022--satu-project-per-modul-modular-monolith)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -131,7 +132,7 @@ Rencana awal menyebut .NET 8. Dukungan resmi .NET 8 berakhir pada 10 November 20
 
 *Judul asli: ADR-0004: Clean Architecture dengan 5 project, use case sebagai class biasa (tanpa mediator)*
 
-- **Status:** Diterima. Dua bagiannya ditinjau ulang di ADR-0022 (belum ditulis; tahap R1 di [rencana refactoring](../rencana/03-refactoring.md)): "tanpa mediator", dan susunan project per lapisan yang menjadi satu project per modul
+- **Status:** Diterima. Susunan project per lapisan digantikan oleh [ADR-0022](#adr-0022--satu-project-per-modul-modular-monolith) (satu project per modul, 2026-12-25). Bagian "tanpa mediator" ditinjau ulang di tahap R1b [rencana refactoring](../rencana/03-refactoring.md)
 - **Tanggal:** 2026-12-17 (diputuskan di step 09–13)
 
 ### Konteks
@@ -1095,3 +1096,45 @@ Pemilik project menerima kedua hasil yang di bawah patokan (2026-12-24):
 - (−) **Definisi alat hanya diperiksa saat start** dan saat menyambung ulang. Perubahan di tengah jalan baru terlihat pada start berikutnya.
 - (−) **Ketepatan alat 20/25 dengan deskripsi vendor.** Model 8B masih salah periode ("minggu depan") dan menyalin nama mesin lengkap ke argumen kode. Model yang lebih besar harus diukur dengan test yang sama sebelum dipakai.
 - (−) **Pemilih memilih dari satu daftar.** Dengan belasan sistem, perlu cara lain, misalnya memilih bertingkat (E3).
+
+## ADR-0022 – Satu project per modul (modular monolith)
+
+- **Status:** Diterima. Menggantikan susunan project per lapisan di [ADR-0004](#adr-0004--clean-architecture-dengan-5-project-use-case-sebagai-class-biasa-tanpa-mediator). Bagian "tanpa mediator" di ADR-0004 ditinjau di R1b
+- **Tanggal:** 2026-12-25
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R1a")](03-hasil-ukur.md#rancangan-r1a-satu-project-per-modul). Tahap R1a di [rencana refactoring](../rencana/03-refactoring.md)
+- **Terkait:** ADR-0004 (Clean Architecture 5 project), ADR-0021 (connector MCP, aturan `NoVendorCodeTests`)
+
+### Konteks
+
+ADR-0004 memilih 5 project berlapis (Domain, Application, Infrastructure, AI, RAG, ditambah API sebagai host) tanpa mediator. Akibatnya satu fitur tersebar di Domain, Application, Infrastructure, dan API, dan batas antar fitur tidak dijaga siapa pun: di dalam `PrivateAI.Application`, folder Chat dan folder sumber jawaban saling memakai, begitu juga Chat dan Knowledge.
+
+Sekarang developernya satu orang, tetapi tim akan bertambah. Beberapa tim harus bisa bekerja per modul tanpa saling mengganggu, dan batas modul harus dijaga compiler, bukan hanya kesepakatan.
+
+### Keputusan
+
+1. **Satu project per modul:** `PrivateAI.Chat`, `PrivateAI.Knowledge`, `PrivateAI.Sources`, ditambah `PrivateAI.Shared` untuk tipe yang dipakai semua modul. `PrivateAI.Identity` menyusul di R1c, `PrivateAI.Learning` di R4. `PrivateAI.Domain` dan `PrivateAI.Application` dihapus.
+2. **Adapter dan host tetap project sendiri:** Infrastructure, AI, RAG, dan API.
+3. **Di dalam modul, Domain dan Application dipisah dengan folder.** Kode di folder `Domain` tidak boleh memakai namespace `Application`. Aturan ini dijaga test yang membaca source, seperti `NoVendorCodeTests`, tanpa paket baru.
+4. **Modul lain hanya dipakai lewat project `Contracts`-nya,** yang dibuat saat dibutuhkan. Di R1a ada dua referensi sementara, ditulis satu per satu di test beserta tahap penghapusnya:
+   - `Chat` → `Knowledge`, dihapus di R1b (Chat mengirim `SearchKnowledgeQuery` lewat mediator);
+   - `Chat` → `Sources`, dihapus di R2a (sumber jawaban menjadi modul dengan satu registry).
+5. **Modul tidak memasang paket pihak ketiga.** Paket abstraksi mediator ditambahkan di R1b.
+6. **Unit test tetap di satu project** untuk sementara. Project test per modul direncanakan setelah R2a, saat test lintas modul sudah lewat `Contracts` dan fake bersama bisa pindah ke `PrivateAI.TestSupport`.
+
+### Alternatif yang dipertimbangkan
+
+- **Folder modul di dalam project berlapis.** Paling sedikit perubahan, tetapi batasnya hanya dijaga test dan mudah bocor kalau banyak orang mengubah kode yang sama. Ditolak karena tim akan bertambah.
+- **Project per lapisan di setiap modul** (misalnya `Chat.Domain`, `Chat.Application`). Belasan sampai dua puluh project dengan hasil yang hampir sama.
+- **Project `Contracts` langsung dibuat di R1a.** Constructor `SendChatMessageHandler` dan enam file unit test ikut berubah, sehingga test tidak lagi membuktikan perilakunya sama. Bentuk kontraknya juga baru ditentukan di R1b dan R2a.
+- **Library architecture test (NetArchTest, ArchUnitNET).** Membaca hasil compile, jadi lebih teliti, tetapi butuh paket baru untuk satu aturan sederhana. Dipertimbangkan lagi kalau aturan arsitekturnya bertambah banyak.
+- **Project test per modul di R1a.** Ditunda, karena 12 file test menguji Chat bersama sumber jawaban dan fake dipakai lintas modul.
+- **`DbContext` per modul.** Menyusul kalau tim sudah banyak.
+
+### Konsekuensi
+
+- (+) Pelanggaran batas modul ketahuan saat compile.
+- (+) Setiap modul bisa dimiliki satu tim, dan project `Contracts` menjadi satu-satunya pintu antar modul.
+- (−) Jumlah project naik dari 6 menjadi 8 di R1a, dan sekitar 12 setelah R4.
+- (−) Semua namespace di backend berubah sekali, sehingga riwayat git per file perlu `git log --follow`.
+- (−) Dua referensi sementara antar modul tetap ada sampai R1b dan R2a selesai.
+- (−) Satu `DbContext` dan satu project unit test masih dipakai bersama semua modul.
