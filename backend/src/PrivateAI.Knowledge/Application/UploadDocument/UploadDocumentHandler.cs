@@ -13,6 +13,7 @@ namespace PrivateAI.Knowledge.Application.UploadDocument;
 /// </summary>
 public sealed class UploadDocumentHandler(
     IKnowledgeDocumentRepository repository,
+    IKnowledgeUnitOfWork unitOfWork,
     IDocumentTextExtractor extractor,
     IDocumentProcessingScheduler scheduler,
     KnowledgeOptions options,
@@ -59,7 +60,7 @@ public sealed class UploadDocumentHandler(
         repository.Add(document);
         try
         {
-            await repository.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (DuplicateKnowledgeDocumentException)
         {

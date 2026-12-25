@@ -84,6 +84,44 @@ public sealed class UseCaseRuleTests
         Assert.Equal(refusingMessages, checkedMessages);
     }
 
+    /// <summary>Repositories find, add and delete; when a command's changes are written is up to its unit of work.</summary>
+    [Fact]
+    public void Repositories_do_not_save()
+    {
+        var repositories = Modules
+            .SelectMany(module => module.GetTypes())
+            .Where(type => type.IsInterface && type.Name.EndsWith("Repository", StringComparison.Ordinal))
+            .ToList();
+
+        var saving = repositories
+            .SelectMany(type => type.GetMethods())
+            .Where(method => method.Name.StartsWith("Save", StringComparison.Ordinal))
+            .Select(method => $"{method.DeclaringType!.Name}.{method.Name}");
+
+        Assert.Equal(4, repositories.Count);
+        Assert.Empty(saving);
+    }
+
+    /// <summary>A query that saves, or a shared service that saves halfway through a command, would be hard to notice.</summary>
+    [Fact]
+    public void Only_command_handlers_take_a_unit_of_work()
+    {
+        var holders = Modules
+            .SelectMany(module => module.GetTypes())
+            .Where(type => type.GetConstructors()
+                .SelectMany(constructor => constructor.GetParameters())
+                .Any(parameter => parameter.ParameterType.Name.EndsWith("UnitOfWork", StringComparison.Ordinal)))
+            .ToList();
+
+        Assert.NotEmpty(holders);
+        Assert.Empty(holders.Where(type => !type.GetInterfaces().Any(IsCommandHandler)).Select(type => type.Name));
+    }
+
+    private static bool IsCommandHandler(Type type) =>
+        type.IsGenericType
+        && (type.GetGenericTypeDefinition() == typeof(ICommandHandler<,>)
+            || type.GetGenericTypeDefinition() == typeof(IStreamCommandHandler<,>));
+
     private static bool IsValidator(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IInputValidator<>);
 
     /// <summary>Registered by the API, or a port of a module, which an adapter registers.</summary>

@@ -2,11 +2,8 @@ using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
-using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
-using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
-using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Knowledge;
 

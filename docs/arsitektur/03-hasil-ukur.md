@@ -1182,7 +1182,11 @@ Rencana menghitung sebelas use case. Setelah kodenya dibaca ada lima belas; empa
 
 - **`FindPassagesQuery` terpisah dari `SearchKnowledgeQuery`.** Chat mengirim pesan pengguna apa adanya, dan pesan yang terlalu panjang dipotong. Endpoint pencarian menolak pertanyaan yang terlalu panjang. Di R3 bedanya bertambah, karena pencarian dari chat ikut membaca riwayat. Keduanya memakai satu service bersama, `PassageSearch` (embed → cari → saring), yang di R3 menjadi pipeline pencarian.
 - **Port baca dipisah dari port tulis.** `IConversationReadOnlyRepository` dan `IKnowledgeDocumentReadOnlyRepository` dipakai query, tanpa tracking; `IConversationRepository` dan `IKnowledgeDocumentRepository` dipakai command. Daftar tetap diproyeksikan di SQL seperti sekarang.
-- **Hanya handler command yang memanggil `SaveChanges`.** Service tidak menyimpan sendiri, supaya terlihat di satu tempat kapan data tersimpan. `IUnitOfWork` terpisah belum dibuat, karena setiap command hanya mengubah satu aggregate.
+- **Menyimpan lewat unit of work, satu per modul** (keputusan 2026-12-25, menggantikan "belum dibuat" di rancangan awal). `IChatUnitOfWork` dan `IKnowledgeUnitOfWork` hanya punya `SaveChangesAsync`; repository hanya mencari, menambah, dan menghapus.
+  - Hanya handler command yang memegangnya. Service tidak menyimpan sendiri, supaya terlihat di satu tempat kapan data tersimpan.
+  - Kegagalan simpan diterjemahkan di situ, per modul: percakapan bentrok, dokumen ganda, dokumen sudah dihapus.
+  - Transaksi eksplisit belum ada. Satu `SaveChanges` sudah satu transaksi, dan belum ada command yang harus menyimpan beberapa langkah sekaligus.
+  - Hapus tetap langsung di database, seperti sebelumnya. Di R3, hapus dokumen diawali perubahan status, dan itu lewat unit of work.
 - **Service adalah class biasa,** tanpa interface kalau hanya ada satu versi. Interface dipakai untuk yang keluar sistem (database, Ollama, Qdrant) atau yang memang punya beberapa versi.
 - **Label connector dihitung di Chat,** bukan di endpoint. `GetConversationQuery` dan update jawaban sudah membawa labelnya, jadi endpoint tidak perlu lagi memegang registry.
 
@@ -1251,6 +1255,7 @@ Kelimanya dibuktikan lagi dengan test di commit pertama, sebelum use case lain d
 - `DependencyRuleTests`: `Chat` → `Knowledge` keluar dari daftar sementara. Modul boleh mereferensikan project `Contracts`, dan `Contracts` hanya boleh mereferensikan SharedKernel.
 - Baru: endpoint tidak menerima handler, repository, reader, registry, atau setelan; hanya `ISender`, isi request, dan logger.
 - Baru: setiap validator di modul terdaftar di API.
+- Baru: repository tidak punya method simpan, dan unit of work hanya dipegang handler command.
 
 ### 9. Urutan kerja
 

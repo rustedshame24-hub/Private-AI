@@ -13,7 +13,7 @@ namespace PrivateAI.Chat.Application.WriteReply;
 /// only when it arrived completely.
 /// </summary>
 public sealed class WriteReplyHandler(
-    IConversationRepository repository,
+    IChatUnitOfWork unitOfWork,
     IChatModel chatModel,
     ChatActivity chatActivity,
     ReplyRequests requests,
@@ -237,7 +237,7 @@ public sealed class WriteReplyHandler(
             answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, pick.Source, pick.ConnectorId);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
-        await repository.SaveChangesAsync(CancellationToken.None);
+        await unitOfWork.SaveChangesAsync(CancellationToken.None);
         return message;
     }
 }

@@ -1,4 +1,3 @@
-using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.DeleteConversation;
 using PrivateAI.Chat.Application.GetConversation;
 using PrivateAI.Chat.Application.ListConversations;

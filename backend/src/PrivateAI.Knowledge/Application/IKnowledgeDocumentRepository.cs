@@ -3,7 +3,8 @@ using PrivateAI.Knowledge.Domain;
 namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
-/// Stores documents and their extracted text, for commands. Implemented in PrivateAI.Infrastructure (PostgreSQL);
+/// Loads, adds and deletes documents and their extracted text, for commands; <see cref="IKnowledgeUnitOfWork"/> saves
+/// them. Implemented in PrivateAI.Infrastructure (PostgreSQL);
 /// use cases only see this interface. Queries read through <see cref="IKnowledgeDocumentReadOnlyRepository"/>.
 /// </summary>
 public interface IKnowledgeDocumentRepository
@@ -14,15 +15,13 @@ public interface IKnowledgeDocumentRepository
     /// <summary>Finds the document uploaded from a file with this SHA-256, or <c>null</c>.</summary>
     Task<KnowledgeDocumentSummary?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken);
 
-    /// <summary>Marks a new document to be inserted by the next <see cref="SaveChangesAsync"/>.</summary>
+    /// <summary>Marks a new document to be inserted by the next <see cref="IKnowledgeUnitOfWork.SaveChangesAsync"/>.</summary>
     void Add(KnowledgeDocument document);
 
-    /// <summary>Deletes a document and its text immediately.</summary>
+    /// <summary>
+    /// Deletes a document and its text immediately, without waiting for the unit of work, so the (possibly megabytes
+    /// of) text is never loaded just to be deleted.
+    /// </summary>
     /// <returns><c>false</c> when there was no such document.</returns>
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken);
-
-    /// <summary>Writes added documents and status changes of loaded documents, all or nothing.</summary>
-    /// <exception cref="DuplicateKnowledgeDocumentException">A document with the same content hash was saved first.</exception>
-    /// <exception cref="KnowledgeDocumentDeletedException">A loaded document was deleted by another request meanwhile.</exception>
-    Task SaveChangesAsync(CancellationToken cancellationToken);
 }

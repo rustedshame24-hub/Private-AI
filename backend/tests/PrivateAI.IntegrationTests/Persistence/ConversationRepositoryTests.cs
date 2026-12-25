@@ -47,11 +47,10 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         var conversation = Conversation.Start("Halo", T0);
         await SaveNewAsync(conversation);
 
-        await InNewScopeAsync(async repository =>
+        await SaveInNewScopeAsync(async repository =>
         {
             var loaded = await repository.GetAsync(conversation.Id, Ct);
             loaded!.AddAssistantMessage("Halo juga!", ChatModel, Stats(), T0.AddSeconds(3));
-            await repository.SaveChangesAsync(Ct);
         });
         var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
 
@@ -301,8 +300,9 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         copy1!.AddUserMessage("Dari tab 1", T0.AddSeconds(5));
         copy2!.AddUserMessage("Dari tab 2", T0.AddSeconds(6));
 
-        await repository1.SaveChangesAsync(Ct);
-        var conflict = await Assert.ThrowsAsync<ConversationConflictException>(() => repository2.SaveChangesAsync(Ct));
+        await tab1.ServiceProvider.GetRequiredService<IChatUnitOfWork>().SaveChangesAsync(Ct);
+        var conflict = await Assert.ThrowsAsync<ConversationConflictException>(
+            () => tab2.ServiceProvider.GetRequiredService<IChatUnitOfWork>().SaveChangesAsync(Ct));
 
         Assert.Equal(conversation.Id, conflict.ConversationId);
         var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
@@ -319,11 +319,19 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
             (object)(message.Id, message.Sequence, message.Role, message.Content, message.Model, message.Stats, message.CreatedAt))];
 
     private Task SaveNewAsync(Conversation conversation) =>
-        InNewScopeAsync(async repository =>
+        SaveInNewScopeAsync(repository =>
         {
             repository.Add(conversation);
-            await repository.SaveChangesAsync(Ct);
+            return Task.CompletedTask;
         });
+
+    /// <summary>Changes something through the repository, then saves it with the unit of work of the same scope.</summary>
+    private async Task SaveInNewScopeAsync(Func<IConversationRepository, Task> change)
+    {
+        await using var scope = postgres.Services.CreateAsyncScope();
+        await change(scope.ServiceProvider.GetRequiredService<IConversationRepository>());
+        await scope.ServiceProvider.GetRequiredService<IChatUnitOfWork>().SaveChangesAsync(Ct);
+    }
 
     private async Task<T> InNewScopeAsync<T>(Func<IConversationRepository, Task<T>> action)
     {
@@ -336,13 +344,6 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         await using var scope = postgres.Services.CreateAsyncScope();
         return await action(scope.ServiceProvider.GetRequiredService<IConversationReadOnlyRepository>());
     }
-
-    private Task InNewScopeAsync(Func<IConversationRepository, Task> action) =>
-        InNewScopeAsync(async repository =>
-        {
-            await action(repository);
-            return true;
-        });
 
     private async Task<int> CountMessagesAsync(Guid conversationId)
     {

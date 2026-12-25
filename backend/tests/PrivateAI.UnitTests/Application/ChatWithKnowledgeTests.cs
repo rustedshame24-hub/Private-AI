@@ -6,9 +6,7 @@ using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
-using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
-using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Knowledge;
 

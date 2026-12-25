@@ -27,8 +27,8 @@ public static class InfrastructureServiceCollectionExtensions
     private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// Registers the application database (EF Core + PostgreSQL) and the repositories on it: one to load and change,
-    /// one read-only for queries.
+    /// Registers the application database (EF Core + PostgreSQL) and what the modules reach it with: a repository to load
+    /// and change, a unit of work to save, and a read-only repository for queries.
     /// A missing connection string stops the application at startup with instructions.
     /// </summary>
     public static IServiceCollection AddChatDatabase(this IServiceCollection services, IConfiguration configuration)
@@ -47,8 +47,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddDbContext<ChatDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IConversationReadOnlyRepository, ConversationReadOnlyRepository>();
+        services.AddScoped<IChatUnitOfWork, ChatUnitOfWork>();
         services.AddScoped<IKnowledgeDocumentRepository, KnowledgeDocumentRepository>();
         services.AddScoped<IKnowledgeDocumentReadOnlyRepository, KnowledgeDocumentReadOnlyRepository>();
+        services.AddScoped<IKnowledgeUnitOfWork, KnowledgeUnitOfWork>();
         return services;
     }
 

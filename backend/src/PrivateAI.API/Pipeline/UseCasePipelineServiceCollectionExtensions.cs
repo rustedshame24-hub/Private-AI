@@ -1,4 +1,3 @@
-using Mediator;
 
 namespace PrivateAI.API.Pipeline;
 

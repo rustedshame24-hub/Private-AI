@@ -285,5 +285,5 @@ public sealed class ProcessDocumentHandlerTests
         CreateHandler().Handle(new ProcessDocumentCommand(documentId), Ct).AsTask();
 
     private ProcessDocumentHandler CreateHandler() =>
-        new(_repository, _chunker, _embedder, _index, _chatActivity, _options, _clock);
+        new(_repository, _repository, _chunker, _embedder, _index, _chatActivity, _options, _clock);
 }

@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Application.ProcessDocument;
 using PrivateAI.Knowledge.Application.UploadDocument;
-using PrivateAI.Knowledge.Domain;
 using PrivateAI.RAG.Chunking;
 using PrivateAI.RAG.Extraction;
 using PrivateAI.SharedKernel.Chat;
@@ -76,13 +75,20 @@ public sealed class KnowledgePipelineTests
     {
         var extractor = new DocumentTextExtractor(
             [new PdfTextReader(), new WordTextReader(), new PlainTextReader()], NullLogger<DocumentTextExtractor>.Instance);
-        var result = await new UploadDocumentHandler(_repository, extractor, _scheduler, _options, _clock)
+        var result = await new UploadDocumentHandler(_repository, _repository, extractor, _scheduler, _options, _clock)
             .Handle(new UploadDocumentCommand(fileName, new MemoryStream(content)), Ct);
         return result.Value;
     }
 
     private async Task<ProcessDocumentOutcome> ProcessAsync(Guid documentId) =>
         await new ProcessDocumentHandler(
-                _repository, new TextChunker(new TextChunkerOptions()), new FakeTextEmbedder(), _index, new ChatActivity(), _options, _clock)
+                _repository,
+                _repository,
+                new TextChunker(new TextChunkerOptions()),
+                new FakeTextEmbedder(),
+                _index,
+                new ChatActivity(),
+                _options,
+                _clock)
             .Handle(new ProcessDocumentCommand(documentId), Ct);
 }

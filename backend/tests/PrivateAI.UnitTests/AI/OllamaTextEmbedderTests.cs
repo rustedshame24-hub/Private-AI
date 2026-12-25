@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using PrivateAI.AI.Ollama;
-using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Contracts;
 
 namespace PrivateAI.UnitTests.AI;

@@ -16,6 +16,7 @@ namespace PrivateAI.Knowledge.Application.ProcessDocument;
 /// </remarks>
 public sealed class ProcessDocumentHandler(
     IKnowledgeDocumentRepository repository,
+    IKnowledgeUnitOfWork unitOfWork,
     ITextChunker chunker,
     ITextEmbedder embedder,
     IKnowledgeIndex index,
@@ -54,7 +55,7 @@ public sealed class ProcessDocumentHandler(
 
         try
         {
-            await repository.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (KnowledgeDocumentDeletedException)
         {

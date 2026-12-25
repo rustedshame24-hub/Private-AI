@@ -52,8 +52,10 @@ internal sealed class ScriptedChatModel : IChatModel
     }
 }
 
-/// <summary>Both repositories on one dictionary. Counts saves so tests can check when data was written.</summary>
-internal sealed class InMemoryConversationRepository : IConversationRepository, IConversationReadOnlyRepository
+/// <summary>
+/// Both repositories and the unit of work on one dictionary. Counts saves so tests can check when data was written.
+/// </summary>
+internal sealed class InMemoryConversationRepository : IConversationRepository, IConversationReadOnlyRepository, IChatUnitOfWork
 {
     private readonly Dictionary<Guid, Conversation> _saved = [];
     private readonly List<Conversation> _added = [];

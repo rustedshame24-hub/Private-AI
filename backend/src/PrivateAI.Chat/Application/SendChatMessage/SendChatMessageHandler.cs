@@ -9,8 +9,11 @@ namespace PrivateAI.Chat.Application.SendChatMessage;
 /// written by the next message, <c>WriteReplyCommand</c>. The input is already checked by
 /// <see cref="SendChatMessageValidator"/>.
 /// </summary>
-public sealed class SendChatMessageHandler(IConversationRepository repository, ChatOptions options, TimeProvider timeProvider)
-    : ICommandHandler<SendChatMessageCommand, Validated<StartReplyOutcome>>
+public sealed class SendChatMessageHandler(
+    IConversationRepository repository,
+    IChatUnitOfWork unitOfWork,
+    ChatOptions options,
+    TimeProvider timeProvider) : ICommandHandler<SendChatMessageCommand, Validated<StartReplyOutcome>>
 {
     public async ValueTask<Validated<StartReplyOutcome>> Handle(SendChatMessageCommand command, CancellationToken cancellationToken)
     {
@@ -42,7 +45,7 @@ public sealed class SendChatMessageHandler(IConversationRepository repository, C
             conversation.AddUserMessage(command.Message!, now);
         }
 
-        await repository.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
 
         var model = string.IsNullOrWhiteSpace(command.Model) ? options.DefaultModel : command.Model;
         return new ReplyStarted(new PendingReply(conversation, model, RequestedSource.Of(command)));

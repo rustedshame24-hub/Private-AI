@@ -1159,7 +1159,7 @@ Chat juga masih memakai handler dan repository milik Knowledge secara langsung (
 2. **Pipeline: log, lalu pemeriksaan input, lalu handler.** Behavior dan urutannya ada di `PrivateAI.API`. Log tidak pernah memuat isi pesan.
 3. **Input yang salah dikembalikan sebagai nilai** (`Validated<T>`), sesuai ADR-0004. Exception tetap hanya untuk kegagalan layanan.
 4. **Jawaban yang dialirkan juga lewat pipeline.** Kirim pesan dipecah dua: command yang menyimpan pertanyaan, dan stream command yang menulis jawaban.
-5. **Port baca dipisah dari port tulis** (`...ReadOnlyRepository` dan `...Repository`). Hanya handler command yang memanggil `SaveChanges`.
+5. **Port baca dipisah dari port tulis** (`...ReadOnlyRepository` dan `...Repository`), dan menyimpan dipisah dari keduanya: satu unit of work per modul (`IChatUnitOfWork`, `IKnowledgeUnitOfWork`). Hanya handler command yang memegangnya.
 6. **Modul memakai modul lain lewat query di project `Contracts`.** Yang pertama `PrivateAI.Knowledge.Contracts`, dan referensi `Chat` → `Knowledge` dihapus.
 7. **Service bersama tetap ada** dan dipanggil handler. Service berupa class biasa, tanpa interface kalau hanya ada satu versi.
 
@@ -1171,13 +1171,17 @@ Chat juga masih memakai handler dan repository milik Knowledge secara langsung (
 - **Satu tipe hasil umum untuk semua kegagalan.** Endpoint lebih seragam, tetapi compiler tidak lagi memaksa setiap kasus ditangani, dan data tambahan (misalnya dokumen yang sama) tidak muat.
 - **FluentValidation.** Ditolak karena hanya lima pesan yang punya aturan input, dan sebagian bergantung pada setelan dan daftar connector.
 - **Jawaban yang dialirkan tetap di luar pipeline.** Perubahannya lebih sedikit, tetapi pemanggilan model, bagian yang paling lama dan paling sering gagal, tidak ikut tercatat.
-- **`IUnitOfWork` terpisah dari repository.** Belum perlu, karena setiap command hanya mengubah satu aggregate.
+- **`SaveChanges` tetap di repository.** Rancangan awalnya begitu, karena setiap command hanya mengubah satu aggregate. Diganti pemilik project pada hari yang sama. Dengan unit of work, command yang nanti memakai beberapa repository tetap menyimpan satu kali.
+- **Satu `IUnitOfWork` untuk semua modul.** Lebih sedikit tipe, tetapi setiap modul punya kegagalan simpan sendiri (percakapan bentrok, dokumen ganda, dokumen sudah dihapus), dan bentuk itu harus dibongkar kalau `DbContext` dipisah per modul.
 
 ### Konsekuensi
 
 - (+) Perilaku yang berlaku untuk semua use case ditambahkan di satu tempat.
 - (+) Endpoint hanya mengurus HTTP.
 - (+) Batas Chat dengan Knowledge dijaga compiler.
+- (+) Kapan data tersimpan terlihat di handler, dan dijaga test arsitektur.
+- (−) Kedua unit of work masih memakai satu `ChatDbContext`, jadi menyimpan lewat yang satu ikut menulis perubahan modul lain di request yang sama. Sekarang itu tidak terjadi, karena Chat hanya membaca data Knowledge lewat query tanpa tracking.
+- (−) Hapus percakapan dan hapus dokumen langsung dijalankan di database, tidak menunggu unit of work, supaya isi yang besar tidak dimuat hanya untuk dihapus.
 - (−) Satu lompatan tak langsung antara endpoint dan handler. Pesan, validator, dan handler ditaruh dalam satu folder supaya mudah ditemukan.
 - (−) Satu paket pihak ketiga (`Mediator.Abstractions`) di setiap modul.
 - (−) Handler harus `public`, karena kode yang dibuat generator berada di API.

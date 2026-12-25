@@ -4,7 +4,6 @@ using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Contracts;
-using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Employees;

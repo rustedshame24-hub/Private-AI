@@ -225,7 +225,7 @@ public sealed class UploadDocumentHandlerTests
     private async Task<InvalidInput?> RefusedAsync(string fileName, byte[] content) => (await SendAsync(fileName, content)).Invalid;
 
     private ValueTask<Validated<UploadDocumentOutcome>> SendAsync(string fileName, byte[] content) =>
-        new UploadDocumentHandler(_repository, _extractor, _scheduler, _options, _clock)
+        new UploadDocumentHandler(_repository, _repository, _extractor, _scheduler, _options, _clock)
             .Handle(new UploadDocumentCommand(fileName, new MemoryStream(content)), Ct);
 
     private void AssertNothingStored()
