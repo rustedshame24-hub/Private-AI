@@ -300,7 +300,7 @@ Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap ja
 
 1. **Chat biasa:** ketik "Halo, kamu siapa?" (Dijawab dari: Biasa). Jawaban pertama bisa butuh 10–30 detik karena model sedang dimuat ke GPU; jawaban berikutnya lebih cepat.
 2. **Dokumen:** buka `/pengetahuan`, unggah dokumen dummy (PDF/DOCX/TXT/MD), lalu tunggu statusnya menjadi siap. Kembali ke chat, lalu tanyakan sesuatu dari isi dokumen itu (Dijawab dari: Dokumen). Jawabannya memuat kutipan `[1]` yang bisa diklik.
-3. **Absensi:** tanyakan misalnya "Siapa saja di departemen Gudang yang terlambat pada Desember 2026?" (Dijawab dari: Absensi). Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
+3. **Absensi:** tanyakan misalnya "Siapa saja di departemen Produksi yang terlambat pada Desember 2026?" (Dijawab dari: Absensi). Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
 4. **Maintenance (connector MCP):** tanyakan "work order mana yang masih terbuka?" atau "pie work order per status" (Dijawab dari: Maintenance). Datanya bisa dicocokkan di http://localhost:5095/api/work-orders?status=open. Contoh lain dan jawaban yang diharapkan ada di [panduan connector MCP](docs/panduan/02-connector-mcp.md).
 
 ### 12. Jalankan test dan verifikasi otomatis
