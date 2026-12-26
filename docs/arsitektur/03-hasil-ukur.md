@@ -1467,3 +1467,39 @@ Sekitar 77 pemanggilan `Conversation.Start` dan `KnowledgeDocument.Upload` di te
 | # | Pertanyaan | Usul |
 |---|---|---|
 | 1 | Rancangan ini, termasuk `PrivateAI.Identity` yang ditunda ke R7 (section 3) | **Diputuskan 2026-12-25: setuju.** |
+
+### 13. Pelaksanaan (2026-12-26)
+
+Lima commit. Yang berbeda dari rancangan:
+
+- **`IAccessPolicy` ada di SharedKernel,** bukan di API, supaya `PrivateAI.Identity` di R7 bisa mengisinya tanpa mengenal API. Aturan "semua boleh" tetap di API.
+- **Worker dikerjakan sebelum penyaringan** (commit 3 dan 4 ditukar). Dengan urutan semula, ada satu commit di mana dokumen tenant lain tidak bisa diproses.
+- **`UserId` dan `TenantId` menolak ID kosong.** ID kosong berarti pemiliknya lupa diisi, dan semua data seperti itu akan tampak milik satu pengguna.
+- **Pemanggilan di test tidak perlu diubah satu per satu.** Project test punya versi pendek `Conversation.Start` dan `KnowledgeDocument.Upload` yang pemiliknya pengguna bawaan. Kode produk tidak punya versi itu.
+- **Migrasi buatan EF diperbaiki dengan tangan.** EF mengisi baris lama dengan ID kosong dan meninggalkan nilai bawaan di kolom. Test migrasi gagal pada versi itu, dan lolos setelah diperbaiki.
+
+Bukti (section 9), diperiksa setelah setiap commit:
+
+- Build 0 warning. Unit test 1105 menjadi 1122, integration 125 menjadi 136, simulator 49 dan 68, semuanya lolos.
+- `OwnershipApiTests`: lima test pemisahan lewat HTTP dengan PostgreSQL dan Qdrant sungguhan. Empat di antaranya gagal sebelum penyaring dipasang. Yang kelima menjaga dokumen tenant lain tetap dilanjutkan setelah restart.
+- Hapus langsung di database (`ExecuteDelete`) ikut tersaring, jadi risiko ketiga di section 10 tidak terjadi.
+- Kerusakan yang disengaja tertangkap: urutan hapus yang lama, worker tanpa identitas pengunggah, dan query kedua yang melewati penyaring.
+- Dokumen OpenAPI sama persis dengan `main`, dan permintaan ke model sama persis dengan R1b.
+
+Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0). Semua kelas memenuhi aturan section 2 di [rencana refactoring](../rencana/03-refactoring.md#2-use-case-yang-harus-tetap-jalan):
+
+| Test | R0 | R1c |
+|---|---|---|
+| Pencarian dokumen: kode, makna, di luar topik | 7/10, 20/20, 6/6 | 7/10, 20/20, 6/6 |
+| Pertanyaan bahasa Indonesia, hit@1 | 20/20 | 20/20 |
+| Jawaban dokumen, cek gagal | 0 | 0 |
+| Cari absensi, cek gagal | 5–11 | 11 |
+| Pertanyaan lanjutan, cek gagal | 6–9 | 9 |
+| Pilihan chart, cek gagal | 5–9 | 4 |
+| Cari karyawan, cek gagal | 3–6 | 4 |
+| Scenario karyawan lain, cek gagal | 15–29 | 18 |
+| Pemilih sumber: semua, empat sumber lama, connector | 268/274, 222/228, 46/46 | 268/274, 222/228, 46/46 |
+| Scenario pemilih, cek gagal | 2 | 2 |
+| Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 21/25; 1; 0, diulang sekali: 19/25; 0; 0 |
+
+Angka karangan itu di "pie work order per status" (M8). Pemeriksa jawaban terhadap data alat dikerjakan di R8 (gap O6).

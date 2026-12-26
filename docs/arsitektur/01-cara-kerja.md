@@ -319,7 +319,7 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 |---|---|---|
 | UI (Next.js) | Kotak chat, pilihan model, menampilkan jawaban dengan label "Dijawab dari: …", daftar "Data dari sistem HR" (atau "Data dari <sistem vendor>"), dan grafik. Tidak ada pilihan sumber jawaban | `frontend/private-ai-web/` |
 | Endpoint chat | `POST /api/chat`, mengirim jawaban sebagai aliran SSE (`text/event-stream`) | `backend/src/PrivateAI.API/Chat/ChatEndpoints.cs` |
-| Pipeline | Dilewati setiap use case: mencatat nama, lama, dan hasilnya, lalu memeriksa input sebelum handler berjalan | `backend/src/PrivateAI.API/Pipeline/` |
+| Pipeline | Dilewati setiap use case: mencatat nama, lama, dan hasilnya, lalu memeriksa izin dan input sebelum handler berjalan. Sampai ada login, semua boleh | `backend/src/PrivateAI.API/Pipeline/` |
 | Use case "kirim pesan" | Aturan input (`SendChatMessageValidator`), lalu menyimpan pertanyaan | `backend/src/PrivateAI.Chat/Application/SendChatMessage/` |
 | Use case "tulis jawaban" (alur ronde) | Pencarian dokumen → pemilih sumber → rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `backend/src/PrivateAI.Chat/Application/WriteReply/WriteReplyHandler.cs` |
 | Pemilih sumber | Ronde yang tidak ditampilkan: memilih `biasa`, `dokumen`, `absensi`, atau `karyawan` | `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs` |
@@ -342,7 +342,7 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Alat connector | Menu dari alat vendor, instruksi kedua ronde, pemeriksaan argumen, panggilan, dan grafik dari baris hasil | `Sources/Connectors/ConnectorToolbox.cs`, `ToolParameters.cs`, `ConnectorChart.cs` |
 | Client MCP | `tools/list` dan `tools/call` lewat Streamable HTTP dengan token | `backend/src/PrivateAI.Infrastructure/Connectors/McpToolServer.cs`, `McpToolServerFactory.cs` |
 | Maintenance tiruan (vendor) | Server MCP bertoken dengan 7 alat read-only dan REST baca, data fiktif, port 5095 | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/` |
-| PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik). Repository mencari dan menambah, unit of work menyimpan | `backend/src/PrivateAI.Infrastructure/Persistence/` |
+| PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik). Repository mencari dan menambah, unit of work menyimpan, dan `ChatDbContext` menyaring menurut pemilik dan tenant | `backend/src/PrivateAI.Infrastructure/Persistence/` |
 | Qdrant + bge-m3 | Pencarian dokumen (mode Dokumen) | `backend/src/PrivateAI.Infrastructure/` |
 
 ---
@@ -1142,6 +1142,7 @@ Urutan pemeriksaan:
 ### 15. Keamanan dan privasi
 
 - **Lokal sepenuhnya.** Model berjalan di Ollama milik sendiri, tanpa internet (ADR-0001). API hanya menerima koneksi dari localhost (ADR-0008).
+- **Siapa melihat apa.** Percakapan hanya terlihat oleh pemiliknya, dokumen oleh semua pengguna di tenant yang sama (ADR-0024). Data milik orang lain dijawab 404, seperti data yang tidak ada. **Belum ada login**, jadi sampai R7 semua orang adalah satu pengguna bawaan, dan data HR serta connector belum dibatasi per pengguna.
 - **Data HR tidak disalin ke database Private AI.** Data diambil sekali sehari (karyawan: semuanya; absensi: per bulan yang ditanya) dan disimpan **hanya di memori API** sampai besok. API di-restart, salinannya hilang. Yang tersimpan di PostgreSQL adalah percakapan: pertanyaan, jawaban (yang bisa memuat nama, jam, atau status dari data HR), argumen alat, dan isi grafik. Menghapus percakapan menghapus semuanya.
 - **Model tidak menulis query.** Model hanya mengisi argumen teks. Kode membersihkannya, membatasi periode (maks. 24 bulan), dan meng-*escape* nilai di URL. Ke HR hanya periode yang dikirim.
 - **Prompt injection.** Data HR dan isi dokumen ditandai sebagai informasi, bukan instruksi.
@@ -1160,6 +1161,7 @@ Urutan pemeriksaan:
 | Pertanyaan lanjutan ditulis ulang | [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), `FollowUpQuestion.cs` |
 | Pemilih sumber otomatis | [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [rancangan dan hasil ukur](03-hasil-ukur.md#pemilih-sumber-jawaban), `AnswerSourcePicker.cs`, `ReplyRequests.cs`, `ChatCapabilities.cs`, `AnswerSourcePickerQualityTests.cs`, `AnswerSourceScenarioQualityTests.cs` |
 | Jawaban dokumen dengan rujukan | [ADR-0013](02-keputusan.md#adr-0013--dokumen-pengetahuan-hanya-teks-yang-disimpan-diproses-di-latar-belakang), [ADR-0014](02-keputusan.md#adr-0014--jawaban-dari-dokumen-kutipan-bernomor-di-system-prompt-model-yang-menyatakan-tidak-ditemukan), `KnowledgeContext.cs` |
+| Pemilik, tenant, dan izin | [ADR-0024](02-keputusan.md#adr-0024--pemilik-tenant-dan-izin-sebelum-login), `PrivateAI.SharedKernel/Identity/`, `ChatDbContext.cs`, `OwnershipApiTests.cs` |
 | Use case, pipeline, dan unit of work | [ADR-0023](02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs), `PrivateAI.API/Pipeline/`, folder per use case di `Application/` |
 | Pemilihan model dan GPU | [ADR-0002](02-keputusan.md#adr-0002--pemilihan-model-ai-untuk-gpu-6-gb), `appsettings.Development.json`, `appsettings.Production.json` |
 | Streaming SSE dan penyimpanan jawaban | [ADR-0007](02-keputusan.md#adr-0007--jawaban-dialirkan-dengan-server-sent-events-jawaban-hanya-disimpan-kalau-lengkap), `ChatEndpoints.cs` |
@@ -1312,7 +1314,7 @@ Setelah lolos, `SendChatMessageHandler` menyimpan pertanyaan, sebelum model dipa
 
 | Tabel | Baris | Kolom yang terisi |
 |---|---|---|
-| `conversations` | 1 baru | `id`, `title` (= pertanyaan, dipotong), `created_at`, `updated_at` |
+| `conversations` | 1 baru | `id`, `owner_id` dan `tenant_id` (sampai ada login: pengguna bawaan), `title` (= pertanyaan, dipotong), `created_at`, `updated_at` |
 | `messages` | `sequence` 0, `role` `User` | `content` = pertanyaan; `answer_source` dan `answer_connector` kosong |
 
 Hasilnya `PendingReply`: percakapan, model, dan sumber yang diminta. Endpoint lalu mengirim pesan kedua, `WriteReplyCommand`. Semua langkah berikutnya berjalan di `WriteReplyHandler` (`WriteReply/WriteReplyHandler.cs`), sambil event SSE dikirim ke UI. Event pertama:

@@ -90,8 +90,9 @@ flowchart TD
 
 - **Port dan adapter:** folder `Application` di tiap modul mendefinisikan interface (misalnya `ITextEmbedder`, `IKnowledgeIndex`); project luar mengisinya dengan teknologi nyata. Untuk mengganti Ollama atau Qdrant, cukup tulis adapter baru.
 - **API** hanya merangkai semuanya (dependency injection) dan menerjemahkan HTTP ke use case.
-- **Satu use case = satu pesan + satu handler** ([ADR-0023](docs/arsitektur/02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs)). Endpoint mengirim *command* (mengubah data) atau *query* (hanya membaca) lewat mediator. Setiap pesan melewati pipeline yang sama: log, lalu pemeriksaan input, lalu handler. Pesan, aturan input, dan handler ada dalam satu folder, misalnya `PrivateAI.Knowledge/Application/UploadDocument/`.
+- **Satu use case = satu pesan + satu handler** ([ADR-0023](docs/arsitektur/02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs)). Endpoint mengirim *command* (mengubah data) atau *query* (hanya membaca) lewat mediator. Setiap pesan melewati pipeline yang sama: log, izin, pemeriksaan input, lalu handler. Pesan, aturan input, dan handler ada dalam satu folder, misalnya `PrivateAI.Knowledge/Application/UploadDocument/`.
 - **Repository dan unit of work:** query membaca lewat `...ReadOnlyRepository`, command mengubah lewat `...Repository`, dan hanya handler command yang menyimpan, lewat unit of work modulnya (`IChatUnitOfWork`, `IKnowledgeUnitOfWork`).
+- **Pemilik dan tenant** ([ADR-0024](docs/arsitektur/02-keputusan.md#adr-0024--pemilik-tenant-dan-izin-sebelum-login)): percakapan hanya terlihat oleh pemiliknya, dokumen oleh semua pengguna di tenant yang sama. Penyaringnya ada di `ChatDbContext`, jadi query baru otomatis ikut tersaring. Sampai ada login, semua orang adalah satu pengguna bawaan.
 
 ### Alur jawaban
 
@@ -417,7 +418,7 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 - Aplikasi memakai user database khusus dengan hak terbatas, bukan admin.
 - Qdrant wajib memakai API key, dan telemetry-nya dimatikan. Cloud model Ollama juga dimatikan (`OLLAMA_NO_CLOUD=true`).
 - CORS hanya mengizinkan `http://localhost:3000`, dan unggah dokumen dilindungi dari CSRF (header `Origin` dicek).
-- Belum ada login. Itu dibuat di Phase 6.
+- Belum ada login, jadi semua orang yang bisa membuka aplikasi ini adalah pengguna yang sama dan melihat data yang sama. Data sudah mencatat pemilik dan tenant; login dan izinnya dibuat di tahap R7 ([rencana refactoring](docs/rencana/03-refactoring.md)).
 
 > **Pakai dokumen dan data dummy.** Semua data di repo ini fiktif. Sebelum memakai dokumen kantor, data absensi asli (data pribadi; status "Sakit" termasuk data kesehatan), atau repository kode kantor, kabari tim AIX dulu di aix@bizcover.com.au.
 
