@@ -7,8 +7,11 @@ Yang sudah bisa dilakukan:
 - **Chat dengan AI lokal** (Llama 3.1 8B). Jawabannya mengalir kata demi kata, dan riwayat percakapan tersimpan.
 - **Tanya isi dokumen (RAG).** Unggah PDF, DOCX, TXT, atau Markdown, lalu AI menjawab dari isinya dan menyebut sumbernya (`[1]`, `[2]`). Kalau jawabannya tidak ada di dokumen, AI bilang tidak ditemukan.
 - **Tanya data absensi (*tool calling*).** AI memanggil API sistem HR (sekarang API tiruan berisi data fiktif), lalu menjawab dari data itu. Contoh: "siapa yang sakit minggu lalu?", "siapa yang paling sering terlambat bulan ini?", "persen kehadiran per departemen Desember 2026". Periode sampai 24 bulan; absensi hari ini lengkap besok.
-- **Grafik absensi.** Minta misalnya "pie chart status absensi Desember 2026", "pie per departemen", atau "bar chart absensi per karyawan". Grafiknya muncul di bawah pertanyaan, dengan angka yang dihitung oleh kode, bukan oleh AI, dan bisa diunduh sebagai PNG atau CSV.
+- **Tanya data karyawan,** dari sistem HR yang sama. Contoh: "karyawan yang tinggal di Bekasi siapa saja?", "berapa karyawan per departemen?".
+- **Grafik absensi dan karyawan.** Minta misalnya "pie chart status absensi Desember 2026", "bar chart absensi per karyawan", atau "pie karyawan per kota". Grafiknya muncul di bawah pertanyaan, dengan angka yang dihitung oleh kode, bukan oleh AI, dan bisa diunduh sebagai PNG atau CSV.
 - **Tanya sistem vendor lewat MCP (connector).** Sistem yang punya server MCP didaftarkan dengan satu file JSON dan satu token, tanpa kode baru. Contohnya aplikasi maintenance tiruan: "work order mana yang masih terbuka?", "perawatan mana yang sudah terlambat?", "berapa downtime per mesin bulan ini? buatkan bar chart".
+- **Sumber jawaban dipilih otomatis.** Pengguna cukup bertanya; setiap jawaban menyebut "Dijawab dari: …".
+- **Disesuaikan per pelanggan lewat satu folder,** contohnya `customers/demo`: nama sumber, prompt, connector, dan apakah Absensi atau Karyawan dipakai. Isinya diperiksa dengan perintah `check`.
 
 Dokumen penting:
 
@@ -24,11 +27,12 @@ Dokumen penting:
 | 1. Fondasi infrastruktur | ✅ Selesai ([laporan](docs/arsitektur/03-hasil-ukur.md#laporan-phase-1--fondasi-infrastruktur)) |
 | 2. Aplikasi chat AI (MVP) | ✅ Selesai dan terverifikasi, disetujui 2026-12-17 ([laporan](docs/arsitektur/03-hasil-ukur.md#laporan-phase-2--aplikasi-chat-ai-mvp)) |
 | 3. Knowledge base & RAG | ✅ Selesai dan terverifikasi, disetujui 2026-12-18 ([laporan](docs/arsitektur/03-hasil-ukur.md#laporan-phase-3--knowledge-base-dan-rag)) |
-| Perluasan Phase 3 | ✅ Query absensi dan karyawan (step 25b), pemilih sumber otomatis (25c), connector MCP (25d) |
+| Perluasan Phase 3 | ✅ Selesai: grafik, query absensi dan karyawan, pemilih sumber otomatis, connector MCP |
 | 4. Source code intelligence | ➖ Dikeluarkan dari PoC (2026-12-24): untuk pertanyaan kode sudah ada agen coding seperti OpenCode dengan model lokal; index kode terpusat menjadi modul Developer Assistant di produk |
 | Sinkronisasi wiki | ➖ Dikeluarkan dari PoC (2026-12-24): unggah dokumen sudah membuktikan alur knowledge; sinkronisasi wiki dikerjakan di produk (E2) |
-| Berikutnya | ⬜ Refactoring menuju skala enterprise (pencarian dokumen, belajar dari pemakaian, frontend dinamis, fondasi enterprise), lalu CI/CD ke VPS dan ringkasan hasil PoC ([rencana refactoring](docs/rencana/03-refactoring.md)) |
-| 5–6. Developer assistant, keamanan | ⬜ Belum dimulai |
+| **Refactoring ke skala enterprise (R0–R9)** | 🔄 Sedang berjalan. Yang sudah selesai dan yang berikutnya ada di [tabel tahap](docs/rencana/03-refactoring.md#5-tahap-refactoring) |
+| 5. Developer assistant | ➖ Di luar PoC, menjadi modul produk |
+| 6. Keamanan dan kesiapan produksi | ⬜ Masuk refactoring: login, izin, dan audit di R7, CI/CD ke VPS di R9 |
 
 ---
 
@@ -60,7 +64,7 @@ flowchart LR
 | Qdrant | Vector database untuk mencari potongan dokumen berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
 | API .NET 10 (`backend/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
 | UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …") dan halaman Pengetahuan untuk unggah dokumen | 3000 |
-| HR API tiruan (`simulators/HrSimulator/src/HrSimulator`) | Data absensi fiktif, meniru sistem HR internal | 5090 |
+| HR API tiruan (`simulators/HrSimulator/src/HrSimulator`) | Data absensi dan karyawan fiktif, meniru sistem HR internal | 5090 |
 | Maintenance tiruan (`simulators/MaintenanceSimulator/src/MaintenanceSimulator`) | Meniru sistem vendor: server MCP bertoken di `/mcp` (dipanggil API) dan REST baca tanpa token di `/api` (untuk memeriksa data) | 5095 |
 
 ### Lapisan backend (Clean Architecture)
@@ -295,14 +299,15 @@ Lalu buka:
 
 > Kalau port 3000 sudah dipakai aplikasi lain, Next.js pindah ke 3001. Origin itu juga harus diizinkan di API: di Terminal 1, set `$env:Cors__AllowedOrigins__1 = "http://localhost:3001"` sebelum `dotnet run`.
 
-### 11. Coba keempat fitur
+### 11. Coba kelima sumber jawaban
 
 Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap jawaban.
 
 1. **Chat biasa:** ketik "Halo, kamu siapa?" (Dijawab dari: Biasa). Jawaban pertama bisa butuh 10–30 detik karena model sedang dimuat ke GPU; jawaban berikutnya lebih cepat.
 2. **Dokumen:** buka `/pengetahuan`, unggah dokumen dummy (PDF/DOCX/TXT/MD), lalu tunggu statusnya menjadi siap. Kembali ke chat, lalu tanyakan sesuatu dari isi dokumen itu (Dijawab dari: Dokumen). Jawabannya memuat kutipan `[1]` yang bisa diklik.
 3. **Absensi:** tanyakan misalnya "Siapa saja di departemen Produksi yang terlambat pada Desember 2026?" (Dijawab dari: Absensi). Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
-4. **Maintenance (connector MCP):** tanyakan "work order mana yang masih terbuka?" atau "pie work order per status" (Dijawab dari: Maintenance). Datanya bisa dicocokkan di http://localhost:5095/api/work-orders?status=open. Contoh lain dan jawaban yang diharapkan ada di [panduan connector MCP](docs/panduan/02-connector-mcp.md).
+4. **Karyawan:** tanyakan misalnya "karyawan yang tinggal di Bekasi siapa saja?" (Dijawab dari: Karyawan). Datanya dari HR API tiruan yang sama.
+5. **Maintenance (connector MCP):** tanyakan "work order mana yang masih terbuka?" atau "pie work order per status" (Dijawab dari: Maintenance). Datanya bisa dicocokkan di http://localhost:5095/api/work-orders?status=open. Contoh lain dan jawaban yang diharapkan ada di [panduan connector MCP](docs/panduan/02-connector-mcp.md).
 
 ### 12. Jalankan test dan verifikasi otomatis
 
@@ -313,7 +318,7 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-chat.ps1       # kriteri
 powershell -ExecutionPolicy Bypass -File scripts\verify-knowledge.ps1  # kriteria Phase 3 (API + HR API tiruan harus jalan)
 ```
 
-Integration test memakai Docker (PostgreSQL dan Qdrant sementara lewat Testcontainers). Kalau Docker mati, test terkait di-*skip*, bukan gagal. Test kualitas dengan model asli ada di `PrivateAI.QualityTests`; kebanyakan *explicit* dan dijalankan per step (lihat step 22–25d).
+Integration test memakai Docker (PostgreSQL dan Qdrant sementara lewat Testcontainers). Kalau Docker mati, test terkait di-*skip*, bukan gagal. Test kualitas dengan model asli ada di `PrivateAI.QualityTests`. Kebanyakan *explicit*, jadi tidak ikut `dotnet test`; contoh perintahnya ada di komentar atas kelas test, dan hasilnya di [hasil ukur](docs/arsitektur/03-hasil-ukur.md).
 
 > Kalau API sedang jalan, `dotnet test` gagal menimpa DLL API yang terkunci. Build ke folder lain dulu: `dotnet build --artifacts-path .cache/artifacts`, lalu jalankan `.cache/artifacts/bin/<project>/debug/<project>.exe`.
 
