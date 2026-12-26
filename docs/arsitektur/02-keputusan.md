@@ -25,6 +25,8 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0022 – Satu project per modul (modular monolith)](#adr-0022--satu-project-per-modul-modular-monolith)
 - [ADR-0023 – Mediator, pipeline, dan CQRS](#adr-0023--mediator-pipeline-dan-cqrs)
 - [ADR-0024 – Pemilik, tenant, dan izin sebelum login](#adr-0024--pemilik-tenant-dan-izin-sebelum-login)
+- [ADR-0025 – Sumber jawaban sebagai modul, dan satu pelaksana alat](#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat)
+- [ADR-0026 – Satu folder konfigurasi per pelanggan](#adr-0026--satu-folder-konfigurasi-per-pelanggan)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -1223,3 +1225,68 @@ Login baru datang di R7, tetapi index dokumen (R3), jejak jawaban (R4), dan memo
 - (+) Query baru otomatis tersaring.
 - (−) Setiap query punya syarat tambahan, dan kode yang memang perlu melihat semua data harus menulisnya.
 - (−) Banyak tenant dalam satu instalasi belum didukung: cache data HR dan connector masih dipakai bersama, dan tenant belum ada di index Qdrant sampai R3.
+
+## ADR-0025 – Sumber jawaban sebagai modul, dan satu pelaksana alat
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-26
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R2a")](03-hasil-ukur.md#rancangan-r2a-sumber-jawaban-sebagai-modul-katalog-alat-dan-konfigurasi-per-pelanggan). Tahap R2a di [rencana refactoring](../rencana/03-refactoring.md)
+- **Terkait:** ADR-0012 (tool calling), ADR-0020 (pemilih sumber), ADR-0021 (connector MCP), ADR-0022 (project per modul)
+
+### Konteks
+
+Sumber bawaan disebut satu per satu di 38 tempat dalam 8 file backend dan di 4 file frontend, dan project `Chat` masih mereferensikan `Sources`. Sumber connector disimpan sebagai pasangan nilai enum dan id. Alat HR dan alat connector dijalankan lewat jalur berbeda, sehingga izin (R7) dan jejak (R4) harus dipasang di dua tempat.
+
+### Keputusan
+
+1. **Semua sumber memenuhi satu kontrak, `IAnswerSource`,** di `PrivateAI.SharedKernel`. Orkestrasi chat hanya mengenal registry-nya, dan referensi `Chat` → `Sources` dihapus.
+2. **Sumber dikenal lewat id teks (`SourceId`),** bukan enum. Database menyimpan id itu di satu kolom.
+3. **Prompt pemilih disusun dari bagian tiap sumber,** dan hasilnya sama persis dengan prompt yang sudah diukur.
+4. **Semua alat dijalankan satu pelaksana** yang memegang katalognya. Alat yang ditandai mengubah data tidak ditawarkan.
+5. **Metadata yang bisa diturunkan tidak ditulis tangan:** risiko, perlu approval, dan nama izin berasal dari jenis akses dan sumbernya.
+6. **Retry dan jeda connector ditulis sendiri,** karena jedanya sudah ada di registry connector.
+
+### Alternatif yang dipertimbangkan
+
+- **Enum dipertahankan, dan sumber baru selalu lewat connector.** Perubahannya paling kecil, tetapi sumber bawaan tetap tersebar.
+- **Prompt pemilih ditulis ulang supaya lebih mudah disusun.** Hasil ukur 268/274 tidak berlaku lagi, dan sebab perubahannya tidak bisa dibedakan dari perubahan struktur.
+- **Semua metadata alat ditulis tangan.** Field yang belum dipakai apa pun cepat salah tanpa ketahuan.
+- **Polly untuk retry dan circuit breaker.** Ditunda; ditinjau lagi di R2c.
+
+### Konsekuensi
+
+- (+) Sumber baru cukup satu modul atau satu file connector.
+- (+) R2c dan R7 punya satu tempat untuk menambah jenis connector dan izin.
+- (−) Prompt pemilih tidak lagi terbaca sebagai satu teks utuh di kode, jadi test menyimpan versi lengkapnya.
+- (−) Satu migrasi mengubah isi riwayat chat.
+
+## ADR-0026 – Satu folder konfigurasi per pelanggan
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-26
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R2a")](03-hasil-ukur.md#rancangan-r2a-sumber-jawaban-sebagai-modul-katalog-alat-dan-konfigurasi-per-pelanggan), section 6
+- **Terkait:** ADR-0008 (password lewat user-secrets), ADR-0021 (connector MCP)
+
+### Konteks
+
+Satu codebase dan satu build dipakai semua pelanggan. Yang berbeda antar pelanggan sekarang tersebar: file connector di project API, system prompt dan jam masuk di `appsettings.json`, dan model di `appsettings` per lingkungan.
+
+### Keputusan
+
+1. **Satu folder per pelanggan di luar project API,** dipilih lewat `Customer:Folder`: `customer.json`, `prompts/system.md`, dan `connectors/*.json`.
+2. **Dibaca ketat saat start.** Kesalahan menghentikan aplikasi dan disebut semuanya sekaligus, dengan file dan nomor barisnya.
+3. **Folder punya versi sendiri,** yang ditulis di log.
+4. **Token, password, alamat database, dan batas teknis tetap di luar folder.**
+5. **Repo publik ini hanya berisi `customers/demo`.** Folder pelanggan sungguhan disimpan di tempat lain.
+
+### Alternatif yang dipertimbangkan
+
+- **`appsettings` per pelanggan.** Tanpa kode pembaca, tetapi field yang salah ketik diabaikan diam-diam, dan daftar digabung menurut posisi.
+- **Konfigurasi di database dengan layar admin.** Bisa diubah tanpa akses server, tetapi perubahannya tidak lewat review dan butuh login dulu (R7).
+- **Folder di dalam project API.** Ikut ter-build, sehingga setiap pelanggan butuh build sendiri.
+
+### Konsekuensi
+
+- (+) Pelanggan baru berarti folder baru dan tokennya, tanpa build baru.
+- (−) Deploy harus membawa folder itu dan mengisi setelannya (R9).
+- (−) Setelan yang dipindah menghentikan start sampai dipindahkan juga di komputer lain.
