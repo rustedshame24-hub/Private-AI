@@ -1,4 +1,4 @@
-using PrivateAI.Application.Chat;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.UnitTests.Application;
 

@@ -2,8 +2,8 @@ using System.Net.Http.Headers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using PrivateAI.Application.Connectors;
 using PrivateAI.Infrastructure.Connectors;
+using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.AI;
 
 namespace PrivateAI.UnitTests.Infrastructure;

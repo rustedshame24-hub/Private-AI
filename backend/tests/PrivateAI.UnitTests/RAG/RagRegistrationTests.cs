@@ -2,8 +2,8 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
 using PrivateAI.RAG;
 
 namespace PrivateAI.UnitTests.RAG;

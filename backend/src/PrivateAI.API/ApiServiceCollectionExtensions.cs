@@ -3,17 +3,25 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
-using PrivateAI.Application.Employees;
-using PrivateAI.Application.Snapshots;
+using PrivateAI.API.Sources;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.ListConversations;
+using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Messaging;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Employees;
+using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.API;
 
 internal static class ApiServiceCollectionExtensions
 {
-    /// <summary>Registers the chat use cases and their settings (validated at startup).</summary>
+    /// <summary>
+    /// Registers what the chat use cases need: their settings (validated at startup), input rules and shared services.
+    /// The handlers are registered with the mediator.
+    /// </summary>
     public static IServiceCollection AddChatUseCases(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<ChatOptions>()
@@ -26,7 +34,13 @@ internal static class ApiServiceCollectionExtensions
         services.AddSingleton(TimeProvider.System);
         services.TryAddSingleton<ChatActivity>(); // shared with document indexing, which waits for replies
         services.TryAddSingleton<IConnectorRegistry>(NoConnectors.Instance); // AddConnectors registers the configured ones
-        services.AddScoped<SendChatMessageHandler>();
+        services.AddScoped<ReplyRequests>();
+        services.AddScoped(provider => new AnswerSourcePicker(
+            provider.GetRequiredService<IChatModel>(),
+            provider.GetRequiredService<ChatOptions>(),
+            provider.GetRequiredService<IConnectorRegistry>().Sources));
+        services.AddSingleton<IInputValidator<SendChatMessageCommand>, SendChatMessageValidator>();
+        services.AddSingleton<IInputValidator<ListConversationsQuery>, ListConversationsValidator>();
 
         return services;
     }

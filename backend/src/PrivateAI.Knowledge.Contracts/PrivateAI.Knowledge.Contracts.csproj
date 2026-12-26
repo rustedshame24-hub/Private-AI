@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What other modules may use of the Knowledge module: queries to send through the mediator, their results, and the
+       failures they can end with. No logic, so another module never depends on how the documents are searched.
+       A change here is a change of the contract between two modules. -->
+
+  <ItemGroup>
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+
+</Project>

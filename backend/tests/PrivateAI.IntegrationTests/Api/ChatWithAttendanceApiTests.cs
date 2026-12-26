@@ -3,10 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Chat;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
+using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Attendance;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Api;

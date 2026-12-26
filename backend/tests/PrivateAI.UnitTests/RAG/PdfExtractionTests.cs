@@ -1,5 +1,5 @@
 using System.Text;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 using PrivateAI.RAG.Extraction;
 using static PrivateAI.UnitTests.RAG.ExtractionTestHelper;
 

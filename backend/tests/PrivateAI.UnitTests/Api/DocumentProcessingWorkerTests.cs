@@ -1,9 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.API.Knowledge;
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.API.Pipeline;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Identity;
 using PrivateAI.UnitTests.Application.Knowledge;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Api;
 
@@ -28,6 +31,34 @@ public sealed class DocumentProcessingWorkerTests
         await RunWorkerAsync(services, async () => await WaitUntilAsync(() => leftOver.Status == DocumentStatus.Ready));
 
         Assert.Equal(DocumentStatus.Ready, leftOver.Status);
+    }
+
+    /// <summary>
+    /// There is no request behind this work, yet it sees data and needs access like any other: each document is
+    /// processed as the user who uploaded it, whether just uploaded or left by an earlier run.
+    /// </summary>
+    [Fact]
+    public async Task Each_document_is_processed_as_the_user_who_uploaded_it()
+    {
+        var repository = new InMemoryKnowledgeDocumentRepository();
+        var policy = new RecordingAccessPolicy(allows: true);
+        var (first, second) = (TestUser.New(), TestUser.New());
+        var leftOver = TestDocuments.UploadedBy(first, "tertunda.pdf");
+        var uploaded = TestDocuments.UploadedBy(second, "baru.pdf");
+        repository.Seed(leftOver);
+        using var services = BuildServices(repository, policy: policy);
+
+        await RunWorkerAsync(services, async () =>
+        {
+            await WaitUntilAsync(() => leftOver.Status == DocumentStatus.Ready);
+            repository.Seed(uploaded);
+            services.GetRequiredService<IDocumentProcessingScheduler>().Schedule(UnprocessedDocument.From(uploaded));
+            await WaitUntilAsync(() => uploaded.Status == DocumentStatus.Ready);
+        });
+
+        Assert.Equal(
+            [(first.UserId, first.TenantId), (second.UserId, second.TenantId)],
+            policy.Asked.Where(asked => asked.UseCase == "ProcessDocumentCommand").Select(asked => (asked.User.UserId, asked.User.TenantId)));
     }
 
     [Fact]
@@ -58,7 +89,7 @@ public sealed class DocumentProcessingWorkerTests
         await RunWorkerAsync(services, async () =>
         {
             repository.Seed(uploaded);
-            services.GetRequiredService<IDocumentProcessingScheduler>().Schedule(uploaded.Id);
+            services.GetRequiredService<IDocumentProcessingScheduler>().Schedule(UnprocessedDocument.From(uploaded));
             await WaitUntilAsync(() => uploaded.Status == DocumentStatus.Ready);
         });
 
@@ -80,21 +111,25 @@ public sealed class DocumentProcessingWorkerTests
     }
 
     /// <summary>The same registrations as the API, with in-memory adapters.</summary>
-    private static ServiceProvider BuildServices(InMemoryKnowledgeDocumentRepository repository, ITextEmbedder? embedder = null)
+    private static ServiceProvider BuildServices(
+        InMemoryKnowledgeDocumentRepository repository, ITextEmbedder? embedder = null, IAccessPolicy? policy = null)
     {
         var services = new ServiceCollection()
             .AddLogging()
+            .AddUseCasePipeline()
             .AddSingleton<IKnowledgeDocumentRepository>(repository)
+            .AddSingleton<IKnowledgeUnitOfWork>(repository)
+            .AddSingleton<IKnowledgeDocumentReadOnlyRepository>(repository)
             .AddSingleton<ITextChunker>(new FakeTextChunker())
             .AddSingleton(embedder ?? new FakeTextEmbedder())
             .AddSingleton<IKnowledgeIndex>(new InMemoryKnowledgeIndex())
             .AddSingleton(new KnowledgeOptions())
             .AddSingleton<ChatActivity>()
             .AddSingleton(TimeProvider.System)
-            .AddScoped<ProcessDocumentHandler>()
             .AddSingleton<DocumentProcessingChannel>()
             .AddSingleton<IDocumentProcessingScheduler>(provider => provider.GetRequiredService<DocumentProcessingChannel>())
-            .AddSingleton<DocumentProcessingWorker>();
+            .AddSingleton<DocumentProcessingWorker>()
+            .AddSingleton(policy ?? new RecordingAccessPolicy(allows: true));
         return services.BuildServiceProvider(validateScopes: true);
     }
 

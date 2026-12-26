@@ -4,8 +4,8 @@ using System.Text;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.RAG.Extraction;
 

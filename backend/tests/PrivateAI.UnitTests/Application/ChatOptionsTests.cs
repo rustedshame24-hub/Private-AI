@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using PrivateAI.Application.Chat;
+using PrivateAI.Chat.Application;
 
 namespace PrivateAI.UnitTests.Application;
 

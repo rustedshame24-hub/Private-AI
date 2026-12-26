@@ -3,14 +3,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.Infrastructure.Persistence.Configurations;
 
 /// <summary>Maps <see cref="KnowledgeDocument"/> to the <c>knowledge_documents</c> table.</summary>
 internal sealed class KnowledgeDocumentConfiguration : IEntityTypeConfiguration<KnowledgeDocument>
 {
-    public const string ContentHashIndexName = "ux_knowledge_documents_content_hash";
+    public const string ContentHashIndexName = "ux_knowledge_documents_tenant_content_hash";
 
     private const int EnumMaxLength = 16;
     private const int Sha256HexLength = 64;
@@ -25,6 +25,8 @@ internal sealed class KnowledgeDocumentConfiguration : IEntityTypeConfiguration<
         builder.Property(document => document.Id)
             .HasColumnName("id")
             .ValueGeneratedNever(); // The domain creates ids (GUID v7); the database never does.
+        builder.Property(document => document.OwnerId).IsOwner();
+        builder.Property(document => document.TenantId).IsTenant();
         builder.Property(document => document.FileName)
             .HasColumnName("file_name")
             .HasMaxLength(KnowledgeDocument.MaxFileNameLength)
@@ -58,11 +60,13 @@ internal sealed class KnowledgeDocumentConfiguration : IEntityTypeConfiguration<
             .HasConversion(SectionsConverter, SectionsComparer)
             .IsRequired();
 
-        // The same file uploaded twice: the database has the final word, even for two uploads at once.
-        builder.HasIndex(document => document.ContentHash).IsUnique().HasDatabaseName(ContentHashIndexName);
+        // The same file uploaded twice: the database has the final word, even for two uploads at once. Per tenant:
+        // being refused a file must not tell that another organisation has it.
+        builder.HasIndex(document => new { document.TenantId, document.ContentHash }).IsUnique().HasDatabaseName(ContentHashIndexName);
 
-        // The document list is sorted by upload time, newest first.
-        builder.HasIndex(document => document.UploadedAt).HasDatabaseName("ix_knowledge_documents_uploaded_at");
+        // The document list: one tenant's documents, sorted by upload time.
+        builder.HasIndex(document => new { document.TenantId, document.UploadedAt })
+            .HasDatabaseName("ix_knowledge_documents_tenant_uploaded_at");
     }
 
     private static readonly ValueConverter<IReadOnlyList<DocumentSection>, string> SectionsConverter = new(

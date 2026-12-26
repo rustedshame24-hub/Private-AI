@@ -1,0 +1,61 @@
+using Microsoft.EntityFrameworkCore;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
+
+namespace PrivateAI.Infrastructure.Persistence;
+
+/// <summary>
+/// <see cref="IKnowledgeDocumentReadOnlyRepository"/> on PostgreSQL via EF Core. Nothing is tracked, and summaries are
+/// projected in SQL, so lists never load the (possibly megabytes of) extracted text.
+/// </summary>
+internal sealed class KnowledgeDocumentReadOnlyRepository(ChatDbContext db) : IKnowledgeDocumentReadOnlyRepository
+{
+    public async Task<IReadOnlyList<KnowledgeDocumentSummary>> ListAsync(int limit, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+
+        return await Summaries(db.KnowledgeDocuments.AsNoTracking()
+                .OrderByDescending(document => document.UploadedAt)
+                .ThenByDescending(document => document.Id)
+                .Take(limit))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<UnprocessedDocument>> ListUnprocessedAsync(CancellationToken cancellationToken) =>
+        await db.KnowledgeDocuments
+            .IgnoreQueryFilters([ChatDbContext.TenantFilter])
+            .AsNoTracking()
+            .Where(document => document.Status == DocumentStatus.Processing)
+            .OrderBy(document => document.UploadedAt)
+            .ThenBy(document => document.Id)
+            .Select(document => new UnprocessedDocument(document.Id, document.OwnerId, document.TenantId))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetReadyFileNamesAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+
+        var idList = ids.ToArray();
+        return await db.KnowledgeDocuments
+            .AsNoTracking()
+            .Where(document => idList.Contains(document.Id) && document.Status == DocumentStatus.Ready)
+            .ToDictionaryAsync(document => document.Id, document => document.FileName, cancellationToken);
+    }
+
+    public Task<bool> AnyReadyAsync(CancellationToken cancellationToken) =>
+        db.KnowledgeDocuments.AnyAsync(document => document.Status == DocumentStatus.Ready, cancellationToken);
+
+    /// <summary>Everything about the documents except their text, selected in SQL.</summary>
+    internal static IQueryable<KnowledgeDocumentSummary> Summaries(IQueryable<KnowledgeDocument> documents) =>
+        documents.Select(document => new KnowledgeDocumentSummary(
+            document.Id,
+            document.FileName,
+            document.Kind,
+            document.SizeBytes,
+            document.Status,
+            document.FailureReason,
+            document.ChunkCount,
+            document.UploadedAt,
+            document.ProcessedAt));
+}

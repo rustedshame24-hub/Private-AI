@@ -1,9 +1,12 @@
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
-using PrivateAI.Application.Employees;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.WriteReply;
+using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Knowledge;
 using static PrivateAI.UnitTests.Application.Attendance.People;
@@ -625,7 +628,7 @@ public sealed class ChatWithAttendanceTests
         var outcome = await CreateHandler(model).StartAsync(
             new SendChatMessageCommand(null, "Halo", null, UseKnowledge: true, UseAttendance: true), Ct);
 
-        Assert.Equal("useAttendance", Assert.IsType<InvalidChatInput>(outcome).Field);
+        Assert.Equal("useAttendance", outcome.Refused.Field);
         Assert.Null(model.LastRequest);
         Assert.Equal(0, _conversations.SaveCount);
     }
@@ -641,7 +644,7 @@ public sealed class ChatWithAttendanceTests
         var outcome = await CreateHandler(model).StartAsync(
             new SendChatMessageCommand(null, "Halo", null, UseKnowledge: useKnowledge, UseAttendance: useAttendance, UseEmployees: true), Ct);
 
-        var invalid = Assert.IsType<InvalidChatInput>(outcome);
+        var invalid = outcome.Refused;
         Assert.Equal("useEmployees", invalid.Field);
         Assert.StartsWith("Choose one answer source", invalid.Error, StringComparison.Ordinal);
         Assert.Null(model.LastRequest);
@@ -651,7 +654,7 @@ public sealed class ChatWithAttendanceTests
     private static ChatToolCall SearchCall(params (string Name, string Value)[] arguments) =>
         new(AttendanceToolbox.DataToolName, arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
 
-    private async Task<PendingReply> StartAsync(
+    private async Task<ChatTurns.ChatReply> StartAsync(
         ScriptedChatModel model,
         string message,
         bool useAttendance = true,
@@ -664,17 +667,15 @@ public sealed class ChatWithAttendanceTests
         var source = useAttendance ? "attendance" : useEmployees ? "employees" : "chat";
         var outcome = await CreateHandler(model, thinkingOff, temperature).StartAsync(
             new SendChatMessageCommand(conversationId, message, null, Source: source), Ct);
-        return Assert.IsType<ReplyStarted>(outcome).Reply;
+        return outcome.Reply;
     }
 
-    private SendChatMessageHandler CreateHandler(ScriptedChatModel model, bool thinkingOff = false, double? temperature = null) =>
+    private ChatTurns CreateHandler(ScriptedChatModel model, bool thinkingOff = false, double? temperature = null) =>
         new(
             _conversations,
             model,
             new ChatActivity(),
-            new SearchKnowledgeHandler(
-                new InMemoryKnowledgeDocumentRepository(), new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
-            new InMemoryKnowledgeDocumentRepository(),
+            KnowledgeSender.Empty(),
             AttendanceTools.Create(_hr, _employees, _clock),
             EmployeeTools.Create(_employees, _clock),
             new ChatOptions
@@ -688,13 +689,12 @@ public sealed class ChatWithAttendanceTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            new KnowledgeOptions(),
             _clock,
             NoConnectors.Instance);
 
     private Message SavedReply() => _conversations.Conversations.Single().Messages[^1];
 
-    private static async Task<List<ReplyUpdate>> CollectAsync(PendingReply reply)
+    private static async Task<List<ReplyUpdate>> CollectAsync(ChatTurns.ChatReply reply)
     {
         var updates = new List<ReplyUpdate>();
         await foreach (var update in reply.StreamAsync(Ct))

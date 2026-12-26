@@ -1,11 +1,13 @@
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
-using PrivateAI.Application.Employees;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.WriteReply;
+using PrivateAI.Chat.Domain;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
+using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application.Attendance;
-using PrivateAI.Domain.Knowledge;
 using PrivateAI.UnitTests.Application.Knowledge;
 
 namespace PrivateAI.UnitTests.Application;
@@ -185,7 +187,7 @@ public sealed class ChatWithKnowledgeTests
 
         var outcome = await SendAsync(model, "Berapa hari cuti?", conversationId: missing);
 
-        Assert.Equal(new ConversationNotFound(missing), outcome);
+        Assert.Equal(new ConversationNotFound(missing), outcome.Outcome);
         Assert.Empty(_embedder.Queries);
     }
 
@@ -199,7 +201,7 @@ public sealed class ChatWithKnowledgeTests
         var model = ScriptedChatModel.Replying(ReplyStats, "Ya [1].");
 
         var outcome = await SendAsync(model, "Untuk karyawan kontrak juga?", conversationId: first.ConversationId);
-        await CollectAsync(Assert.IsType<ReplyStarted>(outcome).Reply);
+        await CollectAsync(outcome.Reply);
 
         var request = model.LastRequest!;
         Assert.Equal(
@@ -216,7 +218,7 @@ public sealed class ChatWithKnowledgeTests
         return document;
     }
 
-    private async Task<PendingReply> StartAsync(
+    private async Task<ChatTurns.ChatReply> StartAsync(
         ScriptedChatModel model,
         string message,
         bool useKnowledge = true,
@@ -224,10 +226,10 @@ public sealed class ChatWithKnowledgeTests
         KnowledgeOptions? knowledgeOptions = null)
     {
         var outcome = await SendAsync(model, message, useKnowledge, chatOptions, knowledgeOptions);
-        return Assert.IsType<ReplyStarted>(outcome).Reply;
+        return outcome.Reply;
     }
 
-    private async Task<StartReplyOutcome> SendAsync(
+    private async Task<ChatTurns.ChatTurn> SendAsync(
         ScriptedChatModel model,
         string message,
         bool useKnowledge = true,
@@ -235,13 +237,11 @@ public sealed class ChatWithKnowledgeTests
         KnowledgeOptions? knowledgeOptions = null,
         Guid? conversationId = null)
     {
-        knowledgeOptions ??= new KnowledgeOptions();
-        var handler = new SendChatMessageHandler(
+        var handler = new ChatTurns(
             _conversations,
             model,
             new ChatActivity(),
-            new SearchKnowledgeHandler(_documents, _embedder, _index, knowledgeOptions),
-            _documents,
+            new KnowledgeSender(_documents, _embedder, _index, knowledgeOptions ?? new KnowledgeOptions()),
             AttendanceTools.Empty(),
             EmployeeTools.Create(new FakeEmployeeFeed(), TimeProvider.System),
             chatOptions ?? new ChatOptions
@@ -253,7 +253,6 @@ public sealed class ChatWithKnowledgeTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            knowledgeOptions,
             _clock,
             NoConnectors.Instance);
 
@@ -267,7 +266,7 @@ public sealed class ChatWithKnowledgeTests
     private static IReadOnlyList<MessageSource> Found(List<ReplyUpdate> updates) =>
         Assert.Single(updates.OfType<ReplySourcesFound>()).Sources;
 
-    private static async Task<List<ReplyUpdate>> CollectAsync(PendingReply reply)
+    private static async Task<List<ReplyUpdate>> CollectAsync(ChatTurns.ChatReply reply)
     {
         var updates = new List<ReplyUpdate>();
         await foreach (var update in reply.StreamAsync(Ct))

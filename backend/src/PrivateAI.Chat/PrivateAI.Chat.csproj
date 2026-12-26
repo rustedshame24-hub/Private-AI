@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Chat module: conversations, and writing a reply from the source a question is answered from.
+       Domain holds the conversation and its messages; Application holds the use cases and the ports the adapters
+       fill (AI for the chat model, Infrastructure for storage). -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
+    <ProjectReference Include="..\PrivateAI.Knowledge.Contracts\PrivateAI.Knowledge.Contracts.csproj" />
+    <!-- Temporary, until R2a, when Chat reaches the answer sources through their Contracts project.
+         DependencyRuleTests lists it with the stage that removes it. -->
+    <ProjectReference Include="..\PrivateAI.Sources\PrivateAI.Sources.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Command, query and handler interfaces only; the one package a module may install (ModuleSourceTests). -->
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PrivateAI.UnitTests" />
+  </ItemGroup>
+
+</Project>

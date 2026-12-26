@@ -1,0 +1,46 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using PrivateAI.Chat.Domain;
+using PrivateAI.Infrastructure.Persistence;
+using PrivateAI.Knowledge.Domain;
+using PrivateAI.UnitTests.Architecture;
+
+namespace PrivateAI.UnitTests.Infrastructure;
+
+/// <summary>
+/// Data is filtered by tenant and owner in one place, ChatDbContext, for every query (ADR-0024). These tests keep a
+/// new table from being forgotten, and the filters from being skipped unnoticed.
+/// </summary>
+public sealed class DataFilterTests
+{
+    private static readonly IModel Model = CreateModel();
+
+    [Fact]
+    public void Every_table_is_filtered_or_only_reached_through_one_that_is()
+    {
+        var filters = Model.GetEntityTypes().ToDictionary(
+            entity => entity.ClrType, entity => entity.GetDeclaredQueryFilters().Select(filter => filter.Key).Order().ToArray());
+
+        Assert.Equal(3, filters.Count);
+        Assert.Equal(["Owner", "Tenant"], filters[typeof(Conversation)]);
+        Assert.Equal(["Tenant"], filters[typeof(KnowledgeDocument)]);
+        Assert.Empty(filters[typeof(Message)]); // Message has no DbSet: messages are only read with their conversation.
+        Assert.DoesNotContain(typeof(ChatDbContext).GetProperties(), property => property.PropertyType == typeof(DbSet<Message>));
+    }
+
+    /// <summary>The one exception: the worker looks up what an earlier run left unfinished, for every tenant.</summary>
+    [Fact]
+    public void Only_the_list_of_unprocessed_documents_skips_a_filter()
+    {
+        var uses = Repository.SourceFiles(Repository.BackendSource)
+            .SelectMany(file => File.ReadLines(file).Where(line => line.Contains(".IgnoreQueryFilters(", StringComparison.Ordinal)).Select(_ => Path.GetFileName(file)));
+
+        Assert.Equal(["KnowledgeDocumentReadOnlyRepository.cs"], uses);
+    }
+
+    private static IModel CreateModel()
+    {
+        using var db = new DesignTimeChatDbContextFactory().CreateDbContext([]);
+        return db.Model;
+    }
+}

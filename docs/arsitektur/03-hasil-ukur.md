@@ -951,3 +951,555 @@ rate. - Kualitas output.
 
 Tetapkan acceptance criteria sebelum tes. Jangan menyatakan kapasitas
 10--20 pengguna hanya berdasarkan satu request yang berhasil.
+
+## Rancangan R1a: satu project per modul
+
+**Status: disetujui 2026-12-25.** Tahap R1a di [rencana refactoring](../rencana/03-refactoring.md). Keputusannya dicatat sebagai [ADR-0022](02-keputusan.md#adr-0022--satu-project-per-modul-modular-monolith); section 11 adalah drafnya.
+
+### 1. Tujuan dan batas
+
+- Isi `PrivateAI.Domain` dan `PrivateAI.Application` dipindah ke satu project per modul, supaya batas modul dijaga compiler (keputusan 2026-12-25, tim akan bertambah).
+- **Tanpa perubahan perilaku.** Kontrak API, database, prompt, setelan, dan frontend tetap. Yang berubah hanya project, namespace, dan visibilitas, ditambah lima pemindahan kecil di section 4 untuk memutus siklus.
+- Adapter (`PrivateAI.Infrastructure`, `PrivateAI.AI`, `PrivateAI.RAG`) dan host (`PrivateAI.API`) tetap project sendiri.
+- Mediator dan CQRS dikerjakan di R1b. Project `Contracts` dibuat saat ada isinya: `Knowledge.Contracts` di R1b, `Sources.Contracts` di R2a.
+
+### 2. Keadaan sekarang
+
+Dihitung dari kode 2026-12-25: `PrivateAI.Application` 89 file dalam 8 folder, `PrivateAI.Domain` 13 file dalam 2 folder. Referensi antar folder yang melewati calon batas modul:
+
+| Dari | Ke | Tipe yang dipakai |
+|---|---|---|
+| Chat | Knowledge | `SearchKnowledgeHandler`, `SearchKnowledgeQuery`, `KnowledgeSearchResult`, `KnowledgeOptions`, `IKnowledgeDocumentRepository`, dua exception |
+| Chat | Attendance, Employees, Connectors | `AttendanceToolbox`, `EmployeeToolbox`, `IConnectorRegistry`, `ConnectorSource` |
+| Attendance, Employees, Connectors | Chat | Tipe alat (`IChatToolbox`, `ChatTool`, `ChatToolCall`, `ChatToolParameter`, `ChatToolResult`), `ChatContext.EstimateTokens`, `AnswerSourceNames`, `AnswerSourcePicker.BuiltInLabels` |
+| Knowledge | Chat | `ChatActivity` (indexing menunggu saat jawaban sedang dialirkan) |
+| Querying, Attendance, Connectors | Domain/Conversations | `MessageChart`, `ChartKind`, `ChartSeries` |
+
+Artinya Chat dan sumber jawaban saling memakai, begitu juga Chat dan Knowledge. Referensi antar project tidak boleh melingkar, jadi tipe yang dipakai bersama harus pindah ke `PrivateAI.SharedKernel` lebih dulu.
+
+### 3. Susunan project
+
+```text
+backend/src/
+├── PrivateAI.SharedKernel/  dipakai semua modul; tidak mereferensikan project Private AI lain
+│   ├── Tools/               IChatToolbox, ChatTool, ChatToolCall, ChatToolParameter, ChatToolResult
+│   ├── Charts/              MessageChart, ChartKind, ChartSeries
+│   └── Chat/                ChatActivity, AnswerSourceNames, perkiraan token
+├── PrivateAI.Chat/          dulu Application/Chat, Application/Conversations, Domain/Conversations
+│   ├── Domain/              Conversation, Message, MessageSource, MessageToolCall, AnswerSource, …
+│   └── Application/         SendChatMessageHandler, ReplyRequests, PendingReply, AnswerSourcePicker, FollowUpQuestion,
+│                            ChatContext, KnowledgeContext, IChatModel, IConversationRepository, …
+├── PrivateAI.Knowledge/     dulu Application/Knowledge, Domain/Knowledge
+│   ├── Domain/              KnowledgeDocument, DocumentStatus, DocumentSection, DocumentKind
+│   └── Application/         handler unggah, proses, cari, hapus; port IKnowledgeIndex, ITextEmbedder, …
+├── PrivateAI.Sources/       dulu Application/Attendance, Employees, Connectors, Querying, Snapshots
+│   ├── Attendance/
+│   ├── Employees/
+│   ├── Connectors/
+│   ├── Querying/            mesin query dan katalog field
+│   └── Snapshots/           cache harian
+├── PrivateAI.Infrastructure/   tetap: EF Core, HR API, client MCP, penyimpanan cache
+├── PrivateAI.AI/               tetap: Ollama
+├── PrivateAI.RAG/              tetap: ekstraksi, chunking, Qdrant
+└── PrivateAI.API/              host; folder per modul: Chat/, Knowledge/, Sources/
+```
+
+- `PrivateAI.Domain` dan `PrivateAI.Application` dihapus setelah kosong.
+- Sources tidak dibagi Domain dan Application, karena isinya bukan entitas milik sistem ini, melainkan data dari sistem luar dan mesin untuk membacanya. Foldernya per sumber.
+- `PrivateAI.Identity` ditambahkan di R1c, `PrivateAI.Learning` di R4.
+
+### 4. Isi `PrivateAI.SharedKernel`: pemindahan untuk memutus siklus
+
+| Tipe | Dari | Catatan |
+|---|---|---|
+| `IChatToolbox`, `ChatTool`, `ChatToolCall`, `ChatToolParameter`, `ChatToolResult` | `Application/Chat/ChatTools.cs` | File dipecah. `ToolUse` (internal) tetap di Chat |
+| `MessageChart`, `ChartKind`, `ChartSeries` | `Domain/Conversations` | Disimpan sebagai JSON di kolom `tool_calls`; nama tipe tidak ikut tersimpan, jadi data lama tetap terbaca |
+| `ChatActivity` | `Application/Chat` | Dipakai Knowledge dan API |
+| `AnswerSource`, `AnswerSourceChosenBy` | `Domain/Conversations`, `AnswerSourcePicker.cs` | Ditambah saat pelaksanaan: `AnswerSourceNames` memakai keduanya |
+| `AnswerSourceNames` | `Application/Chat` | Ditambah daftar label sumber bawaan, dipindah dari `AnswerSourcePicker.BuiltInLabels` (perubahan kode 1) |
+| Perkiraan token | `ChatContext.EstimateTokens` | Pindah ke SharedKernel. `ChatContext.EstimateTokens` tetap ada dan memanggilnya, jadi pemanggil di Chat tidak berubah (perubahan kode 2) |
+
+Hanya dua baris di tabel ini yang mengubah isi class. Kalau saat build muncul pemakaian lain lintas modul (misalnya member `internal`), penyelesaiannya sama, dan setiap kasus dicatat di PR.
+
+### 5. Aturan referensi
+
+| Project | Boleh mereferensikan |
+|---|---|
+| `SharedKernel` | Tidak ada project Private AI |
+| `Chat`, `Knowledge`, `Sources` | `SharedKernel` |
+| `Infrastructure`, `AI`, `RAG` | Modul yang port-nya mereka isi, dan `SharedKernel`. Tidak saling mereferensikan (aturan lama) |
+| `API` | Semua |
+
+- **Referensi sementara,** ditulis satu per satu di test beserta tahap yang menghapusnya:
+  - `Chat` → `Knowledge`: pencarian dokumen. Dihapus di R1b, saat Chat mengirim `SearchKnowledgeQuery` lewat mediator.
+  - `Chat` → `Sources`: toolbox tiap sumber. Dihapus di R2a, saat sumber jawaban menjadi modul dengan satu registry.
+  - Referensi antar modul yang tidak ada di daftar itu membuat test gagal.
+- **Modul tidak memasang paket pihak ketiga.** Sekarang `PrivateAI.Application` memang tidak memasang paket apa pun. Paket abstraksi mediator ditambahkan di R1b.
+- **Di dalam Chat dan Knowledge,** kode di folder `Domain` tidak boleh memakai namespace `Application`. Dijaga dengan membaca source, seperti `NoVendorCodeTests`, tanpa paket baru. Ini cukup karena C# tidak memberi akses ke namespace saudara tanpa `using` atau nama lengkap, dan project ini tidak memakai `global using` sendiri.
+- Aturan lama tetap: tidak ada project yang mereferensikan simulator, dan library MCP hanya di Infrastructure.
+
+### 6. Namespace
+
+| Lama | Baru |
+|---|---|
+| `PrivateAI.Domain.Conversations` | `PrivateAI.Chat.Domain` |
+| `PrivateAI.Application.Chat`, `PrivateAI.Application.Conversations` | `PrivateAI.Chat.Application` |
+| `PrivateAI.Domain.Knowledge` | `PrivateAI.Knowledge.Domain` |
+| `PrivateAI.Application.Knowledge` | `PrivateAI.Knowledge.Application` |
+| `PrivateAI.Application.{Attendance, Employees, Connectors, Querying, Snapshots}` | `PrivateAI.Sources.{Attendance, Employees, Connectors, Querying, Snapshots}` |
+| Tipe di section 4 | `PrivateAI.SharedKernel.{Tools, Charts, Chat}` |
+
+Nama class tidak diganti.
+
+### 7. Yang tidak berubah
+
+- Path endpoint, bentuk request dan response, event SSE, dan dokumen OpenAPI.
+- Skema database. Tidak ada migrasi baru.
+- Prompt, setelan `appsettings`, file connector, dan frontend.
+- Pendaftaran DI tetap di tempatnya sekarang: extension method di API, Infrastructure, AI, dan RAG.
+- Project test: tetap satu `PrivateAI.UnitTests`, dengan folder yang sama. Hanya baris `using` yang berubah.
+
+### 8. Urutan kerja
+
+Satu PR, lima commit. Setelah setiap commit: build tanpa warning, lalu unit test, integration test, dan test simulator.
+
+1. Buat `PrivateAI.SharedKernel` dan pindahkan tipe di section 4. Project lama mereferensikannya.
+2. Buat `PrivateAI.Knowledge` dari `Domain/Knowledge` dan `Application/Knowledge`.
+3. Buat `PrivateAI.Sources` dari Attendance, Employees, Connectors, Querying, dan Snapshots.
+4. Sisanya (Chat dan Conversations) menjadi `PrivateAI.Chat`. `PrivateAI.Domain` dan `PrivateAI.Application` dihapus.
+5. Folder API per modul, dan architecture test diperluas dengan aturan section 5.
+
+Ukurannya sekitar 240 file (151 di `backend/src`, 87 di `backend/tests`, 2 di test simulator), hampir semuanya baris `namespace` dan `using`. Pemindahan file memakai `git mv`, supaya riwayatnya tetap terbaca.
+
+### 9. Bukti tanpa perubahan perilaku
+
+- Semua test biasa lulus, dan diff file test hanya berisi baris `using` dan `namespace`. Ini dicek dengan diff yang menyaring kedua jenis baris itu.
+- Dokumen OpenAPI (`/openapi/v1.json`) sebelum dan sesudah sama persis.
+- `dotnet ef migrations has-pending-model-changes` menyatakan tidak ada perubahan model. Kalau ternyata ada (snapshot migrasi menyimpan nama lengkap class entity), pekerjaan berhenti dan dibahas dulu; R1a tidak menambah migrasi.
+- Quality test memenuhi aturan section 2 rencana refactoring: setiap kelas 1 run, dibandingkan dengan angka terendah R0.
+
+### 10. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Banyak file berubah sekaligus, sulit direview | Lima commit terpisah; isi class tidak berubah kecuali dua yang disebut di section 4 |
+| Pemakaian lintas modul yang tersembunyi (member `internal`) | Ketahuan saat build; diselesaikan seperti section 4 dan dicatat di PR |
+| Referensi sementara menjadi permanen | Tertulis di test dengan tahap penghapusnya; R1b dan R2a belum selesai sebelum referensinya hilang |
+
+### 11. Draf ADR-0022
+
+- **Konteks.** ADR-0004 memilih 5 project berlapis tanpa mediator. Satu fitur tersebar di Domain, Application, Infrastructure, dan API, dan batas antar fitur tidak dijaga. Tim akan bertambah, dan beberapa tim harus bisa bekerja per modul tanpa saling mengganggu.
+- **Keputusan.** Satu project per modul (`Chat`, `Knowledge`, `Sources`, nanti `Identity` dan `Learning`), ditambah `SharedKernel`. Domain dan use case dalam satu modul dipisah dengan folder yang dijaga test. Adapter dan host tetap project sendiri. Modul lain hanya dipakai lewat project `Contracts`-nya, yang dibuat saat dibutuhkan. Referensi sementara ditulis di test beserta tahap penghapusnya. Mediator dan CQRS diputuskan terpisah di R1b.
+- **Alternatif yang ditolak.**
+  - Folder modul di dalam project berlapis: batasnya hanya dijaga test, dan mudah bocor kalau banyak orang mengubah kode yang sama.
+  - Project per lapisan di setiap modul: belasan sampai dua puluh project dengan hasil yang hampir sama.
+  - Project test per modul di R1a: ditunda, karena test lintas modul dan fake bersama baru bisa dipisah setelah ada `Contracts`. Usulnya setelah R2a.
+  - `DbContext` per modul: menyusul kalau tim sudah banyak.
+- **Akibatnya.** Pelanggaran batas modul ketahuan saat compile. Jumlah project naik dari 6 menjadi 8 di R1a, dan sekitar 12 setelah R4. Semua namespace di backend berubah sekali.
+
+### 12. Yang perlu diputuskan
+
+| # | Pertanyaan | Usul |
+|---|---|---|
+| 1 | Referensi sementara Chat → Knowledge dan Chat → Sources di R1a, atau project `Contracts` langsung dibuat sekarang | **Diputuskan 2026-12-25: sementara.** `SendChatMessageHandler` menerima `SearchKnowledgeHandler`, `AttendanceToolbox`, dan `EmployeeToolbox` konkret, dan enam file unit test membuatnya langsung. Membuat `Contracts` sekarang berarti constructor dan test itu ikut berubah, sehingga test tidak lagi membuktikan perilakunya sama. Bentuk kontraknya juga baru ditentukan di R1b (query lewat mediator) dan R2a (kontrak modul sumber) |
+| 2 | Aturan folder Domain dan Application dijaga dengan membaca source, atau dengan library architecture test (misalnya NetArchTest, butuh persetujuan memasang paket) | **Diputuskan 2026-12-25: membaca source,** seperti `NoVendorCodeTests`, tanpa paket baru. Aturannya satu dan folder `Domain`-nya dua. Kalau aturan arsitektur bertambah banyak, pindah ke library cukup mengganti satu file test |
+| 3 | Test tetap di satu project dengan folder yang sama | **Diputuskan 2026-12-25: satu project dulu, untuk sementara.** Project test per modul tetap direncanakan; usulnya setelah R2a, saat test lintas modul sudah lewat `Contracts`. Yang menghalangi sekarang: 12 file di `Application/` (misalnya `ChatWithAttendanceTests`) menguji Chat bersama sumber jawaban, dan fake dipakai lintas modul (`KnowledgeFakes` di Api, Application, Knowledge, dan RAG; `AttendanceFakes` di Chat, Attendance, dan Employees; `FakeToolServer` di Api, Chat, dan Connectors). Saat dipecah, fake bersama pindah ke `PrivateAI.TestSupport` |
+
+### 13. Pelaksanaan (2026-12-25)
+
+Lima commit sesuai section 8. Yang berbeda dari rancangan:
+
+- **Nama `PrivateAI.SharedKernel`, bukan `PrivateAI.Shared`.** Aturan analisis CA1716 menolak namespace `Shared`, karena itu kata kunci Visual Basic. Pemilik project memilih nama *shared kernel* dari DDD daripada mematikan aturan itu.
+- **`AnswerSource` dan `AnswerSourceChosenBy` ikut pindah ke SharedKernel** (section 4), karena `AnswerSourceNames` memakai keduanya. Rujukan dokumentasi ke `Message.AnswerConnector` di `AnswerSource` menjadi teks biasa.
+- **Dua file dipecah:** `ToolUse` keluar dari `ChatTools.cs` ke file sendiri di Chat, dan `AnswerSourceChosenBy` keluar dari `AnswerSourcePicker.cs`.
+- **File migrasi tidak diubah.** Nama entity di dalamnya hanya teks (`"PrivateAI.Domain.Conversations.Message"`), dan EF menyatakan tidak ada perubahan model. Snapshot menulis nama baru saat migrasi berikutnya dibuat.
+- **Folder API:** `Chat/` berisi kontrak chat dan percakapan, endpoint, dan transformer OpenAPI. `Knowledge/` berisi kontrak, endpoint, dan worker dokumen. `Sources/` berisi kontrak, endpoint, startup, dan health check connector.
+- **Test arsitektur yang ditambah:**
+  - `DependencyRuleTests`: referensi antar modul hanya lewat daftar sementara; isi daftar yang sudah tidak terpakai membuat test gagal; AI dan RAG hanya mereferensikan modul yang port-nya mereka isi.
+  - `ModuleSourceTests`: folder `Domain` tidak memakai namespace `Application`, dan modul tidak memasang paket.
+  - Setiap aturan baru dilihat gagal dulu pada pelanggaran yang disengaja.
+
+Bukti tanpa perubahan perilaku (section 9), diperiksa setelah setiap commit:
+
+- Build 0 warning. Unit test 1042 menjadi 1052 (10 test arsitektur baru), integration 124, simulator 49 dan 68, semuanya lolos. Kelima commit juga di-build ulang penuh satu per satu.
+- Diff file test hanya baris `using` dan `namespace`, kecuali test arsitektur.
+- Dokumen OpenAPI sama persis byte demi byte dengan `main`.
+- `has-pending-model-changes`: tidak ada perubahan model.
+
+Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0). Semua kelas memenuhi aturan section 2 di [rencana refactoring](../rencana/03-refactoring.md#2-use-case-yang-harus-tetap-jalan):
+
+| Test | R0 | R1a |
+|---|---|---|
+| Pencarian dokumen: kode, makna, di luar topik | 7/10, 20/20, 6/6 | 7/10, 20/20, 6/6 |
+| Pertanyaan bahasa Indonesia, hit@1 | 20/20 | 20/20 |
+| Jawaban dokumen, cek gagal | 0 | 0 |
+| Cari absensi, cek gagal | 5–11 | 3 |
+| Pertanyaan lanjutan, cek gagal | 6–9 | 11, diulang sekali: 7 |
+| Pilihan chart, cek gagal | 5–9 | 7 |
+| Cari karyawan, cek gagal | 3–6 | 5 |
+| Scenario karyawan lain, cek gagal | 15–29 | 18 |
+| Pemilih sumber: semua, empat sumber lama, connector | 268/274, 222/228, 46/46 | 268/274, 222/228, 46/46 |
+| Scenario pemilih, cek gagal | 2 | 0 |
+| Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 19/25; 0; 0 |
+
+Run-nya terbagi dua, karena yang pertama berhenti saat memori laptop habis di kelas pemilih. Kelas yang belum selesai dijalankan sesudahnya. Kode produknya sama di kedua run; yang berubah di antaranya hanya baris `using` di dua file test simulator.
+
+## Rancangan R1b: mediator, pipeline, dan CQRS
+
+**Status: disetujui 2026-12-25.** Tahap R1b di [rencana refactoring](../rencana/03-refactoring.md) (gap K1, K2, K5). Keputusannya dicatat sebagai [ADR-0023](02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs); section 11 adalah drafnya.
+
+### 1. Tujuan dan batas
+
+- Setiap use case menjadi satu command atau query dengan satu handler, dan dikirim lewat mediator.
+- Pemeriksaan input dan log per use case punya satu tempat: pipeline.
+- Referensi sementara `Chat` → `Knowledge` dihapus. Chat memakai `PrivateAI.Knowledge.Contracts`.
+- **Tidak berubah:** path, bentuk request dan response, event SSE, dokumen OpenAPI, skema database, prompt, setelan, dan frontend. Yang bertambah hanya baris log.
+- **Bukan bagian R1b:** izin dan pengguna aktif (R1c), jejak jawaban (R4), audit dan trace (R7). Behavior transaksi juga tidak dibuat: setiap handler sudah menyimpan dalam satu `SaveChanges`, dan "kirim pesan" sengaja menyimpan dua kali supaya pertanyaan tidak hilang saat model gagal.
+
+### 2. Keadaan sekarang
+
+| Tempat | Yang dipanggil langsung |
+|---|---|
+| `ChatEndpoints` | `SendChatMessageHandler`, `IConnectorRegistry` (untuk label), `ChatOptions` |
+| `ConversationEndpoints` | `IConversationRepository`, `IConnectorRegistry` (untuk label) |
+| `KnowledgeEndpoints` | `UploadDocumentHandler`, `DeleteDocumentHandler`, `SearchKnowledgeHandler`, `IKnowledgeDocumentRepository` |
+| `ConnectorEndpoints` | `ConnectorRegistry` konkret |
+| `DocumentProcessingWorker` | `ProcessDocumentHandler`, `IKnowledgeDocumentRepository` |
+| Chat (`SendChatMessageHandler`, `ReplyRequests`) | `SearchKnowledgeHandler`, `IKnowledgeDocumentRepository`, `KnowledgeOptions` milik Knowledge |
+
+Pemeriksaan input ada di lima tempat: tiga handler (`Validate`) dan dua endpoint (`limit` pada daftar percakapan dan daftar dokumen).
+
+### 3. Command dan query
+
+Rencana menghitung sebelas use case. Setelah kodenya dibaca ada lima belas; empat yang baru ditandai.
+
+| Modul | Command | Query |
+|---|---|---|
+| Chat | `SendChatMessageCommand`, `WriteReplyCommand` (**baru**, section 6), `DeleteConversationCommand` | `ListConversationsQuery`, `GetConversationQuery`, `ListModelsQuery` |
+| Knowledge | `UploadDocumentCommand`, `ProcessDocumentCommand`, `DeleteDocumentCommand` | `SearchKnowledgeQuery`, `ListDocumentsQuery`, `ListUnfinishedDocumentsQuery` (**baru**, untuk worker) |
+| Knowledge.Contracts | — | `FindPassagesQuery` (**baru**), `AnyDocumentReadyQuery` (**baru**) |
+| Sources | — | `ListConnectorsQuery` |
+
+- **`FindPassagesQuery` terpisah dari `SearchKnowledgeQuery`.** Chat mengirim pesan pengguna apa adanya, dan pesan yang terlalu panjang dipotong. Endpoint pencarian menolak pertanyaan yang terlalu panjang. Di R3 bedanya bertambah, karena pencarian dari chat ikut membaca riwayat. Keduanya memakai satu service bersama, `PassageSearch` (embed → cari → saring), yang di R3 menjadi pipeline pencarian.
+- **Port baca dipisah dari port tulis.** `IConversationReadOnlyRepository` dan `IKnowledgeDocumentReadOnlyRepository` dipakai query, tanpa tracking; `IConversationRepository` dan `IKnowledgeDocumentRepository` dipakai command. Daftar tetap diproyeksikan di SQL seperti sekarang.
+- **Menyimpan lewat unit of work, satu per modul** (keputusan 2026-12-25, menggantikan "belum dibuat" di rancangan awal). `IChatUnitOfWork` dan `IKnowledgeUnitOfWork` hanya punya `SaveChangesAsync`; repository hanya mencari, menambah, dan menghapus.
+  - Hanya handler command yang memegangnya. Service tidak menyimpan sendiri, supaya terlihat di satu tempat kapan data tersimpan.
+  - Kegagalan simpan diterjemahkan di situ, per modul: percakapan bentrok, dokumen ganda, dokumen sudah dihapus.
+  - Transaksi eksplisit belum ada. Satu `SaveChanges` sudah satu transaksi, dan belum ada command yang harus menyimpan beberapa langkah sekaligus.
+  - Hapus tetap langsung di database, seperti sebelumnya. Di R3, hapus dokumen diawali perubahan status, dan itu lewat unit of work.
+- **Service adalah class biasa,** tanpa interface kalau hanya ada satu versi. Interface dipakai untuk yang keluar sistem (database, Ollama, Qdrant) atau yang memang punya beberapa versi.
+- **Label connector dihitung di Chat,** bukan di endpoint. `GetConversationQuery` dan update jawaban sudah membawa labelnya, jadi endpoint tidak perlu lagi memegang registry.
+
+### 4. Susunan kode
+
+```text
+backend/src/
+├── PrivateAI.SharedKernel/Messaging/   Validated<T>, InvalidInput, IInputValidator<T>
+├── PrivateAI.Knowledge.Contracts/      FindPassagesQuery, AnyDocumentReadyQuery, KnowledgeSearchResult,
+│                                       EmbeddingModelException, KnowledgeIndexException
+├── PrivateAI.Knowledge/Application/    command, query, validator, handler, PassageSearch
+├── PrivateAI.Chat/Application/         sama; hanya mereferensikan Knowledge.Contracts
+├── PrivateAI.Sources/Connectors/       ListConnectorsQuery dan handlernya
+└── PrivateAI.API/Pipeline/             LoggingBehavior, ValidationBehavior, LoggingStreamBehavior, pendaftaran mediator
+```
+
+- **Satu folder per use case** di dalam `Application/`, berisi pesan, validator, dan handlernya, misalnya `Application/UploadDocument/`. Service dan port yang dipakai beberapa use case tetap langsung di `Application/`.
+- **Behavior ada di API, bukan di SharedKernel** seperti tertulis di rencana section 4.1. Behavior butuh `ILogger`, dan urutannya ditentukan di host. Kalau ditaruh di SharedKernel, semua modul ikut membawa paket logging.
+- **Paket:** `Mediator.Abstractions` 3.0.2 di SharedKernel, Contracts, dan modul; `Mediator.SourceGenerator` 3.0.2 hanya di API. Lisensi keduanya MIT. Versi 3.1.0 masih rc, jadi tidak dipakai.
+- `ModuleSourceTests` mengizinkan satu paket itu saja, disebut namanya.
+
+### 5. Pipeline
+
+Urutan dari luar ke dalam: **log → pemeriksaan input → handler.** Izin masuk di R1c, audit dan trace di R7. Rencana section 4.1 menaruh log setelah pemeriksaan; di sini log paling luar, supaya permintaan yang ditolak juga tercatat.
+
+**Pemeriksaan input**
+
+- Pesan yang punya aturan input mengembalikan `Validated<T>`: hasilnya, atau `InvalidInput(Field, Error)`. Ini mengikuti ADR-0004: yang diharapkan dikembalikan sebagai nilai, exception hanya untuk kegagalan layanan.
+- Lima pesan memakainya: kirim pesan, unggah dokumen, cari dokumen, daftar percakapan, daftar dokumen. Masing-masing punya satu `IInputValidator`. Validator yang lupa didaftarkan membuat pesannya langsung gagal, bukan lolos diam-diam.
+- `InvalidChatInput`, `InvalidUpload`, dan `InvalidSearchInput` dilebur menjadi `InvalidInput`, dan pemetaannya ke HTTP 400 cukup satu tempat. Teks errornya tidak berubah.
+- Tanpa library validasi: aturannya sedikit, dan sebagian bergantung pada setelan dan daftar connector.
+- **Tetap di handler:** ukuran file dan file kosong (diketahui sambil membaca isinya), file ganda, dan file yang tidak bisa dibaca.
+
+**Log**
+
+- Isinya: nama modul, nama pesan, lama, dan hasil (selesai, ditolak beserta nama field, gagal beserta jenis exception, atau dibatalkan). Untuk jawaban yang dialirkan ditambah waktu sampai potongan pertama.
+- **Isi pesan, nama file, dan teks error tidak pernah dicatat,** karena bisa memuat data pribadi.
+- Command dicatat di level Information, query di Debug. Kegagalan di level Warning tanpa stack trace, karena detailnya sudah dicatat `ApiExceptionHandler` atau worker.
+- Log yang memuat kejadian khusus tetap di tempatnya: pemilih sumber jatuh ke cadangan, dan hasil proses dokumen di worker.
+
+### 6. Jawaban yang dialirkan
+
+Sekarang `SendChatMessageHandler` mengembalikan `PendingReply`, objek dengan sepuluh ketergantungan yang mengalirkan jawaban di luar handler mana pun. Di R1b menjadi dua pesan:
+
+1. `SendChatMessageCommand` memeriksa input, menyimpan pertanyaan, dan mengembalikan `PendingReply` yang isinya hanya data: percakapan, model, dan sumber yang diminta. Percakapan yang tidak ada tetap menjadi 404.
+2. `WriteReplyCommand(PendingReply)`, sebuah `IStreamCommand<ReplyUpdate>`, memilih sumber, memanggil model, mengalirkan jawaban, lalu menyimpannya. Isi `PendingReply.StreamAsync` pindah ke handler ini tanpa perubahan alur.
+
+- Bagian terlama dari sebuah pertanyaan jadi ikut lewat pipeline. Jejak jawaban (R4) dan trace (R7) tinggal menambah behavior.
+- Endpoint tetap menunggu update pertama sebelum menjawab 200, jadi kegagalan sebelum itu tetap menjadi 503, 502, atau 409.
+- Kedua pesan harus dikirim dalam satu request, karena percakapannya dilacak `DbContext` yang sama.
+
+### 7. Lifetime
+
+Handler dan mediator **Scoped**, karena `DbContext` scoped (bawaan library-nya Singleton). Diperiksa di source generator versi 3.0.2:
+
+- Handler baru diambil dari DI saat pesan dikirim. Jadi handler Chat boleh menerima `ISender` tanpa ketergantungan melingkar.
+- Behavior pertama di daftar adalah yang terluar.
+- Behavior dengan batasan tipe hanya didaftarkan untuk pesan yang memenuhinya. Itu yang dipakai `ValidationBehavior`.
+- Handler harus `public`, karena kode yang dibuat generator ada di API. Sekarang memang sudah `public`.
+- Pesan tanpa handler dan pesan dengan dua handler menghasilkan warning, yang di sini menjadi error build (`TreatWarningsAsErrors`).
+
+Kelimanya dibuktikan lagi dengan test di commit pertama, sebelum use case lain dipindah.
+
+### 8. Test arsitektur
+
+- `DependencyRuleTests`: `Chat` → `Knowledge` keluar dari daftar sementara. Modul boleh mereferensikan project `Contracts`, dan `Contracts` hanya boleh mereferensikan SharedKernel.
+- Baru: endpoint tidak menerima handler, repository, reader, registry, atau setelan; hanya `ISender`, isi request, dan logger.
+- Baru: setiap validator di modul terdaftar di API.
+- Baru: repository tidak punya method simpan, dan unit of work hanya dipegang handler command.
+
+### 9. Urutan kerja
+
+Lima commit di branch yang sama. Test ditulis lebih dulu, dan setiap commit lolos build tanpa warning, unit test, integration test, dan test simulator.
+
+1. Paket, tipe di SharedKernel, pipeline, dan dua query paling sederhana (daftar model, daftar connector).
+2. Knowledge: `Knowledge.Contracts`, `PassageSearch`, semua command dan query-nya, worker, dan endpoint.
+3. Percakapan: daftar, satu percakapan, hapus, port baca, dan label connector.
+4. Kirim pesan dan `WriteReplyCommand`; referensi `Chat` → `Knowledge` dihapus.
+5. Test arsitektur, ADR-0023, dokumen, lalu quality test.
+
+**Bukti perilaku tetap sama:**
+
+- Test di `IntegrationTests/Api` (lewat HTTP) tidak berubah selain baris `using`.
+- Dokumen OpenAPI sama persis dengan `main`, dan `has-pending-model-changes` menyatakan tidak ada perubahan.
+- Unit test handler berubah cara memanggilnya, tetapi yang diperiksa tetap. Test input pindah ke validator.
+- Quality test memenuhi aturan section 2 rencana refactoring.
+
+### 10. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Alur kode lebih sulit diikuti, karena endpoint tidak lagi menyebut handler | Command, validator, dan handler satu folder dengan nama yang sepadan; satu pesan satu handler |
+| Jawaban yang ditinggal di tengah tidak dibersihkan, sehingga indexing dokumen menunggu terus | Test `A_reply_abandoned_halfway_does_not_leave_the_chat_busy` dijalankan juga lewat mediator |
+| Data pribadi masuk log | Behavior hanya mencatat nama, lama, dan hasil; dijaga test |
+| Perilaku generator berbeda dari yang dibaca di source | Dibuktikan di commit pertama |
+
+### 11. Draf ADR-0023
+
+- **Konteks.** ADR-0004 memilih tanpa mediator karena baru ada satu use case, dengan catatan ditinjau ulang kalau use case dan perilaku bersamanya bertambah. Sekarang ada lima belas, dan izin, audit, serta trace akan menyusul.
+- **Keputusan.** Command dan query dengan satu handler, dikirim lewat Mediator 3.0.2 dengan lifetime Scoped. Pipeline: log, lalu pemeriksaan input. Input yang salah dikembalikan sebagai nilai. Modul saling memakai lewat query di project `Contracts`. Service bersama tetap ada dan dipanggil handler.
+- **Alternatif yang ditolak.** MediatR (lisensi komersial). Decorator per handler tanpa library (setiap handler butuh interface dan pendaftaran sendiri). Exception untuk input yang salah (bertentangan dengan ADR-0004).
+- **Akibatnya.** Satu tempat untuk perilaku bersama, dan batas Chat dengan Knowledge dijaga compiler. Bayarannya satu lompatan tak langsung antara endpoint dan handler, dan satu paket pihak ketiga di setiap modul.
+
+### 12. Yang perlu diputuskan
+
+| # | Pertanyaan | Usul |
+|---|---|---|
+| 1 | Jawaban yang dialirkan ikut lewat pipeline sebagai pesan kedua (section 6), atau tetap di luar pipeline seperti sekarang | **Diputuskan 2026-12-25: pesan kedua.** Pemanggilan model adalah bagian yang paling lama dan paling sering gagal. Kalau di luar pipeline, R4 dan R7 harus menambah log dan trace-nya dengan cara tersendiri. Bayarannya: isi `PendingReply` pindah ke handler baru, dan helper di lima file unit test Chat ikut berubah |
+
+### 13. Pelaksanaan (2026-12-25)
+
+Lima commit sesuai section 9, ditambah satu untuk unit of work. Yang berbeda dari rancangan:
+
+- **Unit of work ditambahkan** atas keputusan pemilik project (section 3). `SaveChanges` keluar dari kedua repository ke `IChatUnitOfWork` dan `IKnowledgeUnitOfWork`.
+- **`Mediator.Abstractions` tidak dipasang di SharedKernel.** Tipe di sana (`Validated<T>`, `InvalidInput`, `IInputValidator<T>`) tidak memakainya. Paketnya ada di Knowledge.Contracts, ketiga modul, dan API.
+- **Referensi `Chat` → `Knowledge` dihapus di commit 2,** bukan commit 4, karena `Knowledge.Contracts` sudah cukup untuk Chat sejak saat itu.
+- **`ListLimit` di SharedKernel** memuat batas `limit` yang sama untuk daftar percakapan dan daftar dokumen.
+- **`ReplyRequests` dan `AnswerSourcePicker` didaftarkan di DI.** Keduanya service bersama, jadi tetap langsung di `Application/`.
+- **Test arsitektur yang ditambah:**
+  - `UseCaseRuleTests`: endpoint hanya menerima `ISender`, logger, dan isi request; setiap validator terdaftar; pesan punya validator tepat kalau hasilnya `Validated<T>`; repository tidak menyimpan; unit of work hanya dipegang handler command.
+  - Setiap aturan dilihat gagal dulu pada pelanggaran yang disengaja.
+- **Alur chat diuji lewat mediator asli** dengan pendaftaran produksi (`ChatThroughMediatorTests`): jawaban tersimpan, log tidak memuat isi pesan, dan jawaban yang ditinggal di tengah tidak membuat chat dianggap sibuk.
+
+Bukti perilaku tetap sama (section 9), diperiksa setelah setiap commit:
+
+- Build 0 warning. Unit test 1052 menjadi 1105, integration 124 menjadi 125, simulator 49 dan 68, frontend 158, semuanya lolos.
+- Test lewat HTTP (`IntegrationTests/Api`) hanya berubah di baris `using`, kecuali satu helper yang menyiapkan data: ia sekarang menyimpan lewat unit of work.
+- Dokumen OpenAPI sama persis dengan `main`. `has-pending-model-changes`: tidak ada perubahan model.
+- **Permintaan ke model sama persis dengan R1a.** Dua percakapan tetap (sumber disebut, dan sumber dipilih otomatis) dijalankan lewat API dengan kode R1a dan R1b, memakai model tiruan dan jam tetap. Ke-19 permintaan ke model dan semua event SSE sama byte demi byte.
+
+Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0):
+
+| Test | R0 | R1b |
+|---|---|---|
+| Pencarian dokumen: kode, makna, di luar topik | 7/10, 20/20, 6/6 | 7/10, 20/20, 6/6 |
+| Pertanyaan bahasa Indonesia, hit@1 | 20/20 | 20/20 |
+| Jawaban dokumen, cek gagal | 0 | 0 |
+| Cari absensi, cek gagal | 5–11 | 8 |
+| Pertanyaan lanjutan, cek gagal | 6–9 | 8 |
+| Pilihan chart, cek gagal | 5–9 | **10, diulang sekali: 10** |
+| Cari karyawan, cek gagal | 3–6 | 2 |
+| Scenario karyawan lain, cek gagal | 15–29 | 18 |
+| Pemilih sumber: semua, empat sumber lama, connector | 268/274, 222/228, 46/46 | 268/274, 222/228, 46/46 |
+| Scenario pemilih, cek gagal | 2 | 1 |
+| Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 22/25; 0; 0 |
+
+**Pilihan chart tidak memenuhi aturan section 2 rencana refactoring:** ulangannya juga di atas angka terburuk R0. Pemilik project menerimanya sebagai pengecualian (2026-12-25), dan perbaikannya masuk R2a. Yang ditemukan saat ditelusuri:
+
+- Test ini berisi dua percakapan "ada pilihan chart apa aja?" setelah pertanyaan absensi, dan setiap percakapan yang gagal menghasilkan 3 sampai 5 cek gagal. Di R0, lima dari enam percakapan sudah gagal.
+- Polanya sama sejak R0. Dari 18 percakapan di semua run (R0, R1a, R1b), hanya 1 yang benar:
+  - 15 kali pertanyaannya ditulis ulang menjadi permintaan data absensi: 7 kali diganti seluruhnya dengan pertanyaan sebelumnya, 8 kali ditempelkan ke pertanyaan sebelumnya. Aturan dan contoh untuk kasus ini sudah ada di prompt penulis ulang, tetapi model 8B tidak menurutinya (gap O1).
+  - 3 kali pertanyaannya tidak diubah, dan 2 di antaranya tetap memanggil alat hitung, bukan alat bantuan.
+  - Tanpa percakapan sebelumnya, pertanyaan yang sama benar 9 dari 10 kali.
+- Kode R1a yang dijalankan pada malam yang sama menghasilkan 10 dan 8. Kode R1b yang dijalankan sekali lagi untuk mengukur waktu menghasilkan 7.
+- Waktu jawab R1b setara dengan R1a kalau diukur berurutan. Run penuhnya 15–25% lebih lambat, termasuk pengukuran pemilih yang memanggil model tanpa lewat pipeline.
+
+## Rancangan R1c: pengguna aktif, pemilik, tenant, dan izin
+
+**Status: disetujui 2026-12-25.** Tahap R1c di [rencana refactoring](../rencana/03-refactoring.md) (bentuk dari gap F2; gap analysis nomor 3 dan 4). Keputusannya dicatat sebagai [ADR-0024](02-keputusan.md#adr-0024--pemilik-tenant-dan-izin-sebelum-login); section 11 adalah drafnya.
+
+### 1. Tujuan dan batas
+
+- Setiap percakapan dan dokumen mencatat pemilik dan tenant sejak dibuat. Dengan begitu index (R3), jejak (R4), dan memori (R5) tidak perlu dibongkar saat login datang di R7.
+- Setiap use case berjalan atas nama satu pengguna dan melewati pemeriksaan izin di pipeline.
+- **Tidak berubah:** tampilan, kontrak API, prompt, dan jawaban. Sampai R7 hanya ada satu pengguna bawaan, dan izinnya "semua boleh".
+- **Bukan bagian R1c:** login, tabel pengguna, peran, dan audit (R7); tenant di index Qdrant (R3).
+
+### 2. Keadaan sekarang
+
+- Tidak ada pengertian pengguna di kode. Semua orang yang bisa membuka API melihat semua percakapan dan dokumen.
+- File yang sama ditolak di seluruh database (`ux_knowledge_documents_content_hash`). Dengan dua tenant, penolakan itu membocorkan bahwa tenant lain punya file tersebut.
+- `DeleteDocumentHandler` menghapus potongan dari index sebelum mengecek dokumennya. Dengan dua tenant, permintaan hapus dengan id milik tenant lain akan merusak index dokumen itu.
+- Worker dokumen berjalan tanpa request, jadi tidak punya pengguna.
+
+### 3. Pengguna aktif
+
+Di `PrivateAI.SharedKernel/Identity/`:
+
+- `UserId` dan `TenantId`: dua tipe kecil berisi `Guid`, supaya compiler menolak kalau tertukar.
+- `ICurrentUser`: `UserId` dan `TenantId` dari yang sedang meminta.
+
+Di API, implementasinya (`RequestUser`, scoped) berisi pengguna dan tenant bawaan. Di R7 isinya diganti dari login, dan kode modul tidak berubah.
+
+**ID-nya buatan sendiri, bukan ID dari penyedia login.** ID dari penyedia berubah kalau penyedianya diganti, dan data lama jadi yatim. Di R7 cukup ada tabel yang memetakan login ke `UserId`. Login pertama juga bisa dipetakan ke pengguna bawaan, sehingga riwayat yang sudah ada tetap miliknya.
+
+**`PrivateAI.Identity` belum dibuat,** berbeda dari rencana section 4.1. Di R1c isinya hanya akan satu class. Project itu dibuat di R7 bersama login, pengguna, dan peran.
+
+### 4. Siapa melihat apa
+
+| Data | Terlihat oleh |
+|---|---|
+| Percakapan dan pesannya | Pemiliknya, di tenant yang sama |
+| Dokumen | Semua pengguna di tenant yang sama; pemiliknya adalah yang mengunggah |
+| Potongan dokumen di Qdrant | Disaring lewat daftar dokumen siap milik tenant, sebelum masuk ke prompt. Disaring di index sendiri mulai R3 |
+| Absensi, karyawan, connector | Belum disaring. Izin per sumber masuk R7 |
+
+- Data milik orang lain dijawab **404, sama seperti data yang tidak ada,** supaya keberadaannya tidak bocor.
+- Sampai R3, potongan milik tenant lain masih memakan jatah hasil pencarian. Isinya tidak pernah sampai ke prompt.
+- **Banyak tenant dalam satu instalasi belum didukung.** Cache data HR dan connector dipakai bersama satu instalasi. Model deploy-nya tetap keputusan produk (rencana section 6).
+
+### 5. Penyaringan di satu tempat
+
+- Penyaringan memakai *query filter* bernama di `ChatDbContext`: `Owner` dan `Tenant`. Semua query, termasuk yang ditulis nanti, otomatis tersaring. Kalau ditulis sebagai `Where` di setiap repository, satu yang lupa berarti data bocor.
+- Hanya satu query yang sengaja melewatinya: daftar dokumen yang belum selesai, yang dibaca worker saat start. Test menjaga supaya tidak bertambah diam-diam.
+- Pemilik diisi domain saat objek dibuat: `Conversation.Start` dan `KnowledgeDocument.Upload` menerima `UserId` dan `TenantId`, yang diambil handler dari `ICurrentUser`. Setelah itu tidak bisa diubah.
+- `DeleteDocumentHandler` mengecek dokumennya dulu, baru menghapus potongan di index.
+
+### 6. Database
+
+Satu migrasi, `AddOwnerAndTenant`:
+
+- Kolom `owner_id` dan `tenant_id` (`uuid`, wajib diisi) di `conversations` dan `knowledge_documents`. Tabel `messages` tidak perlu, karena pesan hanya dibaca lewat percakapannya.
+- Baris yang sudah ada diisi pengguna dan tenant bawaan. Setelah itu nilai bawaan kolomnya dihapus, supaya kode yang lupa mengisi pemilik langsung gagal.
+- Index disesuaikan: daftar percakapan per pemilik, daftar dokumen per tenant, dan file ganda diperiksa per tenant.
+
+Migrasi berjalan sendiri saat API start di laptop. Sebelum API dijalankan untuk uji UI, database lokal dicadangkan dulu.
+
+### 7. Worker dokumen
+
+- Antrean membawa id dokumen beserta pemilik dan tenant-nya.
+- Setiap dokumen diproses dalam scope sendiri, atas nama pengunggahnya. Jadi penyaringan dan izin berlaku juga di belakang layar.
+
+### 8. Izin di pipeline
+
+Urutannya menjadi: **log → izin → pemeriksaan input → handler.** Berlaku untuk pesan biasa dan jawaban yang dialirkan.
+
+- `IAccessPolicy` di API menjawab "boleh atau tidak" dari pengguna, modul, dan nama use case. Di R1c jawabannya selalu boleh. Peran dan izin diisi di R7.
+- Tidak ada penanda izin di setiap pesan, jadi tidak ada yang bisa lupa dipasang.
+- Yang ditolak menjadi `AccessDeniedException`, lalu HTTP 403 di `ApiExceptionHandler`. Ini pengecualian dari "kegagalan yang diharapkan dikembalikan sebagai nilai" (ADR-0004), karena penolakan berlaku untuk semua pesan, dan banyak hasilnya (misalnya daftar) tidak punya tempat untuk itu.
+- Behavior audit kosong tidak dibuat. Di R7 audit cukup ditambahkan ke daftar pipeline.
+
+### 9. Test dan urutan kerja
+
+Lima commit di branch yang sama, test ditulis lebih dulu:
+
+1. Tipe identitas, `RequestUser`, `IAccessPolicy`, dan behavior izin beserta 403.
+2. Pemilik dan tenant di domain, handler, dan database, beserta migrasinya.
+3. Penyaringan, dan perbaikan urutan hapus dokumen.
+4. Worker atas nama pengunggah.
+5. Test arsitektur, ADR-0024, dokumen, lalu quality test.
+
+**Bukti yang diminta:**
+
+- **Pemisahan,** lewat HTTP dengan database sungguhan dan tiga pengguna tiruan (A dan B satu tenant, C tenant lain):
+  - B tidak bisa melihat, melanjutkan, atau menghapus percakapan A.
+  - A dan B melihat dokumen yang sama. C tidak melihat, menemukan lewat pencarian, atau menghapusnya, dan index-nya tetap utuh.
+  - C boleh mengunggah file yang sama dengan A.
+- **Migrasi:** database dengan data lama dinaikkan, lalu semua percakapan dan dokumen tetap tampil untuk pengguna bawaan.
+- **Izin:** aturan tiruan yang menolak menghasilkan 403, dan handler tidak berjalan.
+- **Arsitektur:** setiap tabel utama punya penyaring, dan penyaring hanya dilewati di satu tempat.
+- **Perilaku tetap:** OpenAPI sama dengan `main`, permintaan ke model sama persis dengan R1b, dan quality test memenuhi aturan section 2 rencana refactoring.
+
+Sekitar 77 pemanggilan `Conversation.Start` dan `KnowledgeDocument.Upload` di test ikut berubah, karena keduanya sekarang meminta pemilik. Yang diperiksa test itu tetap.
+
+### 10. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Riwayat lama hilang dari tampilan setelah migrasi | Test migrasi dengan data lama; database lokal dicadangkan dulu |
+| Ada query yang lolos dari penyaring | Penyaring terpusat; test memeriksa setiap tabel utama |
+| Hapus langsung di database tidak ikut tersaring | Dibuktikan test di commit 3; kalau tidak ikut, pemilik ditulis di query hapusnya |
+| Worker berhenti memproses karena salah pengguna | Test dokumen tenant lain yang dilanjutkan setelah restart |
+
+### 11. Draf ADR-0024
+
+- **Konteks.** Login baru datang di R7, tetapi index, jejak, dan memori (R3–R5) menyimpan data milik pengguna. Menambah pemilik belakangan berarti migrasi dan index ulang berkali-kali.
+- **Keputusan.** Pemilik dan tenant dicatat sejak R1c dengan ID buatan sendiri, disaring terpusat di `DbContext`, dan izin diperiksa di pipeline. Sampai R7 pengguna dan tenant-nya satu, dan semua boleh.
+- **Alternatif yang ditolak.**
+  - Menyaring di setiap repository: satu yang lupa berarti data bocor.
+  - Pemilik diisi otomatis saat menyimpan, tanpa terlihat di domain: test lebih sedikit berubah, tetapi kepemilikan adalah aturan bisnis dan harus terlihat.
+  - ID dari penyedia login: data yatim kalau penyedianya diganti.
+  - Izin sebagai policy di endpoint: worker dan pemanggil lain tidak ikut diperiksa.
+  - Database terpisah per tenant: baru relevan kalau model deploy-nya diputuskan begitu.
+- **Akibatnya.** R3 sampai R5 tinggal memakai pemilik dan tenant yang sudah ada. Bayarannya: setiap query punya syarat tambahan, dan kode yang memang perlu melihat semua data harus menulisnya terang-terangan.
+
+### 12. Yang perlu diputuskan
+
+| # | Pertanyaan | Usul |
+|---|---|---|
+| 1 | Rancangan ini, termasuk `PrivateAI.Identity` yang ditunda ke R7 (section 3) | **Diputuskan 2026-12-25: setuju.** |
+
+### 13. Pelaksanaan (2026-12-26)
+
+Lima commit. Yang berbeda dari rancangan:
+
+- **`IAccessPolicy` ada di SharedKernel,** bukan di API, supaya `PrivateAI.Identity` di R7 bisa mengisinya tanpa mengenal API. Aturan "semua boleh" tetap di API.
+- **Worker dikerjakan sebelum penyaringan** (commit 3 dan 4 ditukar). Dengan urutan semula, ada satu commit di mana dokumen tenant lain tidak bisa diproses.
+- **`UserId` dan `TenantId` menolak ID kosong.** ID kosong berarti pemiliknya lupa diisi, dan semua data seperti itu akan tampak milik satu pengguna.
+- **Pemanggilan di test tidak perlu diubah satu per satu.** Project test punya versi pendek `Conversation.Start` dan `KnowledgeDocument.Upload` yang pemiliknya pengguna bawaan. Kode produk tidak punya versi itu.
+- **Migrasi buatan EF diperbaiki dengan tangan.** EF mengisi baris lama dengan ID kosong dan meninggalkan nilai bawaan di kolom. Test migrasi gagal pada versi itu, dan lolos setelah diperbaiki.
+
+Bukti (section 9), diperiksa setelah setiap commit:
+
+- Build 0 warning. Unit test 1105 menjadi 1122, integration 125 menjadi 136, simulator 49 dan 68, semuanya lolos.
+- `OwnershipApiTests`: lima test pemisahan lewat HTTP dengan PostgreSQL dan Qdrant sungguhan. Empat di antaranya gagal sebelum penyaring dipasang. Yang kelima menjaga dokumen tenant lain tetap dilanjutkan setelah restart.
+- Hapus langsung di database (`ExecuteDelete`) ikut tersaring, jadi risiko ketiga di section 10 tidak terjadi.
+- Kerusakan yang disengaja tertangkap: urutan hapus yang lama, worker tanpa identitas pengunggah, dan query kedua yang melewati penyaring.
+- Dokumen OpenAPI sama persis dengan `main`, dan permintaan ke model sama persis dengan R1b.
+
+Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0). Semua kelas memenuhi aturan section 2 di [rencana refactoring](../rencana/03-refactoring.md#2-use-case-yang-harus-tetap-jalan):
+
+| Test | R0 | R1c |
+|---|---|---|
+| Pencarian dokumen: kode, makna, di luar topik | 7/10, 20/20, 6/6 | 7/10, 20/20, 6/6 |
+| Pertanyaan bahasa Indonesia, hit@1 | 20/20 | 20/20 |
+| Jawaban dokumen, cek gagal | 0 | 0 |
+| Cari absensi, cek gagal | 5–11 | 11 |
+| Pertanyaan lanjutan, cek gagal | 6–9 | 9 |
+| Pilihan chart, cek gagal | 5–9 | 4 |
+| Cari karyawan, cek gagal | 3–6 | 4 |
+| Scenario karyawan lain, cek gagal | 15–29 | 18 |
+| Pemilih sumber: semua, empat sumber lama, connector | 268/274, 222/228, 46/46 | 268/274, 222/228, 46/46 |
+| Scenario pemilih, cek gagal | 2 | 2 |
+| Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 21/25; 1; 0, diulang sekali: 19/25; 0; 0 |
+
+Angka karangan itu di "pie work order per status" (M8). Pemeriksa jawaban terhadap data alat dikerjakan di R8 (gap O6).

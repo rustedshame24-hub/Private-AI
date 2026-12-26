@@ -1,4 +1,5 @@
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Identity;
 
 namespace PrivateAI.UnitTests.Domain;
 
@@ -19,6 +20,17 @@ public sealed class KnowledgeDocumentTests
         KnowledgeDocument.Upload(fileName, kind, sizeBytes, contentHash, sections ?? SomeText, UploadTime);
 
     // --- Uploading ---
+
+    [Fact]
+    public void Upload_records_who_uploaded_it_and_for_which_tenant()
+    {
+        var (owner, tenant) = (new UserId(Guid.NewGuid()), new TenantId(Guid.NewGuid()));
+
+        var document = KnowledgeDocument.Upload(owner, tenant, "sop-mold.pdf", DocumentKind.Pdf, 2048, SomeHash, SomeText, UploadTime);
+
+        Assert.Equal(owner, document.OwnerId);
+        Assert.Equal(tenant, document.TenantId);
+    }
 
     [Fact]
     public void Upload_creates_a_document_that_is_still_being_processed()

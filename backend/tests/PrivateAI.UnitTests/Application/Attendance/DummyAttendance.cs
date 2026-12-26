@@ -1,4 +1,4 @@
-using PrivateAI.Application.Attendance;
+using PrivateAI.Sources.Attendance;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
 

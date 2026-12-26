@@ -1,6 +1,6 @@
 using System.Globalization;
-using PrivateAI.Application.Querying;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Charts;
+using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.UnitTests.Application.Querying;
 

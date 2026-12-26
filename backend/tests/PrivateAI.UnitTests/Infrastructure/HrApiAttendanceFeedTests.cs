@@ -1,7 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
-using PrivateAI.Application.Attendance;
 using PrivateAI.Infrastructure.HrApi;
+using PrivateAI.Sources.Attendance;
 using PrivateAI.UnitTests.AI;
 
 namespace PrivateAI.UnitTests.Infrastructure;

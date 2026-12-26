@@ -1,4 +1,4 @@
-using PrivateAI.Application.Connectors;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.UnitTests.Api;
 

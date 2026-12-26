@@ -22,6 +22,9 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0019 – Absensi dari cache harian per bulan, dijawab oleh mesin query yang sama dengan karyawan](#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan)
 - [ADR-0020 – Sumber jawaban dipilih model dalam satu ronde sebelum jawaban](#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban)
 - [ADR-0021 – Sistem vendor disambung lewat connector MCP generik](#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik)
+- [ADR-0022 – Satu project per modul (modular monolith)](#adr-0022--satu-project-per-modul-modular-monolith)
+- [ADR-0023 – Mediator, pipeline, dan CQRS](#adr-0023--mediator-pipeline-dan-cqrs)
+- [ADR-0024 – Pemilik, tenant, dan izin sebelum login](#adr-0024--pemilik-tenant-dan-izin-sebelum-login)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -131,7 +134,7 @@ Rencana awal menyebut .NET 8. Dukungan resmi .NET 8 berakhir pada 10 November 20
 
 *Judul asli: ADR-0004: Clean Architecture dengan 5 project, use case sebagai class biasa (tanpa mediator)*
 
-- **Status:** Diterima. Dua bagiannya ditinjau ulang di ADR-0022 (belum ditulis; tahap R1 di [rencana refactoring](../rencana/03-refactoring.md)): "tanpa mediator", dan susunan project per lapisan yang menjadi satu project per modul
+- **Status:** Diterima. Susunan project per lapisan digantikan oleh [ADR-0022](#adr-0022--satu-project-per-modul-modular-monolith) (satu project per modul, 2026-12-25). Bagian "tanpa mediator" dan "bacaan sederhana langsung dari endpoint" digantikan oleh [ADR-0023](#adr-0023--mediator-pipeline-dan-cqrs)
 - **Tanggal:** 2026-12-17 (diputuskan di step 09–13)
 
 ### Konteks
@@ -1095,3 +1098,128 @@ Pemilik project menerima kedua hasil yang di bawah patokan (2026-12-24):
 - (−) **Definisi alat hanya diperiksa saat start** dan saat menyambung ulang. Perubahan di tengah jalan baru terlihat pada start berikutnya.
 - (−) **Ketepatan alat 20/25 dengan deskripsi vendor.** Model 8B masih salah periode ("minggu depan") dan menyalin nama mesin lengkap ke argumen kode. Model yang lebih besar harus diukur dengan test yang sama sebelum dipakai.
 - (−) **Pemilih memilih dari satu daftar.** Dengan belasan sistem, perlu cara lain, misalnya memilih bertingkat (E3).
+
+## ADR-0022 – Satu project per modul (modular monolith)
+
+- **Status:** Diterima. Menggantikan susunan project per lapisan di [ADR-0004](#adr-0004--clean-architecture-dengan-5-project-use-case-sebagai-class-biasa-tanpa-mediator). Bagian "tanpa mediator" di ADR-0004 digantikan oleh [ADR-0023](#adr-0023--mediator-pipeline-dan-cqrs)
+- **Tanggal:** 2026-12-25
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R1a")](03-hasil-ukur.md#rancangan-r1a-satu-project-per-modul). Tahap R1a di [rencana refactoring](../rencana/03-refactoring.md)
+- **Terkait:** ADR-0004 (Clean Architecture 5 project), ADR-0021 (connector MCP, aturan `NoVendorCodeTests`)
+
+### Konteks
+
+ADR-0004 memilih 5 project berlapis (Domain, Application, Infrastructure, AI, RAG, ditambah API sebagai host) tanpa mediator. Akibatnya satu fitur tersebar di Domain, Application, Infrastructure, dan API, dan batas antar fitur tidak dijaga siapa pun: di dalam `PrivateAI.Application`, folder Chat dan folder sumber jawaban saling memakai, begitu juga Chat dan Knowledge.
+
+Sekarang developernya satu orang, tetapi tim akan bertambah. Beberapa tim harus bisa bekerja per modul tanpa saling mengganggu, dan batas modul harus dijaga compiler, bukan hanya kesepakatan.
+
+### Keputusan
+
+1. **Satu project per modul:** `PrivateAI.Chat`, `PrivateAI.Knowledge`, `PrivateAI.Sources`, ditambah `PrivateAI.SharedKernel` untuk tipe yang dipakai semua modul. Namanya istilah DDD *shared kernel*: perubahan di situ menyentuh semua modul, jadi harus disepakati semuanya. Nama `Shared` ditolak aturan analisis CA1716, karena `Shared` adalah kata kunci Visual Basic. `PrivateAI.Identity` menyusul di R1c, `PrivateAI.Learning` di R4. `PrivateAI.Domain` dan `PrivateAI.Application` dihapus.
+2. **Adapter dan host tetap project sendiri:** Infrastructure, AI, RAG, dan API.
+3. **Di dalam modul, Domain dan Application dipisah dengan folder.** Kode di folder `Domain` tidak boleh memakai namespace `Application`. Aturan ini dijaga test yang membaca source, seperti `NoVendorCodeTests`, tanpa paket baru.
+4. **Modul lain hanya dipakai lewat project `Contracts`-nya,** yang dibuat saat dibutuhkan. Di R1a ada dua referensi sementara, ditulis satu per satu di test beserta tahap penghapusnya:
+   - `Chat` → `Knowledge`, dihapus di R1b (Chat mengirim `SearchKnowledgeQuery` lewat mediator);
+   - `Chat` → `Sources`, dihapus di R2a (sumber jawaban menjadi modul dengan satu registry).
+5. **Modul tidak memasang paket pihak ketiga.** Paket abstraksi mediator ditambahkan di R1b.
+6. **Unit test tetap di satu project** untuk sementara. Project test per modul direncanakan setelah R2a, saat test lintas modul sudah lewat `Contracts` dan fake bersama bisa pindah ke `PrivateAI.TestSupport`.
+
+### Alternatif yang dipertimbangkan
+
+- **Folder modul di dalam project berlapis.** Paling sedikit perubahan, tetapi batasnya hanya dijaga test dan mudah bocor kalau banyak orang mengubah kode yang sama. Ditolak karena tim akan bertambah.
+- **Project per lapisan di setiap modul** (misalnya `Chat.Domain`, `Chat.Application`). Belasan sampai dua puluh project dengan hasil yang hampir sama.
+- **Project `Contracts` langsung dibuat di R1a.** Constructor `SendChatMessageHandler` dan enam file unit test ikut berubah, sehingga test tidak lagi membuktikan perilakunya sama. Bentuk kontraknya juga baru ditentukan di R1b dan R2a.
+- **Library architecture test (NetArchTest, ArchUnitNET).** Membaca hasil compile, jadi lebih teliti, tetapi butuh paket baru untuk satu aturan sederhana. Dipertimbangkan lagi kalau aturan arsitekturnya bertambah banyak.
+- **Project test per modul di R1a.** Ditunda, karena 12 file test menguji Chat bersama sumber jawaban dan fake dipakai lintas modul.
+- **`DbContext` per modul.** Menyusul kalau tim sudah banyak.
+
+### Konsekuensi
+
+- (+) Pelanggaran batas modul ketahuan saat compile.
+- (+) Setiap modul bisa dimiliki satu tim, dan project `Contracts` menjadi satu-satunya pintu antar modul.
+- (−) Jumlah project naik dari 6 menjadi 8 di R1a, dan sekitar 12 setelah R4.
+- (−) Semua namespace di backend berubah sekali, sehingga riwayat git per file perlu `git log --follow`.
+- (−) Dua referensi sementara antar modul tetap ada sampai R1b dan R2a selesai.
+- (−) Satu `DbContext` dan satu project unit test masih dipakai bersama semua modul.
+
+## ADR-0023 – Mediator, pipeline, dan CQRS
+
+- **Status:** Diterima. Menggantikan bagian "tanpa mediator" dan "bacaan sederhana langsung dari endpoint" di [ADR-0004](#adr-0004--clean-architecture-dengan-5-project-use-case-sebagai-class-biasa-tanpa-mediator)
+- **Tanggal:** 2026-12-25
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R1b")](03-hasil-ukur.md#rancangan-r1b-mediator-pipeline-dan-cqrs). Tahap R1b di [rencana refactoring](../rencana/03-refactoring.md)
+- **Terkait:** ADR-0007 (jawaban dialirkan lewat SSE), ADR-0022 (satu project per modul)
+
+### Konteks
+
+ADR-0004 memilih use case sebagai class biasa karena baru ada satu, dengan catatan: tinjau ulang kalau use case dan perilaku bersamanya bertambah banyak. Sekarang ada lima belas use case. Endpoint memanggil handler, repository, dan registry secara langsung, pemeriksaan input ditulis di lima tempat, dan log per use case tidak ada. Izin (R1c), jejak jawaban (R4), serta audit dan trace (R7) akan menyusul, dan semuanya berlaku untuk setiap use case.
+
+Chat juga masih memakai handler dan repository milik Knowledge secara langsung (referensi sementara di ADR-0022).
+
+### Keputusan
+
+1. **Setiap use case adalah satu command atau query dengan satu handler,** dikirim lewat library [Mediator](https://github.com/martinothamar/Mediator) 3.0.2 (MIT, kode dibuat saat build). Lifetime-nya Scoped, karena handler memakai `DbContext`.
+2. **Pipeline: log, lalu pemeriksaan input, lalu handler.** Behavior dan urutannya ada di `PrivateAI.API`. Log tidak pernah memuat isi pesan.
+3. **Input yang salah dikembalikan sebagai nilai** (`Validated<T>`), sesuai ADR-0004. Exception tetap hanya untuk kegagalan layanan.
+4. **Jawaban yang dialirkan juga lewat pipeline.** Kirim pesan dipecah dua: command yang menyimpan pertanyaan, dan stream command yang menulis jawaban.
+5. **Port baca dipisah dari port tulis** (`...ReadOnlyRepository` dan `...Repository`), dan menyimpan dipisah dari keduanya: satu unit of work per modul (`IChatUnitOfWork`, `IKnowledgeUnitOfWork`). Hanya handler command yang memegangnya.
+6. **Modul memakai modul lain lewat query di project `Contracts`.** Yang pertama `PrivateAI.Knowledge.Contracts`, dan referensi `Chat` → `Knowledge` dihapus.
+7. **Service bersama tetap ada** dan dipanggil handler. Service berupa class biasa, tanpa interface kalau hanya ada satu versi.
+
+### Alternatif yang dipertimbangkan
+
+- **MediatR.** Paling dikenal, tetapi lisensinya komersial sejak 2025.
+- **Decorator per handler, tanpa library.** Tanpa paket baru, tetapi setiap handler butuh interface dan pendaftaran sendiri, dan urutannya ditulis berulang.
+- **Exception untuk input yang salah.** Behavior-nya lebih sederhana, tetapi bertentangan dengan ADR-0004.
+- **Satu tipe hasil umum untuk semua kegagalan.** Endpoint lebih seragam, tetapi compiler tidak lagi memaksa setiap kasus ditangani, dan data tambahan (misalnya dokumen yang sama) tidak muat.
+- **FluentValidation.** Ditolak karena hanya lima pesan yang punya aturan input, dan sebagian bergantung pada setelan dan daftar connector.
+- **Jawaban yang dialirkan tetap di luar pipeline.** Perubahannya lebih sedikit, tetapi pemanggilan model, bagian yang paling lama dan paling sering gagal, tidak ikut tercatat.
+- **`SaveChanges` tetap di repository.** Rancangan awalnya begitu, karena setiap command hanya mengubah satu aggregate. Diganti pemilik project pada hari yang sama. Dengan unit of work, command yang nanti memakai beberapa repository tetap menyimpan satu kali.
+- **Satu `IUnitOfWork` untuk semua modul.** Lebih sedikit tipe, tetapi setiap modul punya kegagalan simpan sendiri (percakapan bentrok, dokumen ganda, dokumen sudah dihapus), dan bentuk itu harus dibongkar kalau `DbContext` dipisah per modul.
+
+### Konsekuensi
+
+- (+) Perilaku yang berlaku untuk semua use case ditambahkan di satu tempat.
+- (+) Endpoint hanya mengurus HTTP.
+- (+) Batas Chat dengan Knowledge dijaga compiler.
+- (+) Kapan data tersimpan terlihat di handler, dan dijaga test arsitektur.
+- (−) Kedua unit of work masih memakai satu `ChatDbContext`, jadi menyimpan lewat yang satu ikut menulis perubahan modul lain di request yang sama. Sekarang itu tidak terjadi, karena Chat hanya membaca data Knowledge lewat query tanpa tracking.
+- (−) Hapus percakapan dan hapus dokumen langsung dijalankan di database, tidak menunggu unit of work, supaya isi yang besar tidak dimuat hanya untuk dihapus.
+- (−) Satu lompatan tak langsung antara endpoint dan handler. Pesan, validator, dan handler ditaruh dalam satu folder supaya mudah ditemukan.
+- (−) Satu paket pihak ketiga (`Mediator.Abstractions`) di setiap modul.
+- (−) Handler harus `public`, karena kode yang dibuat generator berada di API.
+
+## ADR-0024 – Pemilik, tenant, dan izin sebelum login
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-25
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R1c")](03-hasil-ukur.md#rancangan-r1c-pengguna-aktif-pemilik-tenant-dan-izin). Tahap R1c di [rencana refactoring](../rencana/03-refactoring.md)
+- **Terkait:** ADR-0004 (kegagalan yang diharapkan sebagai nilai), ADR-0006 (riwayat chat di PostgreSQL), ADR-0008 (akses hanya dari localhost), ADR-0023 (pipeline)
+
+### Konteks
+
+Login baru datang di R7, tetapi index dokumen (R3), jejak jawaban (R4), dan memori (R5) menyimpan data milik pengguna. Kalau pemilik baru ditambahkan bersama login, setiap tempat itu harus dimigrasi dan diindeks ulang. Sekarang tidak ada pengertian pengguna di kode, dan semua orang yang bisa membuka API melihat semua data.
+
+### Keputusan
+
+1. **Percakapan dan dokumen mencatat pemilik dan tenant sejak dibuat.** Domain yang meminta keduanya, dan setelah itu tidak bisa diubah.
+2. **ID pengguna dan tenant dibuat sendiri** (`UserId`, `TenantId`), bukan ID dari penyedia login. Di R7 login dipetakan ke ID itu.
+3. **Penyaringan terpusat di `ChatDbContext`** lewat query filter bernama: percakapan menurut pemilik dan tenant, dokumen menurut tenant. Melewatinya harus tertulis terang-terangan dan dijaga test.
+4. **Data milik orang lain dijawab 404,** sama seperti data yang tidak ada.
+5. **Izin diperiksa di pipeline,** setelah log dan sebelum pemeriksaan input. Yang ditolak menjadi exception dan HTTP 403.
+6. **Pekerjaan di belakang layar berjalan atas nama pengunggah dokumen,** bukan tanpa pengguna.
+7. **Sampai R7 pengguna dan tenant-nya satu, dan semua boleh.** `PrivateAI.Identity` dibuat di R7 bersama login.
+
+### Alternatif yang dipertimbangkan
+
+- **Menyaring di setiap repository.** Lebih mudah dilihat, tetapi satu yang lupa berarti data bocor.
+- **Pemilik diisi otomatis saat menyimpan, tanpa terlihat di domain.** Test lebih sedikit berubah, tetapi kepemilikan adalah aturan bisnis dan harus terlihat.
+- **ID dari penyedia login.** Tanpa tabel pemetaan, tetapi data lama kehilangan pemilik kalau penyedianya diganti.
+- **Izin sebagai policy di endpoint.** Bawaan ASP.NET Core, tetapi worker dan pemanggil lain tidak ikut diperiksa.
+- **Penolakan izin sebagai nilai,** seperti input yang salah. Tidak dipakai karena penolakan berlaku untuk semua pesan, dan banyak hasilnya (misalnya daftar) tidak punya tempat untuk itu.
+- **Database terpisah per tenant.** Baru relevan kalau model deploy-nya diputuskan begitu.
+
+### Konsekuensi
+
+- (+) R3, R4, dan R5 tinggal memakai pemilik dan tenant yang sudah ada.
+- (+) Query baru otomatis tersaring.
+- (−) Setiap query punya syarat tambahan, dan kode yang memang perlu melihat semua data harus menulisnya.
+- (−) Banyak tenant dalam satu instalasi belum didukung: cache data HR dan connector masih dipakai bersama, dan tenant belum ada di index Qdrant sampai R3.

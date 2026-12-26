@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Persistence;
@@ -83,11 +83,10 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         var document = NewDocument("siap.pdf");
         await SaveNewAsync(document);
 
-        await InNewScopeAsync(async repository =>
+        await SaveInNewScopeAsync(async repository =>
         {
             var loaded = await repository.GetAsync(document.Id, Ct);
             loaded!.MarkReady(7, T0.AddMinutes(1));
-            await repository.SaveChangesAsync(Ct);
         });
         var reloaded = await InNewScopeAsync(repository => repository.GetAsync(document.Id, Ct));
 
@@ -103,11 +102,10 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         var document = NewDocument("gagal.pdf");
         await SaveNewAsync(document);
 
-        await InNewScopeAsync(async repository =>
+        await SaveInNewScopeAsync(async repository =>
         {
             var loaded = await repository.GetAsync(document.Id, Ct);
             loaded!.MarkFailed("Qdrant is not reachable.", T0.AddMinutes(1));
-            await repository.SaveChangesAsync(Ct);
         });
         var summary = await InNewScopeAsync(repository => repository.FindByContentHashAsync(document.ContentHash, Ct));
 
@@ -129,7 +127,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
             await SaveNewAsync(document);
         }
 
-        var list = await InNewScopeAsync(repository => repository.ListAsync(limit: 2, Ct));
+        var list = await ReadInNewScopeAsync(repository => repository.ListAsync(limit: 2, Ct));
 
         Assert.Equal([newest.Id, middle.Id], list.Select(summary => summary.Id));
         Assert.Equal(KnowledgeDocumentSummary.From(newest), list[0]);
@@ -170,12 +168,11 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         var document = NewDocument("dihapus.pdf");
         await SaveNewAsync(document);
 
-        var error = await Assert.ThrowsAsync<KnowledgeDocumentDeletedException>(() => InNewScopeAsync(async repository =>
+        var error = await Assert.ThrowsAsync<KnowledgeDocumentDeletedException>(() => SaveInNewScopeAsync(async repository =>
         {
             var loaded = await repository.GetAsync(document.Id, Ct);
             await InNewScopeAsync(other => other.DeleteAsync(document.Id, Ct)); // another request deletes it
             loaded!.MarkReady(3, T0.AddMinutes(1));
-            await repository.SaveChangesAsync(Ct);
         }));
 
         Assert.Equal(document.Id, error.DocumentId);
@@ -191,7 +188,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         await SaveNewAsync(ready);
         await SaveNewAsync(processing);
 
-        var names = await InNewScopeAsync(repository =>
+        var names = await ReadInNewScopeAsync(repository =>
             repository.GetReadyFileNamesAsync([ready.Id, processing.Id, Guid.CreateVersion7()], Ct));
 
         Assert.Equal(new Dictionary<Guid, string> { [ready.Id] = "siap-dikutip.pdf" }, names);
@@ -206,15 +203,14 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         async Task<bool> AnyReadyAsync()
         {
             await using var scope = services.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().AnyReadyAsync(Ct);
+            return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentReadOnlyRepository>().AnyReadyAsync(Ct);
         }
 
         async Task SaveAsync(KnowledgeDocument document)
         {
             await using var scope = services.CreateAsyncScope();
-            var repository = scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>();
-            repository.Add(document);
-            await repository.SaveChangesAsync(Ct);
+            scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().Add(document);
+            await scope.ServiceProvider.GetRequiredService<IKnowledgeUnitOfWork>().SaveChangesAsync(Ct);
         }
 
         var empty = await AnyReadyAsync();
@@ -247,7 +243,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
             await SaveNewAsync(document);
         }
 
-        var ids = await InNewScopeAsync(repository => repository.ListProcessingIdsAsync(Ct));
+        var ids = (await ReadInNewScopeAsync(repository => repository.ListUnprocessedAsync(Ct))).Select(document => document.Id).ToList();
 
         // The shared test database holds other tests' documents too, so only look at these four.
         Assert.Equal([earlier.Id, later.Id], ids.Where(id => id == earlier.Id || id == later.Id || id == ready.Id || id == failed.Id));
@@ -284,11 +280,19 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
     private static string HashOf(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     private Task SaveNewAsync(KnowledgeDocument document) =>
-        InNewScopeAsync(async repository =>
+        SaveInNewScopeAsync(repository =>
         {
             repository.Add(document);
-            await repository.SaveChangesAsync(Ct);
+            return Task.CompletedTask;
         });
+
+    /// <summary>Changes something through the repository, then saves it with the unit of work of the same scope.</summary>
+    private async Task SaveInNewScopeAsync(Func<IKnowledgeDocumentRepository, Task> change)
+    {
+        await using var scope = postgres.Services.CreateAsyncScope();
+        await change(scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>());
+        await scope.ServiceProvider.GetRequiredService<IKnowledgeUnitOfWork>().SaveChangesAsync(Ct);
+    }
 
     private async Task<T> InNewScopeAsync<T>(Func<IKnowledgeDocumentRepository, Task<T>> action)
     {
@@ -296,10 +300,9 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         return await action(scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>());
     }
 
-    private Task InNewScopeAsync(Func<IKnowledgeDocumentRepository, Task> action) =>
-        InNewScopeAsync(async repository =>
-        {
-            await action(repository);
-            return true;
-        });
+    private async Task<T> ReadInNewScopeAsync<T>(Func<IKnowledgeDocumentReadOnlyRepository, Task<T>> action)
+    {
+        await using var scope = postgres.Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentReadOnlyRepository>());
+    }
 }

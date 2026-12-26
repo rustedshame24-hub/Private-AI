@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
-using PrivateAI.API;
-using PrivateAI.Application.Connectors;
+using PrivateAI.API.Sources;
+using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application;
 
 namespace PrivateAI.UnitTests.Api;

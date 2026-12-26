@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- LLM adapters (Ollama). Implements interfaces declared in Application. -->
+  <!-- LLM adapters (Ollama). Implements ports declared in the Chat module (chat model) and the Knowledge module (embeddings). -->
 
   <ItemGroup>
     <!-- HttpClient factory, options, logging and health checks from the ASP.NET Core shared
@@ -13,7 +13,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\PrivateAI.Application\PrivateAI.Application.csproj" />
+    <ProjectReference Include="..\PrivateAI.Chat\PrivateAI.Chat.csproj" />
+    <ProjectReference Include="..\PrivateAI.Knowledge\PrivateAI.Knowledge.csproj" />
   </ItemGroup>
 
 </Project>

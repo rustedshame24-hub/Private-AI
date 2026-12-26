@@ -1,4 +1,4 @@
-using PrivateAI.Application.Querying;
+using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.UnitTests.Application.Querying;
 

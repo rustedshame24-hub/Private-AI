@@ -1,4 +1,4 @@
-using PrivateAI.Application.Knowledge;
+using PrivateAI.Knowledge.Application;
 
 namespace PrivateAI.TestSupport;
 

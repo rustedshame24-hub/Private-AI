@@ -1,11 +1,13 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.ProcessDocument;
+using PrivateAI.Knowledge.Application.UploadDocument;
 using PrivateAI.RAG.Chunking;
 using PrivateAI.RAG.Extraction;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.UnitTests.Application;
 using PrivateAI.UnitTests.Application.Knowledge;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.RAG;
 
@@ -70,16 +72,24 @@ public sealed class KnowledgePipelineTests
         Assert.Contains("not a PDF", Assert.IsType<UnreadableDocument>(outcome).Reason, StringComparison.Ordinal);
     }
 
-    private Task<UploadDocumentOutcome> UploadAsync(string fileName, byte[] content)
+    private async Task<UploadDocumentOutcome> UploadAsync(string fileName, byte[] content)
     {
         var extractor = new DocumentTextExtractor(
             [new PdfTextReader(), new WordTextReader(), new PlainTextReader()], NullLogger<DocumentTextExtractor>.Instance);
-        return new UploadDocumentHandler(_repository, extractor, _scheduler, _options, _clock)
-            .UploadAsync(new UploadDocumentCommand(fileName, new MemoryStream(content)), Ct);
+        var result = await new UploadDocumentHandler(_repository, _repository, TestUser.BuiltIn, extractor, _scheduler, _options, _clock)
+            .Handle(new UploadDocumentCommand(fileName, new MemoryStream(content)), Ct);
+        return result.Value;
     }
 
-    private Task<ProcessDocumentOutcome> ProcessAsync(Guid documentId) =>
-        new ProcessDocumentHandler(
-                _repository, new TextChunker(new TextChunkerOptions()), new FakeTextEmbedder(), _index, new ChatActivity(), _options, _clock)
-            .ProcessAsync(documentId, Ct);
+    private async Task<ProcessDocumentOutcome> ProcessAsync(Guid documentId) =>
+        await new ProcessDocumentHandler(
+                _repository,
+                _repository,
+                new TextChunker(new TextChunkerOptions()),
+                new FakeTextEmbedder(),
+                _index,
+                new ChatActivity(),
+                _options,
+                _clock)
+            .Handle(new ProcessDocumentCommand(documentId), Ct);
 }

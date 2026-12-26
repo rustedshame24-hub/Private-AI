@@ -1,7 +1,7 @@
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
-using PrivateAI.Application.Conversations;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.UnitTests.Application;
 
@@ -52,8 +52,10 @@ internal sealed class ScriptedChatModel : IChatModel
     }
 }
 
-/// <summary>Repository in a dictionary. Counts saves so tests can check when data was written.</summary>
-internal sealed class InMemoryConversationRepository : IConversationRepository
+/// <summary>
+/// Both repositories and the unit of work on one dictionary. Counts saves so tests can check when data was written.
+/// </summary>
+internal sealed class InMemoryConversationRepository : IConversationRepository, IConversationReadOnlyRepository, IChatUnitOfWork
 {
     private readonly Dictionary<Guid, Conversation> _saved = [];
     private readonly List<Conversation> _added = [];
@@ -67,8 +69,14 @@ internal sealed class InMemoryConversationRepository : IConversationRepository
     public Task<Conversation?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(_saved.GetValueOrDefault(id));
 
-    public Task<IReadOnlyList<ConversationSummary>> ListAsync(int limit, CancellationToken cancellationToken) =>
-        throw new NotSupportedException("Not used by the use case tests.");
+    /// <summary>The limit the list was last read with; the list itself is tested on PostgreSQL.</summary>
+    public int? LastListLimit { get; private set; }
+
+    public Task<IReadOnlyList<ConversationSummary>> ListAsync(int limit, CancellationToken cancellationToken)
+    {
+        LastListLimit = limit;
+        return Task.FromResult<IReadOnlyList<ConversationSummary>>([]);
+    }
 
     public void Add(Conversation conversation) => _added.Add(conversation);
 

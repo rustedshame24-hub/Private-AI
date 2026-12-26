@@ -2,9 +2,9 @@ using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using PrivateAI.Application.Attendance;
 using PrivateAI.Infrastructure;
 using PrivateAI.Infrastructure.HrApi;
+using PrivateAI.Sources.Attendance;
 using PrivateAI.UnitTests.AI;
 
 namespace PrivateAI.UnitTests.Infrastructure;

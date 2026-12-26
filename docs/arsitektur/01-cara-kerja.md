@@ -238,8 +238,8 @@ Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dip
 | Alamat HR API | `backend/src/PrivateAI.API/appsettings.json`, bagian `HrApi` |
 | Password database, key Qdrant | user-secrets (diisi dari `infrastructure/.env` oleh `scripts/set-api-secrets.ps1`). **Tidak masuk git** |
 | Ukuran ingatan model (context) | `infrastructure/.env` (`OLLAMA_CONTEXT_LENGTH`). Nilainya harus sama dengan `Chat:ContextWindowTokens` |
-| Contoh kalimat dan aturan untuk model | Kode: `backend/src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` (Absensi) dan `backend/src/PrivateAI.Application/Employees/EmployeeToolbox.cs` (Karyawan) |
-| Aturan dan contoh pemilih sumber | Kode: `backend/src/PrivateAI.Application/Chat/AnswerSourcePicker.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
+| Contoh kalimat dan aturan untuk model | Kode: `backend/src/PrivateAI.Sources/Attendance/AttendanceToolbox.cs` (Absensi) dan `backend/src/PrivateAI.Sources/Employees/EmployeeToolbox.cs` (Karyawan) |
+| Aturan dan contoh pemilih sumber | Kode: `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
 | Batas kemiripan dokumen (untuk jawaban dan pemilih) | `backend/src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
 | Data dummy HR | `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` |
 | Sistem vendor yang disambung (connector MCP): alamat, label, penjelasan, contoh, petunjuk, alat yang boleh dipakai, grafik | `backend/src/PrivateAI.API/Connectors/<id>.json`, satu file per sistem |
@@ -318,15 +318,16 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Komponen | Peran | Lokasi |
 |---|---|---|
 | UI (Next.js) | Kotak chat, pilihan model, menampilkan jawaban dengan label "Dijawab dari: …", daftar "Data dari sistem HR" (atau "Data dari <sistem vendor>"), dan grafik. Tidak ada pilihan sumber jawaban | `frontend/private-ai-web/` |
-| Endpoint chat | `POST /api/chat`, mengirim jawaban sebagai aliran SSE (`text/event-stream`) | `backend/src/PrivateAI.API/Endpoints/ChatEndpoints.cs` |
-| Use case | Validasi, menyimpan pertanyaan, menyiapkan permintaan ke model | `backend/src/PrivateAI.Application/Chat/SendChatMessageHandler.cs` |
-| Alur ronde | Pencarian dokumen → pemilih sumber → rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `backend/src/PrivateAI.Application/Chat/PendingReply.cs` |
-| Pemilih sumber | Ronde yang tidak ditampilkan: memilih `biasa`, `dokumen`, `absensi`, atau `karyawan` | `backend/src/PrivateAI.Application/Chat/AnswerSourcePicker.cs` |
-| Permintaan per sumber | System prompt, riwayat, dan alat untuk sumber yang terpilih; pencarian dokumen | `backend/src/PrivateAI.Application/Chat/ReplyRequests.cs` |
-| Kemampuan chat biasa | Daftar singkat sumber lain dan jenis grafik untuk sumber Biasa | `backend/src/PrivateAI.Application/Chat/ChatCapabilities.cs` |
-| Alat absensi | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Absensi) | `backend/src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` |
-| Alat karyawan | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Karyawan) | `backend/src/PrivateAI.Application/Employees/EmployeeToolbox.cs` |
-| Bagian bersama | Aturan grafik ronde 2 dan hasil gagal, dipakai kedua menu | `backend/src/PrivateAI.Application/Attendance/HrToolParts.cs` |
+| Endpoint chat | `POST /api/chat`, mengirim jawaban sebagai aliran SSE (`text/event-stream`) | `backend/src/PrivateAI.API/Chat/ChatEndpoints.cs` |
+| Pipeline | Dilewati setiap use case: mencatat nama, lama, dan hasilnya, lalu memeriksa izin dan input sebelum handler berjalan. Sampai ada login, semua boleh | `backend/src/PrivateAI.API/Pipeline/` |
+| Use case "kirim pesan" | Aturan input (`SendChatMessageValidator`), lalu menyimpan pertanyaan | `backend/src/PrivateAI.Chat/Application/SendChatMessage/` |
+| Use case "tulis jawaban" (alur ronde) | Pencarian dokumen → pemilih sumber → rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `backend/src/PrivateAI.Chat/Application/WriteReply/WriteReplyHandler.cs` |
+| Pemilih sumber | Ronde yang tidak ditampilkan: memilih `biasa`, `dokumen`, `absensi`, atau `karyawan` | `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs` |
+| Permintaan per sumber | System prompt, riwayat, dan alat untuk sumber yang terpilih; pencarian dokumen | `backend/src/PrivateAI.Chat/Application/ReplyRequests.cs` |
+| Kemampuan chat biasa | Daftar singkat sumber lain dan jenis grafik untuk sumber Biasa | `backend/src/PrivateAI.Chat/Application/ChatCapabilities.cs` |
+| Alat absensi | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Absensi) | `backend/src/PrivateAI.Sources/Attendance/AttendanceToolbox.cs` |
+| Alat karyawan | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Karyawan) | `backend/src/PrivateAI.Sources/Employees/EmployeeToolbox.cs` |
+| Bagian bersama | Aturan grafik ronde 2 dan hasil gagal, dipakai kedua menu | `backend/src/PrivateAI.Sources/Attendance/HrToolParts.cs` |
 | Pembaca argumen | Membersihkan argumen dari model menjadi `QuerySpec` (filter, `per`, `hitung`, `urut`, `jenis`); periode dibaca `PeriodReader` | `Querying/QuerySpecReader.cs`, `Querying/PeriodReader.cs`, `Querying/QueryText.cs` |
 | Mesin query | Menyaring, mengurutkan, mengelompokkan, menghitung (jumlah, persen, rata-rata, tertinggi) | `Querying/QueryEngine.cs` |
 | Penulis data untuk model | Teks hasil (satu kalimat per baris) dan data grafik | `Querying/QueryResultWriter.cs`, `Querying/QueryResultChart.cs` |
@@ -336,12 +337,12 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Adapter HR | `GET api/attendance` (semua absensi satu bulan), `GET api/attendance/summary` (jumlah hari per bulan, departemen, dan status) dan `GET api/employees` (semua karyawan). Hanya periode yang dikirim, tanpa filter lain | `backend/src/PrivateAI.Infrastructure/HrApi/HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs` |
 | HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090 | `simulators/HrSimulator/src/HrSimulator/` |
 | File connector | Satu sistem vendor per file: alamat, sumber jawaban (label, deskripsi, contoh), instruksi, allowlist alat dengan `sha256`, pemetaan grafik | `backend/src/PrivateAI.API/Connectors/*.json` |
-| Pembaca file connector | Membaca dan memvalidasi file, mengambil token dan alamat pengganti dari setelan | `ConnectorDefinitionReader.cs` (Application), `Infrastructure/Connectors/ConnectorFiles.cs` |
-| Daftar connector | Menyambung ke tiap sistem, memeriksa hash dan parameter alat, menyambung ulang, keadaan untuk `GET /api/connectors` dan `/health` | `Application/Connectors/ConnectorRegistry.cs`, `ToolDefinitionHash.cs`, `API/ConnectorStartup.cs`, `API/ConnectorsHealthCheck.cs` |
-| Alat connector | Menu dari alat vendor, instruksi kedua ronde, pemeriksaan argumen, panggilan, dan grafik dari baris hasil | `Application/Connectors/ConnectorToolbox.cs`, `ToolParameters.cs`, `ConnectorChart.cs` |
+| Pembaca file connector | Membaca dan memvalidasi file, mengambil token dan alamat pengganti dari setelan | `Sources/Connectors/ConnectorDefinitionReader.cs`, `Infrastructure/Connectors/ConnectorFiles.cs` |
+| Daftar connector | Menyambung ke tiap sistem, memeriksa hash dan parameter alat, menyambung ulang, keadaan untuk `GET /api/connectors` dan `/health` | `Sources/Connectors/ConnectorRegistry.cs`, `ToolDefinitionHash.cs`, `API/Sources/ConnectorStartup.cs`, `API/Sources/ConnectorsHealthCheck.cs` |
+| Alat connector | Menu dari alat vendor, instruksi kedua ronde, pemeriksaan argumen, panggilan, dan grafik dari baris hasil | `Sources/Connectors/ConnectorToolbox.cs`, `ToolParameters.cs`, `ConnectorChart.cs` |
 | Client MCP | `tools/list` dan `tools/call` lewat Streamable HTTP dengan token | `backend/src/PrivateAI.Infrastructure/Connectors/McpToolServer.cs`, `McpToolServerFactory.cs` |
 | Maintenance tiruan (vendor) | Server MCP bertoken dengan 7 alat read-only dan REST baca, data fiktif, port 5095 | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/` |
-| PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik) | `backend/src/PrivateAI.Infrastructure/Persistence/` |
+| PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik). Repository mencari dan menambah, unit of work menyimpan, dan `ChatDbContext` menyaring menurut pemilik dan tenant | `backend/src/PrivateAI.Infrastructure/Persistence/` |
 | Qdrant + bge-m3 | Pencarian dokumen (mode Dokumen) | `backend/src/PrivateAI.Infrastructure/` |
 
 ---
@@ -381,7 +382,7 @@ Dokumen ini fokus pada mode **Absensi**. Mode Dokumen diringkas di [bagian 13](#
 
 #### 3.1 Pemilih sumber (ronde 0)
 
-File: `AnswerSourcePicker.cs`, dipanggil dari `PendingReply.ChooseSourceAsync`. Keputusannya ada di ADR-0020; rancangan dan semua hasil ukurnya di `docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban")`.
+File: `AnswerSourcePicker.cs`, dipanggil dari `WriteReplyHandler.ChooseSourceAsync`. Keputusannya ada di ADR-0020; rancangan dan semua hasil ukurnya di `docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban")`.
 
 1. **Pencarian dokumen dulu, kalau ada dokumen siap** (`ReplyRequests.SearchDocumentsAsync`). Ini pencarian yang sama dengan mode Dokumen: bge-m3 di CPU, Qdrant, batas `Knowledge:MinRelevanceScore`, ±50–100 ms.
 2. **Permintaan ke model:**
@@ -445,7 +446,7 @@ Daftar alatnya ada di [Bagian D](#maintenance-connector-mcp).
 sequenceDiagram
     autonumber
     actor U as Pengguna (UI)
-    participant API as API (SendChatMessageHandler + PendingReply)
+    participant API as API (SendChatMessageHandler + WriteReplyHandler)
     participant M as Model (Ollama)
     participant T as AttendanceToolbox (kode)
     participant HR as HR API
@@ -493,7 +494,7 @@ sequenceDiagram
 
 #### 4.2 Langkah 0: Validasi dan menyimpan pertanyaan
 
-File: `SendChatMessageHandler.StartAsync` dan `Validate`.
+File: `SendChatMessageValidator.cs` (dijalankan pipeline sebelum handler) dan `SendChatMessageHandler.cs` (404 dan menyimpan).
 
 | Pemeriksaan | Bila gagal |
 |---|---|
@@ -516,7 +517,7 @@ Setelah lolos:
 
 #### 4.3 Langkah 1: Menulis ulang pertanyaan lanjutan (*query rewriting*)
 
-File: `FollowUpQuestion.cs`. Dipanggil dari `PendingReply.QuestionAloneAsync`. Latar belakangnya ada di ADR-0016.
+File: `FollowUpQuestion.cs`. Dipanggil dari `WriteReplyHandler.QuestionAloneAsync`. Latar belakangnya ada di ADR-0016.
 
 **Masalahnya.** Ronde memilih alat **tidak diberi riwayat percakapan**. Riwayat terbukti membuat model mengambil angka dari jawaban lama, sehingga teks bertentangan dengan grafik (3 dari 3). Akibatnya, pesan pendek seperti "bikin pie" atau "kalau Produksi?" kehilangan konteks *siapa* dan *kapan*.
 
@@ -546,7 +547,7 @@ Contoh:
 
 #### 4.4 Langkah 2: Ronde 1, model memilih alat
 
-File: `PendingReply.QuestionAloneAsync` (menyusun permintaan) dan `AttendanceToolbox.Instructions` (isi instruksi).
+File: `WriteReplyHandler.QuestionAloneAsync` (menyusun permintaan) dan `AttendanceToolbox.Instructions` (isi instruksi).
 
 **Yang dikirim ke model:**
 
@@ -655,7 +656,7 @@ Aturan khusus grafik absensi (`AttendanceCatalogParts.ChartRules`, hanya bila pe
 
 #### 4.6 Langkah 4: Ronde 2, model menjawab dari data
 
-File: `AttendanceToolbox.AnswerInstructions` (atau `EmployeeToolbox.AnswerInstructions`) dan `PendingReply.AnswerRound`.
+File: `AttendanceToolbox.AnswerInstructions` (atau `EmployeeToolbox.AnswerInstructions`) dan `WriteReplyHandler.AnswerRound`.
 
 - System prompt **diganti** dengan prompt dasar + aturan menjawab + semua hasil di dalam blok `<attendance_data> … </attendance_data>` (menu Karyawan: `<employee_data>`).
 - Pertanyaannya sama (pertanyaan saja), dan **tidak ada alat**. Model hanya bisa menulis teks.
@@ -677,7 +678,7 @@ File: `AttendanceToolbox.AnswerInstructions` (atau `EmployeeToolbox.AnswerInstru
 
 #### 4.7 Langkah 5: Menyimpan dan menampilkan
 
-File: `PendingReply.SaveAnswerAsync`.
+File: `WriteReplyHandler.SaveAnswerAsync`.
 
 - Jawaban disimpan **hanya bila lengkap**, beserta:
   - model yang dipakai;
@@ -1070,7 +1071,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 |---|---|
 | Disimpan di mana? | `Chat:Temperature` di `appsettings.Development.json` (laptop) dan `appsettings.Production.json` (server) |
 | Nilainya sekarang? | **Belum diisi** (2026-12-19, menunggu hasil pengukuran). Semua model memakai default Modelfile-nya: llama3.1 0.8, qwen3 0.6 |
-| Dibaca oleh? | `ChatOptions.Temperature`, lalu `SendChatMessageHandler`, lalu `ChatRequest.Temperature` (setiap ronde), lalu `OllamaChatModel`, yang mengirimnya sebagai `options.temperature` |
+| Dibaca oleh? | `ChatOptions.Temperature`, lalu `ReplyRequests`, lalu `ChatRequest.Temperature` (setiap ronde), lalu `OllamaChatModel`, yang mengirimnya sebagai `options.temperature` |
 | Mencoba nilai lain tanpa mengubah file? | `dotnet run --project backend/src/PrivateAI.API -- --Chat:Temperature=0.2` |
 | Mengukur dampaknya? | Quality test dengan `PRIVATEAI_TEST_CHAT_TEMPERATURE=0.2` (bagian 14) |
 
@@ -1122,8 +1123,9 @@ Urutan pemeriksaan:
    curl "http://localhost:5095/api/work-orders?status=open"
    curl "http://localhost:5080/api/connectors"
    ```
-5. **Rewrite tidak terlihat di log** (sengaja, demi privasi). Untuk melihatnya, jalankan quality test pertanyaan lanjutan. Test itu mencetak hasil rewrite (`RewriteRecorder` di `AttendanceAnswerQualityTests`).
-6. **Jalankan quality test eksplisit** (butuh Ollama dan model yang sudah di-pull). Pakai `PRIVATEAI_TEST_CHAT_MODEL` untuk menguji model lain, misalnya `qwen3:8b`:
+5. **Lihat log API.** Setiap use case mencatat satu baris: nama modul, nama pesan, lama, dan hasilnya. Untuk jawaban juga waktu sampai update pertama. Bentuknya: `Chat WriteReplyCommand finished in … ms, first update after … ms`, atau `Chat WriteReplyCommand failed after … ms: ChatModelException`. Query hanya tampil di level Debug (`Logging:LogLevel:PrivateAI.API.Pipeline`). Isi pertanyaan dan jawaban tidak pernah dicatat.
+6. **Rewrite tidak terlihat di log** (sengaja, demi privasi). Untuk melihatnya, jalankan quality test pertanyaan lanjutan. Test itu mencetak hasil rewrite (`RewriteRecorder` di `AttendanceAnswerQualityTests`).
+7. **Jalankan quality test eksplisit** (butuh Ollama dan model yang sudah di-pull). Pakai `PRIVATEAI_TEST_CHAT_MODEL` untuk menguji model lain, misalnya `qwen3:8b`:
    ```bash
    dotnet build backend/tests/PrivateAI.QualityTests
    PRIVATEAI_TEST_CHAT_MODEL=qwen3:8b backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe \
@@ -1133,13 +1135,14 @@ Urutan pemeriksaan:
    - Tambahkan `PRIVATEAI_TEST_CHAT_TEMPERATURE=0.2` (misalnya) untuk mengukur temperature tertentu.
    - Tambahkan `PRIVATEAI_TEST_ANSWER_SOURCE=auto` supaya pertanyaan dikirim tanpa sumber, jadi pemilih yang memilih seperti di UI. Tanpa variabel ini, test menyebut sumbernya sendiri.
    - Quality test **tidak** membaca `appsettings.Development.json`. Model dan temperature hanya diambil dari variabel-variabel ini.
-7. **Perbaiki di lapisan yang tepat** (tabel 9.2). Tambahkan kalimat yang gagal sebagai unit test atau pertanyaan quality test **sebelum** memperbaiki. Lalu ukur ulang dengan **kedua model**.
+8. **Perbaiki di lapisan yang tepat** (tabel 9.2). Tambahkan kalimat yang gagal sebagai unit test atau pertanyaan quality test **sebelum** memperbaiki. Lalu ukur ulang dengan **kedua model**.
 
 ---
 
 ### 15. Keamanan dan privasi
 
 - **Lokal sepenuhnya.** Model berjalan di Ollama milik sendiri, tanpa internet (ADR-0001). API hanya menerima koneksi dari localhost (ADR-0008).
+- **Siapa melihat apa.** Percakapan hanya terlihat oleh pemiliknya, dokumen oleh semua pengguna di tenant yang sama (ADR-0024). Data milik orang lain dijawab 404, seperti data yang tidak ada. **Belum ada login**, jadi sampai R7 semua orang adalah satu pengguna bawaan, dan data HR serta connector belum dibatasi per pengguna.
 - **Data HR tidak disalin ke database Private AI.** Data diambil sekali sehari (karyawan: semuanya; absensi: per bulan yang ditanya) dan disimpan **hanya di memori API** sampai besok. API di-restart, salinannya hilang. Yang tersimpan di PostgreSQL adalah percakapan: pertanyaan, jawaban (yang bisa memuat nama, jam, atau status dari data HR), argumen alat, dan isi grafik. Menghapus percakapan menghapus semuanya.
 - **Model tidak menulis query.** Model hanya mengisi argumen teks. Kode membersihkannya, membatasi periode (maks. 24 bulan), dan meng-*escape* nilai di URL. Ke HR hanya periode yang dikirim.
 - **Prompt injection.** Data HR dan isi dokumen ditandai sebagai informasi, bukan instruksi.
@@ -1153,11 +1156,13 @@ Urutan pemeriksaan:
 
 | Topik | Rujukan |
 |---|---|
-| Alat absensi dan dua ronde | [ADR-0012](02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), `AttendanceToolbox.cs`, `PendingReply.cs`, `ChatTools.cs` |
+| Alat absensi dan dua ronde | [ADR-0012](02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), `AttendanceToolbox.cs`, `WriteReplyHandler.cs`, `ChatTools.cs` |
 | Grafik dihitung kode | [ADR-0015](02-keputusan.md#adr-0015--grafik-absensi-angka-dihitung-kode-model-hanya-memilih-dan-menjelaskan), `Querying/QueryResultChart.cs`, `AttendanceCatalogParts.cs` |
 | Pertanyaan lanjutan ditulis ulang | [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), `FollowUpQuestion.cs` |
 | Pemilih sumber otomatis | [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [rancangan dan hasil ukur](03-hasil-ukur.md#pemilih-sumber-jawaban), `AnswerSourcePicker.cs`, `ReplyRequests.cs`, `ChatCapabilities.cs`, `AnswerSourcePickerQualityTests.cs`, `AnswerSourceScenarioQualityTests.cs` |
 | Jawaban dokumen dengan rujukan | [ADR-0013](02-keputusan.md#adr-0013--dokumen-pengetahuan-hanya-teks-yang-disimpan-diproses-di-latar-belakang), [ADR-0014](02-keputusan.md#adr-0014--jawaban-dari-dokumen-kutipan-bernomor-di-system-prompt-model-yang-menyatakan-tidak-ditemukan), `KnowledgeContext.cs` |
+| Pemilik, tenant, dan izin | [ADR-0024](02-keputusan.md#adr-0024--pemilik-tenant-dan-izin-sebelum-login), `PrivateAI.SharedKernel/Identity/`, `ChatDbContext.cs`, `OwnershipApiTests.cs` |
+| Use case, pipeline, dan unit of work | [ADR-0023](02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs), `PrivateAI.API/Pipeline/`, folder per use case di `Application/` |
 | Pemilihan model dan GPU | [ADR-0002](02-keputusan.md#adr-0002--pemilihan-model-ai-untuk-gpu-6-gb), `appsettings.Development.json`, `appsettings.Production.json` |
 | Streaming SSE dan penyimpanan jawaban | [ADR-0007](02-keputusan.md#adr-0007--jawaban-dialirkan-dengan-server-sent-events-jawaban-hanya-disimpan-kalau-lengkap), `ChatEndpoints.cs` |
 | Pembersihan argumen | `Querying/QuerySpecReader.cs`, `Querying/QueryText.cs`, `Querying/PeriodReader.cs` |
@@ -1165,7 +1170,7 @@ Urutan pemeriksaan:
 | Cache harian dan mesin query karyawan | [ADR-0018](02-keputusan.md#adr-0018--data-karyawan-dari-cache-harian-dijawab-oleh-satu-mesin-query-generik), `Snapshots/`, `Querying/`, `Employees/EmployeeFields.cs` |
 | Absensi per bulan dan mesin query yang sama | [ADR-0019](02-keputusan.md#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan), `Attendance/AttendanceService.cs`, `AttendanceFields.cs`, `AttendanceSummaryFields.cs` |
 | Adapter dan HR tiruan | `HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs`, `HrApiContracts.cs`, `simulators/HrSimulator/src/HrSimulator/` |
-| Connector MCP | [ADR-0021](02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik), [rancangan dan hasil ukur](03-hasil-ukur.md#connector-mcp), [alur satu pertanyaan](#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar), [panduan connector MCP](../panduan/02-connector-mcp.md), `Application/Connectors/`, `Infrastructure/Connectors/`, `ConnectorAnswerQualityTests.cs`, `simulators/MaintenanceSimulator/` |
+| Connector MCP | [ADR-0021](02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik), [rancangan dan hasil ukur](03-hasil-ukur.md#connector-mcp), [alur satu pertanyaan](#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar), [panduan connector MCP](../panduan/02-connector-mcp.md), `Sources/Connectors/`, `Infrastructure/Connectors/`, `ConnectorAnswerQualityTests.cs`, `simulators/MaintenanceSimulator/` |
 | Uji | `backend/tests/PrivateAI.UnitTests/Application/Attendance/`, `backend/tests/PrivateAI.UnitTests/Application/ChatWithAttendanceTests.cs`, `backend/tests/PrivateAI.QualityTests/Attendance/AttendanceAnswerQualityTests.cs` |
 
 ## Bagian C – Alur satu pertanyaan maintenance, dari chat sampai layar
@@ -1299,20 +1304,20 @@ Alamat API diambil dari `frontend/private-ai-web/src/lib/config.ts` (bawaan `htt
 
 ### 2. Pertanyaan diperiksa dan disimpan
 
-`ChatEndpoints.SendMessageAsync` → `SendChatMessageHandler.StartAsync` (`backend/src/PrivateAI.Application/Chat/SendChatMessageHandler.cs`):
+`ChatEndpoints.SendMessageAsync` mengirim `SendChatMessageCommand` lewat mediator. Pipeline memeriksanya dulu dengan `SendChatMessageValidator` (`backend/src/PrivateAI.Chat/Application/SendChatMessage/`):
 
 - pesan tidak kosong dan tidak lebih dari `Chat:MaxMessageLength` (8000, `appsettings.json`);
 - model ada di `Chat:AllowedModels` (`appsettings.Development.json`);
 - `source`, kalau ada: `auto`, nama sumber bawaan, atau id connector yang terdaftar. Selain itu dijawab 400 dengan daftar nama yang sah.
 
-Pertanyaan disimpan sebelum model dipanggil:
+Setelah lolos, `SendChatMessageHandler` menyimpan pertanyaan, sebelum model dipanggil:
 
 | Tabel | Baris | Kolom yang terisi |
 |---|---|---|
-| `conversations` | 1 baru | `id`, `title` (= pertanyaan, dipotong), `created_at`, `updated_at` |
+| `conversations` | 1 baru | `id`, `owner_id` dan `tenant_id` (sampai ada login: pengguna bawaan), `title` (= pertanyaan, dipotong), `created_at`, `updated_at` |
 | `messages` | `sequence` 0, `role` `User` | `content` = pertanyaan; `answer_source` dan `answer_connector` kosong |
 
-Hasilnya `PendingReply` (`PendingReply.cs`). Semua langkah berikutnya berjalan di dalam `PendingReply.StreamAsync`, sambil event SSE dikirim ke UI. Event pertama:
+Hasilnya `PendingReply`: percakapan, model, dan sumber yang diminta. Endpoint lalu mengirim pesan kedua, `WriteReplyCommand`. Semua langkah berikutnya berjalan di `WriteReplyHandler` (`WriteReply/WriteReplyHandler.cs`), sambil event SSE dikirim ke UI. Event pertama:
 
 ```text
 event: conversation
@@ -1323,7 +1328,7 @@ data: {"conversationId":"01a2a6fb-2638-733d-a521-b036aacdc774","title":"berapa d
 
 ### 3. Ronde pemilih: sumber mana?
 
-`PendingReply.ChooseSourceAsync` → `AnswerSourcePicker.PickAsync` (`AnswerSourcePicker.cs`, ADR-0020).
+`WriteReplyHandler.ChooseSourceAsync` → `AnswerSourcePicker.PickAsync` (`AnswerSourcePicker.cs`, ADR-0020).
 
 1. Kalau ada dokumen siap, Qdrant dicari dulu, dan potongan terdekat ikut dikirim ke pemilih (baris "Closest company document").
 2. Instruksi pemilih memuat satu baris per connector. Baris itu diambil dari `source.description` dan `source.examples` di `maintenance.json`, ditulis setelah sumber bawaan:
@@ -1397,7 +1402,7 @@ Ruang di context window dihitung dulu: `Chat:ContextWindowTokens` (4096) dikuran
 
 ### 5. Ronde 1: model memilih alat
 
-`PendingReply.QuestionAloneAsync` mengirim system prompt dan **pertanyaan saja**, tanpa riwayat. Ini pesan pertama, jadi tidak ada ronde tulis ulang pertanyaan lanjutan (`FollowUpQuestion`). `OllamaChatModel` meneruskannya ke `POST /api/chat` Ollama beserta daftar alat.
+`WriteReplyHandler.QuestionAloneAsync` mengirim system prompt dan **pertanyaan saja**, tanpa riwayat. Ini pesan pertama, jadi tidak ada ronde tulis ulang pertanyaan lanjutan (`FollowUpQuestion`). `OllamaChatModel` meneruskannya ke `POST /api/chat` Ollama beserta daftar alat.
 
 Model membalas dengan *tool call*:
 
@@ -1411,7 +1416,7 @@ Model hanya **mengusulkan**. Belum ada data yang diambil.
 
 ### 6. Backend memanggil vendor lewat MCP
 
-`ConnectorToolbox.RunAsync` (`backend/src/PrivateAI.Application/Connectors/ConnectorToolbox.cs`):
+`ConnectorToolbox.RunAsync` (`backend/src/PrivateAI.Sources/Connectors/ConnectorToolbox.cs`):
 
 1. **Alatnya harus aktif.** Nama di luar 7 alat dijawab "There is no tool …" tanpa memanggil vendor.
 2. **`chart` dipisahkan** (`SplitChart`). Nilainya `bar`, dan argumen ini tidak dikirim ke vendor.
@@ -1491,7 +1496,7 @@ data: {"name":"downtime_summary","arguments":{"chart":"bar","group_by":"asset","
 
 ### 8. Ronde 2: model menulis jawaban
 
-`PendingReply.AnswerRound` mengganti system prompt dengan `ConnectorToolbox.AnswerInstructions`, tanpa alat:
+`WriteReplyHandler.AnswerRound` mengganti system prompt dengan `ConnectorToolbox.AnswerInstructions`, tanpa alat:
 
 ```text
 The user's message is answered from Maintenance. What that system returned is in <external_data> below.
@@ -1519,7 +1524,7 @@ Jawaban mengalir sebagai event `delta`:
 
 ### 9. Jawaban disimpan
 
-`PendingReply.SaveAnswerAsync` → `Conversation.AddAssistantMessage(…, pick.Source, pick.ConnectorId)`, lalu `IConversationRepository.SaveChangesAsync`. Data mentah dari vendor **tidak** disimpan; yang disimpan hanya pertanyaan, jawaban, argumen alat, dan isi grafik.
+`WriteReplyHandler.SaveAnswerAsync` → `Conversation.AddAssistantMessage(…, pick.Source, pick.ConnectorId)`, lalu `IChatUnitOfWork.SaveChangesAsync`. Data mentah dari vendor **tidak** disimpan; yang disimpan hanya pertanyaan, jawaban, argumen alat, dan isi grafik.
 
 | Kolom `messages` (`sequence` 1, `role` `Assistant`) | Isi |
 |---|---|
@@ -1639,8 +1644,8 @@ Pemilih sumber memilih satu sumber untuk tiap pertanyaan. Model hanya melihat **
 |---|---|---|---|---|
 | Biasa | `chat` | tidak ada | — | pengetahuan model saja |
 | Dokumen | `documents` | tidak ada | — | potongan dokumen yang dicari **kode** di Qdrant, lalu dimasukkan ke prompt |
-| Absensi | `attendance` | `data_absensi`, `jumlah_absensi`, `bantuan_absensi` | kita, di `backend/src/PrivateAI.Application/Attendance/AttendanceToolbox.cs` | HR API (simulator HR, port 5090), disimpan sebagai salinan per bulan |
-| Karyawan | `employees` | `data_karyawan`, `jumlah_karyawan`, `bantuan_karyawan` | kita, di `backend/src/PrivateAI.Application/Employees/EmployeeToolbox.cs` | HR API, disimpan sebagai salinan harian |
+| Absensi | `attendance` | `data_absensi`, `jumlah_absensi`, `bantuan_absensi` | kita, di `backend/src/PrivateAI.Sources/Attendance/AttendanceToolbox.cs` | HR API (simulator HR, port 5090), disimpan sebagai salinan per bulan |
+| Karyawan | `employees` | `data_karyawan`, `jumlah_karyawan`, `bantuan_karyawan` | kita, di `backend/src/PrivateAI.Sources/Employees/EmployeeToolbox.cs` | HR API, disimpan sebagai salinan harian |
 | Maintenance | `maintenance` (connector) | 7 alat, lihat di bawah | **vendor**, di server MCP-nya (`simulators/MaintenanceSimulator/src/MaintenanceSimulator/MaintenanceTools.cs`) | server MCP maintenance (simulator, port 5095), ditanya langsung setiap kali |
 
 Aturan yang berlaku untuk semua alat:

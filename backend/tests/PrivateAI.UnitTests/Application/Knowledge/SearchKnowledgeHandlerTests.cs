@@ -1,5 +1,7 @@
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.SearchKnowledge;
+using PrivateAI.Knowledge.Contracts;
+using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -31,14 +33,14 @@ public sealed class SearchKnowledgeHandlerTests
             new KnowledgeIndexHit(notes.Id, 0, null, "Mold line 2 diganti tiap Senin.", 0.71),
         ];
 
-        var outcome = await SearchAsync("Bagaimana cara ganti mold?");
+        var results = await SearchAsync("Bagaimana cara ganti mold?");
 
         KnowledgeSearchResult[] expected =
         [
             new(sop.Id, "sop-mold.pdf", 2, 3, "Matikan heater sebelum ganti mold.", 0.82),
             new(notes.Id, "catatan.md", null, 0, "Mold line 2 diganti tiap Senin.", 0.71),
         ];
-        Assert.Equal(expected, Assert.IsType<KnowledgeSearchCompleted>(outcome).Results);
+        Assert.Equal(expected, results);
     }
 
     [Fact]
@@ -75,54 +77,18 @@ public sealed class SearchKnowledgeHandlerTests
             new KnowledgeIndexHit(ready.Id, 0, 1, "siap dipakai", 0.8),
         ];
 
-        var outcome = await SearchAsync("apa saja");
+        var results = await SearchAsync("apa saja");
 
-        var result = Assert.Single(Assert.IsType<KnowledgeSearchCompleted>(outcome).Results);
+        var result = Assert.Single(results);
         Assert.Equal(ready.Id, result.DocumentId);
     }
 
     [Fact]
     public async Task Nothing_relevant_gives_an_empty_result()
     {
-        var outcome = await SearchAsync("resep rendang");
+        var results = await SearchAsync("resep rendang");
 
-        Assert.Empty(Assert.IsType<KnowledgeSearchCompleted>(outcome).Results);
-    }
-
-    // --- Invalid input ---
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public async Task Blank_question_is_rejected_without_calling_the_model(string? query)
-    {
-        var outcome = await SearchAsync(query);
-
-        Assert.Equal("query", Assert.IsType<InvalidSearchInput>(outcome).Field);
-        Assert.Empty(_embedder.Queries);
-    }
-
-    [Fact]
-    public async Task Too_long_question_is_rejected()
-    {
-        var outcome = await SearchAsync(new string('a', 101));
-
-        var invalid = Assert.IsType<InvalidSearchInput>(outcome);
-        Assert.Equal("query", invalid.Field);
-        Assert.Contains("100", invalid.Error, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(21)]
-    public async Task Result_count_outside_the_allowed_range_is_rejected(int limit)
-    {
-        var outcome = await SearchAsync("ganti mold", limit);
-
-        var invalid = Assert.IsType<InvalidSearchInput>(outcome);
-        Assert.Equal("limit", invalid.Field);
-        Assert.Contains("20", invalid.Error, StringComparison.Ordinal);
+        Assert.Empty(results);
     }
 
     // --- Outages ---
@@ -141,7 +107,9 @@ public sealed class SearchKnowledgeHandlerTests
         return document;
     }
 
-    private Task<SearchKnowledgeOutcome> SearchAsync(string? query, int? limit = null) =>
-        new SearchKnowledgeHandler(_repository, _embedder, _index, _options)
-            .SearchAsync(new SearchKnowledgeQuery(query, limit), Ct);
+    private async Task<IReadOnlyList<KnowledgeSearchResult>> SearchAsync(string query, int? limit = null)
+    {
+        var handler = new SearchKnowledgeHandler(new PassageSearch(_repository, _embedder, _index, _options), _options);
+        return (await handler.Handle(new SearchKnowledgeQuery(query, limit), Ct)).Value;
+    }
 }

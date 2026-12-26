@@ -65,26 +65,34 @@ flowchart LR
 
 ### Lapisan backend (Clean Architecture)
 
-Ketergantungan hanya boleh mengarah **ke dalam**: Domain tidak tahu apa-apa tentang database atau Ollama. Aturan ini dicek otomatis oleh test di `backend/tests/PrivateAI.UnitTests/Architecture`.
+Satu project per modul (modular monolith, [ADR-0022](docs/arsitektur/02-keputusan.md#adr-0022--satu-project-per-modul-modular-monolith)). Ketergantungan hanya boleh mengarah **ke dalam**: modul tidak tahu apa-apa tentang database atau Ollama, dan modul hanya saling memakai lewat project `Contracts` milik modul lain. Satu referensi langsung masih diizinkan sementara (garis putus-putus), sampai tahap yang menghapusnya. Aturan ini dicek otomatis oleh test di `backend/tests/PrivateAI.UnitTests/Architecture`.
 
 ```mermaid
 flowchart TD
-    API["PrivateAI.API<br/>endpoint, SSE, Swagger, CORS/CSRF, background worker"]
+    API["PrivateAI.API<br/>endpoint, pipeline, SSE, Swagger, CORS/CSRF, background worker"]
     Infra["PrivateAI.Infrastructure<br/>EF Core + PostgreSQL, adapter HR API, client MCP"]
     AI["PrivateAI.AI<br/>adapter Ollama: chat, tool calling, embedding"]
     RAG["PrivateAI.RAG<br/>baca PDF/DOCX/TXT/MD, chunking, adapter Qdrant"]
-    App["PrivateAI.Application<br/>use case + port (interface)"]
-    Domain["PrivateAI.Domain<br/>entity dan aturan bisnis, tanpa library luar"]
+    Chat["PrivateAI.Chat<br/>percakapan dan jawaban (Domain + Application)"]
+    Knowledge["PrivateAI.Knowledge<br/>dokumen perusahaan (Domain + Application)"]
+    Sources["PrivateAI.Sources<br/>absensi, karyawan, connector, mesin query"]
+    Contracts["PrivateAI.Knowledge.Contracts<br/>query yang boleh dipakai modul lain"]
+    Kernel["PrivateAI.SharedKernel<br/>tipe yang dipakai semua modul: alat, chart, sumber jawaban"]
 
-    API --> Infra & AI & RAG & App
-    Infra --> App
-    AI --> App
-    RAG --> App
-    App --> Domain
+    API --> Infra & AI & RAG & Chat
+    Infra --> Chat & Knowledge & Sources
+    AI --> Chat & Knowledge
+    RAG --> Knowledge
+    Chat & Knowledge --> Contracts
+    Chat -. "sementara, sampai R2a" .-> Sources
+    Chat & Knowledge & Sources --> Kernel
 ```
 
-- **Port dan adapter:** Application mendefinisikan interface (misalnya `ITextEmbedder`, `IKnowledgeIndex`); project luar mengisinya dengan teknologi nyata. Untuk mengganti Ollama atau Qdrant, cukup tulis adapter baru.
+- **Port dan adapter:** folder `Application` di tiap modul mendefinisikan interface (misalnya `ITextEmbedder`, `IKnowledgeIndex`); project luar mengisinya dengan teknologi nyata. Untuk mengganti Ollama atau Qdrant, cukup tulis adapter baru.
 - **API** hanya merangkai semuanya (dependency injection) dan menerjemahkan HTTP ke use case.
+- **Satu use case = satu pesan + satu handler** ([ADR-0023](docs/arsitektur/02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs)). Endpoint mengirim *command* (mengubah data) atau *query* (hanya membaca) lewat mediator. Setiap pesan melewati pipeline yang sama: log, izin, pemeriksaan input, lalu handler. Pesan, aturan input, dan handler ada dalam satu folder, misalnya `PrivateAI.Knowledge/Application/UploadDocument/`.
+- **Repository dan unit of work:** query membaca lewat `...ReadOnlyRepository`, command mengubah lewat `...Repository`, dan hanya handler command yang menyimpan, lewat unit of work modulnya (`IChatUnitOfWork`, `IKnowledgeUnitOfWork`).
+- **Pemilik dan tenant** ([ADR-0024](docs/arsitektur/02-keputusan.md#adr-0024--pemilik-tenant-dan-izin-sebelum-login)): percakapan hanya terlihat oleh pemiliknya, dokumen oleh semua pengguna di tenant yang sama. Penyaringnya ada di `ChatDbContext`, jadi query baru otomatis ikut tersaring. Sampai ada login, semua orang adalah satu pengguna bawaan.
 
 ### Alur jawaban
 
@@ -97,7 +105,7 @@ flowchart TD
 
 4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `backend/src/PrivateAI.API/Connectors/*.json`, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0021).
+Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0022).
 
 ---
 
@@ -292,7 +300,7 @@ Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap ja
 
 1. **Chat biasa:** ketik "Halo, kamu siapa?" (Dijawab dari: Biasa). Jawaban pertama bisa butuh 10–30 detik karena model sedang dimuat ke GPU; jawaban berikutnya lebih cepat.
 2. **Dokumen:** buka `/pengetahuan`, unggah dokumen dummy (PDF/DOCX/TXT/MD), lalu tunggu statusnya menjadi siap. Kembali ke chat, lalu tanyakan sesuatu dari isi dokumen itu (Dijawab dari: Dokumen). Jawabannya memuat kutipan `[1]` yang bisa diklik.
-3. **Absensi:** tanyakan misalnya "Siapa saja di departemen Gudang yang terlambat pada Desember 2026?" (Dijawab dari: Absensi). Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
+3. **Absensi:** tanyakan misalnya "Siapa saja di departemen Produksi yang terlambat pada Desember 2026?" (Dijawab dari: Absensi). Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
 4. **Maintenance (connector MCP):** tanyakan "work order mana yang masih terbuka?" atau "pie work order per status" (Dijawab dari: Maintenance). Datanya bisa dicocokkan di http://localhost:5095/api/work-orders?status=open. Contoh lain dan jawaban yang diharapkan ada di [panduan connector MCP](docs/panduan/02-connector-mcp.md).
 
 ### 12. Jalankan test dan verifikasi otomatis
@@ -353,15 +361,18 @@ Private-AI/
 │   └── postgres/init/              script pembuat database + user aplikasi (hak terbatas)
 ├── backend/                        Private AI (.NET 10)
 │   ├── src/
-│   │   ├── PrivateAI.Domain/           entity + aturan bisnis: Conversation, Message, KnowledgeDocument
-│   │   ├── PrivateAI.Application/      use case + port: Chat, Conversations, Knowledge, Attendance, Employees
-│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository), adapter HR API, client MCP + pembaca file connector
+│   │   ├── PrivateAI.SharedKernel/     tipe yang dipakai semua modul: alat untuk model, chart, sumber jawaban
+│   │   ├── PrivateAI.Chat/             modul chat: Conversation, Message (Domain); kirim pesan, pemilih sumber (Application)
+│   │   ├── PrivateAI.Knowledge/        modul dokumen: KnowledgeDocument (Domain); unggah, proses, cari, hapus (Application)
+│   │   ├── PrivateAI.Knowledge.Contracts/  query dan exception dokumen yang boleh dipakai modul lain
+│   │   ├── PrivateAI.Sources/          modul sumber data: Attendance, Employees, Connectors, Querying, Snapshots
+│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work), adapter HR API, client MCP + pembaca file connector
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
-│   │   └── PrivateAI.API/              minimal API: endpoint, SSE, Swagger, CORS/CSRF, worker pemrosesan dokumen
+│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen; Pipeline/ untuk semua use case
 │   │       └── Connectors/             satu file JSON per sistem vendor (maintenance.json); token di user-secrets
 │   └── tests/
-│       ├── PrivateAI.UnitTests/        unit test per lapisan + aturan arsitektur
+│       ├── PrivateAI.UnitTests/        unit test + aturan arsitektur (referensi antar modul, folder Domain, paket)
 │       ├── PrivateAI.IntegrationTests/ PostgreSQL dan Qdrant sementara (Testcontainers), tanpa model; aman untuk CI
 │       ├── PrivateAI.QualityTests/     butuh Ollama: adapter Ollama + uji kualitas jawaban (kebanyakan explicit)
 │       └── PrivateAI.TestSupport/      fixture bersama: PostgreSQL, Qdrant, API di memori, pembaca SSE
@@ -407,7 +418,7 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 - Aplikasi memakai user database khusus dengan hak terbatas, bukan admin.
 - Qdrant wajib memakai API key, dan telemetry-nya dimatikan. Cloud model Ollama juga dimatikan (`OLLAMA_NO_CLOUD=true`).
 - CORS hanya mengizinkan `http://localhost:3000`, dan unggah dokumen dilindungi dari CSRF (header `Origin` dicek).
-- Belum ada login. Itu dibuat di Phase 6.
+- Belum ada login, jadi semua orang yang bisa membuka aplikasi ini adalah pengguna yang sama dan melihat data yang sama. Data sudah mencatat pemilik dan tenant; login dan izinnya dibuat di tahap R7 ([rencana refactoring](docs/rencana/03-refactoring.md)).
 
 > **Pakai dokumen dan data dummy.** Semua data di repo ini fiktif. Sebelum memakai dokumen kantor, data absensi asli (data pribadi; status "Sakit" termasuk data kesehatan), atau repository kode kantor, kabari tim AIX dulu di aix@bizcover.com.au.
 

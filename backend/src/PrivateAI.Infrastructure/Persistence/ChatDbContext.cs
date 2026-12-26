@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using PrivateAI.Domain.Conversations;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Chat.Domain;
+using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Identity;
 
 namespace PrivateAI.Infrastructure.Persistence;
 
@@ -8,11 +9,24 @@ namespace PrivateAI.Infrastructure.Persistence;
 /// EF Core session for the application's tables: chat history and knowledge documents.
 /// One instance per HTTP request (scoped).
 /// </summary>
-public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbContext(options)
+/// <remarks>
+/// Every query only sees the current user's data: a conversation is its owner's, a document is its tenant's
+/// (ADR-0024). The filters are here, not in the repositories, so that a query written later cannot forget them.
+/// They also apply to ExecuteDelete and ExecuteUpdate. Skipping one takes IgnoreQueryFilters with its name.
+/// </remarks>
+public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurrentUser user) : DbContext(options)
 {
+    internal const string OwnerFilter = "Owner";
+    internal const string TenantFilter = "Tenant";
+
     public DbSet<Conversation> Conversations => Set<Conversation>();
 
     public DbSet<KnowledgeDocument> KnowledgeDocuments => Set<KnowledgeDocument>();
+
+    // Read by the filters at every query. EF Core builds the model once and then puts the querying context in their place.
+    private UserId CurrentUserId => user.UserId;
+
+    private TenantId CurrentTenantId => user.TenantId;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -20,5 +34,11 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
 
         // Picks up every IEntityTypeConfiguration in this assembly (conversations, messages, knowledge documents).
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ChatDbContext).Assembly);
+
+        modelBuilder.Entity<Conversation>()
+            .HasQueryFilter(TenantFilter, conversation => conversation.TenantId == CurrentTenantId)
+            .HasQueryFilter(OwnerFilter, conversation => conversation.OwnerId == CurrentUserId);
+        modelBuilder.Entity<KnowledgeDocument>()
+            .HasQueryFilter(TenantFilter, document => document.TenantId == CurrentTenantId);
     }
 }

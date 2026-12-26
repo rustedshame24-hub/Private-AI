@@ -1,0 +1,11 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared kernel (DDD): the few types every module uses, such as tools offered to the model, charts, and the chat
+       signals background work listens to. References no other Private AI project, so any module can depend on it
+       without a cycle. A change here touches every module, so it needs every module's agreement. -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PrivateAI.UnitTests" />
+  </ItemGroup>
+
+</Project>

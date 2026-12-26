@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using PrivateAI.Application.Snapshots;
+using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.Infrastructure.Snapshots;
 

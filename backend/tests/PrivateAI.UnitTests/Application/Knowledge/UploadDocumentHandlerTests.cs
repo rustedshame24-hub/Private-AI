@@ -1,7 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.UploadDocument;
+using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Messaging;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -12,6 +15,7 @@ public sealed class UploadDocumentHandlerTests
     private static readonly byte[] PdfBytes = Encoding.ASCII.GetBytes("%PDF-1.7 fake pdf body");
 
     private readonly InMemoryKnowledgeDocumentRepository _repository = new();
+    private readonly TestUser _user = TestUser.New();
     private readonly RecordingProcessingScheduler _scheduler = new();
     private readonly FixedTimeProvider _clock = new(T0);
     private readonly KnowledgeOptions _options = new() { MaxUploadBytes = 1024, MaxExtractedCharacters = 1000 };
@@ -36,7 +40,7 @@ public sealed class UploadDocumentHandlerTests
         Assert.Equal(PdfBytes.Length, saved.SizeBytes);
         Assert.Equal(T0, saved.UploadedAt);
         Assert.Equal([new DocumentSection(1, "Prosedur ganti mold.")], saved.Sections);
-        Assert.Equal([saved.Id], _scheduler.Scheduled);
+        Assert.Equal([new UnprocessedDocument(saved.Id, _user.UserId, _user.TenantId)], _scheduler.Scheduled);
     }
 
     [Fact]
@@ -133,64 +137,23 @@ public sealed class UploadDocumentHandlerTests
         Assert.Equal([1, 3], Assert.Single(_repository.Documents).Sections.Select(section => section.PageNumber));
     }
 
-    // --- Rejected before reading the content ---
-
-    [Theory]
-    [InlineData("laporan.doc")]
-    [InlineData("data.xlsx")]
-    [InlineData("setup.exe")]
-    [InlineData("sop-mold.pdf.exe")]
-    [InlineData("tanpa-ekstensi")]
-    public async Task Unsupported_file_type_is_rejected(string fileName)
-    {
-        var outcome = await UploadAsync(fileName, PdfBytes);
-
-        var invalid = Assert.IsType<InvalidUpload>(outcome);
-        Assert.Equal("file", invalid.Field);
-        Assert.Contains(".pdf", invalid.Error, StringComparison.Ordinal);
-        AssertNothingStored();
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData(@"C:\folder\")]
-    public async Task Missing_file_name_is_rejected(string? fileName)
-    {
-        var outcome = await UploadAsync(fileName, PdfBytes);
-
-        Assert.Equal("file", Assert.IsType<InvalidUpload>(outcome).Field);
-        AssertNothingStored();
-    }
-
-    [Fact]
-    public async Task Too_long_file_name_is_rejected()
-    {
-        var fileName = new string('a', KnowledgeDocument.MaxFileNameLength) + ".pdf";
-
-        var outcome = await UploadAsync(fileName, PdfBytes);
-
-        Assert.Equal("file", Assert.IsType<InvalidUpload>(outcome).Field);
-        AssertNothingStored();
-    }
+    // --- Rejected by its size (the file name is checked by UploadDocumentValidator) ---
 
     [Fact]
     public async Task Empty_file_is_rejected()
     {
-        var outcome = await UploadAsync("kosong.txt", []);
+        var invalid = await RefusedAsync("kosong.txt", []);
 
-        Assert.Equal("file", Assert.IsType<InvalidUpload>(outcome).Field);
+        Assert.Equal(new InvalidInput("file", "File is empty."), invalid);
         AssertNothingStored();
     }
 
     [Fact]
     public async Task File_larger_than_the_maximum_is_rejected()
     {
-        var outcome = await UploadAsync("besar.txt", new byte[_options.MaxUploadBytes + 1]);
+        var invalid = await RefusedAsync("besar.txt", new byte[_options.MaxUploadBytes + 1]);
 
-        var invalid = Assert.IsType<InvalidUpload>(outcome);
-        Assert.Contains("1 KB", invalid.Error, StringComparison.Ordinal);
+        Assert.Equal(new InvalidInput("file", "File must be at most 1 KB."), invalid);
         AssertNothingStored();
     }
 
@@ -259,9 +222,22 @@ public sealed class UploadDocumentHandlerTests
         Assert.Empty(_scheduler.Scheduled);
     }
 
-    private Task<UploadDocumentOutcome> UploadAsync(string? fileName, byte[] content) =>
-        new UploadDocumentHandler(_repository, _extractor, _scheduler, _options, _clock)
-            .UploadAsync(new UploadDocumentCommand(fileName, new MemoryStream(content)), Ct);
+    [Fact]
+    public async Task A_document_belongs_to_who_uploaded_it()
+    {
+        await UploadAsync("sop-mold.pdf", PdfBytes);
+
+        var document = Assert.Single(_repository.Documents);
+        Assert.Equal((_user.UserId, _user.TenantId), (document.OwnerId, document.TenantId));
+    }
+
+    private async Task<UploadDocumentOutcome> UploadAsync(string fileName, byte[] content) => (await SendAsync(fileName, content)).Value;
+
+    private async Task<InvalidInput?> RefusedAsync(string fileName, byte[] content) => (await SendAsync(fileName, content)).Invalid;
+
+    private ValueTask<Validated<UploadDocumentOutcome>> SendAsync(string fileName, byte[] content) =>
+        new UploadDocumentHandler(_repository, _repository, _user, _extractor, _scheduler, _options, _clock)
+            .Handle(new UploadDocumentCommand(fileName, new MemoryStream(content)), Ct);
 
     private void AssertNothingStored()
     {

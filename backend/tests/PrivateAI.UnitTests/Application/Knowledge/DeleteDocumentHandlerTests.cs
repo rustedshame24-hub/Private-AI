@@ -1,4 +1,6 @@
-using PrivateAI.Application.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.DeleteDocument;
+using PrivateAI.Knowledge.Contracts;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -27,9 +29,11 @@ public sealed class DeleteDocumentHandlerTests
     }
 
     [Fact]
-    public async Task Unknown_document_is_reported_as_not_found()
+    public async Task Unknown_document_is_reported_as_not_found_and_the_index_is_left_alone()
     {
+        // It may be a document of another organisation, whose entries are in the same index.
         Assert.False(await DeleteAsync(Guid.CreateVersion7()));
+        Assert.Empty(_index.Calls);
     }
 
     [Fact]
@@ -45,5 +49,6 @@ public sealed class DeleteDocumentHandlerTests
         Assert.Single(_repository.Documents);
     }
 
-    private Task<bool> DeleteAsync(Guid id) => new DeleteDocumentHandler(_repository, _index).DeleteAsync(id, Ct);
+    private async Task<bool> DeleteAsync(Guid id) =>
+        await new DeleteDocumentHandler(_repository, _index).Handle(new DeleteDocumentCommand(id), Ct);
 }

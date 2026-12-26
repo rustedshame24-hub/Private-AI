@@ -1,0 +1,76 @@
+using Mediator;
+using Microsoft.Extensions.Logging.Abstractions;
+using PrivateAI.API.Pipeline;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.WriteReply;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Identity;
+using PrivateAI.SharedKernel.Messaging;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Employees;
+using PrivateAI.UnitTests.Identity;
+
+namespace PrivateAI.UnitTests.Application;
+
+/// <summary>
+/// Chat turns as the API runs them: <see cref="SendChatMessageCommand"/> with its input check, then
+/// <see cref="WriteReplyCommand"/>, each with the real handler and the pipeline's behaviors around it.
+/// </summary>
+internal sealed class ChatTurns(
+    InMemoryConversationRepository conversations,
+    IChatModel chatModel,
+    ChatActivity chatActivity,
+    ISender knowledge,
+    AttendanceToolbox attendanceTools,
+    EmployeeToolbox employeeTools,
+    ChatOptions options,
+    TimeProvider timeProvider,
+    IConnectorRegistry connectors,
+    ICurrentUser? user = null)
+{
+    public async Task<ChatTurn> StartAsync(SendChatMessageCommand command, CancellationToken cancellationToken)
+    {
+        var handler = new SendChatMessageHandler(conversations, conversations, user ?? TestUser.BuiltIn, options, timeProvider);
+        var check = new ValidationBehavior<SendChatMessageCommand, Validated<StartReplyOutcome>>(
+            new SendChatMessageValidator(options, connectors));
+        return new ChatTurn(await check.Handle(command, handler.Handle, cancellationToken), StreamAsync);
+    }
+
+    private IAsyncEnumerable<ReplyUpdate> StreamAsync(PendingReply reply, CancellationToken cancellationToken)
+    {
+        var handler = new WriteReplyHandler(
+            conversations,
+            chatModel,
+            chatActivity,
+            new ReplyRequests(knowledge, attendanceTools, employeeTools, connectors, options, timeProvider),
+            new AnswerSourcePicker(chatModel, options, connectors.Sources),
+            timeProvider);
+        var log = new LoggingStreamBehavior<WriteReplyCommand, ReplyUpdate>(
+            NullLogger<LoggingStreamBehavior<WriteReplyCommand, ReplyUpdate>>.Instance);
+        return log.Handle(new WriteReplyCommand(reply), handler.Handle, cancellationToken);
+    }
+
+    /// <summary>How the first message of a turn ended, and the reply that can be streamed from there.</summary>
+    internal sealed class ChatTurn(
+        Validated<StartReplyOutcome> result, Func<PendingReply, CancellationToken, IAsyncEnumerable<ReplyUpdate>> stream)
+    {
+        /// <summary>The input that was refused; fails the test when it was accepted.</summary>
+        public InvalidInput Refused => Assert.IsType<InvalidInput>(result.Invalid);
+
+        /// <summary>The outcome; fails the test when the input was refused.</summary>
+        public StartReplyOutcome Outcome => result.Value;
+
+        /// <summary>The reply waiting to be written; fails the test when there is none.</summary>
+        public ChatReply Reply => new(Assert.IsType<ReplyStarted>(result.Value).Reply, stream);
+    }
+
+    /// <summary>A reply waiting to be written.</summary>
+    internal sealed class ChatReply(PendingReply pending, Func<PendingReply, CancellationToken, IAsyncEnumerable<ReplyUpdate>> stream)
+    {
+        public Guid ConversationId => pending.ConversationId;
+
+        public IAsyncEnumerable<ReplyUpdate> StreamAsync(CancellationToken cancellationToken) => stream(pending, cancellationToken);
+    }
+}

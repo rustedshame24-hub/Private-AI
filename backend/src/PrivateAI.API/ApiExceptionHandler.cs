@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Conversations;
-using PrivateAI.Application.Knowledge;
+using PrivateAI.Chat.Application;
+using PrivateAI.Knowledge.Contracts;
+using PrivateAI.SharedKernel.Identity;
 
 namespace PrivateAI.API;
 
@@ -30,6 +30,8 @@ internal sealed partial class ApiExceptionHandler(
                 Problem(StatusCodes.Status502BadGateway, "The embedding model failed", embedding.Message, $"Embedding{embedding.Error}"),
             KnowledgeIndexException index =>
                 Problem(StatusCodes.Status503ServiceUnavailable, "The knowledge index is not available", index.Message, "KnowledgeIndexUnavailable"),
+            AccessDeniedException =>
+                Problem(StatusCodes.Status403Forbidden, "Not allowed", "You do not have access to this.", "AccessDenied"),
             // Thrown for unreadable request bodies when RouteHandlerOptions.ThrowOnBadRequest is on (Development)
             // and by Kestrel for bodies over its size limit; it carries the right status (400, 413).
             BadHttpRequestException badRequest =>

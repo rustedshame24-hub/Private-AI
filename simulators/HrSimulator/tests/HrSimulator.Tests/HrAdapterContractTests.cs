@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Employees;
 using PrivateAI.Infrastructure;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Employees;
 
 namespace HrSimulator.Tests;
 

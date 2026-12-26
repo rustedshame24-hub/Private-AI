@@ -9,7 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\PrivateAI.Application\PrivateAI.Application.csproj" />
+    <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
+    <ProjectReference Include="..\PrivateAI.Chat\PrivateAI.Chat.csproj" />
+    <ProjectReference Include="..\PrivateAI.Knowledge\PrivateAI.Knowledge.csproj" />
+    <ProjectReference Include="..\PrivateAI.Knowledge.Contracts\PrivateAI.Knowledge.Contracts.csproj" />
+    <ProjectReference Include="..\PrivateAI.Sources\PrivateAI.Sources.csproj" />
     <ProjectReference Include="..\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
     <ProjectReference Include="..\PrivateAI.AI\PrivateAI.AI.csproj" />
     <ProjectReference Include="..\PrivateAI.RAG\PrivateAI.RAG.csproj" />
@@ -20,6 +24,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Mediator.Abstractions" />
+    <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
   </ItemGroup>

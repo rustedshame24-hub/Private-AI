@@ -1,7 +1,11 @@
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.WriteReply;
+using PrivateAI.Chat.Domain;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Knowledge;
 
@@ -38,7 +42,7 @@ public sealed class ChatWithConnectorTests
 
         var updates = await CollectAsync(await StartAsync(model, Registry(), "stok kardus tinggal berapa?"));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Picker, ConnectorId: "gudang"), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Picker, ConnectorId: "gudang", ConnectorLabel: "Gudang"), updates[0]);
         Assert.Contains("gudang", model.Requests[0].Choice!.Values);
         Assert.Equal([ToolName], model.Requests[1].Tools!.Select(tool => tool.Name));
         Assert.Contains("Use cek_stok to answer.", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
@@ -56,7 +60,7 @@ public sealed class ChatWithConnectorTests
 
         var updates = await CollectAsync(await StartAsync(model, Registry(), "stok kardus?", source: "gudang"));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Request, ConnectorId: "gudang"), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Request, ConnectorId: "gudang", ConnectorLabel: "Gudang"), updates[0]);
         Assert.Equal(2, model.Requests.Count);
         Assert.Null(model.Requests[0].Choice);
         Assert.Equal((AnswerSource.Connector, "gudang"), (SavedReply().AnswerSource, SavedReply().AnswerConnector));
@@ -69,7 +73,7 @@ public sealed class ChatWithConnectorTests
 
         var outcome = await SendAsync(model, Registry(), "stok kardus?", source: "lain");
 
-        var invalid = Assert.IsType<InvalidChatInput>(outcome);
+        var invalid = outcome.Refused;
         Assert.Equal("source", invalid.Field);
         Assert.Contains("attendance", invalid.Error, StringComparison.Ordinal);
         Assert.Contains("gudang", invalid.Error, StringComparison.Ordinal);
@@ -104,7 +108,7 @@ public sealed class ChatWithConnectorTests
         var updates = await CollectAsync(await StartAsync(model, Registry(), "kalau lakban?", conversationId: earlier.Id));
 
         Assert.StartsWith("Previous answer source: gudang\n", model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Fallback, ConnectorId: "gudang"), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Fallback, ConnectorId: "gudang", ConnectorLabel: "Gudang"), updates[0]);
     }
 
     [Fact]
@@ -129,20 +133,18 @@ public sealed class ChatWithConnectorTests
     private static IReadOnlyList<ChatStreamUpdate> Reply(string text) =>
         [new ChatTextDelta(text), new ChatCompleted(ReplyStats)];
 
-    private async Task<PendingReply> StartAsync(
+    private async Task<ChatTurns.ChatReply> StartAsync(
         ScriptedChatModel model, IConnectorRegistry connectors, string message, string? source = null, Guid? conversationId = null) =>
-        Assert.IsType<ReplyStarted>(await SendAsync(model, connectors, message, source, conversationId)).Reply;
+        (await SendAsync(model, connectors, message, source, conversationId)).Reply;
 
-    private async Task<StartReplyOutcome> SendAsync(
+    private async Task<ChatTurns.ChatTurn> SendAsync(
         ScriptedChatModel model, IConnectorRegistry connectors, string message, string? source = null, Guid? conversationId = null)
     {
-        var knowledgeOptions = new KnowledgeOptions();
-        var handler = new SendChatMessageHandler(
+        var handler = new ChatTurns(
             _conversations,
             model,
             new ChatActivity(),
-            new SearchKnowledgeHandler(_documents, new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), knowledgeOptions),
-            _documents,
+            new KnowledgeSender(_documents, new FakeTextEmbedder(), new InMemoryKnowledgeIndex(), new KnowledgeOptions()),
             AttendanceTools.Empty(),
             EmployeeTools.Create(new FakeEmployeeFeed(), _clock),
             new ChatOptions
@@ -154,7 +156,6 @@ public sealed class ChatWithConnectorTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            knowledgeOptions,
             _clock,
             connectors);
 
@@ -163,7 +164,7 @@ public sealed class ChatWithConnectorTests
 
     private Message SavedReply() => _conversations.Conversations.Single().Messages[^1];
 
-    private static async Task<List<ReplyUpdate>> CollectAsync(PendingReply reply)
+    private static async Task<List<ReplyUpdate>> CollectAsync(ChatTurns.ChatReply reply)
     {
         var updates = new List<ReplyUpdate>();
         await foreach (var update in reply.StreamAsync(Ct))

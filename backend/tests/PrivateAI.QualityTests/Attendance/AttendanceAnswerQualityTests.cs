@@ -10,9 +10,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PrivateAI.AI;
-using PrivateAI.Application.Chat;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
 using PrivateAI.QualityTests.Ollama;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.QualityTests.Attendance;

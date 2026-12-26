@@ -2,10 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Conversations;
-using PrivateAI.IntegrationTests.Knowledge;
+using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.TestSupport;
 using static PrivateAI.TestSupport.KnowledgeApiCalls;
 

@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Domain;
 
 namespace PrivateAI.Infrastructure.Persistence.Configurations;
 
@@ -15,6 +15,8 @@ internal sealed class ConversationConfiguration : IEntityTypeConfiguration<Conve
         builder.Property(conversation => conversation.Id)
             .HasColumnName("id")
             .ValueGeneratedNever(); // The domain creates ids (GUID v7); the database never does.
+        builder.Property(conversation => conversation.OwnerId).IsOwner();
+        builder.Property(conversation => conversation.TenantId).IsTenant();
         builder.Property(conversation => conversation.Title)
             .HasColumnName("title")
             .HasMaxLength(Conversation.MaxTitleLength)
@@ -22,8 +24,9 @@ internal sealed class ConversationConfiguration : IEntityTypeConfiguration<Conve
         builder.Property(conversation => conversation.CreatedAt).HasColumnName("created_at");
         builder.Property(conversation => conversation.UpdatedAt).HasColumnName("updated_at");
 
-        // The conversation list is sorted by latest activity.
-        builder.HasIndex(conversation => conversation.UpdatedAt).HasDatabaseName("ix_conversations_updated_at");
+        // The conversation list: one user's conversations, sorted by latest activity.
+        builder.HasIndex(conversation => new { conversation.TenantId, conversation.OwnerId, conversation.UpdatedAt })
+            .HasDatabaseName("ix_conversations_tenant_owner_updated_at");
 
         builder.HasMany(conversation => conversation.Messages)
             .WithOne()

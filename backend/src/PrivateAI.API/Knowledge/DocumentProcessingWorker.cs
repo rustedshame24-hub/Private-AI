@@ -1,12 +1,17 @@
 using System.Diagnostics;
-using PrivateAI.Application.Knowledge;
+using Mediator;
+using PrivateAI.API.Identity;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Application.ListUnfinishedDocuments;
+using PrivateAI.Knowledge.Application.ProcessDocument;
 
 namespace PrivateAI.API.Knowledge;
 
 /// <summary>
 /// Makes uploaded documents searchable in the background, one at a time (the embedding model runs on the
 /// CPU; several at once would only compete for it). On start it first queues documents an earlier run left
-/// unfinished. A failing document is logged and never stops the worker or the API.
+/// unfinished. Each document is processed as the user who uploaded it. A failing document is logged and never stops
+/// the worker or the API.
 /// </summary>
 internal sealed partial class DocumentProcessingWorker(
     DocumentProcessingChannel channel,
@@ -16,9 +21,9 @@ internal sealed partial class DocumentProcessingWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await ResumeUnfinishedAsync(stoppingToken);
-        await foreach (var documentId in channel.ReadAllAsync(stoppingToken))
+        await foreach (var document in channel.ReadAllAsync(stoppingToken))
         {
-            await ProcessAsync(documentId, stoppingToken);
+            await ProcessAsync(document, stoppingToken);
         }
     }
 
@@ -27,15 +32,15 @@ internal sealed partial class DocumentProcessingWorker(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var ids = await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().ListProcessingIdsAsync(stoppingToken);
-            foreach (var id in ids)
+            var unfinished = await scope.ServiceProvider.GetRequiredService<ISender>().Send(new ListUnfinishedDocumentsQuery(), stoppingToken);
+            foreach (var document in unfinished)
             {
-                channel.Schedule(id);
+                channel.Schedule(document);
             }
 
-            if (ids.Count > 0)
+            if (unfinished.Count > 0)
             {
-                LogResuming(logger, ids.Count);
+                LogResuming(logger, unfinished.Count);
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -46,13 +51,15 @@ internal sealed partial class DocumentProcessingWorker(
         }
     }
 
-    private async Task ProcessAsync(Guid documentId, CancellationToken stoppingToken)
+    private async Task ProcessAsync(UnprocessedDocument document, CancellationToken stoppingToken)
     {
+        var documentId = document.Id;
         var timer = Stopwatch.StartNew();
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var outcome = await scope.ServiceProvider.GetRequiredService<ProcessDocumentHandler>().ProcessAsync(documentId, stoppingToken);
+            scope.ServiceProvider.GetRequiredService<RequestUser>().ActAs(document.OwnerId, document.TenantId);
+            var outcome = await scope.ServiceProvider.GetRequiredService<ISender>().Send(new ProcessDocumentCommand(documentId), stoppingToken);
             var elapsedMs = timer.ElapsedMilliseconds;
             switch (outcome)
             {

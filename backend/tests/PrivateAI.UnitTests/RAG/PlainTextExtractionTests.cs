@@ -1,6 +1,6 @@
 using System.Text;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
 using static PrivateAI.UnitTests.RAG.ExtractionTestHelper;
 
 namespace PrivateAI.UnitTests.RAG;

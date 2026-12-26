@@ -3,18 +3,21 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Mediator;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Connectors;
-using PrivateAI.Application.Employees;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.QualityTests.Knowledge;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Employees;
 using PrivateAI.TestSupport;
 using static PrivateAI.QualityTests.Chat.AnswerSourcePickerDataset;
 using static PrivateAI.TestSupport.KnowledgeApiCalls;
@@ -92,7 +95,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         }
 
         using var scope = api.Services.CreateScope();
-        var search = scope.ServiceProvider.GetRequiredService<SearchKnowledgeHandler>();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
 
         async Task<Pick> PickAsync(PickerCase one, bool withClosestPassage)
         {
@@ -100,8 +103,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
             IReadOnlyList<KnowledgeSearchResult>? passages = null;
             if (withClosestPassage && one.DocumentsReady)
             {
-                var outcome = await search.SearchAsync(new SearchKnowledgeQuery(one.Message, Limit: null), Ct);
-                passages = Assert.IsType<KnowledgeSearchCompleted>(outcome).Results;
+                passages = await sender.Send(new FindPassagesQuery(one.Message), Ct);
             }
 
             var pick = await picker.PickAsync(Question(one, passages), QualityTestModel.Name, Ct);

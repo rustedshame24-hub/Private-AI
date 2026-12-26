@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Adapters for PostgreSQL (persistence), the HR system's API (attendance) and connectors (MCP). Implements interfaces declared in Application. -->
+  <!-- Adapters for PostgreSQL (persistence), the HR system's API (attendance) and connectors (MCP). Implements ports declared in the Chat, Knowledge and Sources modules. -->
 
   <ItemGroup>
     <!-- DI, options, configuration and health checks from the shared framework that ships with .NET. -->
@@ -22,7 +22,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\PrivateAI.Application\PrivateAI.Application.csproj" />
+    <ProjectReference Include="..\PrivateAI.Chat\PrivateAI.Chat.csproj" />
+    <ProjectReference Include="..\PrivateAI.Knowledge\PrivateAI.Knowledge.csproj" />
+    <ProjectReference Include="..\PrivateAI.Sources\PrivateAI.Sources.csproj" />
   </ItemGroup>
 
 </Project>

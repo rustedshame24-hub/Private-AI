@@ -1,6 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
-using PrivateAI.Application.Attendance;
+using PrivateAI.Sources.Attendance;
 
 namespace PrivateAI.Infrastructure.HrApi;
 

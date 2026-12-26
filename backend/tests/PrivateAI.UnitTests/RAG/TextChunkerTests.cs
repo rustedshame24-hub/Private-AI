@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Knowledge;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Domain;
 using PrivateAI.RAG.Chunking;
 
 namespace PrivateAI.UnitTests.RAG;

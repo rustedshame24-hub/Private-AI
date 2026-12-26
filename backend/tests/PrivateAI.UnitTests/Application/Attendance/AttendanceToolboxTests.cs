@@ -1,6 +1,6 @@
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Chat;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Attendance;
 using Staff = PrivateAI.UnitTests.Application.Attendance.Employees;
 
 namespace PrivateAI.UnitTests.Application.Attendance;

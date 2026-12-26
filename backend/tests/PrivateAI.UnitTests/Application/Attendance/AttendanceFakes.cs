@@ -1,7 +1,7 @@
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Employees;
-using PrivateAI.Application.Snapshots;
 using PrivateAI.Infrastructure.Snapshots;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Employees;
+using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
 

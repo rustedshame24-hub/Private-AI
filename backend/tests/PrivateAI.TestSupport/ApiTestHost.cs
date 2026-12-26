@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Knowledge;
+using PrivateAI.Chat.Application;
+using PrivateAI.Knowledge.Application;
 
 namespace PrivateAI.TestSupport;
 

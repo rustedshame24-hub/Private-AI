@@ -1,0 +1,28 @@
+using PrivateAI.SharedKernel.Charts;
+
+namespace PrivateAI.Chat.Domain;
+
+/// <summary>
+/// A tool the model used while writing a reply, for example an attendance lookup in the HR system.
+/// Stored with the reply so the user can see where its facts came from. The tool's full result is not kept:
+/// it may hold personal data, and the reply already says what mattered.
+/// </summary>
+/// <param name="Name">The tool, for example "cari_absensi".</param>
+/// <param name="Arguments">What the model asked for, as text (for example karyawan = "K-001").</param>
+/// <param name="Succeeded">False when the arguments were wrong or the data source failed.</param>
+/// <param name="RecordCount">How many records the tool found.</param>
+/// <param name="Chart">The chart the tool drew from its data (counts only), or <c>null</c> when it drew none.</param>
+public sealed record MessageToolCall(
+    string Name, IReadOnlyDictionary<string, string> Arguments, bool Succeeded, int RecordCount, MessageChart? Chart = null)
+{
+    public string Name { get; } = !string.IsNullOrWhiteSpace(Name)
+        ? Name
+        : throw new ArgumentException("A tool call needs the tool's name.", nameof(Name));
+
+    public IReadOnlyDictionary<string, string> Arguments { get; } = Arguments
+        ?? throw new ArgumentNullException(nameof(Arguments));
+
+    public int RecordCount { get; } = RecordCount >= 0
+        ? RecordCount
+        : throw new ArgumentOutOfRangeException(nameof(RecordCount), RecordCount, "A record count cannot be negative.");
+}

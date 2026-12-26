@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using PrivateAI.Application.Conversations;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 using PrivateAI.Infrastructure.Persistence;
+using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Persistence;
@@ -45,11 +47,10 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         var conversation = Conversation.Start("Halo", T0);
         await SaveNewAsync(conversation);
 
-        await InNewScopeAsync(async repository =>
+        await SaveInNewScopeAsync(async repository =>
         {
             var loaded = await repository.GetAsync(conversation.Id, Ct);
             loaded!.AddAssistantMessage("Halo juga!", ChatModel, Stats(), T0.AddSeconds(3));
-            await repository.SaveChangesAsync(Ct);
         });
         var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
 
@@ -224,6 +225,23 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_conversation_read_for_display_is_the_same_as_the_one_loaded_for_a_command()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Satu", T0);
+        conversation.AddAssistantMessage("Dua", ChatModel, Stats(), T0.AddSeconds(1));
+        conversation.AddUserMessage("Tiga", T0.AddSeconds(2));
+        await SaveNewAsync(conversation);
+
+        var read = await ReadInNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+
+        var loaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+        Assert.Equal(["Satu", "Dua", "Tiga"], read!.Messages.Select(message => message.Content));
+        Assert.Equal(Snapshot(loaded!), Snapshot(read));
+        Assert.Null(await ReadInNewScopeAsync(repository => repository.GetAsync(Guid.CreateVersion7(), Ct)));
+    }
+
+    [Fact]
     public async Task List_shows_the_most_recently_updated_conversations_first_up_to_the_limit()
     {
         postgres.SkipIfUnavailable();
@@ -238,7 +256,7 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
             await SaveNewAsync(conversation);
         }
 
-        var list = await InNewScopeAsync(repository => repository.ListAsync(limit: 2, Ct));
+        var list = await ReadInNewScopeAsync(repository => repository.ListAsync(limit: 2, Ct));
 
         ConversationSummary[] expected =
         [
@@ -282,8 +300,9 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         copy1!.AddUserMessage("Dari tab 1", T0.AddSeconds(5));
         copy2!.AddUserMessage("Dari tab 2", T0.AddSeconds(6));
 
-        await repository1.SaveChangesAsync(Ct);
-        var conflict = await Assert.ThrowsAsync<ConversationConflictException>(() => repository2.SaveChangesAsync(Ct));
+        await tab1.ServiceProvider.GetRequiredService<IChatUnitOfWork>().SaveChangesAsync(Ct);
+        var conflict = await Assert.ThrowsAsync<ConversationConflictException>(
+            () => tab2.ServiceProvider.GetRequiredService<IChatUnitOfWork>().SaveChangesAsync(Ct));
 
         Assert.Equal(conversation.Id, conflict.ConversationId);
         var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
@@ -300,11 +319,19 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
             (object)(message.Id, message.Sequence, message.Role, message.Content, message.Model, message.Stats, message.CreatedAt))];
 
     private Task SaveNewAsync(Conversation conversation) =>
-        InNewScopeAsync(async repository =>
+        SaveInNewScopeAsync(repository =>
         {
             repository.Add(conversation);
-            await repository.SaveChangesAsync(Ct);
+            return Task.CompletedTask;
         });
+
+    /// <summary>Changes something through the repository, then saves it with the unit of work of the same scope.</summary>
+    private async Task SaveInNewScopeAsync(Func<IConversationRepository, Task> change)
+    {
+        await using var scope = postgres.Services.CreateAsyncScope();
+        await change(scope.ServiceProvider.GetRequiredService<IConversationRepository>());
+        await scope.ServiceProvider.GetRequiredService<IChatUnitOfWork>().SaveChangesAsync(Ct);
+    }
 
     private async Task<T> InNewScopeAsync<T>(Func<IConversationRepository, Task<T>> action)
     {
@@ -312,12 +339,11 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         return await action(scope.ServiceProvider.GetRequiredService<IConversationRepository>());
     }
 
-    private Task InNewScopeAsync(Func<IConversationRepository, Task> action) =>
-        InNewScopeAsync(async repository =>
-        {
-            await action(repository);
-            return true;
-        });
+    private async Task<T> ReadInNewScopeAsync<T>(Func<IConversationReadOnlyRepository, Task<T>> action)
+    {
+        await using var scope = postgres.Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider.GetRequiredService<IConversationReadOnlyRepository>());
+    }
 
     private async Task<int> CountMessagesAsync(Guid conversationId)
     {

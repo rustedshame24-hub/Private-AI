@@ -5,11 +5,11 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Domain.Conversations;
-using PrivateAI.Domain.Knowledge;
-using PrivateAI.IntegrationTests.Knowledge;
+using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
+using PrivateAI.Knowledge.Domain;
 using PrivateAI.TestSupport;
 using static PrivateAI.TestSupport.KnowledgeApiCalls;
 
@@ -379,9 +379,8 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
     {
         await using var services = PostgresFixture.BuildServices(Database);
         await using var scope = services.CreateAsyncScope();
-        var repository = scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>();
-        repository.Add(document);
-        await repository.SaveChangesAsync(Ct);
+        scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().Add(document);
+        await scope.ServiceProvider.GetRequiredService<IKnowledgeUnitOfWork>().SaveChangesAsync(Ct);
     }
 
     private async Task<KnowledgeDocument?> GetDocumentAsync(Guid id)

@@ -4,16 +4,16 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Connectors;
-using PrivateAI.Application.Conversations;
-using PrivateAI.Application.Employees;
-using PrivateAI.Application.Knowledge;
-using PrivateAI.Application.Snapshots;
+using PrivateAI.Chat.Application;
 using PrivateAI.Infrastructure.Connectors;
 using PrivateAI.Infrastructure.HrApi;
-using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Infrastructure.Persistence;
+using PrivateAI.Infrastructure.Snapshots;
+using PrivateAI.Knowledge.Application;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Employees;
+using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.Infrastructure;
 
@@ -27,8 +27,8 @@ public static class InfrastructureServiceCollectionExtensions
     private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// Registers the application database (EF Core + PostgreSQL), <see cref="IConversationRepository"/>
-    /// and <see cref="IKnowledgeDocumentRepository"/>.
+    /// Registers the application database (EF Core + PostgreSQL) and what the modules reach it with: a repository to load
+    /// and change, a unit of work to save, and a read-only repository for queries.
     /// A missing connection string stops the application at startup with instructions.
     /// </summary>
     public static IServiceCollection AddChatDatabase(this IServiceCollection services, IConfiguration configuration)
@@ -46,7 +46,11 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddDbContext<ChatDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<IConversationRepository, ConversationRepository>();
+        services.AddScoped<IConversationReadOnlyRepository, ConversationReadOnlyRepository>();
+        services.AddScoped<IChatUnitOfWork, ChatUnitOfWork>();
         services.AddScoped<IKnowledgeDocumentRepository, KnowledgeDocumentRepository>();
+        services.AddScoped<IKnowledgeDocumentReadOnlyRepository, KnowledgeDocumentReadOnlyRepository>();
+        services.AddScoped<IKnowledgeUnitOfWork, KnowledgeUnitOfWork>();
         return services;
     }
 

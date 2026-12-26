@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using PrivateAI.Application.Attendance;
-using PrivateAI.Application.Chat;
-using PrivateAI.Application.Employees;
-using PrivateAI.Domain.Conversations;
+using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
 using Staff = PrivateAI.UnitTests.Application.Attendance.Employees;
 
