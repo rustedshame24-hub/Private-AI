@@ -17,6 +17,10 @@
     ]
   },
   "instructions": "- For which machines are broken (rusak), being serviced (sedang dirawat) or running (jalan), use list_assets: a work order does not have these.\n- For a question about how many work orders there are, or how many per machine, line, technician or month, use work_order_summary; for the minutes of downtime, use downtime_summary; for planned or overdue maintenance, use list_maintenance_schedule. For the work orders of one machine, use list_work_orders with that machine as asset; use get_work_order only for a work order number (WO-...).\n- \"pernah\", \"riwayat\" or no period at all means every date: give no period.\n- A work order is a breakdown (kerusakan), a routine maintenance job (perawatan rutin) or a repair (perbaikan).",
+  // What this system does not keep. A question that names one of these words is not looked up, whatever tool the model
+  // picks, and the user is told the data is not there: otherwise the minutes of downtime are taken for a cost. Whole
+  // words only, so "biayanya" is listed next to "biaya".
+  "notAvailable": ["biaya", "biayanya", "harga", "harganya", "ongkos"],
   // What the users call the vendor's values (ADR-0027): one list per kind of value, named by the tools below. A value is
   // also understood by its own name, so a machine is found by its code. The first word is the one shown as a choice.
   "words": {

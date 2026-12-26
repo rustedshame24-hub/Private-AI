@@ -62,6 +62,7 @@ public static partial class ConnectorDefinitionReader
                     test.Tool!,
                     (test.Arguments ?? []).ToDictionary(argument => argument.Key, argument => argument.Value!, StringComparer.Ordinal))),
             ],
+            NotAvailable = ConnectorWordsReader.NotAvailable(file.NotAvailable),
         };
     }
 
@@ -128,6 +129,7 @@ public static partial class ConnectorDefinitionReader
         }
 
         ConnectorWordsReader.CheckLists(file.Words, read);
+        ConnectorWordsReader.CheckNotAvailable(file.NotAvailable, file.Words, read);
         if (file.Tools is not { Count: > 0 })
         {
             read.Refuse("tools", "must name at least one tool that may be used.");
@@ -208,6 +210,7 @@ public static partial class ConnectorDefinitionReader
         int? MaxResultCharacters,
         SourceContent? Source,
         string? Instructions,
+        List<string?>? NotAvailable,
         Dictionary<string, WordListContent?>? Words,
         Dictionary<string, ToolContent?>? Tools,
         List<TestQuestionContent?>? TestQuestions);

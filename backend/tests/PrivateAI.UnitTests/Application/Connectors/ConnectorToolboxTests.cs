@@ -119,6 +119,44 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.Empty(_server.Calls);
     }
 
+    /// <summary>
+    /// Measured: asked for a cost the system does not keep, the model took the minutes of another tool for it, 11 of 20
+    /// times. Whatever tool it picks, nothing is looked up.
+    /// </summary>
+    [Theory]
+    [InlineData("berapa harga kardus bulan ini?", "cek_stok", "'harga'")]
+    [InlineData("Harga kardus?", "cek_stok", "'harga'")]
+    [InlineData("biaya kirim kardus berapa", "cek_stok", "'biaya kirim'")]
+    [InlineData("harga dan biaya kirim kardus", "cek_stok", "'harga', 'biaya kirim'")]
+    [InlineData("berapa harga kardus bulan ini?", "daftar_harga", "'harga'")]
+    public async Task What_the_system_does_not_have_is_never_looked_up(string question, string tool, string named)
+    {
+        var call = new ChatToolCall(tool, new Dictionary<string, string> { ["item"] = "kardus" });
+
+        var result = await TranslatingToolbox("harga", "biaya kirim").RunAsync(call, new AskedQuestion(question, Today), Ct);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains($"The Gudang system has no data about {named}. Nothing was looked up.", result.Content, StringComparison.Ordinal);
+        Assert.Contains("in the language of their message", result.Content, StringComparison.Ordinal);
+        Assert.Empty(_server.Calls);
+    }
+
+    /// <summary>Whole words only: "biasa" is one letter from "biaya", and a part of an expression is not the expression.</summary>
+    [Theory]
+    [InlineData("sisa kardus")]
+    [InlineData("kardus yang biasa dikirim")]
+    [InlineData("kardus yang dihargai pelanggan")]
+    [InlineData("ongkos kardus")]
+    public async Task A_question_that_does_not_name_it_is_looked_up(string question)
+    {
+        _server.Result = SummaryRows;
+
+        var result = await TranslatingToolbox("harga", "biaya", "ongkos kirim").RunAsync(Call(("item", "kardus")), new AskedQuestion(question, Today), Ct);
+
+        Assert.True(result.Succeeded);
+        Assert.Single(_server.Calls);
+    }
+
     [Fact]
     public async Task A_call_is_passed_on_with_typed_arguments_and_its_rows_are_counted()
     {
@@ -367,7 +405,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.InRange(small, 1, large - 1);
     }
 
-    private ConnectorToolbox TranslatingToolbox()
+    private ConnectorToolbox TranslatingToolbox(params string[] notAvailable)
     {
         var tool = StockTool with
         {
@@ -382,7 +420,8 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
             Words = new Dictionary<string, ConnectorWordList> { ["item"] = new("barang", [new("BX-1", ["kardus"])]) },
             Period = new ConnectorPeriod("from", "to", MonthWithoutYear.Last),
         };
-        return new ConnectorToolbox(Definition(6000), [new ActiveTool(tool, ToolParameters.Read(tool.InputSchema).Parameters!, settings)], _server);
+        return new ConnectorToolbox(
+            Definition(6000) with { NotAvailable = notAvailable }, [new ActiveTool(tool, ToolParameters.Read(tool.InputSchema).Parameters!, settings)], _server);
     }
 
     private ConnectorToolbox Toolbox(int maxResultCharacters = 6000, bool withChartTool = false)

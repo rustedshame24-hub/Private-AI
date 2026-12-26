@@ -1310,6 +1310,7 @@ Untuk connector, model memilih alat dan menulis nilai vendor sendiri (`open`, `M
 3. **Kata pengguna yang tidak dikenal tidak dicoret diam-diam:** alatnya tidak dipanggil, dan pengguna diberi tahu pilihannya. Hal yang sama berlaku kalau katanya cocok dengan beberapa nilai atau didahului kata penyangkal.
 4. **Yang disimpan dan ditampilkan adalah argumen setelah diperiksa.** Log hanya menyebut nama argumen yang dicoret, tanpa nilainya.
 5. **Isian yang dilewatkan model diisi kode,** kalau pertanyaannya menyebut tepat satu nilai dari daftarnya secara utuh dan tidak menyangkalnya. Sebagian nama, salah ketik, dan dua nilai sekaligus tetap urusan model. Ditambahkan 2026-12-26 setelah pengukuran: sejak model menulis kata pengguna, jenis work order di "breakdown apa saja yang pernah terjadi di M-06?" dilewatkan di 3 dari 3 run, dan petunjuk di prompt tidak mengubahnya.
+6. **Hal yang tidak dimiliki sistem ditulis di file connector (`notAvailable`), dan pertanyaan yang menyebutnya tidak dicari,** apa pun alat yang dipilih model. Pengguna diberi tahu bahwa datanya tidak ada. Ditambahkan 2026-12-26 setelah pengukuran: untuk "berapa biaya perbaikan bulan ini?" model mengambil data downtime dan menyebut menitnya sebagai biaya di 11 dari 20 percobaan; dengan kalimat petunjuk saja masih 3 dari 20, dan dengan daftar ini 0 dari 20.
 
 ### Alternatif yang dipertimbangkan
 

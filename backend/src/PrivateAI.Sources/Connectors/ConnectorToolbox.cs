@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Connectors;
 
@@ -34,6 +35,9 @@ public sealed class ConnectorToolbox(
 
     private static readonly ChatToolParameter ChartParameter = new(
         ChartArgument, "Only when the user asks for a chart (grafik, diagram): pie or bar. Leave it out otherwise.", Required: false);
+
+    private readonly IReadOnlyList<(string Word, QuestionText Words)> _notAvailable =
+        [.. definition.NotAvailable.Select(word => (word, new QuestionText(word)))];
 
     public IReadOnlyList<ChatTool> Tools { get; } = [.. tools.Select(Offered)];
 
@@ -102,6 +106,16 @@ public sealed class ConnectorToolbox(
     public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
+        ArgumentNullException.ThrowIfNull(question);
+
+        // Before anything else: the model picks some tool for it, and takes what that tool returns for the answer.
+        if (NotAvailableIn(question.Text) is { Count: > 0 } missing)
+        {
+            return Failed(
+                toolCall,
+                $"The {definition.Source.Label} system has no data about {string.Join(", ", missing.Select(word => $"'{word}'"))}. " +
+                "Nothing was looked up. Tell the user this in the language of their message; do not guess.");
+        }
 
         if (tools.FirstOrDefault(candidate => candidate.Tool.Name == toolCall.Name) is not { } tool)
         {
@@ -117,6 +131,21 @@ public sealed class ConnectorToolbox(
         var asked = toolCall with { Arguments = check.Arguments };
         var result = await AskAsync(tool, asked, cancellationToken);
         return result with { Arguments = asked.Arguments, LeftOut = check.LeftOut };
+    }
+
+    /// <summary>
+    /// What the question names that the system does not keep, as whole words: "biasa" is one letter from "biaya", so a
+    /// typing mistake is not read as one of them.
+    /// </summary>
+    private List<string> NotAvailableIn(string question)
+    {
+        if (_notAvailable.Count == 0)
+        {
+            return [];
+        }
+
+        var text = new QuestionText(question);
+        return [.. _notAvailable.Where(entry => text.Holds(entry.Words)).Select(entry => entry.Word)];
     }
 
     /// <summary>Asks the remote system, with the arguments as it knows them.</summary>

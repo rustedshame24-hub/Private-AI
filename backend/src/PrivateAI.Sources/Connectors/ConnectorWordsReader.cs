@@ -51,6 +51,35 @@ internal static class ConnectorWordsReader
         }
     }
 
+    /// <summary>
+    /// What the system does not have must not be a word a list takes for a value: every question about that value would be
+    /// answered with "the system does not have this".
+    /// </summary>
+    public static void CheckNotAvailable<T>(List<string?>? notAvailable, Dictionary<string, WordListContent?>? lists, StrictJsonFile<T> read)
+        where T : class
+    {
+        const string Field = "notAvailable";
+        foreach (var word in notAvailable ?? [])
+        {
+            var key = QueryText.Key(word ?? string.Empty);
+            if (key.Length == 0)
+            {
+                read.Refuse(Field, "has an empty word.");
+                continue;
+            }
+
+            var taken = (lists ?? [])
+                .SelectMany(list => (list.Value?.Values ?? []).Select(value => (List: list.Key, Value: value.Key, Words: value.Value ?? [])))
+                .FirstOrDefault(known => known.Words.Append(known.Value).Any(name => QueryText.Key(name ?? string.Empty) == key));
+            if (taken.List is not null)
+            {
+                read.Refuse(Field, $"has the word '{word}', which 'words.{taken.List}' takes for '{taken.Value}'. A question that names it would never be looked up.");
+            }
+        }
+    }
+
+    public static IReadOnlyList<string> NotAvailable(List<string?>? notAvailable) => [.. (notAvailable ?? []).Select(word => word!.Trim())];
+
     public static IReadOnlyDictionary<string, ConnectorWordList> Words(Dictionary<string, string?>? words, Dictionary<string, WordListContent?>? lists) =>
         words is not { Count: > 0 }
             ? ConnectorToolSettings.NoWords

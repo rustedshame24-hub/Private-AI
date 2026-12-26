@@ -1753,9 +1753,11 @@ Pertanyaan yang dipakai adalah pertanyaan **setelah ditulis ulang**. Kalau memak
 | 6 | Didahului kata penyangkal (belum, bukan, tidak, selain, kecuali, tanpa) | "yang belum selesai" | Sama dengan nomor 4 |
 | 7 | Kode utuh yang ditulis pengguna, tetapi tidak ada di daftar | "M-09" | Dikirim apa adanya; vendor yang menjawab ada atau tidak |
 | 8 | Kosong, padahal pertanyaannya menyebut tepat satu nilai secara utuh | "breakdown apa saja yang pernah terjadi di M-06?" tanpa `type` | Diisi kode: `breakdown` |
+| 9 | Apa pun isiannya, kalau pertanyaannya menyebut hal yang tidak dimiliki sistem (`notAvailable` di file connector) | "berapa biaya perbaikan bulan ini?" | Alat tidak dipanggil, apa pun alat yang dipilih model. Pengguna diberi tahu bahwa datanya tidak ada |
 
 - **Nomor 6 mencegah jawaban yang terbalik.** Tanpa aturan ini, model yang mengisi "selesai" untuk "yang belum selesai" lolos pemeriksaan, karena kata "selesai" memang ada di pertanyaan. Penyangkal yang menjadi bagian kata di daftar ("belum dikerjakan" = `open`) tetap diterjemahkan. Aturan ini juga berlaku kalau model menulis nilai vendor sendiri: isian yang tidak didukung pertanyaan tidak dicoret, tetapi dijawab dengan pilihannya, selama pertanyaannya memuat penyangkal yang tidak dijelaskan daftar (ditambahkan setelah pengukuran di section 12).
 - **Nomor 8 ditambahkan setelah pengukuran langkah 3** (section 12). Kode hanya mengisi kalau nilainya disebut utuh, hanya satu, dan tidak disangkal. Sebagian nama, salah ketik, dan dua nilai sekaligus tidak diisi, karena tanpa isian model itu belum cukup jelas. Kata yang ditaruh model di isian yang salah dicoret di sana (nomor 3) dan diisi di tempat yang benar.
+- **Nomor 9 ditambahkan setelah pengukuran langkah 3** (section 12). Tanpa aturan ini, model memilih salah satu alat untuk pertanyaan seperti "berapa biaya", lalu menyebut angka dari alat itu sebagai jawabannya. Yang dicocokkan kata utuh, tanpa toleransi salah ketik, karena "biasa" dan "biaya" hanya beda satu huruf. Model tetap menulis kalimat jawabannya, tetapi dari satu kalimat penolakan, bukan dari data alat lain.
 - **Parameter wajib tidak pernah dicoret,** karena alatnya tidak bisa dipanggil tanpa itu. Kalau isinya bukan nilai yang dikenal, berlaku nomor 4.
 - **Parameter yang tidak didaftarkan dibiarkan seperti sekarang,** misalnya nomor work order.
 - `chart` dicoret kalau pertanyaannya tidak menyebut grafik, diagram, pie, atau bar.
@@ -1790,6 +1792,7 @@ Daftarnya per parameter, karena nama parameter yang sama bisa punya pilihan berb
 - `label` dipakai di penjelasan parameter untuk model dan di kalimat pilihan untuk pengguna.
 - **Penjelasan parameter diganti untuk yang terdaftar.** Penjelasan vendor ("One of: open, in_progress, …") mendorong model menulis nilai vendor, sehingga nomor 4 di section 3 tidak bisa bekerja. Sidik jari alat tetap dihitung dari definisi vendor.
 - Satu kata tidak boleh menunjuk dua nilai di daftar yang sama, dan nama daftar atau parameter yang salah membuat aplikasi menolak start atau alatnya tidak aktif, dengan alasannya.
+- **`notAvailable`** (ditambahkan 2026-12-26) adalah daftar kata untuk hal yang tidak dimiliki sistemnya, misalnya `["biaya", "biayanya", "harga"]`. Bentuk berimbuhan seperti "biayanya" ditulis sendiri, karena yang dicocokkan kata utuh. Kata yang sudah dipakai sebuah daftar istilah untuk suatu nilai ditolak saat start: semua pertanyaan tentang nilai itu tidak akan pernah dicari.
 - **Yang tetap di kode, bukan di file:** kata periode, kata penyangkal, dan kata grafik, karena sama untuk semua pelanggan.
 
 ### 5. Periode
@@ -1877,7 +1880,7 @@ Tujuh commit di satu branch, test ditulis lebih dulu:
 
 ### 10. Draf ADR-0027: kata pengguna diterjemahkan kode
 
-- **Keputusan.** Untuk connector, model mengisi argumen dengan kata pengguna. Kode menerjemahkannya dengan daftar di file connector, menghitung periodenya, mencoret yang tidak didukung pertanyaan, mengisi yang dilewatkan model kalau pertanyaannya menyebut satu nilai secara utuh, dan memberi tahu pilihannya kalau katanya tidak dikenal.
+- **Keputusan.** Untuk connector, model mengisi argumen dengan kata pengguna. Kode menerjemahkannya dengan daftar di file connector, menghitung periodenya, mencoret yang tidak didukung pertanyaan, mengisi yang dilewatkan model kalau pertanyaannya menyebut satu nilai secara utuh, memberi tahu pilihannya kalau katanya tidak dikenal, dan tidak mencari apa pun kalau pertanyaannya menyebut hal yang menurut file connector tidak dimiliki sistemnya.
 - **Alternatif yang ditolak.**
   - Prompt saja: larangannya sudah ada dan tetap dilanggar.
   - Kode menentukan semuanya: kalimat dengan susunan baru tidak terjawab.
@@ -1954,4 +1957,10 @@ Tiga patokan yang belum tercapai diperiksa dengan menanyakan satu pertanyaan 20 
   - Isian tanpa arti (`status="status"`, `asset="apa"`) ditolak dengan pilihannya. Sekarang dicoret.
 - **Jawaban yang tidak berhenti, satu kali:** di run M pertama, ronde pemilih alat M24 tidak selesai sampai batas 300 detik. Tidak terulang di 105 percobaan untuk kode lama dan 105 untuk kode baru, jadi sebabnya belum diketahui. Kode tidak membatasi panjang jawaban model, dan itu sudah begitu sebelum R2b. Batasnya belum diputuskan.
 - **Perubahan di quality test connector:** satu pertanyaan dibatasi 2 menit dan hanya menggagalkan dirinya sendiri, supaya laporan run tidak hilang. Daftar kalimat "sistem tidak bisa dihubungi" untuk M25 ditambah dua, karena jawabannya benar tetapi kalimatnya belum ada di daftar. `PRIVATEAI_TEST_QUESTIONS` (misalnya `M20`) bersama `PRIVATEAI_TEST_ROUNDS` mengulang satu pertanyaan saja.
+- **Tambahan setelah langkah 3 di-commit: hal yang tidak dimiliki sistem** (nomor 9 di section 3, atas permintaan pemilik project supaya M20 beres sebelum langkah 4).
+  - File connector contoh mendapat `notAvailable` berisi "biaya", "biayanya", "harga", "harganya", dan "ongkos".
+  - M20 ditanyakan 20 kali: gagal 0. Model memilih tiga alat yang berbeda (`work_order_summary` 15, `downtime_summary` 3, `list_work_orders` 2), ketiganya ditolak kode, dan ke-20 jawabannya menyebut bahwa data biaya tidak ada.
+  - Satu run M1–M25 sesudahnya: alat dan argumen 23 dari 25 (M18 dan M19, keduanya pertanyaan lanjutan), pertanyaan wajib yang gagal 0, angka karangan 2 (M8, dan M18 yang salah ditulis ulang).
+  - Pertanyaan lain tidak melewati aturan ini, dan 153 permintaan ke model tetap sama persis dengan `main`. Unit test menjadi 1401.
+  - Batasnya: hanya kata di daftar yang tertangkap, dan ronde pemilih alat tetap jalan sebelum kode menolak. Kalau model menjawab tanpa memanggil alat sama sekali, aturan ini tidak ikut memeriksa; di 60 percobaan M20 hal itu tidak terjadi.
 - Yang tetap salah di kalimat jawaban, dengan alat dan data yang benar: M12 dan M13 di setiap run, seperti sebelum R2b; M4 dan M14, yang sering tidak menyebut nomor work order atau kode suku cadangnya; M3 dan M22 sesekali. Ini di luar R2b (section 1).

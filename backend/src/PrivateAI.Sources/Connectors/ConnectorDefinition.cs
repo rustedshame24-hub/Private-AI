@@ -24,6 +24,12 @@ public sealed record ConnectorDefinition(
 
     /// <summary>What the model is asked when the connector is checked.</summary>
     public IReadOnlyList<ConnectorTestQuestion> TestQuestions { get; init; } = [];
+
+    /// <summary>
+    /// What the system does not keep, in the users' words, such as "harga". A question that names one is not looked up,
+    /// whatever tool the model picks: the numbers of another tool would be taken for it.
+    /// </summary>
+    public IReadOnlyList<string> NotAvailable { get; init; } = [];
 }
 
 /// <summary>What the connector file says about one tool.</summary>

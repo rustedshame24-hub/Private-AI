@@ -104,6 +104,42 @@ public sealed class ConnectorWordsReaderTests
     public void The_same_word_twice_for_one_value_is_no_mistake() =>
         Assert.NotEmpty(Read(Complete.Replace("\"terkirim\"", "\"terkirim\", \"Terkirim\", \"sent\"", StringComparison.Ordinal)).Tools);
 
+    [Fact]
+    public void What_the_system_does_not_have_is_read_as_the_file_names_it()
+    {
+        Assert.Equal(["harga", "Biaya Kirim"], Read(WithNotAvailable("\"harga\", \" Biaya Kirim \"")).NotAvailable);
+        Assert.Empty(Read(Complete).NotAvailable);
+    }
+
+    [Theory]
+    [InlineData("\"harga\", \" \"")]
+    [InlineData("\"--\"")]
+    public void An_empty_word_for_what_the_system_does_not_have_is_refused(string words)
+    {
+        var problem = Assert.Single(Refused(WithNotAvailable(words)).Problems);
+
+        Assert.StartsWith("'notAvailable' has an empty word", problem.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Every question about that value would be answered with "the system does not have this".</summary>
+    [Theory]
+    [InlineData("terbuka", "words.orderStatus", "open")]
+    [InlineData("Belum-Dikirim", "words.orderStatus", "open")]
+    [InlineData("SENT", "words.orderStatus", "sent")]
+    [InlineData("r-02", "words.shelf", "R-02")]
+    public void A_word_a_list_takes_for_a_value_cannot_also_be_what_the_system_does_not_have(string word, string list, string value)
+    {
+        var problem = Assert.Single(Refused(WithNotAvailable($"\"{word}\"")).Problems);
+
+        Assert.StartsWith("'notAvailable' ", problem.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{word}'", problem.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{list}'", problem.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{value}'", problem.Message, StringComparison.Ordinal);
+    }
+
+    private static string WithNotAvailable(string words) =>
+        Complete.Replace("\"description\": \"Stock.\" },", $"\"description\": \"Stock.\" }},\n  \"notAvailable\": [{words}],", StringComparison.Ordinal);
+
     private static ConnectorDefinition Read(string json) => ConnectorDefinitionReader.Read(FileName, json);
 
     private static InvalidConfigurationException Refused(string json) =>
