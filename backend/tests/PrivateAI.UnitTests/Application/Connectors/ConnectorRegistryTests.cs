@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.UnitTests.Application.Connectors;
@@ -64,6 +65,21 @@ public sealed class ConnectorRegistryTests
         var cari = Assert.Single(registry.Statuses[0].Tools, tool => tool.Name == "cari");
         Assert.False(cari.Active);
         Assert.Contains("'filter'", cari.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>Whoever wrote the connector file may have missed it; the vendor's own mark wins.</summary>
+    [Fact]
+    public async Task A_tool_the_vendor_marks_as_changing_data_is_not_offered_even_when_it_is_pinned()
+    {
+        var changing = Tool("koreksi_stok", "Corrects stock.") with { MarkedEffect = ToolEffect.ChangesData };
+        var registry = Registry(new FakeToolServerFactory(Server(Pinned, changing)), ("koreksi_stok", Hash(changing), null));
+
+        var toolbox = await registry.ToolboxAsync("gudang", Ct);
+
+        Assert.Equal(["cek_stok"], toolbox!.Tools.Select(tool => tool.Name));
+        var koreksi = Assert.Single(registry.Statuses[0].Tools, tool => tool.Name == "koreksi_stok");
+        Assert.False(koreksi.Active);
+        Assert.StartsWith("The system marks it as changing data.", koreksi.Reason, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -103,6 +103,8 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
     {
         public IReadOnlyList<ChatTool> Tools { get; } = [new(ToolName, "Checks stock.", [new("barang", "What to look up.", Required: false)])];
 
+        public IReadOnlyList<CatalogTool> Catalog => [new(Tools[0], ToolEffect.ReadsData, Version: "0123456789abcdef")];
+
         public int ReservedTokens => 50;
 
         public string Instructions(DateOnly today) => $"Use {ToolName}.";

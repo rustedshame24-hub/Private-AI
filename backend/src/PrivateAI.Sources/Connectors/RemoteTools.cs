@@ -1,11 +1,16 @@
 using System.Text.Json;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Sources.Connectors;
 
 /// <summary>A tool as a remote system defines it.</summary>
 /// <param name="InputSchema">JSON schema of its arguments.</param>
 /// <param name="OutputSchema">JSON schema of its structured result; <c>null</c> when it gives none.</param>
-public sealed record RemoteTool(string Name, string Description, JsonElement InputSchema, JsonElement? OutputSchema);
+/// <param name="MarkedEffect">
+/// What the vendor says it does to the data; <c>null</c> when the vendor says nothing. Not part of the fingerprint.
+/// </param>
+public sealed record RemoteTool(
+    string Name, string Description, JsonElement InputSchema, JsonElement? OutputSchema, ToolEffect? MarkedEffect = null);
 
 /// <summary>What a remote tool returned.</summary>
 /// <param name="Text">The result as text, for the model.</param>

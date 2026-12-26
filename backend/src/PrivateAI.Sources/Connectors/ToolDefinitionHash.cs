@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Sources.Connectors;
 
@@ -10,6 +11,16 @@ namespace PrivateAI.Sources.Connectors;
 /// </summary>
 public static class ToolDefinitionHash
 {
+    /// <summary>The fingerprint of a tool written in this application, over the same parts.</summary>
+    public static string Compute(ChatTool tool)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+
+        var parameters = JsonSerializer.SerializeToElement(
+            tool.Parameters.Select(parameter => new { parameter.Name, parameter.Description, parameter.Required }));
+        return Compute(new RemoteTool(tool.Name, tool.Description, parameters, OutputSchema: null));
+    }
+
     public static string Compute(RemoteTool tool)
     {
         ArgumentNullException.ThrowIfNull(tool);

@@ -104,9 +104,13 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
             []),
     ];
 
+    private static readonly IReadOnlyList<CatalogTool> Known = HrToolParts.Catalog(AttendanceTools);
+
     private readonly AttendanceFields _catalog = new(options);
 
     public IReadOnlyList<ChatTool> Tools => AttendanceTools;
+
+    public IReadOnlyList<CatalogTool> Catalog => Known;
 
     public int ReservedTokens =>
         HrToolParts.DefinitionTokens(AttendanceTools)

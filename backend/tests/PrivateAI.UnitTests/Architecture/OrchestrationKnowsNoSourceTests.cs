@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace PrivateAI.UnitTests.Architecture;
 
 /// <summary>
-/// Choosing a source and writing a reply work for any source, so that code names none of them; a source's name there
+/// Choosing a source, running its tools and writing a reply work for any source, so that code names none of them; a source's name there
 /// would mean a new source needs a change there too (ADR-0025). The sources themselves, in Application/Sources, may
 /// name each other.
 /// </summary>
@@ -27,6 +27,18 @@ public sealed partial class OrchestrationKnowsNoSourceTests
 
         Assert.Empty(naming);
     }
+
+    /// <summary>A tool run anywhere else would miss the check that it only reads, and the log.</summary>
+    [Fact]
+    public void Only_the_tool_runner_runs_tools() =>
+        Assert.Equal(
+            ["ToolRunner.cs"],
+            Repository.SourceFiles(Repository.BackendSource)
+                .Where(file => File.ReadLines(file).Any(line => ToolRun().IsMatch(line)))
+                .Select(Path.GetFileName));
+
+    [GeneratedRegex(@"toolbox\.RunAsync\(", RegexOptions.IgnoreCase)]
+    private static partial Regex ToolRun();
 
     [GeneratedRegex(@"\b(attendance|absensi|employees?|karyawan|documents|dokumen|biasa|BuiltInSources)\b", RegexOptions.IgnoreCase)]
     private static partial Regex SourceName();

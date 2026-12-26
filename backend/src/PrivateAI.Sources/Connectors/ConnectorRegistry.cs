@@ -4,8 +4,8 @@ namespace PrivateAI.Sources.Connectors;
 
 /// <summary>
 /// The systems registered by connector files. Each is connected on first use (or at the start): its tools are
-/// listed once, and only those the file allows, whose definition still has the pinned fingerprint and whose
-/// parameters are flat, are offered to the model.
+/// listed once, and only those the file allows, whose definition still has the pinned fingerprint, whose
+/// parameters are flat and which the vendor does not mark as changing data, are offered to the model.
 /// </summary>
 /// <remarks>
 /// A system that cannot be reached is not an error of the application: its questions are answered with "cannot be
@@ -18,6 +18,7 @@ public sealed class ConnectorRegistry : IAsyncDisposable
     public static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
 
     private const string NotReachedYet = "The system has not been reached yet.";
+    private const string MarkedAsChanging = "The system marks it as changing data. Only tools that read data are offered.";
 
     private readonly IReadOnlyList<Entry> _entries;
     private readonly IRemoteToolServerFactory _servers;
@@ -144,11 +145,13 @@ public sealed class ConnectorRegistry : IAsyncDisposable
 
             var sha256 = ToolDefinitionHash.Compute(tool);
             var (parameters, unsupported) = ToolParameters.Read(tool.InputSchema);
-            var reason = settings.Sha256 is null
-                ? "Not pinned yet. Check its description and parameters, then copy its sha256 into the connector file."
-                : settings.Sha256 != sha256
-                    ? "Its definition changed since it was pinned. Check it again before pinning the new sha256."
-                    : unsupported ?? ChartClash(settings, parameters!);
+            var reason = (tool.MarkedEffect, settings.Sha256) switch
+            {
+                (ToolEffect.ChangesData, _) => MarkedAsChanging,
+                (_, null) => "Not pinned yet. Check its description and parameters, then copy its sha256 into the connector file.",
+                (_, var pinned) when pinned != sha256 => "Its definition changed since it was pinned. Check it again before pinning the new sha256.",
+                _ => unsupported ?? ChartClash(settings, parameters!),
+            };
             statuses.Add(new(
                 name, tool.Description, parameters?.Select(ToolParameters.ToChatParameter).ToList(), reason is null, reason, sha256, settings.Sha256));
             if (reason is null)
@@ -166,7 +169,7 @@ public sealed class ConnectorRegistry : IAsyncDisposable
                 tool.Description,
                 parameters?.Select(ToolParameters.ToChatParameter).ToList(),
                 Active: false,
-                "Not in the connector file. Add it to 'tools' to use it.",
+                tool.MarkedEffect == ToolEffect.ChangesData ? MarkedAsChanging : "Not in the connector file. Add it to 'tools' to use it.",
                 ToolDefinitionHash.Compute(tool),
                 PinnedSha256: null));
         }

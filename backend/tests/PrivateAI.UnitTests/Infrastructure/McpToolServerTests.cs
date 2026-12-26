@@ -2,7 +2,9 @@ using System.Net.Http.Headers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol.Protocol;
 using PrivateAI.Infrastructure.Connectors;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.AI;
 
@@ -76,6 +78,17 @@ public sealed class McpToolServerTests
 
         Assert.Equal(new AuthenticationHeaderValue("Bearer", "a-token-for-tests-only"), sent);
     }
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(true, null, ToolEffect.ReadsData)]
+    [InlineData(true, false, ToolEffect.ReadsData)]
+    [InlineData(false, null, ToolEffect.ChangesData)]
+    [InlineData(false, false, ToolEffect.ChangesData)]
+    [InlineData(null, true, ToolEffect.ChangesData)]
+    [InlineData(true, true, ToolEffect.ChangesData)]
+    public void What_the_vendor_marks_is_read_carefully(bool? readOnly, bool? destructive, ToolEffect? expected) =>
+        Assert.Equal(expected, McpToolServer.EffectOf(new ToolAnnotations { ReadOnlyHint = readOnly, DestructiveHint = destructive }));
 
     private static McpToolServer Server(HttpMessageHandler handler, TimeSpan? timeout = null) =>
         new(new HttpClient(handler), Endpoint, "gudang", timeout ?? ShortTimeout, NullLoggerFactory.Instance);

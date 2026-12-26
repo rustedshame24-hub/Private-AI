@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using PrivateAI.API.Chat;
 using PrivateAI.API.Sources;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.ListConversations;
@@ -39,6 +40,8 @@ internal static class ApiServiceCollectionExtensions
         services.AddScoped<AnswerSources>(); // these two, and those the other modules register
         services.AddScoped<ReplyRequests>();
         services.AddScoped<AnswerSourcePicker>();
+        services.AddSingleton<IToolRunLog, ToolRunLog>();
+        services.AddSingleton<ToolRunner>();
         services.AddScoped<IInputValidator<SendChatMessageCommand>, SendChatMessageValidator>();
         services.AddSingleton<IInputValidator<ListConversationsQuery>, ListConversationsValidator>();
 

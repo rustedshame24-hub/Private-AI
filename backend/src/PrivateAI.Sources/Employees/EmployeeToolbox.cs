@@ -80,7 +80,11 @@ public sealed class EmployeeToolbox(EmployeeService employees, AttendanceOptions
             []),
     ];
 
+    private static readonly IReadOnlyList<CatalogTool> Known = HrToolParts.Catalog(EmployeeTools);
+
     public IReadOnlyList<ChatTool> Tools => EmployeeTools;
+
+    public IReadOnlyList<CatalogTool> Catalog => Known;
 
     public int ReservedTokens =>
         HrToolParts.DefinitionTokens(EmployeeTools)

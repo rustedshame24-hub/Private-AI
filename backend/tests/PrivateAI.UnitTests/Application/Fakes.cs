@@ -107,9 +107,17 @@ internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 /// <summary>A toolbox with one tool that always finds the same result, and remembers its calls.</summary>
 internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
 {
+    public const string Version = "0123456789abcdef";
+
     public List<ChatToolCall> Calls { get; } = [];
 
+    public bool Succeeds { get; init; } = true;
+
+    public ToolEffect Effect { get; init; } = ToolEffect.ReadsData;
+
     public IReadOnlyList<ChatTool> Tools { get; } = [new(toolName, "Looks something up.", [new("barang", "What to look up.", Required: false)])];
+
+    public IReadOnlyList<CatalogTool> Catalog => [new(Tools[0], Effect, Version)];
 
     public int ReservedTokens => 50;
 
@@ -120,8 +128,9 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
 
     public Task<ChatToolResult> RunAsync(ChatToolCall toolCall, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Calls.Add(toolCall);
-        return Task.FromResult(new ChatToolResult(result, Succeeded: true, RecordCount: 1));
+        return Task.FromResult(new ChatToolResult(result, Succeeds, RecordCount: 1));
     }
 }
 

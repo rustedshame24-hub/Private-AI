@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Infrastructure.Connectors;
@@ -54,7 +55,7 @@ public sealed partial class McpToolServer : IRemoteToolServer
         {
             var tools = await client.ListToolsAsync(cancellationToken: limited);
             return (IReadOnlyList<RemoteTool>)[.. tools.Select(tool => new RemoteTool(
-                tool.Name, tool.Description ?? string.Empty, tool.ProtocolTool.InputSchema, tool.ProtocolTool.OutputSchema))];
+                tool.Name, tool.Description ?? string.Empty, tool.ProtocolTool.InputSchema, tool.ProtocolTool.OutputSchema, EffectOf(tool.ProtocolTool.Annotations)))];
         }, cancellationToken);
 
     public Task<RemoteToolResult> CallAsync(string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken) =>
@@ -64,6 +65,14 @@ public sealed partial class McpToolServer : IRemoteToolServer
             var text = string.Join("\n", result.Content.OfType<TextContentBlock>().Select(block => block.Text));
             return new RemoteToolResult(text, result.StructuredContent, result.IsError == true);
         }, cancellationToken);
+
+    /// <summary>What the vendor marked. A tool with contradicting marks counts as changing data, the careful reading.</summary>
+    internal static ToolEffect? EffectOf(ToolAnnotations? marked) => marked switch
+    {
+        { ReadOnlyHint: false } or { DestructiveHint: true } => ToolEffect.ChangesData,
+        { ReadOnlyHint: true } => ToolEffect.ReadsData,
+        _ => null,
+    };
 
     public async ValueTask DisposeAsync()
     {

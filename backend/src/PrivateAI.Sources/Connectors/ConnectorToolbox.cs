@@ -33,6 +33,11 @@ public sealed class ConnectorToolbox(
 
     public IReadOnlyList<ChatTool> Tools { get; } = [.. tools.Select(Offered)];
 
+    // The registry never activates a tool the vendor marks as changing data; the mark is kept, so one that got here
+    // anyway would still not run.
+    public IReadOnlyList<CatalogTool> Catalog { get; } =
+        [.. tools.Select(tool => new CatalogTool(Offered(tool), tool.Tool.MarkedEffect ?? ToolEffect.ReadsData, ToolDefinitionHash.Compute(tool.Tool)))];
+
     /// <summary>The tool definitions go with the first round, and up to the largest result with the second.</summary>
     public int ReservedTokens =>
         TokenEstimate.Of(string.Concat(Tools.Select(Describe)))

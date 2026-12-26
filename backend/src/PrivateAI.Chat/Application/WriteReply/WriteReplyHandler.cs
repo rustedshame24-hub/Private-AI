@@ -19,6 +19,7 @@ public sealed class WriteReplyHandler(
     AnswerSources sources,
     ReplyRequests requests,
     AnswerSourcePicker picker,
+    ToolRunner toolRunner,
     TimeProvider timeProvider) : IStreamCommandHandler<WriteReplyCommand, ReplyUpdate>
 {
     /// <summary>
@@ -40,7 +41,7 @@ public sealed class WriteReplyHandler(
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
     /// <exception cref="EmbeddingModelException">The documents could not be searched: the embedding model failed.</exception>
     /// <exception cref="KnowledgeIndexException">The documents could not be searched: the index failed.</exception>
-    /// <exception cref="MessageTooLongForDocumentsException">No document passage fits next to the message.</exception>
+    /// <exception cref="Sources.MessageTooLongForDocumentsException">No document passage fits next to the message.</exception>
     public async IAsyncEnumerable<ReplyUpdate> Handle(
         WriteReplyCommand command, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -82,7 +83,7 @@ public sealed class WriteReplyHandler(
             var results = new List<ChatToolResult>();
             foreach (var toolCall in requested)
             {
-                var result = await prepared.Tools!.Toolbox.RunAsync(toolCall, cancellationToken);
+                var result = await toolRunner.RunAsync(source.Id, prepared.Tools!.Toolbox, toolCall, cancellationToken);
                 results.Add(result);
                 var record = new MessageToolCall(toolCall.Name, toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart);
                 used!.Add(record);
