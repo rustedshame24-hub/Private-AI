@@ -426,7 +426,32 @@ Tiga PR. Gap analysis nomor 1, 2, dan 5. Semula dua; R2a dipecah 2026-12-26 supa
 - Login OIDC menggantikan pengguna bawaan dari R1c. Peran dan izin per sumber menggantikan aturan "semua boleh". Izin dan audit mengisi slot pipeline.
 - Tabel audit; OpenTelemetry dengan correlation ID; rate limit per pengguna dan per connector; antrean request ke model; antrean job ingest yang tahan restart, dengan retry otomatis saat Ollama atau Qdrant mati; readiness check.
 - Izin per alat dari katalog alat (R2a) ditegakkan; dataset uji izin ditolak.
-- **Selesai kalau:** pengguna A tidak bisa mendapat percakapan, dokumen, atau memori pengguna B, termasuk lewat API langsung; setiap pertanyaan punya trace; ingest berlanjut setelah restart.
+- **Selesai kalau:** pengguna A tidak bisa mendapat percakapan, dokumen, atau memori pengguna B, termasuk lewat API langsung; pengguna tanpa izin untuk satu sumber tidak melihat sumber itu, tidak bisa membuat model memanggil alatnya, dan ditolak lewat API langsung; setiap penolakan tercatat di audit; setiap pertanyaan punya trace; ingest berlanjut setelah restart.
+
+**Akses per pengguna dan grup** (kebutuhan pemilik project, dicatat 2026-12-26). Tidak semua pengguna boleh memakai setiap integrasi: Maintenance hanya untuk sebagian orang, dan modul seperti finance atau payroll hanya untuk beberapa orang. Ini berlaku sama untuk connector MCP dan REST, karena keduanya lewat katalog alat yang sama. Sebelum R7 selesai, sumber berisi data seperti gaji tidak dinyalakan untuk pelanggan sungguhan. Yang harus ada di rancangan R7, berurutan:
+
+1. **Login.** Pengguna dari provider OIDC dipetakan ke `UserId` dan `TenantId` sendiri (ADR-0024). Pengguna bawaan dari R1c dihapus.
+2. **Grup akses.** Setiap pengguna punya satu atau beberapa grup, misalnya `maintenance`, `finance`, `hr`. Asal grupnya diputuskan di rancangan (nomor 1 di daftar bawah).
+3. **Izin per sumber.** Setiap sumber jawaban (Dokumen, Absensi, Karyawan, dan tiap connector) menyebut grup yang boleh memakainya. Tanpa izin:
+   - sumbernya tidak tampil di halaman awal dan tidak ada di `GET /api/sources`;
+   - sumbernya tidak ditawarkan ke pemilih sumber, jadi model tidak bisa memilihnya;
+   - permintaan langsung lewat API ditolak dengan 403.
+4. **Izin per alat.** Katalog alat sudah mencatat izin yang dibutuhkan tiap alat. Alat yang tidak diizinkan tidak ditawarkan ke model, dan pelaksana alat menolaknya kalau tetap dipanggil.
+5. **Batas di dalam satu sumber.** Izin per sumber dan per alat belum mengatur baris data: karyawan yang hanya boleh melihat absensi atau gajinya sendiri, atau atasan yang hanya boleh melihat departemennya. Caranya diputuskan di rancangan (nomor 3 di daftar bawah).
+6. **Dokumen.** Izin diperiksa sebelum pencarian (F2), dengan metadata yang disiapkan di R3.
+7. **Riwayat.** Percakapan lama bisa memuat jawaban dari sumber yang izinnya kemudian dicabut. Rancangan menentukan apakah jawaban itu tetap terbaca dan tetap ikut dikirim ke model.
+8. **Audit.** Dicatat: siapa bertanya ke sumber mana, alat apa yang dipanggil, dan apa yang ditolak. Isi data tidak ikut dicatat.
+9. **Test.** Dataset "izin ditolak" lewat HTTP dengan beberapa pengguna tiruan: pengguna tanpa izin Maintenance bertanya soal work order, lalu sistem vendor tidak dipanggil sama sekali dan jawabannya menyebut bahwa ia tidak punya akses.
+
+Yang diputuskan di rancangan R7:
+
+| # | Pertanyaan |
+|---|---|
+| 1 | Grup dibaca dari provider login (klaim grup atau peran di token) atau dikelola di Private AI? |
+| 2 | Pemetaan grup ke sumber dan alat ditulis di mana: folder konfigurasi pelanggan, atau layar admin dengan tabel sendiri? |
+| 3 | Batas baris data untuk connector: identitas pengguna diteruskan ke sistem vendor supaya vendor yang menyaring, atau disaring di Private AI dengan aturan di file connector? |
+| 4 | Apa yang dilihat pengguna saat bertanya tentang sumber yang tidak boleh dipakainya? |
+| 5 | Siapa yang boleh mengubah izin, dan apakah perubahannya ikut dicatat di audit? |
 
 ### R8. Orkestrasi lanjutan (O3, O4, O6, O7)
 
@@ -452,6 +477,7 @@ Tiga PR. Gap analysis nomor 1, 2, dan 5. Semula dua; R2a dipecah 2026-12-26 supa
 - **Serving model yang diskalakan (misalnya vLLM), Vault, dan high availability.** Bahan server produksi ([01-rencana-poc.md](01-rencana-poc.md) section 10).
 - **OCR, tabel di PDF, dan penyimpanan file asli** (bagian dari S6). Dicatat, belum dijadwalkan.
 - **Memindahkan Absensi dan Karyawan ke connector, dan protokol selain MCP dan REST** (SOAP, SAP RFC/BAPI, OPC UA). Dikerjakan saat ada pelanggan yang membutuhkannya.
+- **Aksi lewat chat,** misalnya mengajukan cuti setelah bertanya sisa cuti (permintaan pemilik project, 2026-12-26). Selama refactoring semua alat hanya membaca. Dikerjakan setelah R9, di fase E5, dengan contohnya di [02-arah-produk.md](02-arah-produk.md) section 11.5.
 - **Jaminan kode bahwa model tidak menuruti instruksi tersembunyi di teks jawabannya.** Tidak bisa dijamin kode; tetap diukur (section 3.5).
 
 ## 7. Risiko
@@ -503,7 +529,7 @@ Tiga PR. Gap analysis nomor 1, 2, dan 5. Semula dua; R2a dipecah 2026-12-26 supa
 
 Belum menghalangi R0–R6:
 
-1. Provider login, sebelum R7.
+1. Provider login, sebelum R7. Bersama itu: asal grup akses, tempat pemetaan grup ke sumber dan alat, dan batas baris data di dalam satu sumber (lima pertanyaan di section 5, R7).
 2. Model yang lebih besar dan hardware tempat mengukurnya, sebelum R8. Rinciannya di [02-arah-produk.md](02-arah-produk.md) section 11.10.
 
 Keputusan produk (pelanggan pilot, model deploy, sistem bisnis sungguhan) dicatat di [02-arah-produk.md](02-arah-produk.md) section 11.10 dan tidak menghalangi refactoring.
@@ -520,4 +546,5 @@ Keputusan produk (pelanggan pilot, model deploy, sistem bisnis sungguhan) dicata
 | 2026-12-25 | R1b | Lima belas use case lewat mediator dengan pipeline log dan pemeriksaan input, dalam lima commit ditambah satu untuk unit of work per modul. Unit test 1105, integration 125, simulator 49 dan 68, frontend 158, semuanya lolos. Dokumen OpenAPI sama persis dengan `main`, tidak ada perubahan model EF, dan permintaan ke model sama persis dengan R1a. Quality test dalam rentang R0 kecuali pilihan chart (10, diulang 10, R0 paling buruk 9). Pemilik project menerimanya sebagai pengecualian, karena kode R1a juga menghasilkan 10; perbaikannya masuk R2a. Rinciannya di [Rancangan R1b](../arsitektur/03-hasil-ukur.md#rancangan-r1b-mediator-pipeline-dan-cqrs) section 13 |
 | 2026-12-26 | R1c | Percakapan dan dokumen mencatat pemilik dan tenant, disaring terpusat di `ChatDbContext`, dan izin diperiksa di pipeline, dalam lima commit. Data lama menjadi milik pengguna bawaan. Unit test 1122, integration 136, simulator 49 dan 68, frontend 158, semuanya lolos. Test pemisahan dengan tiga pengguna tiruan lolos lewat HTTP. Dokumen OpenAPI sama persis dengan `main`, dan permintaan ke model sama persis dengan R1b. Quality test memenuhi aturan section 2; connector perlu diulang sekali (1 angka karangan, lalu 0). Rinciannya di [Rancangan R1c](../arsitektur/03-hasil-ukur.md#rancangan-r1c-pengguna-aktif-pemilik-tenant-dan-izin) section 13 |
 | 2026-12-26 | R2 | R2a dipecah: struktur (R2a) dan cara menjawab (R2b). Connector REST bergeser menjadi R2c |
+| 2026-12-26 | Persiapan | Kebutuhan akses per pengguna dan grup untuk tiap integrasi dicatat di R7, dengan sembilan hal yang harus ada di rancangannya dan lima pertanyaan yang masih terbuka. Aksi lewat chat (contoh: mengajukan cuti) dicatat untuk setelah refactoring, di fase E5 |
 | 2026-12-26 | R2a | Sumber jawaban menjadi modul dengan satu registry, semua alat lewat satu pelaksana, konfigurasi per pelanggan di satu folder, retry dan jeda per connector, dan perintah `check`, dalam delapan commit. Unit test 1235, integration 168, simulator 49 dan 68, frontend 159, semuanya lolos. Dokumen OpenAPI hanya bertambah `GET /api/sources`, dan 153 permintaan ke model sama persis dengan `main`. Quality test memenuhi aturan section 2 tanpa pengulangan. Rinciannya di [Rancangan R2a](../arsitektur/03-hasil-ukur.md#rancangan-r2a-sumber-jawaban-sebagai-modul-katalog-alat-dan-konfigurasi-per-pelanggan) section 14 |
