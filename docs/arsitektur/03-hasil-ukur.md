@@ -1821,10 +1821,13 @@ Daftarnya per parameter, karena nama parameter yang sama bisa punya pilihan berb
 
 **Pertanyaan lanjutan.** Tulis ulang oleh model tetap dasarnya. Membawa argumen dari panggilan sebelumnya sudah ditolak di [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), karena kode tidak bisa membedakan "bikin pie" dari "siapa yang cuti".
 
-- Instruksinya menjadi bagian umum ditambah bagian dari sumbernya, seperti prompt pemilih. Untuk Absensi hasilnya sama persis dengan sekarang. Karyawan dan connector, yang selama ini memakai aturan absensi, mendapat aturan umum.
-- Penjaganya memakai daftar kata yang sama dengan section 3, dan memeriksa dua arah:
+- Instruksinya menjadi bagian umum ditambah bagian dari sumbernya, seperti prompt pemilih. Untuk Absensi hasilnya sama persis dengan sekarang. Karyawan dan connector, yang selama ini memakai aturan absensi, mendapat aturan umum. Karyawan membawa contohnya sendiri; file connector tidak punya contoh, jadi connector memakai contoh umum (pesanan dan rak, dengan nilai yang tidak ada di data mana pun).
+- Yang memeriksa adalah toolbox sumbernya (`IChatToolbox.RewriteProblems`), karena hanya sumbernya yang tahu kata mana yang berarti di datanya. Kode obrolan hanya menyusun permintaannya dan meminta ulang.
+- Penjaganya memakai daftar kata yang sama dengan section 3, dan memeriksa tiga hal:
   - yang ditulis pengguna tidak boleh hilang: istilah di daftar, angka, waktu, dan sekarang juga jenis grafik;
-  - kalau pesan terakhir tidak menyebut waktu, waktu di hasil tulis ulang harus sama persis dengan salah satu pertanyaan sebelumnya. "1 sampai 5 Desember" tidak boleh menjadi "Desember".
+  - kalau pesan terakhir tidak menyebut waktu, waktu di hasil tulis ulang harus sama persis dengan salah satu pertanyaan sebelumnya. "1 sampai 5 Desember" tidak boleh menjadi "Desember";
+  - pesan yang hanya menyambung pertanyaan sebelumnya ("yang …", "kalau …", "bagaimana dengan …") tidak boleh kembali tanpa diubah (ditambahkan 2026-12-26 setelah pengukuran di section 12, disetujui pemilik project).
+- **Yang tidak bisa dibaca kode tidak ditolak,** misalnya "1/12/2026" atau "besoknya". Tulis ulang yang ditolak dua kali menghilangkan seluruh isi pertanyaan sebelumnya, dan itu lebih merugikan daripada periode yang tidak diperiksa.
 - Kalau ditolak penjaga, model diminta sekali lagi dengan menyebut apa yang hilang. Kalau masih salah, pesan asli dipakai, seperti sekarang. Tambahan waktunya sekitar 3–5 detik, hanya saat ditolak.
 
 **Pertanyaan bantuan** (diputuskan 2026-12-25). Dikenali kalau **semua** katanya ada di daftar kata bantuan yang tertutup ("ada", "pilihan", "chart", "apa", "aja", "bisa", …). Satu kata lain, misalnya nama, tanggal, atau status, sudah cukup untuk membatalkannya. Dicoba pada 967 kalimat di kode quality test: hanya dua yang dikenali, dan keduanya memang pertanyaan bantuan. Kalau dikenali, tulis ulang dan ronde pemilih alat dilewati, dan backend memanggil alat bantuan sumbernya. Connector tidak punya alat bantuan, jadi tetap seperti sekarang.
@@ -1963,4 +1966,45 @@ Tiga patokan yang belum tercapai diperiksa dengan menanyakan satu pertanyaan 20 
   - Satu run M1–M25 sesudahnya: alat dan argumen 23 dari 25 (M18 dan M19, keduanya pertanyaan lanjutan), pertanyaan wajib yang gagal 0, angka karangan 2 (M8, dan M18 yang salah ditulis ulang).
   - Pertanyaan lain tidak melewati aturan ini, dan 153 permintaan ke model tetap sama persis dengan `main`. Unit test menjadi 1401.
   - Batasnya: hanya kata di daftar yang tertangkap, dan ronde pemilih alat tetap jalan sebelum kode menolak. Kalau model menjawab tanpa memanggil alat sama sekali, aturan ini tidak ikut memeriksa; di 60 percobaan M20 hal itu tidak terjadi.
-- Yang tetap salah di kalimat jawaban, dengan alat dan data yang benar: M12 dan M13 di setiap run, seperti sebelum R2b; M4 dan M14, yang sering tidak menyebut nomor work order atau kode suku cadangnya; M3 dan M22 sesekali. Ini di luar R2b (section 1).
+- Yang tetap salah di kalimat jawaban di langkah 3, dengan alat dan data yang benar: M12 dan M13 di setiap run, seperti sebelum R2b; M4 dan M14, yang sering tidak menyebut nomor work order atau kode suku cadangnya; M3 dan M22 sesekali. Ini di luar R2b (section 1).
+
+**Langkah 4, tulis ulang untuk semua sumber dan penjaganya** (2026-12-26 dan 27, llama3.1:8b). Yang diukur alat dan isian yang akhirnya dipakai, lewat aplikasi lengkap.
+
+| Yang diukur | Sebelum | Sesudah | Patokan |
+|---|---|---|---|
+| M1–M25, alat dan argumen, 3 run | 24, 24, 25 | 25, 24, 25 | ≥ 22: tercapai |
+| M1–M25, angka karangan | 1, 0, 1 | 0, 0, 1 (M8) | 0: **belum**, direncanakan di R8 |
+| M1–M25, pertanyaan wajib yang gagal | 1, 0, 0 | 0, 0, 0 | 0: tercapai |
+| M14 | Benar di 3 run | Benar di 3 run | Tercapai |
+| M19 "yang di M-02 saja" | 1 dari 3 | 2 dari 3 run; sendirian 13 dari 20, dan **19 dari 20** dengan aturan ketiga penjaga | Benar di 3 run: **belum terbukti**, tiga run penuh tidak diulang setelah aturan itu ada |
+| M18 "kalau bulan lalu?" | 3 dari 3 di langkah 3, gagal di run terakhirnya | 19 dari 20 | – |
+| N6 "kalau bulan depan?" | 19 dari 20 | 10 dari 10 | ≥ 2 dari 3: tercapai |
+| N7 "yang prioritas tinggi aja" | 0 dari 3 | 8 dari 10, dan **20 dari 20** dengan aturan ketiga | ≥ 2 dari 3: tercapai |
+| N8 pertanyaan baru | 3 dari 3 | 28 dari 30 | ≥ 2 dari 3: tercapai |
+| Pertanyaan lanjutan absensi, cek gagal | 8 (R2a), 6–9 (R0) | 5 | ≤ 9, harapan < 6: tercapai |
+| Pilihan chart, cek gagal | 7 (R2a), 5–9 (R0) | 5 | 0 di bagian alat: menunggu langkah 5 |
+| Skenario karyawan, cek gagal | 25 (R2a), 15–29 (R0) | 28 | Masih di rentang R0 |
+| Karyawan H1–H4 | 8 cek gagal di R2a (2 ronde) | Benar 28 dari 32 | – |
+| Permintaan ke model yang tidak berkaitan | – | 136 dari 153 sama persis dengan `main`; 17 yang berbeda semuanya tulis ulang Karyawan (4) dan connector (13) | Tercapai |
+
+Ronde tulis ulangnya saja, benar dari 10 percobaan:
+
+| Pertanyaan lanjutan | Aturan absensi (dulu) | Aturan umum |
+|---|---|---|
+| N7 "yang prioritas tinggi aja" | 1 | 9 |
+| M19 "yang di M-02 saja" | 3 | 7 |
+| M18 "kalau bulan lalu?" | 7 | 10 |
+| N6 "kalau bulan depan?" | 9 | 9 |
+| N8 "mesin apa saja yang sedang rusak?" | 10 | 9 |
+| H3 "kalau Produksi?" setelah "jumlah pegawai Gudang per lama kerja" | 2 | 10 |
+| "yang S1 aja" setelah "karyawan yang tinggal di Bekasi" | 5 | 10 |
+
+- **Dua arahnya saling menarik.** Aturan yang hanya meminta "tambahkan yang kurang" membuat pertanyaan baru ditempeli pertanyaan lama (N8 salah 9 dari 10). Aturan "lengkapi dengan pertanyaan sebelumnya" membuat model mengembalikan pertanyaan lama (8 dari 10). Yang dipakai lebih dulu menyebut bahwa ada dua macam pesan dan cara membedakannya. Setiap kali kalimatnya diubah, kedua arah harus diukur.
+- **Aturan ketiga penjaga ditambahkan karena pengukuran ini.** Semua kegagalan M19 (7 dari 20) dan N7 (2 dari 10) adalah pesan yang dikembalikan tanpa diubah.
+- **Permintaan ulangnya bekerja.** "Bikin pie" setelah 1–5 Desember sempat melebar menjadi sebulan penuh, ditolak, dan tulisan keduanya benar.
+- **Susunan kalimat ikut menentukan ronde berikutnya.** "Coba summary karyawan yng umurnya diatas 30 dan bikin chart bedasarkan umur" tidak menghilangkan apa pun, tetapi pemilih alat lalu melupakan umurnya (H2, 2 dari 2). Contoh Karyawan diubah supaya grafik diminta di awal kalimat; H2 menjadi 7 dari 8.
+- **Dua kegagalan N8 bukan dari tulis ulang.** Pertanyaan pertamanya, yang permintaannya tidak berubah, tidak selesai dalam 120 detik. Ini jawaban yang tidak berhenti seperti di langkah 3, dan batas panjang jawaban masih perlu diputuskan.
+- **Batas yang diketahui:**
+  - pertanyaan baru yang bentuknya mirip lanjutan masih bisa ditempeli saringan lama, misalnya "jadwal perawatan minggu depan apa saja?" setelah "downtime per lini bulan ini" (salah 10 dari 10, sama seperti dengan aturan lama);
+  - lanjutan dari lanjutan ("kalau yang sedang dikerjakan?" setelah "yang prioritas tinggi aja") benar 3 dari 10, karena yang dibaca model adalah pesan asli, bukan hasil tulis ulangnya.
+- `PRIVATEAI_TEST_QUESTIONS` sekarang juga berlaku di skenario karyawan.

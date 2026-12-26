@@ -687,6 +687,45 @@ public sealed partial class EmployeeToolboxTests
         Assert.Contains("write a markdown table", Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), []), StringComparison.Ordinal);
     }
 
+    // --- Follow-up questions ---
+
+    [Fact]
+    public void A_follow_up_is_rewritten_with_the_rules_for_any_data_and_examples_about_employees()
+    {
+        var guide = Toolbox.FollowUp;
+
+        Assert.Equal(("the company's employees", "employees"), (guide.About, guide.Topic));
+        Assert.Empty(guide.Rules);
+        Assert.NotEmpty(guide.Examples);
+        Assert.All(guide.Examples, example => Assert.Contains("\" -> \"", example, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_examples_of_a_rewrite_name_nobody_and_nothing_of_the_data()
+    {
+        // A small model copies examples; a copied value then shows instead of passing for an answer.
+        var values = Staff.All
+            .SelectMany(employee => new[] { employee.EmployeeNumber, employee.Name.Split(' ')[0], employee.Department, employee.City!, employee.EducationLevel! })
+            .Distinct();
+
+        Assert.All(values, value => Assert.DoesNotContain(Toolbox.FollowUp.Examples, example => example.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Theory]
+    [InlineData("jumlah pegawai Gudang per lama kerja", "kalau Produksi?", "jumlah pegawai Gudang per lama kerja", "it lost \"Produksi\" of the last message")]
+    [InlineData("siapa saja karyawan Gudang?", "yang lulusan D3 saja", "siapa saja karyawan Gudang yang lulusan S1?", "it lost \"D3\" of the last message")]
+    [InlineData("karyawan yang umurnya di atas 30", "bikin chart berdasarkan umur", "karyawan yang umurnya di atas 30 berdasarkan umur", "it lost \"chart\" of the last message")]
+    public void A_rewrite_must_keep_the_names_numbers_and_chart_of_the_message(string earlier, string message, string rewritten, string problem) =>
+        Assert.Equal([problem], Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20))));
+
+    [Theory]
+    [InlineData("jumlah pegawai Gudang per lama kerja", "kalau Produksi?", "jumlah pegawai Produksi per lama kerja")]
+    [InlineData("siapa saja karyawan Gudang?", "yang lulusan D3 saja", "siapa saja karyawan Gudang yang lulusan D3?")]
+    [InlineData("siapa yang ulang tahun bulan ini?", "kalau bulan depan?", "siapa yang ulang tahun bulan depan?")]
+    [InlineData("siapa saja karyawan Gudang?", "siapa yang ulang tahun kerja Januari?", "siapa yang ulang tahun kerja Januari?")]
+    public void A_rewrite_that_keeps_them_has_no_problems(string earlier, string message, string rewritten) =>
+        Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20))));
+
     private Task<ChatToolResult> ListAsync(params (string Name, string Value)[] arguments) => RunAsync(EmployeeToolbox.EmployeesToolName, arguments);
 
     private Task<ChatToolResult> CountAsync(params (string Name, string Value)[] arguments) => RunAsync(EmployeeToolbox.CountToolName, arguments);

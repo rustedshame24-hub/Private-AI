@@ -1,6 +1,6 @@
 using System.Text;
-using System.Text.RegularExpressions;
 using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application;
 
@@ -13,8 +13,11 @@ namespace PrivateAI.Chat.Application;
 /// Desember 2026", "bikin pie" drew everyone for this month, and the answer round took K-002's numbers from the
 /// earlier answer, so the text contradicted the chart (3 of 3). "kalau Produksi?" after a question about Gudang on
 /// 7 December looked up today instead.
+/// The instructions are this frame with the part of the toolbox the reply uses (<see cref="FollowUpGuide"/>), and the
+/// toolbox says what a rewrite got wrong (<see cref="IChatToolbox.RewriteProblems"/>): which words mean something
+/// depends on the data, and nothing here knows the data.
 /// </remarks>
-internal static partial class FollowUpQuestion
+internal static class FollowUpQuestion
 {
     /// <summary>
     /// The user's earlier questions the follow-up is rewritten from, and how much of each. Who and when are in the
@@ -32,26 +35,33 @@ internal static partial class FollowUpQuestion
     /// </summary>
     private const int MaxLength = 500;
 
-    // The examples use values that are not in the data (K-123, Logistik, March 2025): measured, a small model copies
-    // examples, and a copied value then shows in the quality test instead of passing unnoticed.
-    private const string Instructions = """
-        You rewrite the user's last message in a chat about employee attendance so that it can be understood without the conversation.
-        - A question that asks who (siapa) or is about everyone (semua karyawan) stays about everyone: never add an employee or an employee number to it.
-        - Otherwise, who (an employee, an employee number or a department) and when (dates or a period) are separate. If the last message does not say who, add who from the earlier messages. If it does not say when, add when from the earlier messages.
-        - What the last message says itself is kept: a new name, department, month or date replaces the earlier one, and what it asks to count (tidak hadir, sakit, cuti, terlambat) stays in.
-        - If it is not about attendance, for example thanks or a greeting, return it unchanged.
-        - A question about what can be asked, or which charts or options there are, is not about the earlier data: return it unchanged.
-        - Keep the user's language and words. Do not answer it, and add nothing else.
-        Reply with the rewritten message only.
-        Examples (earlier message / last message -> rewritten):
-        - "absensi K-123 minggu lalu" / "buatkan grafiknya" -> "buatkan grafik absensi K-123 minggu lalu"
-        - "data absensi K-123 Maret 2025" / "diagram lingkaran bulan Mei 2025 dong" -> "diagram lingkaran absensi K-123 bulan Mei 2025 dong"
-        - "absensi departemen Logistik 3 Maret 2025" / "bagaimana dengan Keuangan?" -> "bagaimana absensi departemen Keuangan 3 Maret 2025?"
-        - "pie absensi per departemen Maret 2025" / "maksudnya yang tidak hadir" -> "pie absensi per departemen yang tidak hadir Maret 2025"
-        - "data absensi K-123 Maret 2025" / "siapa yang terlambat tanggal 4 Maret 2025?" -> "siapa yang terlambat tanggal 4 Maret 2025?"
-        - "data absensi K-123 Maret 2025" / "oke makasih" -> "oke makasih"
-        - "data absensi K-123 Maret 2025" / "bisa bikin grafik apa saja?" -> "bisa bikin grafik apa saja?"
-        """;
+    // For a toolbox that brings none of its own. Measured with llama3.1:8b, ten asks per follow-up of a connector: told only
+    // to add what the message leaves out, it glued the earlier question to a new one (9 of 10); told to complete a follow-up
+    // "with the earlier question", it returned the earlier question (8 of 10). So the model is first told that there are two
+    // kinds of message and how to tell them apart, with the new question before the follow-up.
+    private static readonly string[] GeneralRules =
+    [
+        "The last message is either a new question or a short follow-up to the earlier question.",
+        "A new question names what it asks about itself, as in \"rak mana saja yang penuh?\": return it unchanged, with nothing added from the earlier messages.",
+        "A short follow-up does not say what it is about: it starts with \"yang\", \"kalau\" or \"bagaimana dengan\", or it only asks for a chart, a table or another form. Add what it leaves out from the earlier messages: what is asked about, and every condition (a name, a code, a status, a category, a period).",
+        "What the follow-up says itself is kept: a period or value it names replaces the earlier period or the earlier value of the same kind, and every other earlier condition stays.",
+    ];
+
+    // About orders and shelves, with values no system has (R-99, Sentosa, March 2025): a small model copies examples, and
+    // a copied value then shows. Each is one thing a follow-up does: ask for a chart, narrow down, another period, another
+    // value, or start a new question.
+    private static readonly string[] GeneralExamples =
+    [
+        "\"daftar pesanan rak R-99 Maret 2025\" / \"buatkan grafiknya\" -> \"buatkan grafik pesanan rak R-99 Maret 2025\"",
+        "\"jumlah pesanan per pemasok minggu lalu\" / \"pie dong\" -> \"pie jumlah pesanan per pemasok minggu lalu\"",
+        "\"pesanan mana yang masih tertunda?\" / \"yang dari pemasok Sentosa aja\" -> \"pesanan mana yang masih tertunda dari pemasok Sentosa?\"",
+        "\"jumlah pesanan per rak minggu lalu\" / \"kalau bulan Mei 2025?\" -> \"jumlah pesanan per rak bulan Mei 2025\"",
+        "\"pesanan rak R-99 yang masih tertunda\" / \"kalau yang sudah dikirim?\" -> \"pesanan rak R-99 yang sudah dikirim\"",
+        "\"pesanan mana yang masih tertunda?\" / \"rak mana saja yang penuh?\" -> \"rak mana saja yang penuh?\"",
+        "\"jumlah pesanan per rak minggu lalu\" / \"pemasok mana yang paling sering terlambat bulan ini?\" -> \"pemasok mana yang paling sering terlambat bulan ini?\"",
+        "\"daftar pesanan rak R-99 Maret 2025\" / \"oke makasih\" -> \"oke makasih\"",
+        "\"daftar pesanan rak R-99 Maret 2025\" / \"bisa bikin grafik apa saja?\" -> \"bisa bikin grafik apa saja?\"",
+    ];
 
     // Labels the model sometimes writes before the question.
     private static readonly string[] Labels =
@@ -105,31 +115,81 @@ internal static partial class FollowUpQuestion
         || reply.ToolCalls is { Count: > 0 } calls && !calls.Any(call => toolNames.Contains(call.Name));
 
     /// <summary>
+    /// The instructions for rewriting: what every rewrite is told, around the rules and examples of the toolbox, or the
+    /// general ones when it brings none.
+    /// </summary>
+    public static string Instructions(FollowUpGuide guide)
+    {
+        ArgumentNullException.ThrowIfNull(guide);
+
+        return string.Join('\n',
+        [
+            $"You rewrite the user's last message in a chat about {guide.About} so that it can be understood without the conversation.",
+            .. (guide.Rules.Count > 0 ? guide.Rules : GeneralRules).Select(Line),
+            $"- If it is not about {guide.Topic}, for example thanks or a greeting, return it unchanged.",
+            "- A question about what can be asked, or which charts or options there are, is not about the earlier data: return it unchanged.",
+            "- Keep the user's language and words. Do not answer it, and add nothing else.",
+            "Reply with the rewritten message only.",
+            "Examples (earlier message / last message -> rewritten):",
+            .. (guide.Examples.Count > 0 ? guide.Examples : GeneralExamples).Select(Line),
+        ]);
+
+        static string Line(string text) => $"- {text}";
+    }
+
+    /// <summary>
+    /// The user's earlier questions the last message of <paramref name="conversation"/> is rewritten from, oldest first,
+    /// each cut: what the model is given, and what its rewrite is held against.
+    /// </summary>
+    public static IReadOnlyList<string> EarlierQuestions(IReadOnlyList<Message> conversation) =>
+    [
+        .. conversation.SkipLast(1)
+            .Where(message => message.Role == MessageRole.User)
+            .TakeLast(MaxEarlierQuestions)
+            .Select(message => message.Content.Trim())
+            .Select(content => content.Length > MaxCharactersPerMessage ? $"{content[..MaxCharactersPerMessage]}…" : content),
+    ];
+
+    /// <summary>
     /// The request that rewrites the last message of <paramref name="conversation"/>: the user's earlier questions as
     /// one transcript, without the model's answers, so the model rewrites the message instead of answering it,
     /// without tools.
     /// </summary>
-    public static ChatRequest Request(ChatRequest firstRound, IReadOnlyList<Message> conversation)
+    public static ChatRequest Request(ChatRequest firstRound, IReadOnlyList<Message> conversation, FollowUpGuide guide)
     {
         var transcript = new StringBuilder("Earlier messages:\n");
-        foreach (var message in conversation.SkipLast(1).Where(message => message.Role == MessageRole.User).TakeLast(MaxEarlierQuestions))
+        foreach (var question in EarlierQuestions(conversation))
         {
-            var content = message.Content.Trim();
-            transcript
-                .Append("User: ")
-                .AppendLine(content.Length > MaxCharactersPerMessage ? $"{content[..MaxCharactersPerMessage]}…" : content);
+            transcript.Append("User: ").AppendLine(question);
         }
 
         transcript.Append("\nLast message: ").Append(conversation[^1].Content.Trim());
-        return firstRound.Continue([new ChatTurn(ChatRole.System, Instructions), new ChatTurn(ChatRole.User, transcript.ToString())], tools: null);
+        return firstRound.Continue([new ChatTurn(ChatRole.System, Instructions(guide)), new ChatTurn(ChatRole.User, transcript.ToString())], tools: null);
     }
 
     /// <summary>
-    /// The rewritten question from the model's reply, or <paramref name="message"/> when the reply is no usable
-    /// question: empty, far too long, or without a number, month or status the user wrote.
+    /// The request that asks for the rewrite once more: the first request, what the model wrote, and what is wrong with it.
     /// </summary>
-    public static string Read(string reply, string message)
+    /// <param name="problems">Clauses such as <c>it lost "pie" of the last message</c>, from the toolbox.</param>
+    public static ChatRequest Retry(ChatRequest rewrite, string refused, IReadOnlyList<string> problems) =>
+        rewrite.Continue(
+            [
+                .. rewrite.Messages,
+                new ChatTurn(ChatRole.Assistant, refused),
+                new ChatTurn(
+                    ChatRole.User,
+                    $"That rewrite cannot be used: {string.Join("; ", problems)}. Rewrite the last message again without that mistake. Reply with the rewritten message only."),
+            ],
+            tools: null);
+
+    /// <summary>
+    /// The rewritten question in the model's reply, without a label, quotes or notes; <c>null</c> when the reply is no
+    /// question at all: empty or far too long.
+    /// </summary>
+    public static string? Read(string reply)
     {
+        ArgumentNullException.ThrowIfNull(reply);
+
         var question = reply.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? string.Empty;
         foreach (var label in Labels.Where(label => question.StartsWith(label, StringComparison.OrdinalIgnoreCase)))
         {
@@ -137,63 +197,6 @@ internal static partial class FollowUpQuestion
         }
 
         question = question.Trim(Quotes).Trim();
-        return question.Length == 0
-            || reply.Trim().Length > MaxLength
-            || !KeepsWhatTheUserWrote(message, question)
-            || AddsAnEmployeeToAQuestionAboutWho(message, question)
-                ? message
-                : question;
+        return question.Length == 0 || reply.Trim().Length > MaxLength ? null : question;
     }
-
-    /// <summary>
-    /// A rewrite adds who and when; it never drops what the user wrote. Measured once each: "siapa yang cuti tanggal
-    /// 10 sampai 11 Desember" came back with the earlier question's "tanggal 1 sampai 5"; "mksdnya per status
-    /// kehadiran perdepartment yng tidak hadir" without "tidak hadir", so the chart counted the wrong days; and, with
-    /// qwen3:8b, "kalau Produksi?" after a question about Gudang as "kalau Gudang?". So a capitalized word after the
-    /// first (a department, a city, a name) must stay too.
-    /// </summary>
-    private static bool KeepsWhatTheUserWrote(string message, string question)
-    {
-        var kept = KeyWord().Matches(question).Select(match => match.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var words = Word().Matches(question).Select(match => match.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return KeyWord().Matches(message).All(match => kept.Contains(match.Value))
-            && CapitalWord().Matches(message).All(match => words.Contains(match.Value));
-    }
-
-    /// <summary>
-    /// "siapa" asks about everyone, so an employee number from an earlier message must not be added. Measured with
-    /// qwen3:8b (2 of 2): "siapa yang cuti tanggal 10 sampai 11 Desember" got K-002, and Dewi, who was on leave,
-    /// was missed. A department or dates may still be added.
-    /// </summary>
-    private static bool AddsAnEmployeeToAQuestionAboutWho(string message, string question)
-    {
-        if (!Who().IsMatch(message))
-        {
-            return false;
-        }
-
-        var written = EmployeeNumber().Matches(message).Select(match => match.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return EmployeeNumber().Matches(question).Any(match => !written.Contains(match.Value));
-    }
-
-    [GeneratedRegex(@"\b(siapa|who)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex Who();
-
-    // A word that starts with a capital letter, not at the start of the message.
-    [GeneratedRegex(@"(?<=\s)\p{Lu}\p{L}{2,}\b")]
-    private static partial Regex CapitalWord();
-
-    [GeneratedRegex(@"\p{L}+")]
-    private static partial Regex Word();
-
-    // Letters and digits (K-002) or five digits or more (0098383); dates have at most four digits in a row.
-    [GeneratedRegex(@"\b[a-z]+-?\d+\b|\b\d{5,}\b", RegexOptions.IgnoreCase)]
-    private static partial Regex EmployeeNumber();
-
-    // Numbers (days, years, employee numbers), month names (Indonesian and English) and the statuses asked about;
-    // "tidak hadir" before "hadir", so that it is read as one.
-    [GeneratedRegex(
-        @"\d+|\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|january|february|march|may|june|july|august|october|december|tidak hadir|tidak masuk|hadir|sakit|cuti|terlambat|telat)\b",
-        RegexOptions.IgnoreCase)]
-    private static partial Regex KeyWord();
 }

@@ -29,6 +29,9 @@ internal static partial class PeriodReader
     /// <summary>Whether the word is the name of a month, also a short one ("des").</summary>
     public static bool IsMonth(string word) => Months.ContainsKey(word);
 
+    /// <summary>Which month the word names, 1 to 12; null when it names none.</summary>
+    public static int? MonthOf(string word) => Months.TryGetValue(word, out var month) ? month : null;
+
     /// <summary>Whether the word is a date written as yyyy-MM-dd.</summary>
     public static bool IsDate(string word) => WholeIsoDate().IsMatch(word);
 

@@ -75,6 +75,16 @@ public interface IChatToolbox
     /// </summary>
     string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results);
 
+    /// <summary>What a follow-up in a chat with these tools is rewritten with, before the first round.</summary>
+    FollowUpGuide FollowUp { get; }
+
+    /// <summary>
+    /// What is wrong with a rewritten follow-up: something the user wrote that it lost, or something in it that nobody
+    /// wrote. Only the toolbox knows which words mean something in its data. Each problem is a clause the model is told
+    /// when it is asked once more, such as <c>it lost "pie" of the last message</c>; none when the rewrite can be used.
+    /// </summary>
+    IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite);
+
     /// <summary>
     /// Runs one call. Wrong arguments and data source outages come back as an unsuccessful result the model
     /// can explain, never as an exception.

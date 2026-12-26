@@ -846,6 +846,13 @@ Di percakapan yang sama, satu jawaban yang salah juga menular: jawaban "… masa
 
 Keputusan untuk sumber jawaban: `FollowUpQuestion.SameSource` membuang tanya-jawab yang jawabannya memakai dokumen, atau yang memanggil alat dan tak satu pun alatnya ada di menu sekarang, beserta pertanyaannya. Jawaban tanpa alat dan tanpa dokumen (salam, pertanyaan balik), serta pertanyaan yang belum terjawab, tetap dipakai, karena sumbernya tidak bisa dibedakan dan isinya jarang membawa *siapa*. Kalau tidak tersisa pesan sebelumnya, tulis-ulang dilewati, sehingga satu ronde model juga dihemat.
 
+### Tambahan 2026-12-26 (R2b): untuk semua sumber, dan ditulis ulang sekali lagi kalau ditolak
+
+- **Setiap sumber membawa bagiannya sendiri.** Sampai R2a, Karyawan dan connector ditulis ulang dengan aturan dan contoh absensi. Terukur dengan llama3.1:8b: "yang prioritas tinggi aja" setelah "work order mana yang masih terbuka?" benar 1 dari 10, dan sekali-sekali contoh "absensi K-123" ikut tersalin ke pertanyaan maintenance. Sekarang toolbox sumbernya membawa topik, aturan, dan contohnya (`FollowUpGuide`). Yang tidak membawa aturan memakai aturan umum. Teks untuk Absensi tidak berubah; sebuah test menyimpan sidik jarinya.
+- **Yang menolak hasilnya adalah toolbox** (`RewriteProblems`), karena hanya sumbernya yang tahu kata mana yang berarti di datanya.
+- **Hasil yang ditolak diminta sekali lagi,** dengan menyebut apa yang salah. Dulu pesan asli langsung dipakai, dan isi pertanyaan sebelumnya hilang semua. Kalau yang kedua juga ditolak, pesan asli tetap dipakai.
+- Rancangan dan hasil ukurnya: "Rancangan R2b" section 7 dan 12 di [hasil ukur](03-hasil-ukur.md).
+
 ## ADR-0018 – Data karyawan dari cache harian, dijawab oleh satu mesin query generik
 
 *Judul asli: ADR-0018: Data karyawan dari cache harian, dijawab oleh satu mesin query generik*

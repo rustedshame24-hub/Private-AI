@@ -405,6 +405,50 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.InRange(small, 1, large - 1);
     }
 
+    // --- Follow-up questions ---
+
+    [Fact]
+    public void A_follow_up_is_rewritten_for_what_the_file_says_the_system_knows_with_the_rules_for_any_data()
+    {
+        var guide = Toolbox().FollowUp;
+
+        Assert.Equal(("Gudang (Stock of goods in the warehouse)", "Gudang"), (guide.About, guide.Topic));
+        Assert.Empty(guide.Rules);
+        Assert.Empty(guide.Examples);
+    }
+
+    [Theory]
+    [InlineData("stok mana yang menipis?", "yang kardus aja", "stok mana yang menipis?", "it lost \"kardus\" of the last message")]
+    [InlineData("stok kardus", "kalau palet kayu?", "stok kardus dan kayu", "it lost \"palet kayu\" of the last message")]
+    [InlineData("stok per rak", "yang bukan kardus", "stok kardus per rak", "it lost \"bukan kardus\" of the last message")]
+    [InlineData("stok kardus", "bikin pie", "stok kardus", "it lost \"pie\" of the last message")]
+    public void A_rewrite_must_keep_what_the_message_names_of_the_files_word_lists(string earlier, string message, string rewritten, string problem) =>
+        Assert.Equal([problem], WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], Today)));
+
+    [Theory]
+    [InlineData("stok mana yang menipis?", "yang kardus aja", "stok kardus mana yang menipis?")]
+    [InlineData("stok mana yang menipis?", "yang kardsu aja", "stok kardus mana yang menipis?")] // the typing mistake is put right
+    [InlineData("stok per rak", "yang bukan kardus", "stok per rak yang bukan kardus")]
+    [InlineData("stok kardus", "kalau palet kayu?", "stok palet kayu")]
+    [InlineData("stok kardus", "rak mana yang kosong?", "rak mana yang kosong?")]
+    public void A_rewrite_that_names_the_same_values_has_no_problems(string earlier, string message, string rewritten) =>
+        Assert.Empty(WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], Today)));
+
+    private ConnectorToolbox WithTwoItems()
+    {
+        var items = new ConnectorWordList("barang", [new("BX-1", ["kardus"]), new("PL-2", ["palet kayu"])]);
+        var settings = new ConnectorToolSettings(Sha256: null, Chart: null) { Words = new Dictionary<string, ConnectorWordList> { ["item"] = items } };
+
+        // Two tools with the same list: what it lost is said once.
+        return new ConnectorToolbox(
+            Definition(6000),
+            [
+                new ActiveTool(StockTool, ToolParameters.Read(StockTool.InputSchema).Parameters!, settings),
+                new ActiveTool(SummaryTool, ToolParameters.Read(SummaryTool.InputSchema).Parameters!, settings),
+            ],
+            _server);
+    }
+
     private ConnectorToolbox TranslatingToolbox(params string[] notAvailable)
     {
         var tool = StockTool with

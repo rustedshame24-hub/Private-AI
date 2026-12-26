@@ -587,6 +587,52 @@ public sealed class AttendanceToolboxTests
         Assert.DoesNotContain("could not be reached", instructions, StringComparison.Ordinal);
     }
 
+    // --- Follow-up questions ---
+
+    [Fact]
+    public void A_follow_up_is_rewritten_with_rules_and_examples_about_attendance()
+    {
+        var guide = Toolbox.FollowUp;
+
+        Assert.Equal(("employee attendance", "attendance"), (guide.About, guide.Topic));
+        Assert.Equal(3, guide.Rules.Count);
+        Assert.StartsWith("A question that asks who (siapa)", guide.Rules[0], StringComparison.Ordinal);
+        Assert.Equal(7, guide.Examples.Count);
+        Assert.All(guide.Examples, example => Assert.Contains("\" -> \"", example, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_examples_of_a_rewrite_name_nobody_and_nothing_of_the_data()
+    {
+        // A small model copies examples; a copied value then shows instead of passing for an answer.
+        var values = Staff.All.SelectMany(employee => new[] { employee.EmployeeNumber, employee.Name.Split(' ')[0], employee.Department, employee.City! }).Distinct();
+
+        Assert.All(values, value => Assert.DoesNotContain(Toolbox.FollowUp.Examples, example => example.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Theory]
+    [InlineData("yang sakit saja", "pie absensi per departemen Desember 2026", "it lost \"sakit\" of the last message")]
+    [InlineData("mksdnya yng tidak hadir", "pie absensi per departemen yang hadir Desember 2026", "it lost \"tidak hadir\" of the last message")]
+    [InlineData("kalau yang telat?", "pie absensi per departemen yang cuti Desember 2026", "it lost \"telat\" of the last message")]
+    [InlineData(
+        "siapa yang sakit?",
+        "siapa yang sakit, karyawan 0098383, Desember 2026?",
+        "it adds the employee number \"0098383\" to a question about who: such a question is about everyone")]
+    [InlineData(
+        "bikin bar",
+        "bar absensi per departemen minggu ini",
+        "it changes the period: the last message names none, so the period stays exactly as the earlier message wrote it")]
+    public void A_rewrite_must_keep_the_status_and_the_period_and_add_no_employee_to_a_question_about_who(string message, string rewritten, string problem) =>
+        Assert.Equal([problem], Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, ["pie absensi per departemen Desember 2026"], Today)));
+
+    [Theory]
+    [InlineData("yang sakit saja", "pie absensi per departemen yang Sakit Desember 2026")]
+    [InlineData("siapa yang terlambat?", "siapa yang terlambat di departemen Gudang Desember 2026?")]
+    [InlineData("siapa yang cuti selain K-002?", "siapa yang cuti selain K-002 Desember 2026?")]
+    [InlineData("kalau November 2026?", "pie absensi per departemen November 2026")]
+    public void A_rewrite_that_keeps_them_has_no_problems(string message, string rewritten) =>
+        Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, ["pie absensi per departemen Desember 2026"], Today)));
+
     private Task<ChatToolResult> DataAsync(params (string Name, string Value)[] arguments) => RunAsync(AttendanceToolbox.DataToolName, arguments);
 
     private Task<ChatToolResult> CountAsync(params (string Name, string Value)[] arguments) => RunAsync(AttendanceToolbox.CountToolName, arguments);

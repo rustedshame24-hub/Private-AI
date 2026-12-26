@@ -112,6 +112,10 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
 
     public IReadOnlyList<CatalogTool> Catalog => Known;
 
+    public FollowUpGuide FollowUp => AttendanceFollowUp.Guide;
+
+    public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) => AttendanceFollowUp.Problems(rewrite);
+
     public int ReservedTokens =>
         HrToolParts.DefinitionTokens(AttendanceTools)
         + Math.Max(options.MaxRecordsForModel, options.MaxChartCategories) * TokensPerLine

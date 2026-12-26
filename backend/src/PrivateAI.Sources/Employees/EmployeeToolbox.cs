@@ -82,9 +82,32 @@ public sealed class EmployeeToolbox(EmployeeService employees, AttendanceOptions
 
     private static readonly IReadOnlyList<CatalogTool> Known = HrToolParts.Catalog(EmployeeTools);
 
+    // The rules are the chat's own, for any data. The examples use values that are not in the data (Keuangan, Garut, K-123):
+    // a small model copies examples, and a copied value then shows. The chart and the table are asked for first: measured with
+    // both requests glued together ("coba summary karyawan yng umurnya diatas 30 dan bikin chart ..."), the round that picks
+    // the tool lost the age (2 of 2).
+    private static readonly FollowUpGuide Guide = new("the company's employees", "employees")
+    {
+        Examples =
+        [
+            "\"siapa saja karyawan Keuangan?\" / \"yang tinggal di Garut saja\" -> \"siapa saja karyawan Keuangan yang tinggal di Garut?\"",
+            "\"jumlah karyawan Keuangan per pendidikan\" / \"kalau Pemasaran?\" -> \"jumlah karyawan Pemasaran per pendidikan\"",
+            "\"tolong rangkum karyawan yang masa kerjanya di atas 15 tahun\" / \"bikin grafiknya per kota\" -> \"bikin grafik per kota karyawan yang masa kerjanya di atas 15 tahun\"",
+            "\"tolong rangkum karyawan yang masa kerjanya di atas 15 tahun\" / \"jadikan tabel\" -> \"tabel karyawan yang masa kerjanya di atas 15 tahun\"",
+            "\"siapa saja karyawan Keuangan?\" / \"siapa yang ulang tahun bulan depan?\" -> \"siapa yang ulang tahun bulan depan?\"",
+            "\"data karyawan K-123\" / \"oke makasih\" -> \"oke makasih\"",
+            "\"data karyawan K-123\" / \"bisa tanya apa saja?\" -> \"bisa tanya apa saja?\"",
+        ],
+    };
+
     public IReadOnlyList<ChatTool> Tools => EmployeeTools;
 
     public IReadOnlyList<CatalogTool> Catalog => Known;
+
+    public FollowUpGuide FollowUp => Guide;
+
+    /// <summary>The periods here are birthdays and anniversaries, which are still to come.</summary>
+    public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) => FollowUpCheck.Problems(rewrite, past: false);
 
     public int ReservedTokens =>
         HrToolParts.DefinitionTokens(EmployeeTools)

@@ -35,7 +35,8 @@ public sealed class WriteReplyHandler(
     /// reported as <see cref="ReplyToolCalled"/>. The second offers no tools: the same question with the
     /// results in the system prompt (see <see cref="IChatToolbox.AnswerInstructions"/>), and the model answers.
     /// Both get the question alone, without the history: a follow-up such as "bikin pie" is first rewritten into
-    /// a question that stands on its own (<see cref="FollowUpQuestion"/>), in a round that is not shown.
+    /// a question that stands on its own (<see cref="FollowUpQuestion"/>), in a round that is not shown; a rewrite
+    /// the source's toolbox refuses takes one round more.
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
@@ -176,27 +177,62 @@ public sealed class WriteReplyHandler(
     {
         var request = prepared.Request;
         var question = request.Messages[^1].Content;
-        var history = FollowUpQuestion.SameSource(conversation.Messages, [.. prepared.Tools!.Toolbox.Tools.Select(tool => tool.Name)]);
+        var tools = prepared.Tools!;
+        var history = FollowUpQuestion.SameSource(conversation.Messages, [.. tools.Toolbox.Tools.Select(tool => tool.Name)]);
         if (FollowUpQuestion.IsNeeded(history))
         {
-            var rewritten = new StringBuilder();
-            await foreach (var update in chatModel.StreamReplyAsync(FollowUpQuestion.Request(request, history), cancellationToken))
-            {
-                if (update is ChatTextDelta delta)
-                {
-                    rewritten.Append(delta.Text);
-                }
-                else if (update is ChatCompleted completed)
-                {
-                    rounds.Add(completed.Stats);
-                    break;
-                }
-            }
-
-            question = FollowUpQuestion.Read(rewritten.ToString(), question);
+            var ask = FollowUpQuestion.Request(request, history, tools.Toolbox.FollowUp);
+            var rewrite = new FollowUpRewrite(question, question, FollowUpQuestion.EarlierQuestions(history), tools.Today);
+            question = await RewrittenAsync(ask, rewrite, tools.Toolbox, rounds, cancellationToken) ?? question;
         }
 
         return request.Continue([request.Messages[0], new ChatTurn(ChatRole.User, question)], request.Tools);
+    }
+
+    /// <summary>
+    /// What the model rewrites the follow-up into, or <c>null</c> when it cannot be used. The toolbox holds the rewrite
+    /// against the message; a rewrite it refuses is asked for once more, with what is wrong with it.
+    /// </summary>
+    /// <remarks>
+    /// A second refusal leaves the message as the user wrote it: it says less than the user meant, while a rewrite that
+    /// lost "tidak hadir" says something else, and nobody notices.
+    /// </remarks>
+    private async Task<string?> RewrittenAsync(
+        ChatRequest ask, FollowUpRewrite rewrite, IChatToolbox toolbox, List<GenerationStats> rounds, CancellationToken cancellationToken)
+    {
+        if (FollowUpQuestion.Read(await ReplyAsync(ask, rounds, cancellationToken)) is not { } first)
+        {
+            return null;
+        }
+
+        var problems = toolbox.RewriteProblems(rewrite with { Rewritten = first });
+        if (problems.Count == 0)
+        {
+            return first;
+        }
+
+        var again = FollowUpQuestion.Read(await ReplyAsync(FollowUpQuestion.Retry(ask, first, problems), rounds, cancellationToken));
+        return again is not null && toolbox.RewriteProblems(rewrite with { Rewritten = again }).Count == 0 ? again : null;
+    }
+
+    /// <summary>The model's whole reply to a request that is not shown; its cost is counted.</summary>
+    private async Task<string> ReplyAsync(ChatRequest request, List<GenerationStats> rounds, CancellationToken cancellationToken)
+    {
+        var reply = new StringBuilder();
+        await foreach (var update in chatModel.StreamReplyAsync(request, cancellationToken))
+        {
+            if (update is ChatTextDelta delta)
+            {
+                reply.Append(delta.Text);
+            }
+            else if (update is ChatCompleted completed)
+            {
+                rounds.Add(completed.Stats);
+                break;
+            }
+        }
+
+        return reply.ToString();
     }
 
     /// <summary>The first round's question without tools, its system prompt replaced by one holding the results.</summary>

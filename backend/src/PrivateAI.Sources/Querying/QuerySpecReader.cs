@@ -45,7 +45,13 @@ internal static partial class QuerySpecReader
     private static readonly string[] BarWords = ["bar", "batang", "kolom", "column", "histogram", "chart", "grafik", "diagram", "graph", "bagan"];
 
     /// <summary>Whether the text asks for a chart, by its kind ("pie", "batang") or as such ("grafik", "diagram").</summary>
-    public static bool NamesChart(string text) => PieWords.Concat(BarWords).Any(word => QueryText.HasPhrase(text, word));
+    public static bool NamesChart(string text) => ChartWordIn(text) is not null;
+
+    /// <summary>The word with which the text asks for a chart of any kind; null when it asks for none.</summary>
+    public static string? ChartWordIn(string text) => PieWords.Concat(BarWords).FirstOrDefault(word => QueryText.HasPhrase(text, word));
+
+    /// <summary>The word with which the text asks for a pie chart, such as "lingkaran"; null when it does not.</summary>
+    public static string? PieWordIn(string text) => PieWords.FirstOrDefault(word => QueryText.HasPhrase(text, word));
 
     /// <summary>The query the arguments ask for, or null with <paramref name="error"/> saying what to fix.</summary>
     public static QuerySpec<T>? TryRead<T>(FieldCatalog<T> catalog, IReadOnlyDictionary<string, string> arguments, out string? error)

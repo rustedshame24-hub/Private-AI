@@ -73,7 +73,9 @@ public sealed partial class AttendanceAnswerQualityTests
     public Task The_model_answers_every_other_employee_scenario_of_the_design() =>
         AskAllAsync(EmployeesToday, async (client, report, failures) =>
         {
-            foreach (var scenario in EmployeeScenarios)
+            var asked = EmployeeScenarios.Where(scenario => QualityTestModel.Asks(scenario.Id)).ToList();
+            Assert.NotEmpty(asked); // A mistyped id must not pass.
+            foreach (var scenario in asked)
             {
                 await AskScenarioAsync(client, report, failures, scenario);
             }

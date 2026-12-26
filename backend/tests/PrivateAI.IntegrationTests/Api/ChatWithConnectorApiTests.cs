@@ -112,6 +112,10 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
         public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results) =>
             $"Answer from: {string.Join(" | ", results.Select(result => result.Content))}";
 
+        public FollowUpGuide FollowUp { get; } = new("stock in the warehouse", "stock");
+
+        public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) => [];
+
         public Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken) =>
             Task.FromResult(new ChatToolResult("kardus: 40", Succeeded: true, RecordCount: 1));
     }

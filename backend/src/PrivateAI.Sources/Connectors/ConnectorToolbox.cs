@@ -39,6 +39,9 @@ public sealed class ConnectorToolbox(
     private readonly IReadOnlyList<(string Word, QuestionText Words)> _notAvailable =
         [.. definition.NotAvailable.Select(word => (word, new QuestionText(word)))];
 
+    // A list several tools use is one list.
+    private readonly IReadOnlyList<ConnectorWordList> _wordLists = [.. tools.SelectMany(tool => tool.Settings.Words.Values).Distinct()];
+
     public IReadOnlyList<ChatTool> Tools { get; } = [.. tools.Select(Offered)];
 
     // The registry never activates a tool the vendor marks as changing data; the mark is kept, so one that got here
@@ -103,6 +106,31 @@ public sealed class ConnectorToolbox(
             """;
     }
 
+    /// <summary>
+    /// What the file says the system knows tells the model what the chat is about. The rules and examples are the chat's
+    /// own, for any data: a connector file has none.
+    /// </summary>
+    public FollowUpGuide FollowUp { get; } = new(
+        $"{definition.Source.Label} ({definition.Source.Description.Trim().TrimEnd('.')})", definition.Source.Label);
+
+    /// <summary>
+    /// What any rewrite must keep, and the values of the file's word lists the user named: "yang prioritas tinggi aja" keeps
+    /// its priority, and "yang belum selesai" stays denied.
+    /// </summary>
+    public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite)
+    {
+        ArgumentNullException.ThrowIfNull(rewrite);
+
+        var message = new QuestionText(rewrite.Message);
+        var rewritten = new QuestionText(rewrite.Rewritten);
+        return
+        [
+            .. FollowUpCheck.Problems(rewrite, past: true)
+                .Concat(_wordLists.Select(list => LostValue(list, message, rewritten)).OfType<string>())
+                .Distinct(StringComparer.Ordinal),
+        ];
+    }
+
     public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
@@ -131,6 +159,21 @@ public sealed class ConnectorToolbox(
         var asked = toolCall with { Arguments = check.Arguments };
         var result = await AskAsync(tool, asked, cancellationToken);
         return result with { Arguments = asked.Arguments, LeftOut = check.LeftOut };
+    }
+
+    /// <summary>The words of the message one list explains, when the rewrite no longer names or denies the same values.</summary>
+    private static string? LostValue(ConnectorWordList list, QuestionText message, QuestionText rewritten)
+    {
+        var said = WordMentions.Find(list, message);
+        if (said.Values.Count == 0)
+        {
+            return null;
+        }
+
+        var kept = WordMentions.Find(list, rewritten);
+        return said.Values.All(kept.Values.Contains) && said.Denied.All(kept.Denied.Contains)
+            ? null
+            : FollowUpCheck.Lost(string.Join(' ', said.Covered.Order().Select(index => message[index])));
     }
 
     /// <summary>

@@ -9,9 +9,6 @@ namespace PrivateAI.UnitTests.Architecture;
 /// </summary>
 public sealed partial class OrchestrationKnowsNoSourceTests
 {
-    /// <summary>Still written for attendance only; becomes generic in R2b.</summary>
-    private const string UntilR2b = "FollowUpQuestion.cs";
-
     [Fact]
     public void The_orchestration_names_no_answer_source()
     {
@@ -19,7 +16,7 @@ public sealed partial class OrchestrationKnowsNoSourceTests
         var sources = Path.Combine(chat, "Application", "Sources");
 
         var naming = Repository.SourceFiles(chat)
-            .Where(file => !file.StartsWith(sources, StringComparison.OrdinalIgnoreCase) && Path.GetFileName(file) != UntilR2b)
+            .Where(file => !file.StartsWith(sources, StringComparison.OrdinalIgnoreCase))
             .SelectMany(file => File.ReadLines(file)
                 .Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal) && SourceName().IsMatch(line))
                 .Select(line => $"{Path.GetFileName(file)}: {line.Trim()}"))
