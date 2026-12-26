@@ -24,7 +24,7 @@ Gap analysis ditulis 2026-12-20. Kolom "Sudah ada" memakai keadaan kode per 2026
 
 | # | Gap | Sudah ada | Yang kurang | Tahap |
 |---|---|---|---|---|
-| 1 | Integration Engine | Adapter HTTP ke HR API dengan timeout; cache harian yang memakai salinan terakhir saat HR mati (ADR-0018); connector MCP generik dengan allowlist dan pin definisi alat (ADR-0021) | Retry, rate limit, circuit breaker, validasi keluaran, audit eksekusi; connector REST generik dan adapter autentikasi | R2a, R2b, R7 |
+| 1 | Integration Engine | Adapter HTTP ke HR API dengan timeout; cache harian yang memakai salinan terakhir saat HR mati (ADR-0018); connector MCP generik dengan allowlist dan pin definisi alat (ADR-0021) | Retry, rate limit, circuit breaker, validasi keluaran, audit eksekusi; connector REST generik dan adapter autentikasi | R2a, R2c, R7 |
 | 2 | Tool Registry | `IChatToolbox`: model hanya memilih alat dan argumen, kode yang menjalankan dan menghitung (ADR-0012, ADR-0015, ADR-0018) | Katalog terpusat dengan metadata per alat; validasi skema; izin per pengguna | R2a |
 | 3 | Login dan otorisasi | Akses hanya dari localhost, CORS ketat, secret di user-secrets (ADR-0008) | Login, peran dan izin, pemilik percakapan, izin per sumber dan per alat | R1c, R7 |
 | 4 | Isolasi tenant dan data | Belum ada | Keputusan model deploy; tenant di batas domain; isolasi percakapan, dokumen, vektor, connector, kredensial, log, dan backup | R1c, R3, R7 |
@@ -55,7 +55,7 @@ Rencana 2026-12-21 membagi produk menjadi fase E0–E6 yang dibangun dari awal. 
 | E0 – Keputusan produk | Scope, arsitektur, standar kode, threat model | Arsitektur dan struktur kode (R1, ADR-0022) | Pelanggan dan use case pertama; model deploy; sumber data pertama dan batas IT/OT; batas read-only dan write; metrik pilot; threat model |
 | E1 – Fondasi | Identitas, izin, tenant, audit, chat | R1 (struktur, bentuk identitas) dan R7 (login, izin, audit) | — |
 | E2 – Knowledge Engine | Dokumen, wiki, izin per sumber, sitasi | R3 (pencarian, metadata, tata kelola) dan R7 (izin) | Sinkronisasi wiki (BookStack, Notion, atau Confluence sesuai pelanggan); retensi dan penghapusan |
-| E3 – Katalog alat dan Integration Engine | Katalog alat, connector generik read-only | R2a (katalog alat, kebijakan per connector, konfigurasi per pelanggan) dan R2b (connector REST generik) | HR dipindah ke connector; protokol lain kalau dibutuhkan |
+| E3 – Katalog alat dan Integration Engine | Katalog alat, connector generik read-only | R2a (katalog alat, kebijakan per connector, konfigurasi per pelanggan) dan R2c (connector REST generik) | HR dipindah ke connector; protokol lain kalau dibutuhkan |
 | E4 – Pilot Automotive Maintenance | Satu lini produksi (11.6) | — | Seluruhnya |
 | E5 – Workflow approval | Alat write pertama (11.5) | Klasifikasi alat (R2a) | Seluruhnya |
 | E6 – Produksi dan skala | Server on-prem, uji beban, backup, update offline | R7 (observability) dan R9 (CI/CD, backup dan restore, TLS, runbook) | Uji beban dan konkurensi; monitoring dan alert; instalasi dan update offline; security review dan penetration test |
@@ -71,7 +71,7 @@ Rencana 2026-12-21 membagi produk menjadi fase E0–E6 yang dibangun dari awal. 
 5. Hasil masuk ke model sebagai data tidak tepercaya.
 6. Model menjelaskan hasilnya, dengan sumber dan waktu data.
 
-**Connector REST generik** (tahap R2b, keputusan 2026-12-25): endpoint, metode, header, query, serta skema request dan response dari konfigurasi; adapter autentikasi (API key, OAuth 2.0 client credentials; lainnya hanya saat dibutuhkan); paginasi, timeout, retry, rate limit, circuit breaker; log eksekusi tanpa kredensial atau payload sensitif. Protokol lain (SOAP, SAP RFC/BAPI, OPC UA) ditulis sekali sebagai jenis connector baru, lalu dipakai lewat konfigurasi.
+**Connector REST generik** (tahap R2c, keputusan 2026-12-25): endpoint, metode, header, query, serta skema request dan response dari konfigurasi; adapter autentikasi (API key, OAuth 2.0 client credentials; lainnya hanya saat dibutuhkan); paginasi, timeout, retry, rate limit, circuit breaker; log eksekusi tanpa kredensial atau payload sensitif. Protokol lain (SOAP, SAP RFC/BAPI, OPC UA) ditulis sekali sebagai jenis connector baru, lalu dipakai lewat konfigurasi.
 
 **Riwayat urutan PoC** (langkah 1–9 di rencana lama): query absensi, persiapan struktur untuk CI/CD, dan connector MCP selesai 2026-12-24. Phase 4 dan sinkronisasi wiki dikeluarkan dari PoC. Hybrid search, frontend dinamis, CI/CD ke VPS, dan ringkasan hasil menjadi tahap R3, R6, dan R9.
 
@@ -236,7 +236,7 @@ Nomor diberikan saat ditulis, mulai ADR-0022.
 3. Identitas dan otorisasi: provider login, peran, izin sumber dan alat (R7).
 4. Izin di RAG: filter berdasarkan ID sumber sebelum konteks dikirim ke model (R3, R7).
 5. Katalog alat: metadata alat dan klasifikasi read, propose, write (R2a).
-6. Integration Engine: connector generik REST dan MCP, adapter autentikasi, resilience, audit eksekusi (R2b).
+6. Integration Engine: connector generik REST dan MCP, adapter autentikasi, resilience, audit eksekusi (R2a, R2c, R7).
 7. Workflow approval: state, idempotency, audit.
 8. Audit dan observability: catatan audit, correlation ID, metrik (R7).
 9. Memori percakapan: apa yang diindeks dan disimpan, kapan pencarian dijalankan, jatah token, retensi dan penghapusan (R5).
@@ -310,7 +310,7 @@ Sudah diputuskan: tidak ada build baru di repository lain; kode ini dilanjutkan 
 | 1 | Sumber jawaban dipilih manual lewat dropdown | Selesai: pemilih sumber otomatis (ADR-0020) |
 | 2 | Hanya satu putaran alat; hasil API A tidak bisa menjadi masukan API B | R8 |
 | 3 | Dokumen dan API tidak bisa digabung dalam satu jawaban | R8 |
-| 4 | Menambah API berarti menulis kode | Sebagian selesai: connector MCP (ADR-0021). Connector REST di R2b |
+| 4 | Menambah API berarti menulis kode | Sebagian selesai: connector MCP (ADR-0021). Connector REST di R2c |
 | 5 | API tiruan terlalu bersih: tanpa paginasi, retry, dan batas laju | Fase produk, dengan API sungguhan pertama |
 | 6 | Identitas pengguna tidak diteruskan ke API; semua orang melihat semua data HR | R7 |
 | 7 | Semua pengukuran memakai model 8B | R8, di hardware calon |
@@ -332,7 +332,7 @@ Yang kurang di jalur feedback:
 
 Fine-tuning tidak dipakai untuk pengetahuan perusahaan: data yang masuk ke bobot tidak bisa dibatasi per izin, tidak bisa dihapus, dan cepat basi. Fine-tuning baru dipertimbangkan untuk gaya jawaban atau ketepatan memilih alat, kalau evaluasi (11.7) menunjukkan prompt tidak cukup.
 
-### 11.13 Connector generik: MCP sudah ada, REST di tahap R2b
+### 11.13 Connector generik: MCP sudah ada, REST di tahap R2c
 
 **Keputusan (2026-12-23, dipersempit 2026-12-24):** sistem bisnis disambung lewat connector generik, supaya sistem baru cukup ditambah lewat konfigurasi. Di kode sekarang backend menyambung hanya lewat MCP, dibuktikan dengan aplikasi maintenance tiruan (`simulators/MaintenanceSimulator`) yang diperlakukan sebagai sistem vendor. Keputusannya ada di ADR-0021, rancangan dan hasil ukurnya di [arsitektur/03-hasil-ukur.md](../arsitektur/03-hasil-ukur.md#connector-mcp), dan cara menambah sistem baru di [panduan/02-connector-mcp.md](../panduan/02-connector-mcp.md).
 
@@ -351,7 +351,7 @@ Fine-tuning tidak dipakai untuk pengetahuan perusahaan: data yang masuk ke bobot
 | Pertanyaan uji maintenance lulus lewat MCP | ⚠️ Alat dan argumen benar 20/25 (patokan 22), 0 angka karangan. Diterima sebagai batas model 8B |
 | Pemilih sumber dengan 5 sumber ≥ 95% | ✅ 268/274 (98%) |
 
-**Yang ternyata masih butuh kode:** parameter alat yang bersarang; nilai grafik desimal; hitungan yang tidak disediakan alat vendor dan gabungan dengan data lain; lebih dari satu putaran alat; penulis ulang pertanyaan lanjutan yang masih khusus absensi (R2a).
+**Yang ternyata masih butuh kode:** parameter alat yang bersarang; nilai grafik desimal; hitungan yang tidak disediakan alat vendor dan gabungan dengan data lain; lebih dari satu putaran alat; penulis ulang pertanyaan lanjutan yang masih khusus absensi (R2b).
 
 **Apakah deskripsi alat "vendor" cukup untuk model 8B:** cukup untuk memilih alat yang benar, tetapi tidak cukup untuk argumen tanpa bantuan. Dua hal tetap dibutuhkan dari kita: `instructions` di file connector (padanan nilai Indonesia–Inggris, kode mesin) dan periode yang sudah dihitung dari hari ini. Yang masih salah: "minggu depan", nama mesin lengkap yang disalin ke argumen kode, dan periode yang ditambahkan tanpa diminta.
 

@@ -765,7 +765,7 @@ Yang masih gagal di ronde 3:
 #### 15.3 Yang ditemukan setelah pengukuran
 
 - **UI:** panggilan alat connector tampil di bawah "Data dari sistem HR" dan dideskripsikan seperti alat absensi ("downtime_summary semua karyawan"). Diperbaiki di Task 26: judulnya "Data dari <label sumber>", dan argumen alat vendor ditampilkan apa adanya.
-- **Batas di section 13 terbukti**, ditambah satu: penulis ulang pertanyaan lanjutan perlu dibuat generik per sumber sebelum connector dipakai sungguhan (tahap R2a di rencana refactoring).
+- **Batas di section 13 terbukti**, ditambah satu: penulis ulang pertanyaan lanjutan perlu dibuat generik per sumber sebelum connector dipakai sungguhan (tahap R2b di rencana refactoring).
 
 ## Kerangka evaluasi model
 
@@ -1333,7 +1333,7 @@ Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0):
 | Scenario pemilih, cek gagal | 2 | 1 |
 | Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 22/25; 0; 0 |
 
-**Pilihan chart tidak memenuhi aturan section 2 rencana refactoring:** ulangannya juga di atas angka terburuk R0. Pemilik project menerimanya sebagai pengecualian (2026-12-25), dan perbaikannya masuk R2a. Yang ditemukan saat ditelusuri:
+**Pilihan chart tidak memenuhi aturan section 2 rencana refactoring:** ulangannya juga di atas angka terburuk R0. Pemilik project menerimanya sebagai pengecualian (2026-12-25), dan perbaikannya masuk R2a (sejak 2026-12-26 dipecah: R2b). Yang ditemukan saat ditelusuri:
 
 - Test ini berisi dua percakapan "ada pilihan chart apa aja?" setelah pertanyaan absensi, dan setiap percakapan yang gagal menghasilkan 3 sampai 5 cek gagal. Di R0, lima dari enam percakapan sudah gagal.
 - Polanya sama sejak R0. Dari 18 percakapan di semua run (R0, R1a, R1b), hanya 1 yang benar:
