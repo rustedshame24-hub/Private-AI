@@ -106,6 +106,9 @@ public sealed class ConnectorToolbox(
             """;
     }
 
+    /// <summary>A connected system has no tool that says what can be asked; the model answers from the tools' descriptions.</summary>
+    public ChatToolCall? HelpCall(string message) => null;
+
     /// <summary>
     /// What the file says the system knows tells the model what the chat is about. The rules and examples are the chat's
     /// own, for any data: a connector file has none.

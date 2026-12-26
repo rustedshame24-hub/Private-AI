@@ -75,6 +75,13 @@ public interface IChatToolbox
     /// </summary>
     string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results);
 
+    /// <summary>
+    /// The call that answers a message which only asks what can be asked, such as "ada pilihan chart apa aja?"; the
+    /// chat then runs it without asking the model to rewrite the message or to choose a tool. <c>null</c> for any other
+    /// message, and always for tools without help.
+    /// </summary>
+    ChatToolCall? HelpCall(string message);
+
     /// <summary>What a follow-up in a chat with these tools is rewritten with, before the first round.</summary>
     FollowUpGuide FollowUp { get; }
 

@@ -112,6 +112,8 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
         public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results) =>
             $"Answer from: {string.Join(" | ", results.Select(result => result.Content))}";
 
+        public ChatToolCall? HelpCall(string message) => null;
+
         public FollowUpGuide FollowUp { get; } = new("stock in the warehouse", "stock");
 
         public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) => [];

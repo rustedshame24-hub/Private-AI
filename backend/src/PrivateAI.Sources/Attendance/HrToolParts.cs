@@ -1,5 +1,6 @@
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Querying;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Sources.Attendance;
@@ -18,6 +19,10 @@ internal static class HrToolParts
 
     // Room for the lines around a tool's result.
     public const int ResultFrameTokens = 100;
+
+    /// <summary>The call to the help tool, which takes no arguments, when the message only asks what can be asked.</summary>
+    public static ChatToolCall? HelpCall(string helpTool, string message) =>
+        HelpQuestion.Is(message) ? new ChatToolCall(helpTool, new Dictionary<string, string>()) : null;
 
     /// <summary>Tokens the tools' names, descriptions and parameters take in the model's context window.</summary>
     public static int DefinitionTokens(IEnumerable<ChatTool> tools) =>

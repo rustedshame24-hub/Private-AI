@@ -349,24 +349,38 @@ public sealed class ChatWithAttendanceTests
     }
 
     [Fact]
-    public async Task A_question_about_what_can_be_asked_is_kept_by_the_rewrite_and_answered_from_the_help_alone()
+    public async Task A_question_about_what_can_be_asked_is_answered_from_the_help_without_a_rewrite_or_a_choice_of_tools()
     {
         // Measured: "ada pilihan chart apa aja?" after "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember
         // 2026" was rewritten into a request for K-002's attendance (3 of 3), and with the help text framed as
-        // attendance data the answer began with attendance the model made up.
+        // attendance data the answer began with attendance the model made up. Since R2b the code recognises the question.
         var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
-        var help = new ChatToolCall(AttendanceToolbox.HelpToolName, new Dictionary<string, string>());
-        var model = ScriptedChatModel.Rounds(
-            [new ChatTextDelta("ada pilihan chart apa aja?"), new ChatCompleted(RoundStats)],
-            [new ChatToolCallRequested(help), new ChatCompleted(RoundStats)],
-            [new ChatTextDelta("Pie dan bar."), new ChatCompleted(RoundStats)]);
+        var model = ScriptedChatModel.Replying(RoundStats, "Pie dan bar.");
 
-        await CollectAsync(await StartAsync(model, "ada pilihan chart apa aja?", conversationId: conversation.Id));
+        var updates = await CollectAsync(await StartAsync(model, "ada pilihan chart apa aja?", conversationId: conversation.Id));
 
-        Assert.Contains("which charts or options there are", model.Requests[0].Messages[0].Content, StringComparison.Ordinal);
-        var answering = model.Requests[2].Messages[0].Content;
-        Assert.Contains("There is no attendance data in it", answering, StringComparison.Ordinal);
-        Assert.DoesNotContain("<attendance_data>", answering, StringComparison.Ordinal);
+        var answering = Assert.Single(model.Requests);
+        Assert.Null(answering.Tools);
+        Assert.Contains("There is no attendance data in it", answering.Messages[0].Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("<attendance_data>", answering.Messages[0].Content, StringComparison.Ordinal);
+        Assert.Equal(new ChatTurn(ChatRole.User, "ada pilihan chart apa aja?"), Assert.Single(answering.Messages.Skip(1)));
+        Assert.Equal(AttendanceToolbox.HelpToolName, Assert.Single(updates.OfType<ReplyToolCalled>()).ToolCall.Name);
+        Assert.Equal(AttendanceToolbox.HelpToolName, Assert.Single(conversation.Messages[^1].ToolCalls!).Name);
+        Assert.Empty(_hr.Fetches);
+    }
+
+    [Theory]
+    [InlineData("kamu bisa apa?")]
+    [InlineData("grafik apa saja yang bisa dibuat?")]
+    public async Task An_employee_help_question_is_answered_from_the_employee_help(string message)
+    {
+        var model = ScriptedChatModel.Replying(RoundStats, "Data karyawan.");
+
+        var updates = await CollectAsync(await StartAsync(model, message, useAttendance: false, useEmployees: true));
+
+        Assert.Single(model.Requests);
+        Assert.Equal(EmployeeToolbox.HelpToolName, Assert.Single(updates.OfType<ReplyToolCalled>()).ToolCall.Name);
+        Assert.Equal(0, _employees.Fetches);
     }
 
     [Fact]

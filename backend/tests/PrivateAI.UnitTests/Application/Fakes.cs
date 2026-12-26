@@ -134,6 +134,8 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
     public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results) =>
         $"Answer from: {string.Join(" | ", results.Select(found => found.Content))}";
 
+    public ChatToolCall? HelpCall(string message) => null;
+
     public FollowUpGuide FollowUp { get; init; } = new("the weather", "weather");
 
     /// <summary>What it finds wrong with a rewrite, by the rewrite's text; nothing with any other.</summary>

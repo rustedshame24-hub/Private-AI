@@ -104,6 +104,8 @@ public sealed class EmployeeToolbox(EmployeeService employees, AttendanceOptions
 
     public IReadOnlyList<CatalogTool> Catalog => Known;
 
+    public ChatToolCall? HelpCall(string message) => HrToolParts.HelpCall(HelpToolName, message);
+
     public FollowUpGuide FollowUp => Guide;
 
     /// <summary>The periods here are birthdays and anniversaries, which are still to come.</summary>

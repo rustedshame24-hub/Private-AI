@@ -405,6 +405,9 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.InRange(small, 1, large - 1);
     }
 
+    [Fact]
+    public void A_connected_system_has_no_help_of_its_own() => Assert.Null(Toolbox().HelpCall("ada pilihan chart apa aja?"));
+
     // --- Follow-up questions ---
 
     [Fact]

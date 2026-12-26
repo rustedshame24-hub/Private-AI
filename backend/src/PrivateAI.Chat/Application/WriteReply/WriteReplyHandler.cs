@@ -36,7 +36,8 @@ public sealed class WriteReplyHandler(
     /// results in the system prompt (see <see cref="IChatToolbox.AnswerInstructions"/>), and the model answers.
     /// Both get the question alone, without the history: a follow-up such as "bikin pie" is first rewritten into
     /// a question that stands on its own (<see cref="FollowUpQuestion"/>), in a round that is not shown; a rewrite
-    /// the source's toolbox refuses takes one round more.
+    /// the source's toolbox refuses takes one round more. A message that only asks what can be asked needs neither
+    /// the rewrite nor the first round: the toolbox names the call itself (<see cref="IChatToolbox.HelpCall"/>).
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
@@ -72,12 +73,20 @@ public sealed class WriteReplyHandler(
         }
 
         var used = prepared.Tools is null ? null : new List<MessageToolCall>();
-        var firstRound = prepared.Tools is null
-            ? prepared.Request
+        var help = prepared.Tools?.Toolbox.HelpCall(prepared.Request.Messages[^1].Content);
+        var firstRound = prepared.Tools is null ? prepared.Request
+            : help is not null ? QuestionAlone(prepared.Request, prepared.Request.Messages[^1].Content)
             : await QuestionAloneAsync(reply.Conversation, prepared, rounds, cancellationToken);
-        await foreach (var text in StreamRoundAsync(firstRound, answer, rounds, requested, cancellationToken))
+        if (help is not null)
         {
-            yield return text;
+            requested.Add(help);
+        }
+        else
+        {
+            await foreach (var text in StreamRoundAsync(firstRound, answer, rounds, requested, cancellationToken))
+            {
+                yield return text;
+            }
         }
 
         if (requested.Count > 0)
@@ -186,8 +195,12 @@ public sealed class WriteReplyHandler(
             question = await RewrittenAsync(ask, rewrite, tools.Toolbox, rounds, cancellationToken) ?? question;
         }
 
-        return request.Continue([request.Messages[0], new ChatTurn(ChatRole.User, question)], request.Tools);
+        return QuestionAlone(request, question);
     }
+
+    /// <summary>The request with the system prompt and one question, without the history.</summary>
+    private static ChatRequest QuestionAlone(ChatRequest request, string question) =>
+        request.Continue([request.Messages[0], new ChatTurn(ChatRole.User, question)], request.Tools);
 
     /// <summary>
     /// What the model rewrites the follow-up into, or <c>null</c> when it cannot be used. The toolbox holds the rewrite

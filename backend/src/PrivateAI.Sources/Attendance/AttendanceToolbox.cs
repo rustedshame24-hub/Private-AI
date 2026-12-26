@@ -112,6 +112,8 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
 
     public IReadOnlyList<CatalogTool> Catalog => Known;
 
+    public ChatToolCall? HelpCall(string message) => HrToolParts.HelpCall(HelpToolName, message);
+
     public FollowUpGuide FollowUp => AttendanceFollowUp.Guide;
 
     public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) => AttendanceFollowUp.Problems(rewrite);
