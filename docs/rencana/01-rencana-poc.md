@@ -16,18 +16,18 @@
 - Pemilih sumber jawaban otomatis (ADR-0020).
 - Connector MCP generik, dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (ADR-0021).
 
-**Berikutnya:** kode ini dirombak ke skala enterprise dalam tahap R0–R9 ([03-refactoring.md](03-refactoring.md)), lalu dipasang ke VPS.
+**Sedang berjalan:** kode ini dirombak ke skala enterprise dalam tahap R0–R9, yang berakhir dengan pemasangan ke VPS. Status tiap tahap ada di [03-refactoring.md](03-refactoring.md#5-tahap-refactoring).
 
 > **Keputusan 2026-12-25:** kode hasil refactoring menjadi dasar produk. Rencana 2026-12-21, yang menyatakan kode PoC dibuang dan produk dibangun ulang dari awal, tidak berlaku lagi.
 
-**Belum ada:** login dan izin, pemisahan data antar pengguna, katalog alat, connector REST generik, dan audit (semuanya dikerjakan di refactoring); approval dan pilot di pelanggan (fase produk, [02-arah-produk.md](02-arah-produk.md) section 11.4).
+**Belum ada:** login dan aturan izinnya, connector REST generik, dan audit (semuanya dikerjakan di refactoring); approval dan pilot di pelanggan (fase produk, [02-arah-produk.md](02-arah-produk.md) section 11.4).
 
 ### Tahapan menuju tujuan akhir
 
 | Tahap | Isi | Status |
 |---|---|---|
 | 1. Fondasi (PoC) | AI lokal, chat, RAG, *tool calling* read-only, pemilih sumber, connector MCP | Selesai |
-| 2. Refactoring ke skala enterprise | Struktur kode, identitas, integrasi lewat konfigurasi, pencarian, lingkar belajar, memori, frontend dinamis, login, CI/CD ke VPS (R0–R9) | Berikutnya |
+| 2. Refactoring ke skala enterprise | Struktur kode, identitas, integrasi lewat konfigurasi, pencarian, lingkar belajar, memori, frontend dinamis, login, CI/CD ke VPS (R0–R9) | Sedang berjalan |
 | 3. Ringkasan hasil | Dokumen penutup tahap fondasi (section 12) | Setelah R9 |
 | 4. Keputusan produk | Pelanggan dan use case pertama, model deploy, threat model | Belum |
 | 5. Integrasi sistem bisnis | Sistem bisnis sungguhan pertama, sinkronisasi wiki | Belum |
