@@ -120,21 +120,21 @@ public sealed class ConnectorRegistryTests
     }
 
     [Fact]
-    public async Task A_system_that_was_down_is_tried_again_only_after_the_retry_interval()
+    public async Task A_system_that_was_down_is_tried_again_only_after_the_pause()
     {
         var down = Server(Pinned);
         down.Failure = new RemoteToolServerException(RemoteToolServerError.Unreachable, "Connection refused.");
-        var servers = new FakeToolServerFactory(down, Server(Pinned));
+        var servers = new FakeToolServerFactory(down, down, Server(Pinned)); // asked twice: once, and once more
         var registry = Registry(servers);
 
         await registry.ToolboxAsync("gudang", Ct);
-        _clock.Now += ConnectorRegistry.RetryAfter - TimeSpan.FromSeconds(1);
+        _clock.Now += ConnectorFailurePolicy.Default.Pause - TimeSpan.FromSeconds(1);
         Assert.Null(await registry.ToolboxAsync("gudang", Ct));
-        Assert.Single(servers.Created);
+        Assert.Equal(2, servers.Created.Count);
 
         _clock.Now += TimeSpan.FromSeconds(1);
         Assert.NotNull(await registry.ToolboxAsync("gudang", Ct));
-        Assert.Equal(2, servers.Created.Count);
+        Assert.Equal(3, servers.Created.Count);
     }
 
     [Fact]

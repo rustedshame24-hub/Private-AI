@@ -16,6 +16,9 @@ public static partial class ConnectorDefinitionReader
     private const int DefaultTimeoutSeconds = 10;
     private const int MinTimeoutSeconds = 1;
     private const int MaxTimeoutSeconds = 120;
+    private const int MaxRetries = 3;
+    private const int MaxFailuresBeforePause = 20;
+    private const int MaxPauseSeconds = 3600;
     private const int DefaultMaxResultCharacters = 6000;
     private const int MinResultCharacters = 500;
     private const int MaxResultCharacters = 20_000;
@@ -55,6 +58,7 @@ public static partial class ConnectorDefinitionReader
         }
 
         var id = file.Id!;
+        var failures = ConnectorFailurePolicy.Default;
         return new ConnectorDefinition(
             id,
             file.Type!,
@@ -68,7 +72,13 @@ public static partial class ConnectorDefinitionReader
                 tool => new ConnectorToolSettings(
                     tool.Value?.Sha256,
                     tool.Value?.Chart is { } chart ? new ConnectorChartMapping(chart.Label!, chart.Value!, chart.Title) : null),
-                StringComparer.Ordinal));
+                StringComparer.Ordinal))
+        {
+            FailurePolicy = new ConnectorFailurePolicy(
+                file.Retries ?? failures.Retries,
+                file.FailuresBeforePause ?? failures.FailuresBeforePause,
+                file.PauseSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : failures.Pause),
+        };
     }
 
     private static void Check(FileContent file, List<string> problems)
@@ -91,6 +101,21 @@ public static partial class ConnectorDefinitionReader
         if (file.TimeoutSeconds is < MinTimeoutSeconds or > MaxTimeoutSeconds)
         {
             problems.Add($"'timeoutSeconds' must be {MinTimeoutSeconds} to {MaxTimeoutSeconds}.");
+        }
+
+        if (file.Retries is < 0 or > MaxRetries)
+        {
+            problems.Add($"'retries' must be 0 to {MaxRetries}.");
+        }
+
+        if (file.FailuresBeforePause is < 1 or > MaxFailuresBeforePause)
+        {
+            problems.Add($"'failuresBeforePause' must be 1 to {MaxFailuresBeforePause}.");
+        }
+
+        if (file.PauseSeconds is < 1 or > MaxPauseSeconds)
+        {
+            problems.Add($"'pauseSeconds' must be 1 to {MaxPauseSeconds}.");
         }
 
         if (file.MaxResultCharacters is < MinResultCharacters or > MaxResultCharacters)
@@ -160,6 +185,9 @@ public static partial class ConnectorDefinitionReader
         string? Type,
         string? Url,
         int? TimeoutSeconds,
+        int? Retries,
+        int? FailuresBeforePause,
+        int? PauseSeconds,
         int? MaxResultCharacters,
         SourceContent? Source,
         string? Instructions,

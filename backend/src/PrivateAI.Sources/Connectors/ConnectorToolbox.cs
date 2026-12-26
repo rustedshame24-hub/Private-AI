@@ -18,9 +18,8 @@ public sealed record ActiveTool(RemoteTool Tool, IReadOnlyList<ConnectorParamete
 /// A tool the connector file maps to a chart gets one more argument, <see cref="ChartArgument"/>: the model only asks
 /// for a chart, and code draws it from the system's rows (<see cref="ConnectorChart"/>).
 /// </remarks>
-/// <param name="serverFailed">Told when the remote system could not be asked, so the next question connects again.</param>
 public sealed class ConnectorToolbox(
-    ConnectorDefinition definition, IReadOnlyList<ActiveTool> tools, IRemoteToolServer server, Action? serverFailed = null) : IChatToolbox
+    ConnectorDefinition definition, IReadOnlyList<ActiveTool> tools, IRemoteToolCaller system) : IChatToolbox
 {
     /// <summary>The argument with which the model asks for a chart; never sent to the remote system.</summary>
     public const string ChartArgument = "chart";
@@ -103,12 +102,11 @@ public sealed class ConnectorToolbox(
         RemoteToolResult result;
         try
         {
-            result = await server.CallAsync(tool.Tool.Name, arguments, cancellationToken);
+            result = await system.CallAsync(tool.Tool.Name, arguments, cancellationToken);
         }
         catch (RemoteToolServerException)
         {
             // Why it failed is logged where it happened; the model only learns that nothing was looked up.
-            serverFailed?.Invoke();
             return Failed(toolCall, $"The {definition.Source.Label} system could not be reached. Nothing was looked up.");
         }
 

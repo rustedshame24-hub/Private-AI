@@ -144,6 +144,12 @@ internal sealed class FakeToolServer : IRemoteToolServer
     /// <summary>Thrown by every call when set, as a system that cannot be reached would.</summary>
     public Exception? Failure { get; set; }
 
+    /// <summary>Thrown by tool calls only: the system still lists its tools.</summary>
+    public Exception? CallFailure { get; set; }
+
+    /// <summary>What a call waits for before it answers or fails; at once when <c>null</c>.</summary>
+    public Task? CallsWaitFor { get; set; }
+
     public List<(string Name, IReadOnlyDictionary<string, object?> Arguments)> Calls { get; } = [];
 
     public int ListCount { get; private set; }
@@ -156,10 +162,11 @@ internal sealed class FakeToolServer : IRemoteToolServer
         return Failure is null ? Task.FromResult<IReadOnlyList<RemoteTool>>(Tools) : Task.FromException<IReadOnlyList<RemoteTool>>(Failure);
     }
 
-    public Task<RemoteToolResult> CallAsync(string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
+    public async Task<RemoteToolResult> CallAsync(string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
     {
         Calls.Add((name, arguments));
-        return Failure is null ? Task.FromResult(Result) : Task.FromException<RemoteToolResult>(Failure);
+        await (CallsWaitFor ?? Task.CompletedTask);
+        return (Failure ?? CallFailure) is { } failure ? throw failure : Result;
     }
 
     public ValueTask DisposeAsync()

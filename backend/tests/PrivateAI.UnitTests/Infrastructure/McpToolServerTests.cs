@@ -1,4 +1,7 @@
+using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -54,6 +57,59 @@ public sealed class McpToolServerTests
         var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.ListToolsAsync(stop.Token));
 
         Assert.IsNotType<RemoteToolServerException>(error);
+    }
+
+    /// <summary>Another request may give the connection up while this one still waits; this one may then be repeated.</summary>
+    [Fact]
+    public async Task A_connection_closed_while_waiting_has_failed_and_not_timed_out()
+    {
+        var server = Server(NeverAnswering(), LongTimeout);
+        var waiting = server.ListToolsAsync(Ct);
+
+        await server.DisposeAsync();
+
+        var error = await Assert.ThrowsAsync<RemoteToolServerException>(() => waiting);
+        Assert.Equal(RemoteToolServerError.Failed, error.Error);
+    }
+
+    /// <summary>Closing says goodbye to a server that keeps sessions; one that hangs or is gone must not hold up the next question.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Closing_does_not_wait_for_a_system_that_hangs_or_is_gone(bool hangs)
+    {
+        var handler = new FakeHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            if (request.Method != HttpMethod.Post)
+            {
+                await (hangs ? Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken) : throw new HttpRequestException("No such host is known."));
+            }
+
+            var asked = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)).RootElement;
+            if (!asked.TryGetProperty("id", out var id))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Accepted);
+            }
+
+            var answered = asked.GetProperty("method").GetString() switch
+            {
+                "initialize" => """ "result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"gudang","version":"1"}}""",
+                "tools/list" => """ "result":{"tools":[]}""",
+                _ => """ "error":{"code":-32601,"message":"Method not found"}""",
+            };
+            var answer = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($$"""{"jsonrpc":"2.0","id":{{id.GetRawText()}},{{answered}}}""", Encoding.UTF8, "application/json"),
+            };
+            answer.Headers.Add("Mcp-Session-Id", "session-1");
+            return answer;
+        });
+        var server = Server(handler, LongTimeout);
+        Assert.Empty(await server.ListToolsAsync(Ct));
+
+        await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.Contains(handler.Requests, request => request.Method == HttpMethod.Delete);
     }
 
     [Fact]

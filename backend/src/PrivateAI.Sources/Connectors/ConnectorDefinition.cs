@@ -17,7 +17,11 @@ public sealed record ConnectorDefinition(
     int MaxResultCharacters,
     ConnectorSource Source,
     string Instructions,
-    IReadOnlyDictionary<string, ConnectorToolSettings> Tools);
+    IReadOnlyDictionary<string, ConnectorToolSettings> Tools)
+{
+    /// <summary>What happens when the system cannot be asked.</summary>
+    public ConnectorFailurePolicy FailurePolicy { get; init; } = ConnectorFailurePolicy.Default;
+}
 
 /// <summary>What the connector file says about one tool.</summary>
 /// <param name="Sha256">

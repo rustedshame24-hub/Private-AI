@@ -15,6 +15,9 @@ public sealed class ConnectorDefinitionReaderTests
           "type": "mcp",
           "url": "http://localhost:5096/mcp",
           "timeoutSeconds": 15,
+          "retries": 2,
+          "failuresBeforePause": 5,
+          "pauseSeconds": 60,
           "maxResultCharacters": 8000,
           "source": {
             "label": "Gudang",
@@ -39,6 +42,7 @@ public sealed class ConnectorDefinitionReaderTests
         Assert.Equal("mcp", definition.Type);
         Assert.Equal(new Uri("http://localhost:5096/mcp"), definition.Url);
         Assert.Equal(TimeSpan.FromSeconds(15), definition.Timeout);
+        Assert.Equal(new ConnectorFailurePolicy(2, 5, TimeSpan.FromSeconds(60)), definition.FailurePolicy);
         Assert.Equal(8000, definition.MaxResultCharacters);
         Assert.Equal("Gudang", definition.Source.Label);
         Assert.Equal("gudang", definition.Source.Id);
@@ -59,7 +63,7 @@ public sealed class ConnectorDefinitionReaderTests
     }
 
     [Fact]
-    public void Timeout_result_size_instructions_and_examples_have_defaults()
+    public void Timeout_failure_policy_result_size_instructions_and_examples_have_defaults()
     {
         var definition = ConnectorDefinitionReader.Read(FileName, """
             {
@@ -70,6 +74,7 @@ public sealed class ConnectorDefinitionReaderTests
             """);
 
         Assert.Equal(TimeSpan.FromSeconds(10), definition.Timeout);
+        Assert.Equal(new ConnectorFailurePolicy(1, 3, TimeSpan.FromSeconds(30)), definition.FailurePolicy);
         Assert.Equal(6000, definition.MaxResultCharacters);
         Assert.Equal(string.Empty, definition.Instructions);
         Assert.Empty(definition.Source.Examples);
@@ -144,6 +149,10 @@ public sealed class ConnectorDefinitionReaderTests
     [Theory]
     [InlineData("\"timeoutSeconds\": 15", "\"timeoutSeconds\": 0", "timeoutSeconds")]
     [InlineData("\"timeoutSeconds\": 15", "\"timeoutSeconds\": 600", "timeoutSeconds")]
+    [InlineData("\"retries\": 2", "\"retries\": 4", "retries")]
+    [InlineData("\"retries\": 2", "\"retries\": -1", "retries")]
+    [InlineData("\"failuresBeforePause\": 5", "\"failuresBeforePause\": 0", "failuresBeforePause")]
+    [InlineData("\"pauseSeconds\": 60", "\"pauseSeconds\": 0", "pauseSeconds")]
     [InlineData("\"maxResultCharacters\": 8000", "\"maxResultCharacters\": 10", "maxResultCharacters")]
     public void Limits_must_be_sensible(string original, string replacement, string field)
     {

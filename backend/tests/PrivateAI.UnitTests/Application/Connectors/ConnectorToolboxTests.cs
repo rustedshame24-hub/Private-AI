@@ -107,28 +107,23 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task An_outage_is_a_failed_result_that_shows_no_details_and_is_reported()
+    public async Task An_outage_is_a_failed_result_that_shows_no_details()
     {
         _server.Failure = new RemoteToolServerException(RemoteToolServerError.Unreachable, "Connection to 10.0.0.5:5096 refused.");
-        var reported = 0;
 
-        var result = await Toolbox(serverFailed: () => reported++).RunAsync(Call(), Ct);
+        var result = await Toolbox().RunAsync(Call(), Ct);
 
         Assert.False(result.Succeeded);
         Assert.Contains("The Gudang system could not be reached", result.Content, StringComparison.Ordinal);
         Assert.DoesNotContain("10.0.0.5", result.Content, StringComparison.Ordinal);
-        Assert.Equal(1, reported);
     }
 
     [Fact]
     public async Task Cancelling_the_reply_is_not_an_outage()
     {
         _server.Failure = new OperationCanceledException();
-        var reported = 0;
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => Toolbox(serverFailed: () => reported++).RunAsync(Call(), Ct));
-
-        Assert.Equal(0, reported);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Toolbox().RunAsync(Call(), Ct));
     }
 
     [Fact]
@@ -316,7 +311,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.InRange(small, 1, large - 1);
     }
 
-    private ConnectorToolbox Toolbox(int maxResultCharacters = 6000, Action? serverFailed = null, bool withChartTool = false)
+    private ConnectorToolbox Toolbox(int maxResultCharacters = 6000, bool withChartTool = false)
     {
         var definition = new ConnectorDefinition(
             "gudang",
@@ -333,7 +328,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
             tools.Add(new ActiveTool(SummaryTool, ToolParameters.Read(SummaryTool.InputSchema).Parameters!, StockChart));
         }
 
-        return new ConnectorToolbox(definition, tools, _server, serverFailed);
+        return new ConnectorToolbox(definition, tools, _server);
     }
 
     private static ChatToolCall SummaryCall(params (string Name, string Value)[] arguments) =>

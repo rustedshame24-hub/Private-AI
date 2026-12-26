@@ -41,15 +41,19 @@ public sealed class RemoteToolServerException(RemoteToolServerError error, strin
     public RemoteToolServerError Error { get; } = error;
 }
 
-/// <summary>A remote system that offers tools, whatever protocol it speaks.</summary>
-public interface IRemoteToolServer : IAsyncDisposable
+/// <summary>Calls the tools of a remote system.</summary>
+public interface IRemoteToolCaller
 {
-    /// <exception cref="RemoteToolServerException">The system could not be asked.</exception>
-    Task<IReadOnlyList<RemoteTool>> ListToolsAsync(CancellationToken cancellationToken);
-
     /// <summary>Calls one tool. A refusal by the system is a result with <see cref="RemoteToolResult.IsError"/>.</summary>
     /// <exception cref="RemoteToolServerException">The system could not be asked.</exception>
     Task<RemoteToolResult> CallAsync(string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken);
+}
+
+/// <summary>One connection to a remote system that offers tools, whatever protocol it speaks.</summary>
+public interface IRemoteToolServer : IRemoteToolCaller, IAsyncDisposable
+{
+    /// <exception cref="RemoteToolServerException">The system could not be asked.</exception>
+    Task<IReadOnlyList<RemoteTool>> ListToolsAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Opens a connection to the system a connector file describes.</summary>
