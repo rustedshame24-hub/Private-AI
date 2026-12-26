@@ -81,10 +81,6 @@ public sealed class Conversation
     /// </param>
     /// <param name="toolCalls">Tools the model used, in order; empty when offered but unused; <c>null</c> when none were offered.</param>
     /// <param name="answerSource">Where the answer came from; <c>null</c> when not known.</param>
-    /// <param name="answerConnector">
-    /// Which connector answered: required when <paramref name="answerSource"/> is <see cref="AnswerSource.Connector"/>,
-    /// and only then.
-    /// </param>
     /// <exception cref="InvalidOperationException">The latest message is already a reply.</exception>
     public Message AddAssistantMessage(
         string content,
@@ -93,8 +89,7 @@ public sealed class Conversation
         DateTimeOffset now,
         IReadOnlyList<MessageSource>? sources = null,
         IReadOnlyList<MessageToolCall>? toolCalls = null,
-        AnswerSource? answerSource = null,
-        string? answerConnector = null)
+        SourceId? answerSource = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -103,18 +98,6 @@ public sealed class Conversation
         if (sources is not null && sources.Where((source, index) => source.Number != index + 1).Any())
         {
             throw new ArgumentException("Sources must be numbered 1, 2, 3, ... in order, like the citations.", nameof(sources));
-        }
-
-        if ((answerSource == AnswerSource.Connector) != (answerConnector is not null))
-        {
-            throw new ArgumentException("A connector goes with the Connector answer source, and only with it.", nameof(answerConnector));
-        }
-
-        if (answerConnector is not null
-            && (string.IsNullOrWhiteSpace(answerConnector) || answerConnector.Length > Message.MaxAnswerConnectorLength))
-        {
-            throw new ArgumentException(
-                $"A connector id is not blank and has at most {Message.MaxAnswerConnectorLength} characters.", nameof(answerConnector));
         }
 
         if (_messages[^1].Role != MessageRole.User)
@@ -130,20 +113,15 @@ public sealed class Conversation
             now,
             sources is null ? null : [.. sources],
             toolCalls is null ? null : [.. toolCalls],
-            answerSource,
-            answerConnector);
+            answerSource);
     }
 
     /// <summary>
     /// The answer source of the latest reply: a short follow-up such as "bikin pie" usually continues it.
     /// <c>null</c> before the first reply, or when that reply was saved without one.
     /// </summary>
-    public AnswerSource? PreviousAnswerSource => LatestReply?.AnswerSource;
-
-    /// <summary>The connector of the latest reply, when its answer source was a connector; <c>null</c> otherwise.</summary>
-    public string? PreviousAnswerConnector => LatestReply?.AnswerConnector;
-
-    private Message? LatestReply => _messages.LastOrDefault(message => message.Role == MessageRole.Assistant);
+    public SourceId? PreviousAnswerSource =>
+        _messages.LastOrDefault(message => message.Role == MessageRole.Assistant)?.AnswerSource;
 
     private Message Append(
         MessageRole role,
@@ -153,10 +131,9 @@ public sealed class Conversation
         DateTimeOffset now,
         IReadOnlyList<MessageSource>? sources = null,
         IReadOnlyList<MessageToolCall>? toolCalls = null,
-        AnswerSource? answerSource = null,
-        string? answerConnector = null)
+        SourceId? answerSource = null)
     {
-        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource, answerConnector);
+        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource);
         _messages.Add(message);
         UpdatedAt = now;
         return message;

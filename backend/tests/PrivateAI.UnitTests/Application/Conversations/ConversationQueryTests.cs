@@ -24,7 +24,7 @@ public sealed class ConversationQueryTests
     public async Task An_opened_conversation_has_its_messages_in_order()
     {
         var conversation = Conversation.Start("Halo", T0);
-        conversation.AddAssistantMessage("Hai!", "model", Stats, T0.AddSeconds(2), answerSource: AnswerSource.Chat);
+        conversation.AddAssistantMessage("Hai!", "model", Stats, T0.AddSeconds(2), answerSource: AnswerSourceNames.Chat);
         _conversations.Seed(conversation);
 
         var details = await GetAsync(conversation.Id);
@@ -35,14 +35,13 @@ public sealed class ConversationQueryTests
 
     /// <summary>The UI cannot know the names of connectors; it names the built-in sources itself.</summary>
     [Theory]
-    [InlineData(AnswerSource.Connector, "gudang", "Gudang")]
-    [InlineData(AnswerSource.Connector, "dilepas", "dilepas")]
-    [InlineData(AnswerSource.Attendance, null, null)]
-    public async Task Only_a_connector_has_a_label_and_its_id_when_it_is_no_longer_registered(
-        AnswerSource source, string? connectorId, string? expected)
+    [InlineData("gudang", "Gudang")]
+    [InlineData("dilepas", "dilepas")]
+    [InlineData("attendance", null)]
+    public async Task Only_a_connector_has_a_label_and_its_id_when_it_is_no_longer_registered(string source, string? expected)
     {
         var conversation = Conversation.Start("Stok oli?", T0);
-        conversation.AddAssistantMessage("Ada 4.", "model", Stats, T0.AddSeconds(2), answerSource: source, answerConnector: connectorId);
+        conversation.AddAssistantMessage("Ada 4.", "model", Stats, T0.AddSeconds(2), answerSource: new SourceId(source));
         _conversations.Seed(conversation);
 
         var details = await GetAsync(conversation.Id);

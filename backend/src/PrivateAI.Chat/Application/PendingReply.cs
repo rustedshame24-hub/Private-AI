@@ -1,4 +1,5 @@
 using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.Chat.Application;
 
@@ -9,7 +10,7 @@ namespace PrivateAI.Chat.Application;
 /// </summary>
 public sealed class PendingReply
 {
-    internal PendingReply(Conversation conversation, string model, RequestedSource? requestedSource)
+    internal PendingReply(Conversation conversation, string model, SourceId? requestedSource)
     {
         Conversation = conversation;
         Model = model;
@@ -29,5 +30,5 @@ public sealed class PendingReply
     internal Conversation Conversation { get; }
 
     /// <summary>The answer source the request named; <c>null</c> to let the model choose.</summary>
-    internal RequestedSource? RequestedSource { get; }
+    internal SourceId? RequestedSource { get; }
 }

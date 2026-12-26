@@ -41,12 +41,13 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
     private const int ContextWindowTokens = 4096;
     private const string SearchToolName = "cari_dokumen";
 
-    private static readonly Dictionary<string, AnswerSource> SourceOfLabel = new()
+    private static readonly Dictionary<string, SourceId> SourceOfLabel = new()
     {
-        [ChatSource] = AnswerSource.Chat,
-        [DocumentsSource] = AnswerSource.Documents,
-        [AttendanceSource] = AnswerSource.Attendance,
-        [EmployeesSource] = AnswerSource.Employees,
+        [ChatSource] = AnswerSourceNames.Chat,
+        [DocumentsSource] = AnswerSourceNames.Documents,
+        [AttendanceSource] = AnswerSourceNames.Attendance,
+        [EmployeesSource] = AnswerSourceNames.Employees,
+        [MaintenanceSource] = new(MaintenanceSource),
     };
 
     // Approach B is slow (every tool and both instructions in each request), so it runs on every third question.
@@ -107,7 +108,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
             }
 
             var pick = await picker.PickAsync(Question(one, passages), QualityTestModel.Name, Ct);
-            var chosen = pick.Source == AnswerSource.Connector ? pick.ConnectorId! : SourceOfLabel.Single(source => source.Value == pick.Source).Key;
+            var chosen = SourceOfLabel.Single(source => source.Value == pick.Source).Key;
             var closest = passages is null ? null
                 : passages.MaxBy(passage => passage.Score) is { } best
                     ? string.Create(CultureInfo.InvariantCulture, $"{best.FileName} {best.Score:0.00}")
@@ -206,12 +207,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
 
     /// <summary>The message, and the conversation's previous answer source, which may be the connector.</summary>
     private static PickerQuestion Question(PickerCase one, IReadOnlyList<KnowledgeSearchResult>? passages) =>
-        one.Previous switch
-        {
-            null => new(one.Message, null, null, one.DocumentsReady, passages),
-            MaintenanceSource => new(one.Message, AnswerSource.Connector, MaintenanceSource, one.DocumentsReady, passages),
-            var label => new(one.Message, SourceOfLabel[label], null, one.DocumentsReady, passages),
-        };
+        new(one.Message, one.Previous is { } label ? SourceOfLabel[label] : null, one.DocumentsReady, passages);
 
     /// <summary>The maintenance connector as its file describes it, so the file's description and examples are what is measured.</summary>
     private static ConnectorSource MaintenanceConnector()

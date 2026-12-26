@@ -38,37 +38,34 @@ public sealed class ReplyRequests(
         await sender.Send(new AnyDocumentReadyQuery(), cancellationToken);
 
     /// <summary>The name to show for a connector; <c>null</c> for the built-in sources (<see cref="AnswerSourceLabels"/>).</summary>
-    internal string? LabelOf(AnswerSource source, string? connectorId) => AnswerSourceLabels.Of(source, connectorId, connectors.Sources);
+    internal string? LabelOf(SourceId source) => AnswerSourceLabels.Of(source, connectors.Sources);
 
     /// <param name="searched">
     /// The passages <see cref="SearchDocumentsAsync"/> already found for the last message, for the answer source picker;
     /// <c>null</c> to search the documents here when the answer comes from them.
     /// </param>
-    /// <param name="connectorId">Which connector, when <paramref name="source"/> is <see cref="AnswerSource.Connector"/>.</param>
     /// <exception cref="MessageTooLongForDocumentsException">Passages were found, but none fits next to the message.</exception>
     /// <exception cref="EmbeddingModelException">The question could not be turned into a search vector.</exception>
     /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
     internal async Task<PreparedReply> PrepareAsync(
         Conversation conversation,
         string model,
-        AnswerSource source,
-        string? connectorId,
+        SourceId source,
         IReadOnlyList<KnowledgeSearchResult>? searched,
         CancellationToken cancellationToken)
     {
         var message = conversation.Messages[^1].Content;
-        var knowledge = source == AnswerSource.Documents
+        var knowledge = source == AnswerSourceNames.Documents
             ? KnowledgePrompt(message, searched ?? await SearchDocumentsAsync(message, cancellationToken))
             : null;
-        var toolbox = source == AnswerSource.Connector
-            ? await connectors.ToolboxAsync(connectorId!, cancellationToken)
-            : ToolboxFor(source);
+        var isConnector = !AnswerSourceNames.IsBuiltIn(source);
+        var toolbox = isConnector ? await connectors.ToolboxAsync(source.Value, cancellationToken) : ToolboxFor(source);
         var tools = toolbox is null
             ? null
             : new ToolUse(toolbox, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime));
         var systemPrompt = knowledge?.SystemPrompt
             ?? tools?.ChoosingPrompt
-            ?? (source == AnswerSource.Connector ? UnavailablePrompt(connectorId!) : await PlainChatPromptAsync(cancellationToken));
+            ?? (isConnector ? UnavailablePrompt(source) : await PlainChatPromptAsync(cancellationToken));
         var historyBudget = options.HistoryTokenBudget - (tools?.Toolbox.ReservedTokens ?? 0);
         var request = new ChatRequest(
             model,
@@ -88,11 +85,11 @@ public sealed class ReplyRequests(
     /// The question is about a registered system that cannot be used right now: the model says so rather than
     /// answering from memory.
     /// </summary>
-    private string UnavailablePrompt(string connectorId) =>
+    private string UnavailablePrompt(SourceId source) =>
         $"""
         {options.SystemPrompt}
 
-        The user asks about {LabelOf(AnswerSource.Connector, connectorId)}, but that system cannot be reached right now. Say so in the user's language and suggest trying again later. Do not answer the question from memory.
+        The user asks about {LabelOf(source)}, but that system cannot be reached right now. Say so in the user's language and suggest trying again later. Do not answer the question from memory.
         """;
 
     /// <summary>
@@ -112,10 +109,8 @@ public sealed class ReplyRequests(
         return results.Count > 0 && prompt.Sources.Count == 0 ? throw new MessageTooLongForDocumentsException() : prompt;
     }
 
-    private IChatToolbox? ToolboxFor(AnswerSource source) => source switch
-    {
-        AnswerSource.Attendance => attendanceTools,
-        AnswerSource.Employees => employeeTools,
-        _ => null,
-    };
+    private IChatToolbox? ToolboxFor(SourceId source) =>
+        source == AnswerSourceNames.Attendance ? attendanceTools
+        : source == AnswerSourceNames.Employees ? employeeTools
+        : null;
 }

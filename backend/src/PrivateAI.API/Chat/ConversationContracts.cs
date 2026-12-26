@@ -68,7 +68,7 @@ internal sealed record MessageResponse(
             message.Stats is null ? null : GenerationStatsResponse.From(message.Stats),
             MessageSourceResponse.FromAll(message.Sources),
             message.ToolCalls is null ? null : [.. message.ToolCalls.Select(MessageToolCallResponse.From)],
-            message.AnswerSource is { } source ? AnswerSourceNames.Of(source, message.AnswerConnector) : null,
+            message.AnswerSource?.Value,
             answerSourceLabel);
 }
 

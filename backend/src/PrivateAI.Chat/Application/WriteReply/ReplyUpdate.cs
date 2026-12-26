@@ -11,14 +11,12 @@ public abstract record ReplyUpdate;
 /// Why the documents could not be searched before the picker, which then chose without the closest passage; for the
 /// caller to log. <c>null</c> when the search ran, or did not have to.
 /// </param>
-/// <param name="ConnectorId">Which connector, when <paramref name="Source"/> is <see cref="AnswerSource.Connector"/>.</param>
-/// <param name="ConnectorLabel">The name to show for that connector; <c>null</c> for the built-in sources.</param>
+/// <param name="Label">The name to show for a connector; <c>null</c> for the built-in sources.</param>
 public sealed record ReplySourceChosen(
-    AnswerSource Source,
+    SourceId Source,
     AnswerSourceChosenBy ChosenBy,
     Exception? DocumentSearchFailure = null,
-    string? ConnectorId = null,
-    string? ConnectorLabel = null) : ReplyUpdate;
+    string? Label = null) : ReplyUpdate;
 
 /// <summary>
 /// The document passages the reply may cite as [1], [2], in that order; empty when nothing relevant was found.
@@ -33,5 +31,5 @@ public sealed record ReplyText(string Text) : ReplyUpdate;
 public sealed record ReplyToolCalled(MessageToolCall ToolCall) : ReplyUpdate;
 
 /// <summary>The reply is complete and saved; always the last update.</summary>
-/// <param name="ConnectorLabel">The name to show for the connector the answer came from; <c>null</c> for the built-in sources.</param>
-public sealed record ReplyFinished(Message AssistantMessage, string? ConnectorLabel = null) : ReplyUpdate;
+/// <param name="Label">The name to show for the connector the answer came from; <c>null</c> for the built-in sources.</param>
+public sealed record ReplyFinished(Message AssistantMessage, string? Label = null) : ReplyUpdate;

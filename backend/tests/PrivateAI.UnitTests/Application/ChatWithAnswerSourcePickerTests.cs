@@ -42,12 +42,12 @@ public sealed class ChatWithAnswerSourcePickerTests
 
         var updates = await CollectAsync(await StartAsync(model, "berapa karyawan di Gudang?"));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Employees, AnswerSourceChosenBy.Picker), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSourceNames.Employees, AnswerSourceChosenBy.Picker), updates[0]);
         Assert.NotNull(model.Requests[0].Choice);
         Assert.Null(model.Requests[0].Tools);
         Assert.Contains(model.Requests[1].Tools!, tool => tool.Name == EmployeeToolbox.EmployeesToolName);
         var saved = SavedReply();
-        Assert.Equal(AnswerSource.Employees, saved.AnswerSource);
+        Assert.Equal(AnswerSourceNames.Employees, saved.AnswerSource);
         Assert.Equal(PickStats.PromptTokens + ReplyStats.PromptTokens, saved.Stats!.PromptTokens);
     }
 
@@ -58,9 +58,9 @@ public sealed class ChatWithAnswerSourcePickerTests
 
         var updates = await CollectAsync(await StartAsync(model, "halo", source: "auto"));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Chat, AnswerSourceChosenBy.Picker), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSourceNames.Chat, AnswerSourceChosenBy.Picker), updates[0]);
         Assert.StartsWith(SystemPrompt, model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
-        Assert.Equal(AnswerSource.Chat, SavedReply().AnswerSource);
+        Assert.Equal(AnswerSourceNames.Chat, SavedReply().AnswerSource);
     }
 
     // --- Plain chat ---
@@ -107,7 +107,7 @@ public sealed class ChatWithAnswerSourcePickerTests
     public async Task The_picker_is_told_the_answer_source_of_the_previous_reply()
     {
         var conversation = Conversation.Start("berapa karyawan di Gudang?", T0);
-        conversation.AddAssistantMessage("12 orang.", DefaultModel, ReplyStats, T0, answerSource: AnswerSource.Employees);
+        conversation.AddAssistantMessage("12 orang.", DefaultModel, ReplyStats, T0, answerSource: AnswerSourceNames.Employees);
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Rounds(Picked("karyawan"), Reply("Tabel karyawan QC."));
 
@@ -137,12 +137,12 @@ public sealed class ChatWithAnswerSourcePickerTests
 
         var updates = await CollectAsync(await StartAsync(model, "berapa hari cuti tahunan?"));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Documents, AnswerSourceChosenBy.Picker), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSourceNames.Documents, AnswerSourceChosenBy.Picker), updates[0]);
         var found = Assert.IsType<ReplySourcesFound>(updates[1]);
         Assert.Equal("kebijakan-cuti.pdf", Assert.Single(found.Sources).FileName);
         Assert.IsType<ReplyText>(updates[2]);
         Assert.Contains("Cuti tahunan 12 hari.", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
-        Assert.Equal(AnswerSource.Documents, SavedReply().AnswerSource);
+        Assert.Equal(AnswerSourceNames.Documents, SavedReply().AnswerSource);
     }
 
     // --- The documents searched before the picker (step 4c of the design, section 3.9) ---
@@ -188,7 +188,7 @@ public sealed class ChatWithAnswerSourcePickerTests
         var updates = await CollectAsync(await StartAsync(model, "berapa karyawan di Gudang?"));
 
         var chosen = Assert.IsType<ReplySourceChosen>(updates[0]);
-        Assert.Equal(AnswerSource.Employees, chosen.Source);
+        Assert.Equal(AnswerSourceNames.Employees, chosen.Source);
         Assert.Same(outage, chosen.DocumentSearchFailure);
         Assert.DoesNotContain("Closest company document", model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
         Assert.Equal("Ada 12 karyawan di Gudang.", SavedReply().Content);
@@ -219,31 +219,31 @@ public sealed class ChatWithAnswerSourcePickerTests
     public async Task An_unusable_pick_keeps_the_previous_answer_source()
     {
         var conversation = Conversation.Start("siapa yang cuti kemarin?", T0);
-        conversation.AddAssistantMessage("Rina cuti.", DefaultModel, ReplyStats, T0, answerSource: AnswerSource.Attendance);
+        conversation.AddAssistantMessage("Rina cuti.", DefaultModel, ReplyStats, T0, answerSource: AnswerSourceNames.Attendance);
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Rounds(Reply("absensi saja"), Reply("Pie absensi."));
 
         var updates = await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Attendance, AnswerSourceChosenBy.Fallback), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSourceNames.Attendance, AnswerSourceChosenBy.Fallback), updates[0]);
     }
 
     // --- A source chosen by the request ---
 
     [Theory]
-    [InlineData("chat", AnswerSource.Chat)]
-    [InlineData("documents", AnswerSource.Documents)]
-    [InlineData("attendance", AnswerSource.Attendance)]
-    [InlineData("employees", AnswerSource.Employees)]
-    public async Task A_source_named_in_the_request_is_used_without_a_picker_round(string source, AnswerSource expected)
+    [InlineData("chat")]
+    [InlineData("documents")]
+    [InlineData("attendance")]
+    [InlineData("employees")]
+    public async Task A_source_named_in_the_request_is_used_without_a_picker_round(string source)
     {
         var model = ScriptedChatModel.Replying(ReplyStats, "Jawaban.");
 
         var updates = await CollectAsync(await StartAsync(model, "halo", source: source));
 
-        Assert.Equal(new ReplySourceChosen(expected, AnswerSourceChosenBy.Request), updates[0]);
+        Assert.Equal(new ReplySourceChosen(new SourceId(source), AnswerSourceChosenBy.Request), updates[0]);
         Assert.Null(Assert.Single(model.Requests).Choice);
-        Assert.Equal(expected, SavedReply().AnswerSource);
+        Assert.Equal(new SourceId(source), SavedReply().AnswerSource);
         Assert.Equal(ReplyStats, SavedReply().Stats);
     }
 
@@ -254,7 +254,7 @@ public sealed class ChatWithAnswerSourcePickerTests
 
         var updates = await CollectAsync(await StartAsync(model, "berapa hari cuti?", useKnowledge: true));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Documents, AnswerSourceChosenBy.Request), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSourceNames.Documents, AnswerSourceChosenBy.Request), updates[0]);
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public sealed class ChatWithAnswerSourcePickerTests
 
         var updates = await CollectAsync(await StartAsync(model, "berapa hari cuti?", source: "documents", useKnowledge: true));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Documents, AnswerSourceChosenBy.Request), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AnswerSourceNames.Documents, AnswerSourceChosenBy.Request), updates[0]);
     }
 
     // --- Rejected: nothing saved, model never asked ---

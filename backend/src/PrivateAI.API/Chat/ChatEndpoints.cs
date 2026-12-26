@@ -115,7 +115,7 @@ internal static partial class ChatEndpoints
                 if (updates.Current is ReplySourceChosen { ChosenBy: AnswerSourceChosenBy.Fallback } fallback)
                 {
                     // The question itself is not logged: it may hold personal data.
-                    LogPickerFallback(logger, reply.ConversationId, AnswerSourceNames.Of(fallback.Source, fallback.ConnectorId));
+                    LogPickerFallback(logger, reply.ConversationId, fallback.Source.Value);
                 }
 
                 if (updates.Current is ReplySourceChosen { DocumentSearchFailure: { } searchFailure })
@@ -169,14 +169,14 @@ internal static partial class ChatEndpoints
     {
         ReplySourceChosen chosen => new SseItem<object>(
             new AnswerSourceEvent(
-                AnswerSourceNames.Of(chosen.Source, chosen.ConnectorId),
+                chosen.Source.Value,
                 AnswerSourceNames.Of(chosen.ChosenBy),
-                chosen.ConnectorLabel),
+                chosen.Label),
             "source"),
         ReplySourcesFound found => new SseItem<object>(new SourcesEvent(MessageSourceResponse.FromAll(found.Sources)!), "sources"),
         ReplyText text => new SseItem<object>(new TextDeltaEvent(text.Text), "delta"),
         ReplyToolCalled called => new SseItem<object>(MessageToolCallResponse.From(called.ToolCall), "toolCall"),
-        ReplyFinished finished => new SseItem<object>(MessageResponse.From(finished.AssistantMessage, finished.ConnectorLabel), "done"),
+        ReplyFinished finished => new SseItem<object>(MessageResponse.From(finished.AssistantMessage, finished.Label), "done"),
         _ => throw new UnreachableException($"Unhandled reply update {update.GetType().Name}."),
     };
 

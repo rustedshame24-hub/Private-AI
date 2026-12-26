@@ -21,6 +21,7 @@ public sealed class ChatWithConnectorTests
     private const string SystemPrompt = "Kamu asisten.";
     private const string ToolName = "cek_stok";
 
+    private static readonly SourceId Gudang = new("gudang");
     private static readonly DateTimeOffset T0 = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);
     private static readonly GenerationStats PickStats = new(promptTokens: 900, completionTokens: 8, duration: TimeSpan.FromMilliseconds(400));
     private static readonly GenerationStats ReplyStats = new(promptTokens: 300, completionTokens: 20, duration: TimeSpan.FromSeconds(1));
@@ -42,14 +43,14 @@ public sealed class ChatWithConnectorTests
 
         var updates = await CollectAsync(await StartAsync(model, Registry(), "stok kardus tinggal berapa?"));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Picker, ConnectorId: "gudang", ConnectorLabel: "Gudang"), updates[0]);
+        Assert.Equal(new ReplySourceChosen(Gudang, AnswerSourceChosenBy.Picker, Label: "Gudang"), updates[0]);
         Assert.Contains("gudang", model.Requests[0].Choice!.Values);
         Assert.Equal([ToolName], model.Requests[1].Tools!.Select(tool => tool.Name));
         Assert.Contains("Use cek_stok to answer.", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
         Assert.Equal("kardus", Assert.Single(_tools.Calls).Arguments["barang"]);
         Assert.Contains("Answer from: kardus: 40", model.Requests[2].Messages[0].Content, StringComparison.Ordinal);
         var saved = SavedReply();
-        Assert.Equal((AnswerSource.Connector, "gudang"), (saved.AnswerSource, saved.AnswerConnector));
+        Assert.Equal(Gudang, saved.AnswerSource);
         Assert.Equal(ToolName, Assert.Single(saved.ToolCalls!).Name);
     }
 
@@ -60,10 +61,10 @@ public sealed class ChatWithConnectorTests
 
         var updates = await CollectAsync(await StartAsync(model, Registry(), "stok kardus?", source: "gudang"));
 
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Request, ConnectorId: "gudang", ConnectorLabel: "Gudang"), updates[0]);
+        Assert.Equal(new ReplySourceChosen(Gudang, AnswerSourceChosenBy.Request, Label: "Gudang"), updates[0]);
         Assert.Equal(2, model.Requests.Count);
         Assert.Null(model.Requests[0].Choice);
-        Assert.Equal((AnswerSource.Connector, "gudang"), (SavedReply().AnswerSource, SavedReply().AnswerConnector));
+        Assert.Equal(Gudang, SavedReply().AnswerSource);
     }
 
     [Fact]
@@ -92,7 +93,7 @@ public sealed class ChatWithConnectorTests
         Assert.Null(request.Tools);
         Assert.StartsWith(SystemPrompt, request.Messages[0].Content, StringComparison.Ordinal);
         Assert.Contains("about Gudang, but that system cannot be reached right now", request.Messages[0].Content, StringComparison.Ordinal);
-        Assert.Equal((AnswerSource.Connector, "gudang"), (SavedReply().AnswerSource, SavedReply().AnswerConnector));
+        Assert.Equal(Gudang, SavedReply().AnswerSource);
     }
 
     [Fact]
@@ -100,7 +101,7 @@ public sealed class ChatWithConnectorTests
     {
         var earlier = Conversation.Start("stok kardus?", T0.AddMinutes(-2));
         earlier.AddAssistantMessage(
-            "Kardus tinggal 40.", DefaultModel, ReplyStats, T0.AddMinutes(-1), answerSource: AnswerSource.Connector, answerConnector: "gudang");
+            "Kardus tinggal 40.", DefaultModel, ReplyStats, T0.AddMinutes(-1), answerSource: Gudang);
         _conversations.Add(earlier);
         await _conversations.SaveChangesAsync(Ct);
         var model = ScriptedChatModel.Rounds([new ChatTextDelta("?"), new ChatCompleted(PickStats)], CallsTool(), Reply("Lakban tinggal 12."));
@@ -108,7 +109,7 @@ public sealed class ChatWithConnectorTests
         var updates = await CollectAsync(await StartAsync(model, Registry(), "kalau lakban?", conversationId: earlier.Id));
 
         Assert.StartsWith("Previous answer source: gudang\n", model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
-        Assert.Equal(new ReplySourceChosen(AnswerSource.Connector, AnswerSourceChosenBy.Fallback, ConnectorId: "gudang", ConnectorLabel: "Gudang"), updates[0]);
+        Assert.Equal(new ReplySourceChosen(Gudang, AnswerSourceChosenBy.Fallback, Label: "Gudang"), updates[0]);
     }
 
     [Fact]

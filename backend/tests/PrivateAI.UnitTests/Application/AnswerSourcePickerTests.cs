@@ -17,17 +17,17 @@ public sealed class AnswerSourcePickerTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("""{"sumber": "biasa"}""", AnswerSource.Chat)]
-    [InlineData("""{"sumber": "dokumen"}""", AnswerSource.Documents)]
-    [InlineData("""{"sumber": "absensi"}""", AnswerSource.Attendance)]
-    [InlineData("""{"sumber": "karyawan"}""", AnswerSource.Employees)]
-    public async Task Picks_the_source_the_model_names(string reply, AnswerSource expected)
+    [InlineData("""{"sumber": "biasa"}""", "chat")]
+    [InlineData("""{"sumber": "dokumen"}""", "documents")]
+    [InlineData("""{"sumber": "absensi"}""", "attendance")]
+    [InlineData("""{"sumber": "karyawan"}""", "employees")]
+    public async Task Picks_the_source_the_model_names(string reply, string expected)
     {
         var model = ScriptedChatModel.Replying(Stats, reply);
 
         var pick = await Picker(model).PickAsync("siapa yang cuti kemarin?", previous: null, documentsReady: true, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(expected, AnswerSourceChosenBy.Picker, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(new SourceId(expected), AnswerSourceChosenBy.Picker, Stats), pick);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed class AnswerSourcePickerTests
         // Measured: without it, short follow-ups such as "kalau umurnya?" fell to plain chat (A3, 67%).
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "karyawan"}""");
 
-        await Picker(model).PickAsync("yang di QC saja", AnswerSource.Employees, documentsReady: true, Model, Ct);
+        await Picker(model).PickAsync("yang di QC saja", AnswerSourceNames.Employees, documentsReady: true, Model, Ct);
 
         Assert.Equal("Previous answer source: karyawan\nMessage: yang di QC saja", Assert.Single(model.Requests).Messages[^1].Content);
     }
@@ -143,7 +143,7 @@ public sealed class AnswerSourcePickerTests
         // and four more attendance and employee questions, to biasa (A2, 5 questions that were right without it).
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "absensi"}""");
 
-        await Picker(model).PickAsync("bikin pie", AnswerSource.Attendance, documentsReady: true, [], Model, Ct);
+        await Picker(model).PickAsync("bikin pie", AnswerSourceNames.Attendance, documentsReady: true, [], Model, Ct);
 
         Assert.Equal("Previous answer source: absensi\nMessage: bikin pie", Assert.Single(model.Requests).Messages[^1].Content);
     }
@@ -194,9 +194,9 @@ public sealed class AnswerSourcePickerTests
     {
         var model = ScriptedChatModel.Replying(Stats, reply);
 
-        var pick = await Picker(model).PickAsync("lanjut", AnswerSource.Employees, documentsReady: true, Model, Ct);
+        var pick = await Picker(model).PickAsync("lanjut", AnswerSourceNames.Employees, documentsReady: true, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(AnswerSource.Employees, AnswerSourceChosenBy.Fallback, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(AnswerSourceNames.Employees, AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public sealed class AnswerSourcePickerTests
 
         var pick = await Picker(model).PickAsync("halo", previous: null, documentsReady: true, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(AnswerSource.Chat, AnswerSourceChosenBy.Fallback, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(AnswerSourceNames.Chat, AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     [Fact]
@@ -214,9 +214,9 @@ public sealed class AnswerSourcePickerTests
     {
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "dokumen"}""");
 
-        var pick = await Picker(model).PickAsync("berapa hari cuti tahunan?", AnswerSource.Attendance, documentsReady: false, Model, Ct);
+        var pick = await Picker(model).PickAsync("berapa hari cuti tahunan?", AnswerSourceNames.Attendance, documentsReady: false, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(AnswerSource.Attendance, AnswerSourceChosenBy.Fallback, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(AnswerSourceNames.Attendance, AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public sealed class AnswerSourcePickerTests
 
         var pick = await PickerWith(model, Warehouse).PickAsync("stok kardus tinggal berapa?", previous: null, documentsReady: false, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(AnswerSource.Connector, AnswerSourceChosenBy.Picker, Stats, "gudang"), pick);
+        Assert.Equal(new AnswerSourcePick(new SourceId("gudang"), AnswerSourceChosenBy.Picker, Stats), pick);
         var request = Assert.Single(model.Requests);
         Assert.Equal(["absensi", "karyawan", "gudang", "biasa"], request.Choice!.Values);
         var instructions = request.Messages[0].Content;
@@ -287,7 +287,7 @@ public sealed class AnswerSourcePickerTests
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "gudang"}""");
 
         await PickerWith(model, Warehouse).PickAsync(
-            new PickerQuestion("kalau lakban?", AnswerSource.Connector, "gudang", DocumentsReady: false, ClosestPassages: null), Model, Ct);
+            new PickerQuestion("kalau lakban?", new SourceId("gudang"), DocumentsReady: false, ClosestPassages: null), Model, Ct);
 
         Assert.Equal("Previous answer source: gudang\nMessage: kalau lakban?", Assert.Single(model.Requests).Messages[^1].Content);
     }
@@ -298,9 +298,9 @@ public sealed class AnswerSourcePickerTests
         var model = ScriptedChatModel.Replying(Stats, "tidak tahu");
 
         var pick = await PickerWith(model, Warehouse).PickAsync(
-            new PickerQuestion("kalau lakban?", AnswerSource.Connector, "gudang", DocumentsReady: false, ClosestPassages: null), Model, Ct);
+            new PickerQuestion("kalau lakban?", new SourceId("gudang"), DocumentsReady: false, ClosestPassages: null), Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(AnswerSource.Connector, AnswerSourceChosenBy.Fallback, Stats, "gudang"), pick);
+        Assert.Equal(new AnswerSourcePick(new SourceId("gudang"), AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     [Fact]
@@ -309,9 +309,9 @@ public sealed class AnswerSourcePickerTests
         var model = ScriptedChatModel.Replying(Stats, "tidak tahu");
 
         var pick = await Picker(model).PickAsync(
-            new PickerQuestion("kalau lakban?", AnswerSource.Connector, "gudang", DocumentsReady: false, ClosestPassages: null), Model, Ct);
+            new PickerQuestion("kalau lakban?", new SourceId("gudang"), DocumentsReady: false, ClosestPassages: null), Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(AnswerSource.Chat, AnswerSourceChosenBy.Fallback, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(AnswerSourceNames.Chat, AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     private static ChatOptions Options() =>

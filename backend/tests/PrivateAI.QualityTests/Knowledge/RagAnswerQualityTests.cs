@@ -37,8 +37,8 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
 {
     private const int Rounds = 2;
 
-    private static readonly string DocumentsSource = AnswerSourceNames.Of(AnswerSource.Documents);
-    private static readonly string ChatSource = AnswerSourceNames.Of(AnswerSource.Chat);
+    private static readonly string DocumentsSource = AnswerSourceNames.Documents.Value;
+    private static readonly string ChatSource = AnswerSourceNames.Chat.Value;
 
     /// <summary>The file name of each handbook passage, in the order of <see cref="IndonesianRetrievalQualityTests.Passages"/>.</summary>
     internal static readonly string[] FileNames =

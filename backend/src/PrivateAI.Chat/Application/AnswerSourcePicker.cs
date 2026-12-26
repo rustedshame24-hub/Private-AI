@@ -12,13 +12,11 @@ namespace PrivateAI.Chat.Application;
 /// The answer source of a question, how it was decided, and what the picker round cost; <c>null</c> stats when the
 /// request named the source, so no round ran.
 /// </summary>
-/// <param name="ConnectorId">Which connector, when <paramref name="Source"/> is <see cref="AnswerSource.Connector"/>.</param>
-public sealed record AnswerSourcePick(AnswerSource Source, AnswerSourceChosenBy ChosenBy, GenerationStats? Stats, string? ConnectorId = null);
+public sealed record AnswerSourcePick(SourceId Source, AnswerSourceChosenBy ChosenBy, GenerationStats? Stats);
 
 /// <summary>What the answer source picker is asked about one message.</summary>
 /// <param name="Message">The user's message.</param>
 /// <param name="Previous">The answer source of the conversation's previous answer; <c>null</c> for a first message.</param>
-/// <param name="PreviousConnector">The connector of that answer, when it came from a connector.</param>
 /// <param name="DocumentsReady">Whether any document can be searched; when not, the documents are not offered.</param>
 /// <param name="ClosestPassages">
 /// The passages a search found for the message; the most similar one is given to the model. Empty when none was
@@ -27,8 +25,7 @@ public sealed record AnswerSourcePick(AnswerSource Source, AnswerSourceChosenBy 
 /// </param>
 public sealed record PickerQuestion(
     string Message,
-    AnswerSource? Previous,
-    string? PreviousConnector,
+    SourceId? Previous,
     bool DocumentsReady,
     IReadOnlyList<KnowledgeSearchResult>? ClosestPassages);
 
@@ -64,7 +61,7 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
 
     private const string ClosestDocumentLabel = "Closest company document";
 
-    private static readonly IReadOnlyDictionary<AnswerSource, string> Labels = AnswerSourceNames.PickerLabels;
+    private static readonly IReadOnlyDictionary<SourceId, string> Labels = AnswerSourceNames.PickerLabels;
 
     private readonly IReadOnlyList<ConnectorSource> _connectors = connectors ?? [];
 
@@ -77,10 +74,10 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
     /// <param name="model">The model that answers, which also chooses.</param>
     /// <exception cref="ChatModelException">The model failed; the fallback is only for a reply that cannot be read.</exception>
     public Task<AnswerSourcePick> PickAsync(
-        string message, AnswerSource? previous, bool documentsReady, string model, CancellationToken cancellationToken) =>
-        PickAsync(new PickerQuestion(message, previous, PreviousConnector: null, documentsReady, ClosestPassages: null), model, cancellationToken);
+        string message, SourceId? previous, bool documentsReady, string model, CancellationToken cancellationToken) =>
+        PickAsync(new PickerQuestion(message, previous, documentsReady, ClosestPassages: null), model, cancellationToken);
 
-    /// <inheritdoc cref="PickAsync(string, AnswerSource?, bool, string, CancellationToken)"/>
+    /// <inheritdoc cref="PickAsync(string, SourceId?, bool, string, CancellationToken)"/>
     /// <param name="closestPassages">
     /// The passages a search found for the message; the most similar one is given to the model. Empty when none was
     /// similar enough, and <c>null</c> when no search ran (or it failed): then nothing is said about the documents.
@@ -88,12 +85,12 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
     /// </param>
     public Task<AnswerSourcePick> PickAsync(
         string message,
-        AnswerSource? previous,
+        SourceId? previous,
         bool documentsReady,
         IReadOnlyList<KnowledgeSearchResult>? closestPassages,
         string model,
         CancellationToken cancellationToken) =>
-        PickAsync(new PickerQuestion(message, previous, PreviousConnector: null, documentsReady, closestPassages), model, cancellationToken);
+        PickAsync(new PickerQuestion(message, previous, documentsReady, closestPassages), model, cancellationToken);
 
     /// <summary>
     /// Asks the model for the answer source of a message. An unusable reply is not an error: the previous answer
@@ -142,41 +139,34 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
         }
 
         return Read(reply.ToString(), offered) is { } chosen
-            ? new AnswerSourcePick(chosen.Source, AnswerSourceChosenBy.Picker, stats, chosen.ConnectorId)
+            ? new AnswerSourcePick(chosen.Source, AnswerSourceChosenBy.Picker, stats)
             : Fallback(question, stats);
     }
 
     /// <summary>The sources offered, in this order: the built-in data sources, the connectors, then plain chat.</summary>
     private List<Choice> Offered(bool documentsReady)
     {
-        List<Choice> offered = [Builtin(AnswerSource.Attendance), Builtin(AnswerSource.Employees)];
+        List<Choice> offered = [Builtin(AnswerSourceNames.Attendance), Builtin(AnswerSourceNames.Employees)];
         if (documentsReady)
         {
-            offered.Add(Builtin(AnswerSource.Documents));
+            offered.Add(Builtin(AnswerSourceNames.Documents));
         }
 
-        offered.AddRange(_connectors.Select(connector => new Choice(AnswerSource.Connector, connector.Id, connector.Id)));
-        offered.Add(Builtin(AnswerSource.Chat));
+        offered.AddRange(_connectors.Select(connector => new Choice(new SourceId(connector.Id), connector.Id)));
+        offered.Add(Builtin(AnswerSourceNames.Chat));
         return offered;
     }
 
-    private AnswerSourcePick Fallback(PickerQuestion question, GenerationStats stats) => question.Previous switch
-    {
-        null => new(AnswerSource.Chat, AnswerSourceChosenBy.Fallback, stats),
-        AnswerSource.Connector when _connectors.Any(connector => connector.Id == question.PreviousConnector) =>
-            new(AnswerSource.Connector, AnswerSourceChosenBy.Fallback, stats, question.PreviousConnector),
-        AnswerSource.Connector => new(AnswerSource.Chat, AnswerSourceChosenBy.Fallback, stats),
-        { } previous => new(previous, AnswerSourceChosenBy.Fallback, stats),
-    };
+    private AnswerSourcePick Fallback(PickerQuestion question, GenerationStats stats) =>
+        new(question.Previous is { } previous && IsRegistered(previous) ? previous : AnswerSourceNames.Chat, AnswerSourceChosenBy.Fallback, stats);
 
-    private static string PreviousLabel(PickerQuestion question) => question.Previous switch
-    {
-        null => "none (first message)",
-        AnswerSource.Connector => question.PreviousConnector ?? "none (first message)",
-        { } previous => Labels[previous],
-    };
+    private bool IsRegistered(SourceId source) =>
+        AnswerSourceNames.IsBuiltIn(source) || _connectors.Any(connector => connector.Id == source.Value);
 
-    private static Choice Builtin(AnswerSource source) => new(source, ConnectorId: null, Labels[source]);
+    private static string PreviousLabel(PickerQuestion question) =>
+        question.Previous is { } previous ? Labels.GetValueOrDefault(previous, previous.Value) : "none (first message)";
+
+    private static Choice Builtin(SourceId source) => new(source, Labels[source]);
 
     private static string Question(string message, string previous, IReadOnlyList<KnowledgeSearchResult>? closestPassages)
     {
@@ -233,7 +223,7 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
     private static string Instructions(List<Choice> offered, bool documentsReady, IReadOnlyList<ConnectorSource> connectors)
     {
         var labels = string.Join(", ", offered.Select(choice => choice.Label));
-        var example = $"{{\"{Field}\": \"{Labels[AnswerSource.Attendance]}\"}}";
+        var example = $"{{\"{Field}\": \"{Labels[AnswerSourceNames.Attendance]}\"}}";
         var documents = documentsReady
             ? """
               - dokumen: the company's documents: rules, policies, SOPs and procedures, such as leave entitlement, overtime rules, allowances (meals, transport, business trips), safety, machines and materials, and how to use the company's own systems and accounts.
@@ -287,7 +277,6 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
     private static string Lines(IEnumerable<string> lines) => string.Join('\n', lines.Where(line => line.Length > 0));
 
     /// <summary>One answer source the model may name.</summary>
-    /// <param name="ConnectorId">Which connector, for <see cref="AnswerSource.Connector"/>.</param>
     /// <param name="Label">The name the model replies with: the built-in label, or the connector's id.</param>
-    private sealed record Choice(AnswerSource Source, string? ConnectorId, string Label);
+    private sealed record Choice(SourceId Source, string Label);
 }

@@ -21,7 +21,7 @@ public sealed class GetConversationHandler(IConversationReadOnlyRepository conve
                 conversation.UpdatedAt,
                 [
                     .. conversation.Messages.Select(message => new MessageDetails(
-                        message, AnswerSourceLabels.Of(message.AnswerSource, message.AnswerConnector, connectors.Sources))),
+                        message, AnswerSourceLabels.Of(message.AnswerSource, connectors.Sources))),
                 ]);
     }
 }

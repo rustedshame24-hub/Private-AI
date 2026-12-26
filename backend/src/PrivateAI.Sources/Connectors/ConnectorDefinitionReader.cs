@@ -77,7 +77,7 @@ public static partial class ConnectorDefinitionReader
 
     private static void Check(FileContent file, List<string> problems)
     {
-        if (file.Id is null || !IdPattern().IsMatch(file.Id))
+        if (!SourceId.IsValid(file.Id))
         {
             problems.Add("'id' must be 2 to 32 characters: lowercase letters, digits and '-', starting with a letter.");
         }
@@ -158,9 +158,6 @@ public static partial class ConnectorDefinitionReader
             }
         }
     }
-
-    [GeneratedRegex("^[a-z][a-z0-9-]{1,31}$", RegexOptions.CultureInvariant)]
-    private static partial Regex IdPattern();
 
     [GeneratedRegex("^[0-9a-f]{64}$", RegexOptions.CultureInvariant)]
     private static partial Regex Sha256Pattern();

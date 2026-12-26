@@ -39,14 +39,13 @@ public sealed class SendChatMessageValidator(ChatOptions options, IConnectorRegi
             return null;
         }
 
-        var named = RequestedSource.ByName(message.Source);
-        if (named?.ConnectorId is { } connectorId && connectors.Sources.All(connector => connector.Id != connectorId))
+        string[] names = [.. AnswerSourceNames.All, .. connectors.Sources.Select(connector => connector.Id)];
+        if (!names.Contains(message.Source, StringComparer.Ordinal))
         {
-            string[] names = [.. AnswerSourceNames.All, .. connectors.Sources.Select(connector => connector.Id)];
             return new InvalidInput("source", $"Source must be one of: {string.Join(", ", names)}.");
         }
 
-        return RequestedSource.ByFlag(message) is { } flagged && flagged != named
+        return RequestedSource.ByFlag(message) is { } flagged && flagged != RequestedSource.Of(message)
             ? new InvalidInput(
                 "source", "source and useKnowledge, useAttendance or useEmployees name different answer sources. Send only source.")
             : null;

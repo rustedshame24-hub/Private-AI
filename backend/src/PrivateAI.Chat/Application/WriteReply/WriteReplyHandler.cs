@@ -59,11 +59,10 @@ public sealed class WriteReplyHandler(
             rounds.Add(pickStats);
         }
 
-        var connectorLabel = requests.LabelOf(pick.Source, pick.ConnectorId);
-        yield return new ReplySourceChosen(pick.Source, pick.ChosenBy, choice.SearchFailure, pick.ConnectorId, connectorLabel);
+        var label = requests.LabelOf(pick.Source);
+        yield return new ReplySourceChosen(pick.Source, pick.ChosenBy, choice.SearchFailure, label);
 
-        var prepared = await requests.PrepareAsync(
-            reply.Conversation, reply.Model, pick.Source, pick.ConnectorId, choice.Passages, cancellationToken);
+        var prepared = await requests.PrepareAsync(reply.Conversation, reply.Model, pick.Source, choice.Passages, cancellationToken);
         if (prepared.Sources is { } sources)
         {
             yield return new ReplySourcesFound(sources);
@@ -97,7 +96,7 @@ public sealed class WriteReplyHandler(
         }
 
         var saved = await SaveAnswerAsync(reply, answer.ToString(), Total(rounds), prepared.Sources, used, pick);
-        yield return new ReplyFinished(saved, connectorLabel);
+        yield return new ReplyFinished(saved, label);
     }
 
     /// <summary>
@@ -109,7 +108,7 @@ public sealed class WriteReplyHandler(
         if (reply.RequestedSource is { } requested)
         {
             return new SourceChoice(
-                new AnswerSourcePick(requested.Source, AnswerSourceChosenBy.Request, Stats: null, requested.ConnectorId),
+                new AnswerSourcePick(requested, AnswerSourceChosenBy.Request, Stats: null),
                 Passages: null,
                 SearchFailure: null);
         }
@@ -133,8 +132,7 @@ public sealed class WriteReplyHandler(
             }
         }
 
-        var question = new PickerQuestion(
-            message, conversation.PreviousAnswerSource, conversation.PreviousAnswerConnector, documentsReady, passages);
+        var question = new PickerQuestion(message, conversation.PreviousAnswerSource, documentsReady, passages);
         var pick = await picker.PickAsync(question, reply.Model, cancellationToken);
         return new SourceChoice(pick, passages, searchFailure);
     }
@@ -234,7 +232,7 @@ public sealed class WriteReplyHandler(
         }
 
         var message = reply.Conversation.AddAssistantMessage(
-            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, pick.Source, pick.ConnectorId);
+            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, pick.Source);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await unitOfWork.SaveChangesAsync(CancellationToken.None);
