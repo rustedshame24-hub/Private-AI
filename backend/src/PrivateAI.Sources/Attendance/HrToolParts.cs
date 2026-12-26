@@ -10,6 +10,9 @@ namespace PrivateAI.Sources.Attendance;
 /// </summary>
 internal static class HrToolParts
 {
+    /// <summary>The system the data comes from, as shown to the user.</summary>
+    public const string SystemName = "sistem HR";
+
     // JSON schema wrapping the tool definitions when the model server sends them to the model.
     public const int DefinitionFrameTokens = 120;
 

@@ -22,6 +22,7 @@ public sealed class ConnectorDefinitionReaderTests
           "maxResultCharacters": 8000,
           "source": {
             "label": "Gudang",
+            "about": "Stok barang di gudang.",
             "description": "Stock of goods in the warehouse.",
             "examples": ["stok kardus tinggal berapa?", "barang masuk minggu ini"]
           },
@@ -48,6 +49,7 @@ public sealed class ConnectorDefinitionReaderTests
         Assert.Equal("Gudang", definition.Source.Label);
         Assert.Equal("gudang", definition.Source.Id);
         Assert.Equal("Stock of goods in the warehouse.", definition.Source.Description);
+        Assert.Equal("Stok barang di gudang.", definition.Source.About);
         Assert.Equal(["stok kardus tinggal berapa?", "barang masuk minggu ini"], definition.Source.Examples);
         Assert.Equal("Items are named in Indonesian.", definition.Instructions);
     }
@@ -79,7 +81,12 @@ public sealed class ConnectorDefinitionReaderTests
         Assert.Equal(6000, definition.MaxResultCharacters);
         Assert.Equal(string.Empty, definition.Instructions);
         Assert.Empty(definition.Source.Examples);
+        Assert.Null(definition.Source.About);
     }
+
+    [Fact]
+    public void An_empty_text_for_the_start_page_is_refused_and_not_shown_as_an_empty_entry() =>
+        Assert.Contains("source.about", Refused(Complete.Replace("Stok barang di gudang.", " ", StringComparison.Ordinal)).Message, StringComparison.Ordinal);
 
     [Fact]
     public void A_misspelt_field_is_refused_with_the_file_and_the_field()

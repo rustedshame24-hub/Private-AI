@@ -201,6 +201,24 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
         Assert.Equal(HealthStatus.Healthy, (await ConnectorHealthAsync(api)).Status);
     }
 
+    /// <summary>What the UI needs to show a source; a connector is one more, without a change to the UI.</summary>
+    [Fact]
+    public async Task The_sources_are_listed_for_the_ui_with_the_connector_last()
+    {
+        postgres.SkipIfUnavailable();
+        await using var api = CreateApi(new ScriptedToolServer([StockTool], StockResult), ScriptedChatModel.Replying(Stats, "-"));
+        using var client = api.CreateClient();
+
+        var sources = await client.GetFromJsonAsync<JsonElement>("/api/sources", Ct);
+
+        Assert.Equal(
+            ["chat", "documents", "attendance", "employees", "gudang"],
+            sources.EnumerateArray().Select(source => source.GetProperty("id").GetString()));
+        Assert.Equal(
+            """{"id":"chat","label":"Biasa","about":"Jawaban dari model saja, tanpa data tambahan.","system":null}""", sources[0].GetRawText());
+        Assert.Equal("""{"id":"gudang","label":"Gudang","about":"Stok barang di gudang.","system":"Gudang"}""", sources[4].GetRawText());
+    }
+
     private static async Task<HealthReportEntry> ConnectorHealthAsync(ApiTestHost api)
     {
         var report = await api.Services.GetRequiredService<HealthCheckService>()
@@ -215,7 +233,7 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
               "id": "gudang",
               "type": "mcp",
               "url": "http://gudang.test/mcp",
-              "source": { "label": "Gudang", "description": "Stock of goods in the warehouse." },
+              "source": { "label": "Gudang", "about": "Stok barang di gudang.", "description": "Stock of goods in the warehouse." },
               "tools": {
                 "cek_stok": { "sha256": "{{ToolDefinitionHash.Compute(StockTool)}}" },
                 "barang_masuk": {},

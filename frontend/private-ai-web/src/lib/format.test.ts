@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   describeSource,
+  describeLookup,
   describeRemoteToolCall,
   describeStats,
   describeToolCall,
@@ -254,6 +255,21 @@ describe("describeToolCall", () => {
       describeToolCall(call("cek_lembur", { karyawan: "K-001", dari: "12 jan 2026" }, 0, false)),
       "cek_lembur K-001, 12 jan 2026: gagal diambil",
     );
+  });
+});
+
+describe("describeLookup", () => {
+  const call = (name: string, args: Record<string, string>, recordCount: number): ToolCallDto => ({
+    name,
+    arguments: args,
+    succeeded: true,
+    recordCount,
+  });
+
+  it("words the HR system's tools in Indonesian and shows a connector's as the model gave them", () => {
+    assert.equal(describeLookup(call("data_karyawan", {}, 6)), "Data semua karyawan: 6 orang");
+    assert.equal(describeLookup(call("masa_kerja_karyawan", {}, 6)), "Masa kerja semua karyawan: 6 orang");
+    assert.equal(describeLookup(call("downtime_summary", { group_by: "asset" }, 8)), "downtime_summary (group_by asset): 8 baris");
   });
 });
 

@@ -38,7 +38,7 @@ export interface ChartDto {
   series: ChartSeriesDto[];
 }
 
-/** A lookup the model made in the HR system, e.g. name "data_absensi", arguments { karyawan: "K-001", dari: "2026-12-02" }. */
+/** A lookup the model made in a system, e.g. name "data_absensi", arguments { karyawan: "K-001", dari: "2026-12-02" }. */
 export interface ToolCallDto {
   name: string;
   /** As the model sent them; may contain empty placeholders such as "" or "None", which the API ignored. */
@@ -50,16 +50,21 @@ export interface ToolCallDto {
 }
 
 /**
- * Where a reply gets its facts: the model alone, the uploaded documents, or the HR system's attendance or employee
- * data. One per reply; the model chooses it unless the request names one.
+ * Where a reply gets its facts, by its id, such as "documents". One per reply; the model chooses it unless the request
+ * names one. Which there are differs per customer: GET /api/sources lists them.
  */
-export type BuiltInAnswerSource = "chat" | "documents" | "attendance" | "employees";
+export type AnswerSource = string;
 
-/**
- * A built-in answer source, or the id of a system registered by a connector file on the server (such as
- * "maintenance"). The UI cannot know connectors, so the API sends a label to show with them.
- */
-export type AnswerSource = BuiltInAnswerSource | (string & {});
+/** One answer source of GET /api/sources, in the order to show them. */
+export interface AnswerSourceDto {
+  id: AnswerSource;
+  /** The name to show. */
+  label: string;
+  /** What can be asked, for the start page; null for a source that is not listed there. */
+  about: string | null;
+  /** The system its data comes from, e.g. "sistem HR"; null when it looks nothing up in one. */
+  system: string | null;
+}
 
 /** How the reply's answer source was decided: by the model, by the request, or a fallback when the model's choice was unusable. */
 export type AnswerSourceChosenBy = "picker" | "request" | "fallback";
@@ -73,11 +78,11 @@ export interface MessageDto {
   stats: GenerationStats | null;
   /** Passages the reply was given; [] when the documents had nothing relevant; null when they were not searched. */
   sources?: MessageSourceDto[] | null;
-  /** HR lookups made for the reply; [] when offered but not used; null when not offered. */
+  /** Lookups made for the reply; [] when offered but not used; null when not offered. */
   toolCalls?: ToolCallDto[] | null;
   /** Where the reply's answer came from; null or absent for questions and replies saved before it was kept. */
   answerSource?: AnswerSource | null;
-  /** The name to show for a connector's answer source; null for the built-in sources, which the UI names itself. */
+  /** The name to show for the answer source, also when it can no longer be asked. */
   answerSourceLabel?: string | null;
 }
 
@@ -112,7 +117,7 @@ export interface SendMessageRequest {
 
 /**
  * Events of the POST /api/chat stream, in order: conversation, source (where the answer comes from), sources
- * (documents only), toolCall (attendance and employees only, one per lookup), delta..., then done or error.
+ * (documents only), toolCall (one per lookup in a system), delta..., then done or error.
  */
 export type ChatStreamEvent =
   | { type: "conversation"; conversationId: string; title: string; userMessageId: string; model: string }

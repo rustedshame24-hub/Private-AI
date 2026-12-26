@@ -32,7 +32,9 @@ public interface IAnswerSource
 
 /// <param name="Id">Its name in the API, in the database and in the configuration.</param>
 /// <param name="Label">Shown to the user: "Dijawab dari: {Label}". The customer's configuration may give another name.</param>
-public sealed record AnswerSourceInfo(SourceId Id, string Label);
+/// <param name="About">What can be asked, for the user, in the start page's list; <c>null</c> to leave it out there.</param>
+/// <param name="System">The system its data comes from, as shown to the user; <c>null</c> when it looks nothing up in one.</param>
+public sealed record AnswerSourceInfo(SourceId Id, string Label, string? About = null, string? System = null);
 
 /// <summary>One thing the user can ask about, for plain chat.</summary>
 /// <param name="Order">Where the line goes; lowest first.</param>

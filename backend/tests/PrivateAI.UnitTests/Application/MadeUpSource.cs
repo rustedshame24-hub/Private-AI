@@ -13,7 +13,7 @@ internal sealed class MadeUpSource(
     /// <summary>What the chat gave back when it asked for the answer.</summary>
     public SourceQuestion? Question { get; private set; }
 
-    public AnswerSourceInfo Info { get; } = new(new SourceId(id), label ?? id);
+    public AnswerSourceInfo Info { get; } = new(new SourceId(id), label ?? id, About: $"Semua tentang {id}.", System: $"sistem {id}");
 
     public PickerGuide Guide { get; } = new(
         order, id, $"everything about {id}", [new PickerLine(35, $"Anything about {id} is {id}.")], [new PickerLine(order, $"\"{id}?\" -> {id}")]);

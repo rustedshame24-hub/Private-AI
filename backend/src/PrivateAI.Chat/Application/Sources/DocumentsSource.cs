@@ -24,7 +24,8 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
 
     private const string ClosestDocumentLabel = "Closest company document";
 
-    public AnswerSourceInfo Info { get; } = new(BuiltInSources.Documents, "Dokumen");
+    public AnswerSourceInfo Info { get; } = new(
+        BuiltInSources.Documents, "Dokumen", About: "Jawaban dari dokumen di halaman Pengetahuan, dengan sumbernya.");
 
     public PickerGuide Guide { get; } = new(
         Order: 30,

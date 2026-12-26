@@ -1,11 +1,16 @@
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Attendance;
 
 namespace PrivateAI.Sources.Employees;
 
 /// <summary>Employee data ("Karyawan"): the HR system's employees, through <see cref="EmployeeToolbox"/>.</summary>
 public sealed class EmployeesSource(EmployeeToolbox toolbox) : IAnswerSource
 {
-    public AnswerSourceInfo Info { get; } = new(BuiltInSources.Employees, "Karyawan");
+    public AnswerSourceInfo Info { get; } = new(
+        BuiltInSources.Employees,
+        "Karyawan",
+        About: "Model mengambil data karyawan dari sistem HR (diperbarui sekali sehari): NIK, departemen, pendidikan, lulusan, kota, umur, masa kerja, alamat, ulang tahun. Bisa jumlah, persen, dan rata-rata per departemen, kota, pendidikan, umur, atau masa kerja, juga sebagai grafik pie atau batang.",
+        System: HrToolParts.SystemName);
 
     public PickerGuide Guide { get; } = new(
         Order: 20,

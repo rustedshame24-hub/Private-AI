@@ -5,7 +5,12 @@ namespace PrivateAI.Sources.Attendance;
 /// <summary>Attendance ("Absensi"): the HR system's days, through <see cref="AttendanceToolbox"/>.</summary>
 public sealed class AttendanceSource(AttendanceToolbox toolbox) : IAnswerSource
 {
-    public AnswerSourceInfo Info { get; } = new(BuiltInSources.Attendance, "Absensi");
+    // With the charts: asked "ada pilihan chart apa aja?", llama3.1:8b said it could not know (measured).
+    public AnswerSourceInfo Info { get; } = new(
+        BuiltInSources.Attendance,
+        "Absensi",
+        About: "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, atau batang per karyawan, departemen, atau tanggal.",
+        System: HrToolParts.SystemName);
 
     public PickerGuide Guide { get; } = new(
         Order: 10,

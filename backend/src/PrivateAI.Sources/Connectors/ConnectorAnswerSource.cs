@@ -13,7 +13,7 @@ public sealed class ConnectorAnswerSource(ConnectorSource source, Func<Cancellat
     // The same for every connector, so they stay in the order of their files.
     private const int Order = 40;
 
-    public AnswerSourceInfo Info { get; } = new(new SourceId(source.Id), source.Label);
+    public AnswerSourceInfo Info { get; } = new(new SourceId(source.Id), source.Label, source.About, System: source.Label);
 
     public PickerGuide Guide { get; } = new(
         Order,

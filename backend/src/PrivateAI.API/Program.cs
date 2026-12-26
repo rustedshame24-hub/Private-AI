@@ -75,6 +75,7 @@ if (app.Environment.IsDevelopment())
 app.MapHealthChecks("/health");
 app.MapChatEndpoints();
 app.MapConversationEndpoints();
+app.MapSourceEndpoints();
 app.MapKnowledgeEndpoints();
 app.MapConnectorEndpoints();
 

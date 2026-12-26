@@ -5,7 +5,7 @@ namespace PrivateAI.Chat.Application.Sources;
 /// <summary>Plain chat ("Biasa"): the model alone, with the conversation's history.</summary>
 public sealed class ChatSource : IAnswerSource
 {
-    public AnswerSourceInfo Info { get; } = new(BuiltInSources.Chat, "Biasa");
+    public AnswerSourceInfo Info { get; } = new(BuiltInSources.Chat, "Biasa", About: "Jawaban dari model saja, tanpa data tambahan.");
 
     public PickerGuide Guide { get; } = new(
         Order: 100,

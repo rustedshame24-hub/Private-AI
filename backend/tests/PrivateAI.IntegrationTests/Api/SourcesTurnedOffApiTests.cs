@@ -43,6 +43,18 @@ public sealed class SourcesTurnedOffApiTests(PostgresFixture postgres) : IDispos
         Assert.DoesNotContain("Attendance (absensi)", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Neither_is_in_the_list_of_sources()
+    {
+        postgres.SkipIfUnavailable();
+        await using var api = Api(ScriptedChatModel.Replying(Stats, "-"));
+        using var client = api.CreateClient();
+
+        var sources = await client.GetFromJsonAsync<JsonElement>("/api/sources", Ct);
+
+        Assert.Equal(["chat", "documents"], sources.EnumerateArray().Select(source => source.GetProperty("id").GetString()));
+    }
+
     [Theory]
     [InlineData("""{"message":"siapa yang cuti?","source":"attendance"}""")]
     [InlineData("""{"message":"siapa yang cuti?","useAttendance":true}""")]

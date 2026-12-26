@@ -1,67 +1,58 @@
-import type { AnswerSource, BuiltInAnswerSource } from "./api-types.ts";
-
-export type { AnswerSource, BuiltInAnswerSource } from "./api-types.ts";
+import type { AnswerSource, AnswerSourceDto } from "./api-types.ts";
 
 /**
- * The answer sources the model chooses from, with what each can answer. There is no dropdown: the model picks one per
- * question, and the empty chat lists these so the user knows what can be asked.
+ * The answer sources come from the API (GET /api/sources), so the UI names none of them. The exception is documents,
+ * which have a page of their own here.
  */
-export const AnswerSources: { value: BuiltInAnswerSource; label: string; description: string }[] = [
-  { value: "chat", label: "Biasa", description: "Jawaban dari model saja, tanpa data tambahan." },
-  { value: "documents", label: "Dokumen", description: "Jawaban dari dokumen di halaman Pengetahuan, dengan sumbernya." },
-  {
-    value: "attendance",
-    label: "Absensi",
-    description:
-      "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, atau batang per karyawan, departemen, atau tanggal.",
-  },
-  {
-    value: "employees",
-    label: "Karyawan",
-    description:
-      "Model mengambil data karyawan dari sistem HR (diperbarui sekali sehari): NIK, departemen, pendidikan, lulusan, kota, umur, masa kerja, alamat, ulang tahun. Bisa jumlah, persen, dan rata-rata per departemen, kota, pendidikan, umur, atau masa kerja, juga sebagai grafik pie atau batang.",
-  },
-];
+export const DocumentsSource: AnswerSource = "documents";
 
 /** Shown while the model chooses the answer source, before the API has said which. */
 export const ChoosingSourceText =
   "Memilih sumber jawaban… Saat model baru dimuat ke GPU, ini bisa makan beberapa detik.";
 
-/** Whether the answer source is a system registered by a connector file, rather than a built-in one. */
-export function isConnector(source: AnswerSource): boolean {
-  return !AnswerSources.some((candidate) => candidate.value === source);
+/** The sources the empty chat lists, so the user knows what can be asked. There is no dropdown: the model picks one per question. */
+export function listedSources(sources: AnswerSourceDto[]): (AnswerSourceDto & { about: string })[] {
+  return sources.filter((source): source is AnswerSourceDto & { about: string } => source.about !== null);
 }
 
-/**
- * The label on a reply: where its answer came from. A connector is named by the label the API sent, or by its id
- * when there is none.
- */
+/** The label on a reply: where its answer came from, or the source's id when the API sent no label. */
 export function answeredFrom(source: AnswerSource, label?: string | null): string {
-  const builtIn = AnswerSources.find((candidate) => candidate.value === source);
-  return `Dijawab dari: ${builtIn?.label ?? label ?? source}`;
+  return `Dijawab dari: ${label ?? source}`;
 }
 
 /**
- * The heading over a reply's lookups: the system they read. The built-in sources with tools read the HR system; a
- * connector is named by the label the API sent, or by its id. A reply without an answer source predates the picker,
- * when only the HR system had tools.
+ * The heading over a reply's lookups: the system they read. A source that can no longer be asked is not in the list, so
+ * it is named by its label. A reply without an answer source predates the picker, when only the HR system had tools.
  */
-export function lookupsHeading(source: AnswerSource | null, label?: string | null): string {
-  return source !== null && isConnector(source) ? `Data dari ${label ?? source}` : "Data dari sistem HR";
+export function lookupsHeading(sources: AnswerSourceDto[], source: AnswerSource | null, label?: string | null): string {
+  return `Data dari ${source === null ? "sistem HR" : (find(sources, source)?.system ?? label ?? source)}`;
 }
 
 /** Shown once the answer source is known, while the reply waits for its first word. */
-export function waitingText(source: AnswerSource, label?: string | null): string {
-  switch (source) {
-    case "chat":
-      return "Menunggu jawaban pertama dari model…";
-    case "documents":
-      return "Mencari bagian dokumen yang relevan, lalu menunggu jawaban…";
-    case "attendance":
-      return "Model menentukan data absensi yang perlu diambil dari sistem HR…";
-    case "employees":
-      return "Model menentukan data karyawan yang perlu diambil dari sistem HR…";
-    default:
-      return `Model menentukan data yang perlu diambil dari ${label ?? source}…`;
+export function waitingText(sources: AnswerSourceDto[], source: AnswerSource): string {
+  if (source === DocumentsSource) {
+    return "Mencari bagian dokumen yang relevan, lalu menunggu jawaban…";
   }
+  const info = find(sources, source);
+  return info?.system
+    ? `Model menentukan ${dataOf(info)} yang perlu diambil dari ${info.system}…`
+    : "Menunggu jawaban pertama dari model…";
+}
+
+/** The same for a screen reader, in a few words. */
+export function waitingAnnouncement(sources: AnswerSourceDto[], source: AnswerSource | null): string {
+  if (source === DocumentsSource) {
+    return "Mencari di dokumen.";
+  }
+  const info = source === null ? undefined : find(sources, source);
+  return info?.system ? `Mengambil ${dataOf(info)}.` : "Menunggu jawaban.";
+}
+
+/** "data absensi", or just "data" when the source is named after its system ("data … dari Maintenance"). */
+function dataOf(source: AnswerSourceDto): string {
+  return source.label === source.system ? "data" : `data ${source.label.toLowerCase()}`;
+}
+
+function find(sources: AnswerSourceDto[], id: AnswerSource): AnswerSourceDto | undefined {
+  return sources.find((source) => source.id === id);
 }

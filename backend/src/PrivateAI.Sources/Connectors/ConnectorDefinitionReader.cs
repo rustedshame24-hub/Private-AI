@@ -38,7 +38,7 @@ public static partial class ConnectorDefinitionReader
             new Uri(file.Url!, UriKind.Absolute),
             TimeSpan.FromSeconds(file.TimeoutSeconds ?? DefaultTimeoutSeconds),
             file.MaxResultCharacters ?? DefaultMaxResultCharacters,
-            new ConnectorSource(id, file.Source!.Label!.Trim(), file.Source.Description!.Trim(), file.Source.Examples ?? []),
+            new ConnectorSource(id, file.Source!.Label!.Trim(), file.Source.Description!.Trim(), file.Source.Examples ?? [], file.Source.About?.Trim()),
             file.Instructions?.Trim() ?? string.Empty,
             file.Tools!.ToDictionary(
                 tool => tool.Key,
@@ -106,6 +106,11 @@ public static partial class ConnectorDefinitionReader
             read.Refuse("source.description", "is required: what the system knows, for choosing the answer source.");
         }
 
+        if (file.Source?.About is { } about && string.IsNullOrWhiteSpace(about))
+        {
+            read.Refuse("source.about", "must not be empty. Leave it out to keep the system off the start page.");
+        }
+
         if (file.Source?.Examples?.Any(string.IsNullOrWhiteSpace) == true)
         {
             read.Refuse("source.examples", "must not hold an empty example.");
@@ -166,7 +171,7 @@ public static partial class ConnectorDefinitionReader
         string? Instructions,
         Dictionary<string, ToolContent?>? Tools);
 
-    private sealed record SourceContent(string? Label, string? Description, List<string>? Examples);
+    private sealed record SourceContent(string? Label, string? About, string? Description, List<string>? Examples);
 
     private sealed record ToolContent(string? Sha256, ChartContent? Chart);
 

@@ -8,6 +8,8 @@
   "maxResultCharacters": 6000,
   "source": {
     "label": "Maintenance",
+    // For the user, on the start page; "description" and "examples" are for the model.
+    "about": "Model mengambil data dari sistem maintenance: mesin, work order, kerusakan dan downtime, jadwal perawatan, dan stok suku cadang. Bisa juga grafik pie atau batang, misalnya downtime per mesin.",
     "description": "Machines, work orders, breakdowns and downtime, maintenance schedules, spare part stock.",
     "examples": [
       "work order mana yang masih terbuka?",

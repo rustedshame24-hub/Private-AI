@@ -1,4 +1,5 @@
 import type {
+  AnswerSourceDto,
   ChatStreamEvent,
   ConversationDto,
   ConversationSummary,
@@ -19,6 +20,8 @@ export const StreamEndedCode = "StreamEnded";
 
 export interface ChatApi {
   getModels(): Promise<ModelsDto>;
+  /** The answer sources that can be asked, in the order to show them. */
+  getSources(): Promise<AnswerSourceDto[]>;
   listConversations(): Promise<ConversationSummary[]>;
   getConversation(id: string): Promise<ConversationDto>;
   deleteConversation(id: string): Promise<void>;
@@ -37,6 +40,7 @@ export function createChatApi(baseUrl: string, fetchImpl: typeof fetch = fetch):
 
   return {
     getModels: () => getJson<ModelsDto>("/api/models"),
+    getSources: () => getJson<AnswerSourceDto[]>("/api/sources"),
     listConversations: () => getJson<ConversationSummary[]>("/api/conversations"),
     getConversation: (id) => getJson<ConversationDto>(`/api/conversations/${encodeURIComponent(id)}`),
 

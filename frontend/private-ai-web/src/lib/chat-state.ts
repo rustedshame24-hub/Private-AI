@@ -1,6 +1,6 @@
 import { ApiError } from "./chat-api.ts";
-import type { AnswerSource } from "./answer-source.ts";
 import type {
+  AnswerSource,
   ChatStreamEvent,
   ConversationDto,
   GenerationStats,
