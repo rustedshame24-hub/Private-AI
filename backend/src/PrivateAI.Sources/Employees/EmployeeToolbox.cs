@@ -171,7 +171,7 @@ public sealed class EmployeeToolbox(EmployeeService employees, AttendanceOptions
             """);
     }
 
-    public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, CancellationToken cancellationToken)
+    public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
 

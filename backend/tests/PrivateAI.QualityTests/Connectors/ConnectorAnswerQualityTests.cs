@@ -37,6 +37,9 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
     private const double ToolCriterion = 0.85;
     private const int WordRounds = 3;
 
+    /// <summary>The longest good answer took 44 seconds; a model that repeats itself never stops.</summary>
+    private static readonly TimeSpan LongestAnswer = TimeSpan.FromMinutes(2);
+
     private static readonly DateTimeOffset Today = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -104,6 +107,8 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
 
     private static void WriteFailures(StringBuilder report, List<Result> results)
     {
+        // A mistyped id would otherwise pass with nothing measured.
+        Assert.True(results.Count > 0, $"No question has an id in {QualityTestModel.QuestionsVariable} ({string.Join(", ", QualityTestModel.OnlyQuestions)}).");
         report.AppendLine("=== Failed checks:");
         foreach (var result in results)
         {
@@ -117,6 +122,12 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
     private async Task AskAllAsync(
         Func<HttpMessageHandler> handler, IEnumerable<MaintenanceQuestion> questions, int rounds, StringBuilder report, List<Result> results)
     {
+        var asked = questions.Where(question => QualityTestModel.Asks(question.Id)).ToList();
+        if (asked.Count == 0)
+        {
+            return;
+        }
+
         using var models = RagAnswerQualityTests.BuildRealModels();
         var recorder = new DataRecorder(new RewriteRecorder(models.GetRequiredService<IChatModel>(), report));
         await using var api = new ApiTestHost(
@@ -134,14 +145,29 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
                 services.AddHttpClient("connector").ConfigurePrimaryHttpMessageHandler(handler);
             });
         using var client = api.CreateClient();
-        client.Timeout = TimeSpan.FromMinutes(5);
+        client.Timeout = LongestAnswer;
 
         for (var round = 1; round <= QualityTestModel.Rounds(rounds); round++)
         {
-            foreach (var question in questions)
+            foreach (var question in asked)
             {
-                results.Add(await AskAsync(client, recorder, question, report));
+                results.Add(await AskOrGiveUpAsync(client, recorder, question, report));
             }
+        }
+    }
+
+    /// <summary>One answer that never ends fails its own question, not the whole run.</summary>
+    private static async Task<Result> AskOrGiveUpAsync(HttpClient client, DataRecorder recorder, MaintenanceQuestion question, StringBuilder report)
+    {
+        try
+        {
+            return await AskAsync(client, recorder, question, report);
+        }
+        catch (TaskCanceledException exception) when (exception.InnerException is TimeoutException)
+        {
+            var failure = $"no answer within {LongestAnswer.TotalSeconds:F0} seconds";
+            report.AppendLine(CultureInfo.InvariantCulture, $"Q: {question.Question}  ({failure})");
+            return new Result(question, RightTool: false, Widened: false, MadeUpNumbers: [], [failure]);
         }
     }
 

@@ -273,7 +273,7 @@ public sealed class AttendanceToolboxTests
     }
 
     [Theory]
-    [InlineData("12 jan 2026")]
+    [InlineData("31 nov 2026")]
     [InlineData("12/01/2026")]
     [InlineData("2026-02-30")]
     public async Task A_date_that_cannot_be_read_is_refused_with_the_format_before_asking_the_hr_system(string date)
@@ -591,6 +591,9 @@ public sealed class AttendanceToolboxTests
 
     private Task<ChatToolResult> CountAsync(params (string Name, string Value)[] arguments) => RunAsync(AttendanceToolbox.CountToolName, arguments);
 
+    // The HR tools read the user's own words from the arguments, so what was asked does not matter to them.
+    private static readonly AskedQuestion Question = new("Not read by this tool.", new DateOnly(2026, 12, 20));
+
     private Task<ChatToolResult> RunAsync(string tool, params (string Name, string Value)[] arguments) =>
-        Toolbox.RunAsync(new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value)), Ct);
+        Toolbox.RunAsync(new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value)), Question, Ct);
 }

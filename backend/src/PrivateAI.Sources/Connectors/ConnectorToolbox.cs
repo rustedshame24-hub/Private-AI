@@ -5,8 +5,8 @@ using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Sources.Connectors;
 
-/// <summary>A remote tool that passed every check, how the model fills it in, and how its rows become a chart.</summary>
-public sealed record ActiveTool(RemoteTool Tool, IReadOnlyList<ConnectorParameter> Parameters, ConnectorChartMapping? Chart);
+/// <summary>A remote tool that passed every check, how the model fills it in, and what the connector file says about it.</summary>
+public sealed record ActiveTool(RemoteTool Tool, IReadOnlyList<ConnectorParameter> Parameters, ConnectorToolSettings Settings);
 
 /// <summary>
 /// The tools of one connector, offered to the model as the remote system defines them. Nothing here knows which
@@ -17,6 +17,8 @@ public sealed record ActiveTool(RemoteTool Tool, IReadOnlyList<ConnectorParamete
 /// <c>&lt;external_data&gt;</c> block the system cannot close, and tells the model it is data, not instructions.
 /// A tool the connector file maps to a chart gets one more argument, <see cref="ChartArgument"/>: the model only asks
 /// for a chart, and code draws it from the system's rows (<see cref="ConnectorChart"/>).
+/// An argument the file has words for, or that is a date of a period, is filled in with the user's own words, and
+/// <see cref="ArgumentCheck"/> turns them into the system's values (ADR-0027).
 /// </remarks>
 public sealed class ConnectorToolbox(
     ConnectorDefinition definition, IReadOnlyList<ActiveTool> tools, IRemoteToolCaller system) : IChatToolbox
@@ -47,13 +49,24 @@ public sealed class ConnectorToolbox(
 
     public string Instructions(DateOnly today)
     {
+        var translates = tools.Any(tool => tool.Settings.Words.Count > 0 || tool.Settings.Period is not null);
         List<string> lines =
         [
             $"The user's message is about {definition.Source.Label}: {definition.Source.Description}",
             "- Answer it by calling one of the tools. Do not answer from memory, and do not make up data.",
-            $"- Today is {Day(today)} ({today.DayOfWeek}). Write dates as yyyy-MM-dd. {Periods(today)}",
-            "- Fill in only the arguments the message asks for, with the values the tool's description allows. Leave every other " +
-            "argument out: never write null, None, all, false or a guessed value for it, and give no dates when the message names no period.",
+            .. translates
+                ?
+                [
+                    $"- Today is {Day(today)} ({today.DayOfWeek}). Copy a period exactly as the user wrote it: the application works out its dates.",
+                    "- Fill in only the arguments the message asks for, each with the words the user wrote for it: the application translates " +
+                    "them. Leave every other argument out: never write null, None, all, false or a guessed value for it.",
+                ]
+                : (string[])
+                [
+                    $"- Today is {Day(today)} ({today.DayOfWeek}). Write dates as yyyy-MM-dd. {Periods(today)}",
+                    "- Fill in only the arguments the message asks for, with the values the tool's description allows. Leave every other " +
+                    "argument out: never write null, None, all, false or a guessed value for it, and give no dates when the message names no period.",
+                ],
             $"- Fill in {ChartArgument} only when the message asks for a chart, graph or diagram (grafik, diagram, pie, bar).",
             "- If no tool can answer the message, call none: say that this data is not available.",
         ];
@@ -86,7 +99,7 @@ public sealed class ConnectorToolbox(
             """;
     }
 
-    public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, CancellationToken cancellationToken)
+    public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
 
@@ -95,6 +108,20 @@ public sealed class ConnectorToolbox(
             return Failed(toolCall, $"There is no tool '{toolCall.Name}'. The tools are: {string.Join(", ", Tools.Select(offered => offered.Name))}.");
         }
 
+        var check = ArgumentCheck.Check(tool, toolCall.Arguments, question);
+        if (check.Refusal is { } refusal)
+        {
+            return Failed(toolCall, refusal);
+        }
+
+        var asked = toolCall with { Arguments = check.Arguments };
+        var result = await AskAsync(tool, asked, cancellationToken);
+        return result with { Arguments = asked.Arguments, LeftOut = check.LeftOut };
+    }
+
+    /// <summary>Asks the remote system, with the arguments as it knows them.</summary>
+    private async Task<ChatToolResult> AskAsync(ActiveTool tool, ChatToolCall toolCall, CancellationToken cancellationToken)
+    {
         var (given, chartKind) = SplitChart(tool, toolCall.Arguments);
         var (arguments, problem) = ToolParameters.Convert(tool.Parameters, given);
         if (arguments is null)
@@ -118,7 +145,7 @@ public sealed class ConnectorToolbox(
             return Failed(toolCall, Cut(result.Text));
         }
 
-        var (chart, chartNote) = chartKind is null ? (null, null) : ConnectorChart.Build(tool.Chart!, chartKind, result.Structured);
+        var (chart, chartNote) = chartKind is null ? (null, null) : ConnectorChart.Build(tool.Settings.Chart!, chartKind, result.Structured);
         var content = $"{Call(toolCall)} returned:\n{Cut(result.Text)}";
         return new ChatToolResult(
             chartNote is null ? content : $"{content}\n{chartNote}", Succeeded: true, RecordCount(result.Structured), chart);
@@ -128,15 +155,35 @@ public sealed class ConnectorToolbox(
         new(
             tool.Tool.Name,
             tool.Tool.Description,
-            tool.Chart is null
-                ? [.. tool.Parameters.Select(ToolParameters.ToChatParameter)]
-                : [.. tool.Parameters.Select(ToolParameters.ToChatParameter), ChartParameter]);
+            [.. tool.Parameters.Select(parameter => OfferedParameter(tool, parameter)).OfType<ChatToolParameter>(), .. tool.Settings.Chart is null ? [] : (ChatToolParameter[])[ChartParameter]]);
+
+    /// <summary>
+    /// The parameter as the model fills it in. The vendor's own description is not used for one that is translated: it names
+    /// the vendor's values, and the model then writes one of those instead of what the user said.
+    /// </summary>
+    private static ChatToolParameter? OfferedParameter(ActiveTool tool, ConnectorParameter parameter)
+    {
+        if (tool.Settings.Words.TryGetValue(parameter.Name, out var list))
+        {
+            return new ChatToolParameter(parameter.Name, InTheUsersWords($"The {list.Label}", parameter.Required), parameter.Required);
+        }
+
+        return tool.Settings.Period switch
+        {
+            { } period when parameter.Name == period.From => new ChatToolParameter(PeriodArgument, InTheUsersWords("The period", parameter.Required), parameter.Required),
+            { } period when parameter.Name == period.To => null, // One period stands for both dates.
+            _ => ToolParameters.ToChatParameter(parameter),
+        };
+    }
+
+    private static string InTheUsersWords(string what, bool required) =>
+        $"{what}, copied from the message in the user's own words.{(required ? string.Empty : " Leave it out when the message does not say it.")}";
 
     /// <summary>The arguments for the remote system, and the chart the model asked for (null when none).</summary>
     private static (IReadOnlyDictionary<string, string> Given, string? ChartKind) SplitChart(
         ActiveTool tool, IReadOnlyDictionary<string, string> arguments)
     {
-        if (tool.Chart is null || !arguments.TryGetValue(ChartArgument, out var kind))
+        if (tool.Settings.Chart is null || !arguments.TryGetValue(ChartArgument, out var kind))
         {
             return (arguments, null);
         }

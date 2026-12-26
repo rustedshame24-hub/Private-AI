@@ -19,6 +19,8 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
 
     private static readonly DateOnly Today = new(2026, 12, 24);
 
+    private static readonly AskedQuestion Question = new("grafik stok per rak", Today);
+
     private static readonly RemoteTool StockTool = new("cek_stok", "Lists stock per item.", Element(Schema), OutputSchema: null);
 
     private static readonly RemoteTool SummaryTool = new(
@@ -63,12 +65,66 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.EndsWith("Items are named in Indonesian.", instructions, StringComparison.Ordinal);
     }
 
+    /// <summary>The vendor's description names its own values, and a model then writes those instead of the user's words.</summary>
+    [Fact]
+    public void An_argument_with_words_or_a_period_is_asked_for_in_the_users_words()
+    {
+        var tool = Assert.Single(TranslatingToolbox().Tools);
+
+        Assert.Equal(["item", "period", "note"], tool.Parameters.Select(parameter => parameter.Name));
+        Assert.StartsWith("The barang, copied from the message in the user's own words.", tool.Parameters[0].Description, StringComparison.Ordinal);
+        Assert.StartsWith("The period, copied from the message in the user's own words.", tool.Parameters[1].Description, StringComparison.Ordinal);
+        Assert.Equal("Free text.", tool.Parameters[2].Description);
+    }
+
+    [Fact]
+    public void Only_a_connector_that_translates_tells_the_model_to_copy_the_users_words()
+    {
+        var translating = TranslatingToolbox().Instructions(Today);
+        var asBefore = Toolbox().Instructions(Today);
+
+        Assert.Contains("Copy a period exactly as the user wrote it", translating, StringComparison.Ordinal);
+        Assert.DoesNotContain("yyyy-MM-dd", translating, StringComparison.Ordinal);
+        Assert.Contains("Write dates as yyyy-MM-dd", asBefore, StringComparison.Ordinal);
+        Assert.DoesNotContain("Copy a period", asBefore, StringComparison.Ordinal);
+    }
+
+    /// <summary>What is saved and shown is what the system was asked, not what the model wrote.</summary>
+    [Fact]
+    public async Task The_result_says_what_the_system_was_asked_and_what_was_left_out()
+    {
+        _server.Result = SummaryRows;
+        var question = new AskedQuestion("sisa kardus bulan ini", Today);
+
+        var result = await TranslatingToolbox().RunAsync(Call(("item", "kardus"), ("period", "bulan ini"), ("note", "x")), question, Ct);
+        var without = await TranslatingToolbox().RunAsync(Call(("item", "kardus"), ("period", "2026")), question with { Text = "sisa kardus" }, Ct);
+
+        Assert.Equal(
+            new Dictionary<string, object?> { ["item"] = "BX-1", ["from"] = "2026-12-01", ["to"] = "2026-12-31", ["note"] = "x" }, _server.Calls[0].Arguments);
+        Assert.Equal(
+            new Dictionary<string, string> { ["item"] = "BX-1", ["from"] = "2026-12-01", ["to"] = "2026-12-31", ["note"] = "x" }, result.Arguments);
+        Assert.Contains("cek_stok(from=2026-12-01, to=2026-12-31, item=BX-1, note=x) returned", result.Content, StringComparison.Ordinal);
+        Assert.Empty(result.LeftOut);
+        Assert.Equal(["period"], without.LeftOut);
+        Assert.Equal(["item"], without.Arguments!.Keys);
+    }
+
+    [Fact]
+    public async Task A_word_no_list_knows_never_reaches_the_system()
+    {
+        var result = await TranslatingToolbox().RunAsync(Call(("item", "palet")), new AskedQuestion("sisa palet", Today), Ct);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("There is no barang 'palet'. The choices are: BX-1 (kardus).", result.Content, StringComparison.Ordinal);
+        Assert.Empty(_server.Calls);
+    }
+
     [Fact]
     public async Task A_call_is_passed_on_with_typed_arguments_and_its_rows_are_counted()
     {
         _server.Result = new RemoteToolResult("""{"rows":[{"item":"kardus"},{"item":"lakban"}]}""", Element("""{"rows":[{},{}]}"""), IsError: false);
 
-        var result = await Toolbox().RunAsync(Call(("overdue", "true")), Ct);
+        var result = await Toolbox().RunAsync(Call(("overdue", "true")), Question, Ct);
 
         var (name, arguments) = Assert.Single(_server.Calls);
         Assert.Equal("cek_stok", name);
@@ -83,13 +139,13 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     {
         _server.Result = new RemoteToolResult("""{"item":"kardus","stock":40}""", Element("""{"item":"kardus","stock":40}"""), IsError: false);
 
-        Assert.Equal(1, (await Toolbox().RunAsync(Call(), Ct)).RecordCount);
+        Assert.Equal(1, (await Toolbox().RunAsync(Call(), Question, Ct)).RecordCount);
     }
 
     [Fact]
     public async Task A_wrong_argument_never_reaches_the_remote_system()
     {
-        var result = await Toolbox().RunAsync(Call(("overdue", "kadang")), Ct);
+        var result = await Toolbox().RunAsync(Call(("overdue", "kadang")), Question, Ct);
 
         Assert.False(result.Succeeded);
         Assert.Contains("'kadang' is not a valid value of 'overdue'", result.Content, StringComparison.Ordinal);
@@ -99,7 +155,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     [Fact]
     public async Task A_tool_that_is_not_offered_is_refused()
     {
-        var result = await Toolbox().RunAsync(new ChatToolCall("hapus_stok", new Dictionary<string, string>()), Ct);
+        var result = await Toolbox().RunAsync(new ChatToolCall("hapus_stok", new Dictionary<string, string>()), Question, Ct);
 
         Assert.False(result.Succeeded);
         Assert.Contains("There is no tool 'hapus_stok'", result.Content, StringComparison.Ordinal);
@@ -111,7 +167,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     {
         _server.Failure = new RemoteToolServerException(RemoteToolServerError.Unreachable, "Connection to 10.0.0.5:5096 refused.");
 
-        var result = await Toolbox().RunAsync(Call(), Ct);
+        var result = await Toolbox().RunAsync(Call(), Question, Ct);
 
         Assert.False(result.Succeeded);
         Assert.Contains("The Gudang system could not be reached", result.Content, StringComparison.Ordinal);
@@ -123,7 +179,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     {
         _server.Failure = new OperationCanceledException();
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => Toolbox().RunAsync(Call(), Ct));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Toolbox().RunAsync(Call(), Question, Ct));
     }
 
     [Fact]
@@ -131,7 +187,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     {
         _server.Result = new RemoteToolResult("Unknown item 'kardu'. Items look like 'kardus'.", null, IsError: true);
 
-        var result = await Toolbox().RunAsync(Call(("item", "kardu")), Ct);
+        var result = await Toolbox().RunAsync(Call(("item", "kardu")), Question, Ct);
 
         Assert.False(result.Succeeded);
         Assert.Contains("Unknown item 'kardu'", result.Content, StringComparison.Ordinal);
@@ -142,7 +198,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     {
         _server.Result = new RemoteToolResult(new string('x', 900), null, IsError: false);
 
-        var result = await Toolbox(maxResultCharacters: 500).RunAsync(Call(), Ct);
+        var result = await Toolbox(maxResultCharacters: 500).RunAsync(Call(), Question, Ct);
 
         Assert.DoesNotContain(new string('x', 501), result.Content, StringComparison.Ordinal);
         Assert.Contains("narrow the question", result.Content, StringComparison.Ordinal);
@@ -226,7 +282,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     {
         _server.Result = SummaryRows;
 
-        await Toolbox(withChartTool: true).RunAsync(SummaryCall(("per", "rack"), ("chart", "bar")), Ct);
+        await Toolbox(withChartTool: true).RunAsync(SummaryCall(("per", "rack"), ("chart", "bar")), Question, Ct);
 
         var (_, arguments) = Assert.Single(_server.Calls);
         Assert.Equal(new Dictionary<string, object?> { ["per"] = "rack" }, arguments);
@@ -237,7 +293,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     {
         _server.Result = SummaryRows;
 
-        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(("per", "rack"), ("chart", "pie")), Ct);
+        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(("per", "rack"), ("chart", "pie")), Question, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Equal(ChartKind.Pie, result.Chart!.Kind);
@@ -257,7 +313,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         _server.Result = SummaryRows;
         (string, string)[] arguments = chart is null ? [("per", "rack")] : [("per", "rack"), ("chart", chart)];
 
-        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(arguments), Ct);
+        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(arguments), Question, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Null(result.Chart);
@@ -269,7 +325,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     {
         _server.Result = new RemoteToolResult("R1: 40", Element("""{"rows":[{"rack":"R1","stock":40}]}"""), IsError: false);
 
-        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(("per", "rack"), ("chart", "bar")), Ct);
+        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(("per", "rack"), ("chart", "bar")), Question, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Null(result.Chart);
@@ -282,7 +338,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     {
         _server.Result = new RemoteToolResult("Unknown group 'shelf'.", null, IsError: true);
 
-        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(("per", "shelf"), ("chart", "bar")), Ct);
+        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(("per", "shelf"), ("chart", "bar")), Question, Ct);
 
         Assert.False(result.Succeeded);
         Assert.Null(result.Chart);
@@ -311,25 +367,44 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.InRange(small, 1, large - 1);
     }
 
+    private ConnectorToolbox TranslatingToolbox()
+    {
+        var tool = StockTool with
+        {
+            InputSchema = Element("""
+                {"type":"object","properties":{
+                  "item":{"type":"string","description":"One of: BX-1."},"from":{"type":"string"},"to":{"type":"string"},
+                  "note":{"type":"string","description":"Free text."}}}
+                """),
+        };
+        var settings = new ConnectorToolSettings(Sha256: null, Chart: null)
+        {
+            Words = new Dictionary<string, ConnectorWordList> { ["item"] = new("barang", [new("BX-1", ["kardus"])]) },
+            Period = new ConnectorPeriod("from", "to", MonthWithoutYear.Last),
+        };
+        return new ConnectorToolbox(Definition(6000), [new ActiveTool(tool, ToolParameters.Read(tool.InputSchema).Parameters!, settings)], _server);
+    }
+
     private ConnectorToolbox Toolbox(int maxResultCharacters = 6000, bool withChartTool = false)
     {
-        var definition = new ConnectorDefinition(
-            "gudang",
-            ConnectorDefinitionReader.McpType,
-            new Uri("http://localhost:5096/mcp"),
-            TimeSpan.FromSeconds(10),
-            maxResultCharacters,
-            new ConnectorSource("gudang", "Gudang", "Stock of goods in the warehouse.", []),
-            "Items are named in Indonesian.",
-            new Dictionary<string, ConnectorToolSettings> { ["cek_stok"] = new(Sha256: null, Chart: null) });
-        List<ActiveTool> tools = [new ActiveTool(StockTool, ToolParameters.Read(StockTool.InputSchema).Parameters!, Chart: null)];
+        List<ActiveTool> tools = [new ActiveTool(StockTool, ToolParameters.Read(StockTool.InputSchema).Parameters!, new ConnectorToolSettings(Sha256: null, Chart: null))];
         if (withChartTool)
         {
-            tools.Add(new ActiveTool(SummaryTool, ToolParameters.Read(SummaryTool.InputSchema).Parameters!, StockChart));
+            tools.Add(new ActiveTool(SummaryTool, ToolParameters.Read(SummaryTool.InputSchema).Parameters!, new ConnectorToolSettings(Sha256: null, StockChart)));
         }
 
-        return new ConnectorToolbox(definition, tools, _server);
+        return new ConnectorToolbox(Definition(maxResultCharacters), tools, _server);
     }
+
+    private static ConnectorDefinition Definition(int maxResultCharacters) => new(
+        "gudang",
+        ConnectorDefinitionReader.McpType,
+        new Uri("http://localhost:5096/mcp"),
+        TimeSpan.FromSeconds(10),
+        maxResultCharacters,
+        new ConnectorSource("gudang", "Gudang", "Stock of goods in the warehouse.", []),
+        "Items are named in Indonesian.",
+        new Dictionary<string, ConnectorToolSettings> { ["cek_stok"] = new(Sha256: null, Chart: null) });
 
     private static ChatToolCall SummaryCall(params (string Name, string Value)[] arguments) =>
         new("ringkasan_stok", arguments.ToDictionary(argument => argument.Name, argument => argument.Value));

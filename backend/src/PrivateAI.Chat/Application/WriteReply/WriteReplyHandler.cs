@@ -81,17 +81,18 @@ public sealed class WriteReplyHandler(
 
         if (requested.Count > 0)
         {
+            var question = new AskedQuestion(firstRound.Messages[^1].Content, prepared.Tools!.Today);
             var results = new List<ChatToolResult>();
             foreach (var toolCall in requested)
             {
-                var result = await toolRunner.RunAsync(source, prepared.Tools!.Toolbox, toolCall, cancellationToken);
+                var result = await toolRunner.RunAsync(source, prepared.Tools.Toolbox, toolCall, question, cancellationToken);
                 results.Add(result);
-                var record = new MessageToolCall(toolCall.Name, toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart);
+                var record = new MessageToolCall(toolCall.Name, result.Arguments ?? toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart);
                 used!.Add(record);
-                yield return new ReplyToolCalled(record);
+                yield return new ReplyToolCalled(record, result.LeftOut);
             }
 
-            await foreach (var text in StreamRoundAsync(AnswerRound(firstRound, prepared.Tools!, results), answer, rounds, requested, cancellationToken))
+            await foreach (var text in StreamRoundAsync(AnswerRound(firstRound, prepared.Tools, results), answer, rounds, requested, cancellationToken))
             {
                 yield return text;
             }

@@ -1309,6 +1309,7 @@ Untuk connector, model memilih alat dan menulis nilai vendor sendiri (`open`, `M
 2. **Isian yang tidak didukung pertanyaan dicoret.** Yang diperiksa adalah pertanyaan setelah ditulis ulang, bukan pesan terakhir.
 3. **Kata pengguna yang tidak dikenal tidak dicoret diam-diam:** alatnya tidak dipanggil, dan pengguna diberi tahu pilihannya. Hal yang sama berlaku kalau katanya cocok dengan beberapa nilai atau didahului kata penyangkal.
 4. **Yang disimpan dan ditampilkan adalah argumen setelah diperiksa.** Log hanya menyebut nama argumen yang dicoret, tanpa nilainya.
+5. **Isian yang dilewatkan model diisi kode,** kalau pertanyaannya menyebut tepat satu nilai dari daftarnya secara utuh dan tidak menyangkalnya. Sebagian nama, salah ketik, dan dua nilai sekaligus tetap urusan model. Ditambahkan 2026-12-26 setelah pengukuran: sejak model menulis kata pengguna, jenis work order di "breakdown apa saja yang pernah terjadi di M-06?" dilewatkan di 3 dari 3 run, dan petunjuk di prompt tidak mengubahnya.
 
 ### Alternatif yang dipertimbangkan
 

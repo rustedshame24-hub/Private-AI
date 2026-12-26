@@ -111,7 +111,15 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
 
     public List<ChatToolCall> Calls { get; } = [];
 
+    /// <summary>What each call was for.</summary>
+    public List<AskedQuestion> Questions { get; } = [];
+
     public bool Succeeds { get; init; } = true;
+
+    /// <summary>What it says it really ran with; <c>null</c> for what the model wrote.</summary>
+    public IReadOnlyDictionary<string, string>? RanWith { get; init; }
+
+    public IReadOnlyList<string> LeavesOut { get; init; } = [];
 
     public ToolEffect Effect { get; init; } = ToolEffect.ReadsData;
 
@@ -126,11 +134,12 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
     public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results) =>
         $"Answer from: {string.Join(" | ", results.Select(found => found.Content))}";
 
-    public Task<ChatToolResult> RunAsync(ChatToolCall toolCall, CancellationToken cancellationToken)
+    public Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Calls.Add(toolCall);
-        return Task.FromResult(new ChatToolResult(result, Succeeds, RecordCount: 1));
+        Questions.Add(question);
+        return Task.FromResult(new ChatToolResult(result, Succeeds, RecordCount: 1) { Arguments = RanWith, LeftOut = LeavesOut });
     }
 }
 

@@ -198,7 +198,7 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
         }
         else if (!call.Succeeded)
         {
-            var reason = status.Connected ? "The system refused it." : Explain(status.Failure);
+            var reason = status.Connected ? "The system refused it, or no word list knows a word of the question." : Explain(status.Failure);
             _report.Problem($"\"{test.Question}\": the call of {test.Tool} failed. {reason}");
         }
         else
@@ -207,6 +207,11 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
             if (test.Additions(call.Arguments) is { Count: > 0 } additions)
             {
                 _report.Note($"the model added what the question does not ask for: {string.Join(", ", additions)}");
+            }
+
+            if (tried.LeftOut.Count > 0)
+            {
+                _report.Note($"left out, as the question does not mention it: {string.Join(", ", tried.LeftOut)}");
             }
         }
     }

@@ -218,7 +218,7 @@ public sealed class ConnectorRegistryTests
         var toolbox = await registry.ToolboxAsync("gudang", Ct);
         first.Failure = new RemoteToolServerException(RemoteToolServerError.TimedOut, "No answer.");
 
-        await toolbox!.RunAsync(new("cek_stok", new Dictionary<string, string>()), Ct);
+        await toolbox!.RunAsync(new("cek_stok", new Dictionary<string, string>()), new AskedQuestion("sisa kardus?", new DateOnly(2026, 12, 24)), Ct);
         Assert.False(registry.Statuses[0].Connected);
 
         Assert.NotNull(await registry.ToolboxAsync("gudang", Ct));

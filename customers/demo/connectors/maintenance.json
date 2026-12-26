@@ -16,7 +16,7 @@
       "jadwal perawatan minggu depan apa saja?"
     ]
   },
-  "instructions": "- Machines are named by their code. Lini A: M-01 Mesin Injeksi 1, M-02 Mesin Injeksi 2, M-03 Mesin Press 1. Lini B: M-04 Conveyor A, M-05 Mesin Packing 1, M-06 Mesin Packing 2. Utilitas: M-07 Kompresor Udara, M-08 Chiller. Write the code, also when the user names the machine.\n- Values are in English: terbuka = open, sedang dikerjakan = in_progress, menunggu suku cadang = waiting_parts, selesai = done; rusak = down, sedang dirawat = maintenance, jalan = running; kerusakan or breakdown = breakdown; perawatan rutin = preventive; perbaikan = corrective; prioritas tinggi = high.\n- For a question about how many, how much downtime, or per machine, line, technician or month, use a summary tool; for a question about planned or overdue maintenance, use the schedule tool. For the work orders of one machine, use list_work_orders with its code as asset; use get_work_order only for a work order number (WO-...).\n- \"pernah\", \"riwayat\" or no period at all means every date: give no from or to.",
+  "instructions": "- For which machines are broken (rusak), being serviced (sedang dirawat) or running (jalan), use list_assets: a work order does not have these.\n- For a question about how many work orders there are, or how many per machine, line, technician or month, use work_order_summary; for the minutes of downtime, use downtime_summary; for planned or overdue maintenance, use list_maintenance_schedule. For the work orders of one machine, use list_work_orders with that machine as asset; use get_work_order only for a work order number (WO-...).\n- \"pernah\", \"riwayat\" or no period at all means every date: give no period.\n- A work order is a breakdown (kerusakan), a routine maintenance job (perawatan rutin) or a repair (perbaikan).",
   // What the users call the vendor's values (ADR-0027): one list per kind of value, named by the tools below. A value is
   // also understood by its own name, so a machine is found by its code. The first word is the one shown as a choice.
   "words": {
@@ -57,7 +57,19 @@
       "values": { "high": ["prioritas tinggi"], "medium": ["prioritas sedang"], "low": ["prioritas rendah"] }
     },
     "overdue": { "label": "perawatan yang terlambat", "values": { "true": ["terlambat", "lewat jadwal"] } },
-    "belowMinimum": { "label": "stok di bawah minimum", "values": { "true": ["di bawah minimum", "kurang dari minimum"] } }
+    "belowMinimum": { "label": "stok di bawah minimum", "values": { "true": ["di bawah minimum", "kurang dari minimum"] } },
+    "group": {
+      "label": "pengelompokan",
+      "values": {
+        "asset": ["mesin"],
+        "line": ["lini"],
+        "technician": ["teknisi"],
+        "month": ["bulan"],
+        "status": [],
+        "type": ["jenis"],
+        "priority": ["prioritas"]
+      }
+    }
   },
   // Pinned from GET /api/connectors after reading each tool's description and parameters. When the vendor changes a
   // tool, it stops being offered until it is checked again and its new sha256 is copied here.
@@ -77,12 +89,13 @@
     "work_order_summary": {
       "sha256": "d2bd179ed82b807e0378c0698ecc3a269a0a22d266dcc8cbb5c5e42f089e8de9",
       "chart": { "label": "group", "value": "count", "title": "Work order" },
-      "words": { "type": "workOrderType", "status": "workOrderStatus" },
+      "words": { "group_by": "group", "type": "workOrderType", "status": "workOrderStatus" },
       "period": { "from": "from", "to": "to", "month": "last" }
     },
     "downtime_summary": {
       "sha256": "bfe8843eba43b081fc359b458042270b4f251e013d7a1391e6cc9d87a37fc333",
       "chart": { "label": "group", "value": "downtime_minutes", "title": "Downtime (menit)" },
+      "words": { "group_by": "group" },
       "period": { "from": "from", "to": "to", "month": "last" }
     },
     "list_maintenance_schedule": {

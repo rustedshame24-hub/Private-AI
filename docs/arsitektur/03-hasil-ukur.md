@@ -1720,8 +1720,8 @@ Quality test (llama3.1:8b, 1 run, 51 menit, dibandingkan dengan 3 run R0). Semua
 - **Berlaku untuk connector.** Absensi dan Karyawan sudah menerjemahkan kata pengguna di mesin query, jadi alat dan petunjuk memilih alatnya tidak diubah. Yang berubah untuk keduanya hanya pertanyaan lanjutan, pertanyaan bantuan, dan dua kalimat di section 7.
 - **Bukan bagian R2b:**
   - kesalahan saat menulis jawaban dari data yang sudah benar (M4, M12, M13, M21, M23 di [Connector MCP](#connector-mcp) section 15.1);
-  - `teratas="1"` yang ditambahkan model di pertanyaan Karyawan (C4), karena jalurnya berbeda;
-  - isi yang disebut pengguna tetapi tidak diisi model. Di run terakhir ini tidak terjadi pada connector, kecuali di pertanyaan lanjutan (section 7).
+  - `teratas="1"` yang ditambahkan model di pertanyaan Karyawan (C4), karena jalurnya berbeda.
+- **Diubah 2026-12-26, setelah pengukuran langkah 3:** isi yang disebut pengguna tetapi dilewatkan model semula di luar R2b, karena di run terakhir R2a hal itu tidak terjadi pada connector. Sejak model diminta menulis kata pengguna, jenis work order di M4 dilewatkan di 3 dari 3 run. Sekarang kode yang mengisinya (nomor 8 di section 3). Yang hilang di pertanyaan lanjutan tetap urusan section 7.
 
 ### 2. Keadaan sekarang
 
@@ -1752,8 +1752,10 @@ Pertanyaan yang dipakai adalah pertanyaan **setelah ditulis ulang**. Kalau memak
 | 5 | Cocok dengan lebih dari satu nilai | "mesin injeksi": M-01 dan M-02 | Sama dengan nomor 4, dengan kedua pilihannya |
 | 6 | Didahului kata penyangkal (belum, bukan, tidak, selain, kecuali, tanpa) | "yang belum selesai" | Sama dengan nomor 4 |
 | 7 | Kode utuh yang ditulis pengguna, tetapi tidak ada di daftar | "M-09" | Dikirim apa adanya; vendor yang menjawab ada atau tidak |
+| 8 | Kosong, padahal pertanyaannya menyebut tepat satu nilai secara utuh | "breakdown apa saja yang pernah terjadi di M-06?" tanpa `type` | Diisi kode: `breakdown` |
 
 - **Nomor 6 mencegah jawaban yang terbalik.** Tanpa aturan ini, model yang mengisi "selesai" untuk "yang belum selesai" lolos pemeriksaan, karena kata "selesai" memang ada di pertanyaan. Penyangkal yang menjadi bagian kata di daftar ("belum dikerjakan" = `open`) tetap diterjemahkan. Aturan ini juga berlaku kalau model menulis nilai vendor sendiri: isian yang tidak didukung pertanyaan tidak dicoret, tetapi dijawab dengan pilihannya, selama pertanyaannya memuat penyangkal yang tidak dijelaskan daftar (ditambahkan setelah pengukuran di section 12).
+- **Nomor 8 ditambahkan setelah pengukuran langkah 3** (section 12). Kode hanya mengisi kalau nilainya disebut utuh, hanya satu, dan tidak disangkal. Sebagian nama, salah ketik, dan dua nilai sekaligus tidak diisi, karena tanpa isian model itu belum cukup jelas. Kata yang ditaruh model di isian yang salah dicoret di sana (nomor 3) dan diisi di tempat yang benar.
 - **Parameter wajib tidak pernah dicoret,** karena alatnya tidak bisa dipanggil tanpa itu. Kalau isinya bukan nilai yang dikenal, berlaku nomor 4.
 - **Parameter yang tidak didaftarkan dibiarkan seperti sekarang,** misalnya nomor work order.
 - `chart` dicoret kalau pertanyaannya tidak menyebut grafik, diagram, pie, atau bar.
@@ -1871,10 +1873,11 @@ Tujuh commit di satu branch, test ditulis lebih dulu:
 | Tulis ulang masih menghilangkan saringan lama. Kode tidak bisa memastikannya, karena bisa jadi pertanyaannya memang baru | N6–N8 mengukur dua arahnya. Argumen yang dipakai tetap terlihat di layar |
 | Daftar istilah ketinggalan dari data vendor, misalnya ada mesin baru | Kode yang ditulis pengguna tetap dikirim (nomor 7). Hanya namanya yang belum dikenal sampai daftarnya ditambah |
 | Kata umum tanpa sengaja mendukung isian yang salah | Yang dicocokkan kata utuh dan daftar per parameter, bukan potongan huruf |
+| Sejak kode mengisi sendiri (nomor 8), kata di daftar yang juga kata sehari-hari bisa mengisi saringan yang tidak dimaksud. Contoh: "perbaikan" berarti jenis `corrective` | Hanya nilai yang disebut utuh, satu, dan tidak disangkal. Argumen yang dipakai tetap terlihat di layar. Pemilik file connector memilih kata yang tidak bermakna ganda |
 
 ### 10. Draf ADR-0027: kata pengguna diterjemahkan kode
 
-- **Keputusan.** Untuk connector, model mengisi argumen dengan kata pengguna. Kode menerjemahkannya dengan daftar di file connector, menghitung periodenya, mencoret yang tidak didukung pertanyaan, dan memberi tahu pilihannya kalau katanya tidak dikenal.
+- **Keputusan.** Untuk connector, model mengisi argumen dengan kata pengguna. Kode menerjemahkannya dengan daftar di file connector, menghitung periodenya, mencoret yang tidak didukung pertanyaan, mengisi yang dilewatkan model kalau pertanyaannya menyebut satu nilai secara utuh, dan memberi tahu pilihannya kalau katanya tidak dikenal.
 - **Alternatif yang ditolak.**
   - Prompt saja: larangannya sudah ada dan tetap dilanggar.
   - Kode menentukan semuanya: kalimat dengan susunan baru tidak terjawab.
@@ -1907,3 +1910,48 @@ Tujuh commit di satu branch, test ditulis lebih dulu:
 
 - **Risiko di section 9 terbukti dengan prompt sekarang:** di N1 dan N2 model menerjemahkan sendiri di keenam percobaan. Karena itu nomor 6 di section 3 diperluas.
 - Pertanyaan pembuka N7 dan N8, "work order mana yang masih terbuka?", ditolak vendor 3 dari 6 kali, karena model menyalin "terbuka".
+
+**Langkah 3, terjemahan dan pemeriksaan isian** (2026-12-26, llama3.1:8b, 3 run).
+
+| Yang diukur | Sebelum | Sesudah | Patokan |
+|---|---|---|---|
+| M1–M25, alat dan argumen | 18–21 (R0), 21 (R2a) | 24, 24, 25 | ≥ 22: tercapai |
+| M1–M25, angka karangan | 0 | 1, 0, 1 | 0: **belum** (M8, run 1 dan 3) |
+| M1–M25, pertanyaan wajib yang gagal | 0 | 1, 0, 0 | 0: **belum** (M20, run 1) |
+| M14, alat dan argumen | Benar di R2a | Benar di 3 run | Tercapai |
+| M19 | Gagal di R2a | Benar di 1 dari 3 run | Menunggu langkah 4 |
+| N1–N5 dan N8 | Lihat langkah 1 | Benar 3 dari 3, semuanya | ≥ 2 dari 3: tercapai |
+| N6 | 3 dari 3 | 1 dari 3 | ≥ 2 dari 3: **belum** di tiga ronde ini |
+| N7 | 0 dari 3 | 0 dari 3 | Menunggu langkah 4 |
+| Jawaban yang melebar diam-diam | 1 (N2) | 0 | 0: tercapai |
+| Permintaan ke model yang tidak berkaitan | — | 153 permintaan sama persis dengan `main` | Tercapai |
+
+Tiga patokan yang belum tercapai diperiksa dengan menanyakan satu pertanyaan 20 kali, di kode sebelum langkah 3 dan di kode sekarang:
+
+| Pertanyaan | Kode sebelum langkah 3 | Langkah 3 | Langkah 3 dengan dua kalimat petunjuk baru |
+|---|---|---|---|
+| M20 "berapa biaya perbaikan bulan ini?", gagal | 1 dari 20 | 11 dari 20 | 3 dari 20 |
+| M8 "pie work order per status", angka karangan | 5 dari 20 | tidak diukur | 7 dari 20 |
+| N6 "kalau bulan depan?", benar | tidak diukur | tidak diukur | 19 dari 20 |
+
+- **M20 memburuk karena langkah 3, dan sebagian besar sudah dipulihkan.**
+  - Di prompt lama ada kalimat "perbaikan = corrective", sehingga model memilih `work_order_summary` (20 dari 20) dan dari jumlah work order hampir selalu menjawab bahwa data biaya tidak tersedia.
+  - Di langkah 3 kalimat itu pindah ke daftar istilah, yang tidak dilihat model. Petunjuk baru "for how much downtime, use downtime_summary" lalu menarik "berapa biaya" ke data downtime (19 dari 20), dan model menyebut menit downtime sebagai biaya.
+  - Dua perubahan di `instructions` file connector: "for the minutes of downtime", dan satu kalimat bahwa work order itu breakdown, perawatan rutin, atau perbaikan. Di ronde pemilih alat `downtime_summary` tidak dipilih lagi (0 dari 20); di alur lengkap masih 4 dari 20.
+  - Kalimat "call no tool" tidak dipakai: 18 dari 20 kali model menulis `{"name": "none", …}` sebagai jawaban.
+- **Angka karangan di M8 bukan akibat langkah 3.** Model menghitung sendiri jumlah atau persen untuk jawaban pie, kira-kira sama seringnya di kode lama, walaupun di empat run sebelum R2b hal ini tidak muncul. Pemeriksaan angka jawaban oleh kode direncanakan di R8. Yang membaik: di kode lama 5 dari 20 panggilan M8 diberi periode yang tidak diminta, di kode sekarang 0 dari 20.
+- **N6 baik:** dua kegagalan di tiga ronde itu kebetulan.
+- **Pelajaran untuk patokan:** kejadian yang muncul di 15 sampai 35% percobaan bisa lolos atau gagal di tiga run secara acak. Untuk pertanyaan seperti itu, satu pertanyaan diulang 20 kali lebih bisa dipercaya daripada tiga run penuh.
+- **Yang masih salah di alat dan argumen** hanya pertanyaan lanjutan M19, yang kehilangan "terbuka" saat ditulis ulang. Sebelum dua kalimat petunjuk baru, M18 "kalau bulan lalu?" juga sekali kehilangan "per mesin". Keduanya bagian langkah 4.
+- **Nomor 8 di section 3 ditambahkan karena pengukuran ini.** Sejak model menulis kata pengguna, jenis di M4 "breakdown apa saja yang pernah terjadi di M-06?" dilewatkan di 3 dari 3 run, dan vendor mengirim 6 work order, bukan 2. Petunjuk di prompt tidak mengubahnya di sekitar 70 percobaan. Setelah kode mengisinya, M4 benar di 3 dari 3 run.
+- **Yang dipelajari tentang llama3.1:8b:**
+  - menyembunyikan nilai vendor dari penjelasan parameter juga menyembunyikan alat mana yang mengenalnya: "mesin yang rusak" memilih alat yang benar 4 dari 12 kali, dan 16 dari 16 setelah satu kalimat di `instructions` file connector;
+  - contoh kata di penjelasan parameter membuat model memilih contoh itu untuk kata yang tidak dikenal, jadi contohnya tidak dipakai;
+  - dengan nama alat yang samar di `instructions` ("a summary tool"), model 2 dari 60 kali mengarang nama alat, dan panggilan mentahnya tampil sebagai jawaban. Dengan nama yang persis, 0 dari 60. Selisihnya kecil, tetapi sebabnya cocok, jadi `instructions` sekarang menyebut nama alat yang persis.
+- **Yang ditemukan sambil jalan dan diperbaiki:**
+  - "jadwal perawatan minggu depan" dianggap "lewat jadwal". Saringan ya atau tidak sekarang butuh semua kata ungkapannya.
+  - "belum selesai" juga memicu penolakan untuk prioritas. Kata penyangkal yang sudah dijelaskan satu daftar tidak ditanyakan lagi oleh daftar lain.
+  - Isian tanpa arti (`status="status"`, `asset="apa"`) ditolak dengan pilihannya. Sekarang dicoret.
+- **Jawaban yang tidak berhenti, satu kali:** di run M pertama, ronde pemilih alat M24 tidak selesai sampai batas 300 detik. Tidak terulang di 105 percobaan untuk kode lama dan 105 untuk kode baru, jadi sebabnya belum diketahui. Kode tidak membatasi panjang jawaban model, dan itu sudah begitu sebelum R2b. Batasnya belum diputuskan.
+- **Perubahan di quality test connector:** satu pertanyaan dibatasi 2 menit dan hanya menggagalkan dirinya sendiri, supaya laporan run tidak hilang. Daftar kalimat "sistem tidak bisa dihubungi" untuk M25 ditambah dua, karena jawabannya benar tetapi kalimatnya belum ada di daftar. `PRIVATEAI_TEST_QUESTIONS` (misalnya `M20`) bersama `PRIVATEAI_TEST_ROUNDS` mengulang satu pertanyaan saja.
+- Yang tetap salah di kalimat jawaban, dengan alat dan data yang benar: M12 dan M13 di setiap run, seperti sebelum R2b; M4 dan M14, yang sering tidak menyebut nomor work order atau kode suku cadangnya; M3 dan M22 sesekali. Ini di luar R2b (section 1).

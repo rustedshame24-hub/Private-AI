@@ -14,7 +14,7 @@ internal static class MaintenanceQuestions
         "tidak tersedia/tidak menyebutkan/tidak mencantumkan/tidak ada data/tidak ada informasi/tidak memiliki/tidak dapat/tidak bisa/belum tersedia/tidak tercatat/tidak ditemukan/tidak ada work order/tidak ada";
 
     private const string CannotBeReached =
-        "tidak bisa dihubungi/tidak dapat dihubungi/tidak bisa diakses/tidak dapat diakses/tidak dapat mengakses/tidak bisa mengakses/sedang tidak tersedia/gangguan/tidak dapat dijangkau/tidak bisa dijangkau";
+        "tidak bisa dihubungi/tidak dapat dihubungi/tidak bisa diakses/tidak dapat diakses/tidak dapat mengakses/tidak bisa mengakses/sedang tidak tersedia/gangguan/tidak dapat dijangkau/tidak bisa dijangkau/tidak bisa mencapai/tidak dapat mencapai";
 
     // The statuses that are not done, in the user's words.
     private static readonly string[] StatusChoices = ["terbuka", "sedang dikerjakan", "menunggu suku cadang"];

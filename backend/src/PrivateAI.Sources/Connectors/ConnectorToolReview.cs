@@ -43,7 +43,7 @@ internal static class ConnectorToolReview
                 name, tool.Description, parameters?.Select(ToolParameters.ToChatParameter).ToList(), reason is null, reason, sha256, settings.Sha256));
             if (reason is null)
             {
-                active.Add(new ActiveTool(tool, parameters!, settings.Chart));
+                active.Add(new ActiveTool(tool, parameters!, settings));
             }
         }
 

@@ -5,7 +5,11 @@ namespace PrivateAI.Sources.Connectors;
 /// per system: the status of a machine and the status of a work order are different lists under the same argument name.
 /// </summary>
 /// <param name="Label">What the values are, in the user's words, such as "status pesanan".</param>
-public sealed record ConnectorWordList(string Label, IReadOnlyList<KnownValue> Values);
+public sealed record ConnectorWordList(string Label, IReadOnlyList<KnownValue> Values)
+{
+    /// <summary>Whether it only turns a filter on, such as "terlambat"; there are no choices to offer then.</summary>
+    public bool IsYesOrNo => Values.All(known => bool.TryParse(known.Value, out _));
+}
 
 /// <summary>A value as the remote system writes it.</summary>
 /// <param name="Words">What users call it; its own name is always understood as well.</param>

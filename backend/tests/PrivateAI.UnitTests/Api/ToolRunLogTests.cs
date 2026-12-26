@@ -30,6 +30,15 @@ public sealed class ToolRunLogTests
         Assert.Equal((LogLevel.Warning, "Tool gudang/(unknown tool) (version -): UnknownTool in 120 ms", null), Assert.Single(_logger.Lines));
     }
 
-    private void Write(CatalogTool? tool, ToolRunOutcome outcome) =>
-        new ToolRunLog(_logger).Write(new ToolRun(new SourceId("gudang"), tool, TimeSpan.FromMilliseconds(120), outcome));
+    [Fact]
+    public void What_was_left_out_is_a_line_of_its_own()
+    {
+        Write(Tool, ToolRunOutcome.Succeeded, "rak", "period");
+
+        Assert.Equal((LogLevel.Information, "Tool gudang/cek_stok ran without what the question does not mention: rak, period", null), _logger.Lines[^1]);
+        Assert.Equal(2, _logger.Lines.Count);
+    }
+
+    private void Write(CatalogTool? tool, ToolRunOutcome outcome, params string[] leftOut) =>
+        new ToolRunLog(_logger).Write(new ToolRun(new SourceId("gudang"), tool, TimeSpan.FromMilliseconds(120), outcome) { LeftOut = leftOut });
 }

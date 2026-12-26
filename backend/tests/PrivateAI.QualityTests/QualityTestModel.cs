@@ -19,8 +19,19 @@ internal static class QualityTestModel
     public const string TemperatureVariable = "PRIVATEAI_TEST_CHAT_TEMPERATURE";
     public const string SourceVariable = "PRIVATEAI_TEST_ANSWER_SOURCE";
     public const string RoundsVariable = "PRIVATEAI_TEST_ROUNDS";
+    public const string QuestionsVariable = "PRIVATEAI_TEST_QUESTIONS";
 
     public static string Name => Chosen ?? ApiTestHost.DefaultModel;
+
+    /// <summary>
+    /// The ids in <see cref="QuestionsVariable"/> ("M20" or "M4,M20"), or none for every question. Together with
+    /// <see cref="RoundsVariable"/> it asks one question often enough to tell a rare failure from a frequent one.
+    /// </summary>
+    public static IReadOnlyList<string> OnlyQuestions =>
+        Environment.GetEnvironmentVariable(QuestionsVariable)?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [];
+
+    /// <summary>Whether the question with this id is asked in this run.</summary>
+    public static bool Asks(string id) => OnlyQuestions is not { Count: > 0 } only || only.Contains(id, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>How often a test asks its questions: <see cref="RoundsVariable"/> (1 for a quick look), else its own number.</summary>
     public static int Rounds(int standard) =>

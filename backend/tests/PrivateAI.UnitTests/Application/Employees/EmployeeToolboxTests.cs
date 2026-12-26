@@ -691,8 +691,11 @@ public sealed partial class EmployeeToolboxTests
 
     private Task<ChatToolResult> CountAsync(params (string Name, string Value)[] arguments) => RunAsync(EmployeeToolbox.CountToolName, arguments);
 
+    // The HR tools read the user's own words from the arguments, so what was asked does not matter to them.
+    private static readonly AskedQuestion Question = new("Not read by this tool.", new DateOnly(2026, 12, 20));
+
     private Task<ChatToolResult> RunAsync(string tool, params (string Name, string Value)[] arguments) =>
-        Toolbox.RunAsync(new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value)), Ct);
+        Toolbox.RunAsync(new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value)), Question, Ct);
 
     /// <summary>The names of the employees listed, in order: "- Budi Santoso (NIK K-001), ..." lines.</summary>
     private static List<string> Listed(ChatToolResult result) =>

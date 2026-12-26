@@ -18,6 +18,11 @@ public sealed record ChatToolParameter(string Name, string Description, bool Req
 /// <summary>The model asks for a tool to be run with these arguments (all as text).</summary>
 public sealed record ChatToolCall(string Name, IReadOnlyDictionary<string, string> Arguments);
 
+/// <summary>The question a tool call is for.</summary>
+/// <param name="Text">As the model got it: a follow-up already rewritten into a question that stands on its own.</param>
+/// <param name="Today">The user's date, the same one the model was told.</param>
+public sealed record AskedQuestion(string Text, DateOnly Today);
+
 /// <summary>What running a tool produced: text for the model, and possibly a chart for the user.</summary>
 /// <param name="Content">Given to the model in the answer round, which answers from it.</param>
 /// <param name="Succeeded">False when the arguments were wrong or the data source failed; the content says why.</param>
@@ -26,7 +31,14 @@ public sealed record ChatToolCall(string Name, IReadOnlyDictionary<string, strin
 /// Counts the code drew from the data for the user (the model only describes them); <c>null</c> when the tool
 /// draws no chart or had nothing to draw.
 /// </param>
-public sealed record ChatToolResult(string Content, bool Succeeded, int RecordCount, MessageChart? Chart = null);
+public sealed record ChatToolResult(string Content, bool Succeeded, int RecordCount, MessageChart? Chart = null)
+{
+    /// <summary>What the tool was really run with; <c>null</c> when that is what the model wrote.</summary>
+    public IReadOnlyDictionary<string, string>? Arguments { get; init; }
+
+    /// <summary>The arguments the model filled in without the question asking for it, by name; the tool ran without them.</summary>
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
+}
 
 /// <summary>
 /// A set of tools offered to the model together, and the code that runs them. A reply takes two rounds: in the
@@ -67,6 +79,7 @@ public interface IChatToolbox
     /// Runs one call. Wrong arguments and data source outages come back as an unsuccessful result the model
     /// can explain, never as an exception.
     /// </summary>
+    /// <param name="question">For holding the arguments against what the user asked.</param>
     /// <exception cref="OperationCanceledException">The request was cancelled.</exception>
-    Task<ChatToolResult> RunAsync(ChatToolCall toolCall, CancellationToken cancellationToken);
+    Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken);
 }

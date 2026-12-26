@@ -34,6 +34,15 @@ public sealed class ToolRunnerTests
         Assert.Equal(ToolRunOutcome.Failed, Assert.Single(_log.Runs).Outcome);
     }
 
+    /// <summary>The names only: what the model filled in may be personal data.</summary>
+    [Fact]
+    public async Task What_was_left_out_is_written_down_by_name()
+    {
+        await RunAsync(new StubToolbox("cek_stok", "kardus: 40") { LeavesOut = ["rak"] }, "cek_stok");
+
+        Assert.Equal(["rak"], Assert.Single(_log.Runs).LeftOut);
+    }
+
     /// <summary>Such a tool is not offered either; this is the last check before it would run.</summary>
     [Fact]
     public async Task A_tool_that_changes_data_is_never_run()
@@ -72,5 +81,5 @@ public sealed class ToolRunnerTests
 
     private Task<ChatToolResult> RunAsync(StubToolbox toolbox, string tool, CancellationToken? cancellationToken = null) =>
         new ToolRunner(_log, TimeProvider.System).RunAsync(
-            Gudang, toolbox, new ChatToolCall(tool, new Dictionary<string, string>()), cancellationToken ?? Ct);
+            Gudang, toolbox, new ChatToolCall(tool, new Dictionary<string, string>()), new AskedQuestion("sisa kardus?", new DateOnly(2026, 12, 24)), cancellationToken ?? Ct);
 }
