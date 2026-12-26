@@ -287,7 +287,7 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 | ✅ Selesai 2026-12-25 | #11 |
 | R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) | ✅ Selesai 2026-12-26 | #11 |
 | R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O2, C3–C5, sebagian U2 | ✅ Selesai 2026-12-26 | #12 |
-| R2b | Pertanyaan lanjutan untuk semua sumber; pertanyaan bantuan; nama ke kode | O1, O5 | ⬜ Belum | — |
+| R2b | Pertanyaan lanjutan untuk semua sumber; pertanyaan bantuan; nama ke kode | O1, O5 | 🔄 Dikerjakan | — |
 | R2c | Connector REST generik | C1, C2 | ⬜ Belum | — |
 | R3 | Pipeline pencarian dokumen dan pemeriksa jawabannya | S1–S5, S7, S8, K3 | ⬜ Belum | — |
 | R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
@@ -351,7 +351,7 @@ Tiga PR. Gap analysis nomor 1, 2, dan 5. Semula dua; R2a dipecah 2026-12-26 supa
 
 - Penulis ulang pertanyaan lanjutan menjadi generik: instruksi dasar, ditambah aturan dari modul sumbernya.
 - Pertanyaan bantuan ("ada pilihan chart apa aja?") dikenali kode, bukan model (keputusan 2026-12-25). Kalau cocok, penulisan ulang dilewati, backend memanggil alat bantuan sumbernya, dan model hanya menyusun jawabannya. Pesan yang memuat nama, tanggal, atau status tidak pernah dianggap pertanyaan bantuan. Sebabnya diukur di [Rancangan R1b](../arsitektur/03-hasil-ukur.md#rancangan-r1b-mediator-pipeline-dan-cqrs) section 13: 17 dari 18 percakapan gagal walaupun prompt-nya sudah melarang.
-- Modul bisa mencocokkan nama ke kode di backend sebelum alat dipanggil ("kompresor" ke M-07, "bagian gudang" ke Gudang, nama salah ketik, istilah khas pelanggan). Kandidat caranya: embedding atas daftar nilai dan sinonimnya, bukan atas baris data. Kamus istilahnya masuk folder konfigurasi pelanggan dari R2a.
+- Untuk connector, model mengisi dengan kata pengguna ("kompresor", "terbuka", "minggu depan"), lalu kode menerjemahkannya ke nilai vendor dan mencoret yang tidak disebut pengguna ([ADR-0027](../arsitektur/02-keputusan.md#adr-0027--connector-diisi-dengan-kata-pengguna-dan-diterjemahkan-kode)). Daftar istilahnya ada di file connector. Embedding, yang semula menjadi kandidat, tidak dipakai.
 - Daftar dari alat menyebut jumlah karyawannya, bukan hanya jumlah barisnya. Ditemukan 2026-12-26: satu karyawan yang terlambat di dua tanggal dijawab sebagai "2 orang".
 - Model tidak lagi menambah periode atau grafik yang tidak diminta. Ditemukan lagi 2026-12-26 dengan perintah `check`: "jumlah work order per status" pernah diberi periode tahun 2024, sehingga hasilnya 0 baris. Caranya ditentukan di rancangan.
 - Dengan Absensi dimatikan, petunjuk alat Karyawan tidak lagi menyarankan bertanya absensi di pesan terpisah.
@@ -497,6 +497,7 @@ Tiga PR. Gap analysis nomor 1, 2, dan 5. Semula dua; R2a dipecah 2026-12-26 supa
 **2026-12-26**
 
 - **R2a dipecah menjadi dua PR.** R2a hanya mengubah struktur dan dibuktikan dengan permintaan ke model yang sama persis. R2b mengubah cara menjawab dan dinilai dengan quality test. Connector REST menjadi R2c.
+- **Untuk connector, model mengisi dengan kata pengguna dan kode menerjemahkannya** (ADR-0027, R2b). Kata yang tidak dikenal dijawab dengan pilihannya, tidak dicoret diam-diam. "Belum selesai", yang berarti beberapa status sekaligus, juga dijawab dengan pilihannya.
 
 ### 8.2 Masih terbuka
 
