@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Infrastructure.Connectors;
@@ -23,6 +24,11 @@ public sealed partial class McpToolServer : IRemoteToolServer
     private const string ClientName = "Private AI";
     private const string ListToolsOperation = "tools/list";
 
+    // Enough to end the session on a system that answers. HttpClient has no timeout of its own here, so without this a
+    // system that hangs would hold up the next question, which waits for this connection to close.
+    private static readonly TimeSpan GoodbyeTimeout = TimeSpan.FromSeconds(2);
+
+    private readonly HttpClient _http;
     private readonly HttpClientTransport _transport;
     private readonly string _connectorId;
     private readonly TimeSpan _timeout;
@@ -43,6 +49,7 @@ public sealed partial class McpToolServer : IRemoteToolServer
             http,
             loggers,
             ownsHttpClient: true);
+        _http = http;
         _connectorId = connectorId;
         _timeout = timeout;
         _loggers = loggers;
@@ -54,7 +61,7 @@ public sealed partial class McpToolServer : IRemoteToolServer
         {
             var tools = await client.ListToolsAsync(cancellationToken: limited);
             return (IReadOnlyList<RemoteTool>)[.. tools.Select(tool => new RemoteTool(
-                tool.Name, tool.Description ?? string.Empty, tool.ProtocolTool.InputSchema, tool.ProtocolTool.OutputSchema))];
+                tool.Name, tool.Description ?? string.Empty, tool.ProtocolTool.InputSchema, tool.ProtocolTool.OutputSchema, EffectOf(tool.ProtocolTool.Annotations)))];
         }, cancellationToken);
 
     public Task<RemoteToolResult> CallAsync(string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken) =>
@@ -65,11 +72,26 @@ public sealed partial class McpToolServer : IRemoteToolServer
             return new RemoteToolResult(text, result.StructuredContent, result.IsError == true);
         }, cancellationToken);
 
+    /// <summary>What the vendor marked. A tool with contradicting marks counts as changing data, the careful reading.</summary>
+    internal static ToolEffect? EffectOf(ToolAnnotations? marked) => marked switch
+    {
+        { ReadOnlyHint: false } or { DestructiveHint: true } => ToolEffect.ChangesData,
+        { ReadOnlyHint: true } => ToolEffect.ReadsData,
+        _ => null,
+    };
+
     public async ValueTask DisposeAsync()
     {
         if (_client is not null)
         {
-            await _client.DisposeAsync();
+            try
+            {
+                await _client.DisposeAsync().AsTask().WaitAsync(GoodbyeTimeout);
+            }
+            catch (TimeoutException)
+            {
+                _http.Dispose(); // ends the request that is still waiting
+            }
         }
 
         await _transport.DisposeAsync();
@@ -88,7 +110,7 @@ public sealed partial class McpToolServer : IRemoteToolServer
             LogAnswered(_logger, _connectorId, operation, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             return answer;
         }
-        catch (Exception exception) when (Translate(exception, cancellationToken) is { } failure)
+        catch (Exception exception) when (Translate(exception, timedOut: limit.IsCancellationRequested, cancellationToken) is { } failure)
         {
             LogFailed(_logger, _connectorId, operation, failure.Error, exception);
             throw failure;
@@ -114,16 +136,17 @@ public sealed partial class McpToolServer : IRemoteToolServer
     }
 
     // The caller's own cancellation is not a failure of the remote system: it is passed on untouched.
-    private static RemoteToolServerException? Translate(Exception exception, CancellationToken cancellationToken) => exception switch
+    private static RemoteToolServerException? Translate(Exception exception, bool timedOut, CancellationToken cancellationToken) => exception switch
     {
         OperationCanceledException when cancellationToken.IsCancellationRequested => null,
-        OperationCanceledException =>
+        OperationCanceledException when timedOut =>
             new RemoteToolServerException(RemoteToolServerError.TimedOut, "The system did not answer in time.", exception),
         HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } =>
             new RemoteToolServerException(RemoteToolServerError.Unauthorized, "The system refused the token.", exception),
         HttpRequestException =>
             new RemoteToolServerException(RemoteToolServerError.Unreachable, "The system could not be reached.", exception),
-        McpException or JsonException or IOException =>
+        // Cancelled or disposed without a timeout: another request gave this connection up while this one was waiting.
+        McpException or JsonException or IOException or OperationCanceledException or ObjectDisposedException =>
             new RemoteToolServerException(RemoteToolServerError.Failed, "The system answered in a way that could not be used.", exception),
         _ => null,
     };

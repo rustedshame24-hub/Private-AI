@@ -3,12 +3,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 using PrivateAI.API.Pipeline;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.SharedKernel.Chat;
-using PrivateAI.SharedKernel.Identity;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Attendance;
-using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Identity;
 
@@ -27,14 +26,23 @@ internal sealed class ChatTurns(
     EmployeeToolbox employeeTools,
     ChatOptions options,
     TimeProvider timeProvider,
-    IConnectorRegistry connectors,
-    ICurrentUser? user = null)
+    params IAnswerSource[] connectors)
 {
+    public RecordingToolRunLog ToolRuns { get; } = new();
+
+    // One per turn, like the request scope of the API.
+    private readonly AnswerSources _sources = new(
+    [
+        new ChatSource(), new DocumentsSource(knowledge, options), new AttendanceSource(attendanceTools), new EmployeesSource(employeeTools),
+        .. connectors,
+    ],
+        AnswerSourceSettings.Standard);
+
     public async Task<ChatTurn> StartAsync(SendChatMessageCommand command, CancellationToken cancellationToken)
     {
-        var handler = new SendChatMessageHandler(conversations, conversations, user ?? TestUser.BuiltIn, options, timeProvider);
+        var handler = new SendChatMessageHandler(conversations, conversations, TestUser.BuiltIn, options, timeProvider);
         var check = new ValidationBehavior<SendChatMessageCommand, Validated<StartReplyOutcome>>(
-            new SendChatMessageValidator(options, connectors));
+            new SendChatMessageValidator(options, _sources));
         return new ChatTurn(await check.Handle(command, handler.Handle, cancellationToken), StreamAsync);
     }
 
@@ -44,8 +52,10 @@ internal sealed class ChatTurns(
             conversations,
             chatModel,
             chatActivity,
-            new ReplyRequests(knowledge, attendanceTools, employeeTools, connectors, options, timeProvider),
-            new AnswerSourcePicker(chatModel, options, connectors.Sources),
+            _sources,
+            new ReplyRequests(_sources, options, timeProvider),
+            new AnswerSourcePicker(chatModel, options, _sources),
+            new ToolRunner(ToolRuns, timeProvider),
             timeProvider);
         var log = new LoggingStreamBehavior<WriteReplyCommand, ReplyUpdate>(
             NullLogger<LoggingStreamBehavior<WriteReplyCommand, ReplyUpdate>>.Instance);

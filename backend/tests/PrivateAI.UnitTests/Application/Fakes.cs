@@ -104,27 +104,20 @@ internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
-/// <summary>Connectors registered for a test, each with the toolbox it gives (<c>null</c>: the system cannot be used).</summary>
-internal sealed class FakeConnectorRegistry(params (ConnectorSource Source, IChatToolbox? Toolbox)[] connectors) : IConnectorRegistry
-{
-    public IReadOnlyList<ConnectorSource> Sources { get; } = [.. connectors.Select(connector => connector.Source)];
-
-    /// <summary>The connectors whose tools were asked for, in order.</summary>
-    public List<string> Asked { get; } = [];
-
-    public Task<IChatToolbox?> ToolboxAsync(string connectorId, CancellationToken cancellationToken)
-    {
-        Asked.Add(connectorId);
-        return Task.FromResult(connectors.FirstOrDefault(connector => connector.Source.Id == connectorId).Toolbox);
-    }
-}
-
 /// <summary>A toolbox with one tool that always finds the same result, and remembers its calls.</summary>
 internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
 {
+    public const string Version = "0123456789abcdef";
+
     public List<ChatToolCall> Calls { get; } = [];
 
+    public bool Succeeds { get; init; } = true;
+
+    public ToolEffect Effect { get; init; } = ToolEffect.ReadsData;
+
     public IReadOnlyList<ChatTool> Tools { get; } = [new(toolName, "Looks something up.", [new("barang", "What to look up.", Required: false)])];
+
+    public IReadOnlyList<CatalogTool> Catalog => [new(Tools[0], Effect, Version)];
 
     public int ReservedTokens => 50;
 
@@ -135,8 +128,9 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
 
     public Task<ChatToolResult> RunAsync(ChatToolCall toolCall, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Calls.Add(toolCall);
-        return Task.FromResult(new ChatToolResult(result, Succeeded: true, RecordCount: 1));
+        return Task.FromResult(new ChatToolResult(result, Succeeds, RecordCount: 1));
     }
 }
 
@@ -150,6 +144,12 @@ internal sealed class FakeToolServer : IRemoteToolServer
     /// <summary>Thrown by every call when set, as a system that cannot be reached would.</summary>
     public Exception? Failure { get; set; }
 
+    /// <summary>Thrown by tool calls only: the system still lists its tools.</summary>
+    public Exception? CallFailure { get; set; }
+
+    /// <summary>What a call waits for before it answers or fails; at once when <c>null</c>.</summary>
+    public Task? CallsWaitFor { get; set; }
+
     public List<(string Name, IReadOnlyDictionary<string, object?> Arguments)> Calls { get; } = [];
 
     public int ListCount { get; private set; }
@@ -162,10 +162,11 @@ internal sealed class FakeToolServer : IRemoteToolServer
         return Failure is null ? Task.FromResult<IReadOnlyList<RemoteTool>>(Tools) : Task.FromException<IReadOnlyList<RemoteTool>>(Failure);
     }
 
-    public Task<RemoteToolResult> CallAsync(string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
+    public async Task<RemoteToolResult> CallAsync(string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
     {
         Calls.Add((name, arguments));
-        return Failure is null ? Task.FromResult(Result) : Task.FromException<RemoteToolResult>(Failure);
+        await (CallsWaitFor ?? Task.CompletedTask);
+        return (Failure ?? CallFailure) is { } failure ? throw failure : Result;
     }
 
     public ValueTask DisposeAsync()

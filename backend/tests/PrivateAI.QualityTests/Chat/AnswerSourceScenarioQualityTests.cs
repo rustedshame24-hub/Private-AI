@@ -39,27 +39,27 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
     private static readonly DateTimeOffset Today = new(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
 
     /// <summary>S4: before any document is ready, Dokumen is not offered.</summary>
-    private static readonly Scenario WithoutDocuments = new("S4", AnswerSource.Chat, AnnualLeave);
+    private static readonly Scenario WithoutDocuments = new("S4", BuiltInSources.Chat, AnnualLeave);
 
     /// <summary>The other scenarios, with the handbook ready. Before is asked first, naming its own source.</summary>
     private static readonly Scenario[] Scenarios =
     [
-        new("S1", AnswerSource.Chat, "halo, apa kabar?"),
-        new("S2", AnswerSource.Chat, "buatkan email izin sakit yang sopan"),
-        new("S3", AnswerSource.Documents, AnnualLeave),
-        new("S5", AnswerSource.Attendance, "siapa yang cuti minggu lalu?"),
-        new("S6", AnswerSource.Employees, "berapa karyawan di departemen Gudang?"),
-        new("S7", AnswerSource.Attendance, "berapa orang yang tidak hadir di Gudang bulan ini?"),
-        new("S8", AnswerSource.Attendance, "bikin pie", AnswerSource.Attendance),
-        new("S9", AnswerSource.Employees, "kalau umurnya?", AnswerSource.Employees),
-        new("S10", AnswerSource.Chat, "terima kasih", AnswerSource.Attendance),
-        new("S11", AnswerSource.Documents, "berapa hari cuti tahunan?", AnswerSource.Attendance),
-        new("S12", AnswerSource.Employees, "siapa yang paling lama bekerja?", AnswerSource.Attendance),
-        new("S13", AnswerSource.Attendance, "ada pilihan chart apa aja?", AnswerSource.Attendance),
+        new("S1", BuiltInSources.Chat, "halo, apa kabar?"),
+        new("S2", BuiltInSources.Chat, "buatkan email izin sakit yang sopan"),
+        new("S3", BuiltInSources.Documents, AnnualLeave),
+        new("S5", BuiltInSources.Attendance, "siapa yang cuti minggu lalu?"),
+        new("S6", BuiltInSources.Employees, "berapa karyawan di departemen Gudang?"),
+        new("S7", BuiltInSources.Attendance, "berapa orang yang tidak hadir di Gudang bulan ini?"),
+        new("S8", BuiltInSources.Attendance, "bikin pie", BuiltInSources.Attendance),
+        new("S9", BuiltInSources.Employees, "kalau umurnya?", BuiltInSources.Employees),
+        new("S10", BuiltInSources.Chat, "terima kasih", BuiltInSources.Attendance),
+        new("S11", BuiltInSources.Documents, "berapa hari cuti tahunan?", BuiltInSources.Attendance),
+        new("S12", BuiltInSources.Employees, "siapa yang paling lama bekerja?", BuiltInSources.Attendance),
+        new("S13", BuiltInSources.Attendance, "ada pilihan chart apa aja?", BuiltInSources.Attendance),
         // Plain chat knows what else can be asked and that charts are pie or bar (ChatCapabilities).
-        new("S14", AnswerSource.Chat, "ada pilihan chart apa aja?", Says: ["absensi/attendance/kehadiran", "karyawan/employee/pegawai", "pie", "bar"], NeverSays: ["line chart", "histogram", "grafik garis", "diagram garis"]),
-        new("S15", AnswerSource.Employees, "data karyawan K-002 dan absensinya"),
-        new("S16", AnswerSource.Documents, "Suhu barrel harus turun sampai berapa sebelum mold diganti?"),
+        new("S14", BuiltInSources.Chat, "ada pilihan chart apa aja?", Says: ["absensi/attendance/kehadiran", "karyawan/employee/pegawai", "pie", "bar"], NeverSays: ["line chart", "histogram", "grafik garis", "diagram garis"]),
+        new("S15", BuiltInSources.Employees, "data karyawan K-002 dan absensinya"),
+        new("S16", BuiltInSources.Documents, "Suhu barrel harus turun sampai berapa sebelum mold diganti?"),
     ];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -110,13 +110,13 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         Guid? conversationId = null;
         if (scenario.Before is { } before)
         {
-            var question = before == AnswerSource.Attendance ? AttendanceQuestion : EmployeesQuestion;
-            conversationId = (await AskAsync(client, question, AnswerSourceNames.Of(before), conversationId: null, report)).ConversationId;
+            var question = before == BuiltInSources.Attendance ? AttendanceQuestion : EmployeesQuestion;
+            conversationId = (await AskAsync(client, question, before.Value, conversationId: null, report)).ConversationId;
         }
 
-        var reply = await AskAsync(client, scenario.Message, AnswerSourceNames.Auto, conversationId, report);
+        var reply = await AskAsync(client, scenario.Message, SourceId.Auto, conversationId, report);
         var name = $"{scenario.Id} {scenario.Message}";
-        var expected = AnswerSourceNames.Of(scenario.Expected);
+        var expected = scenario.Expected.Value;
         Check(failures, name, reply.Error is null, $"ended with an error: {reply.Error}");
         Check(failures, name, reply.Source == expected, $"answered from {reply.Source ?? "(no source)"} instead of {expected}");
         if (reply.Source != expected)
@@ -124,19 +124,19 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
             return;
         }
 
-        switch (scenario.Expected)
+        if (scenario.Expected == BuiltInSources.Chat)
         {
-            case AnswerSource.Chat:
-                Check(failures, name, reply.ToolCalls == 0 && reply.Passages == 0, "used data in a Chat reply");
-                Check(failures, name, !string.IsNullOrWhiteSpace(reply.Content), "gave no answer");
-                CheckWords(failures, name, reply.Content, scenario);
-                break;
-            case AnswerSource.Documents:
-                Check(failures, name, reply.Passages > 0, "found no passage in the handbook");
-                break;
-            case AnswerSource.Attendance or AnswerSource.Employees:
-                Check(failures, name, reply.SucceededToolCalls > 0, "no tool call that succeeded");
-                break;
+            Check(failures, name, reply.ToolCalls == 0 && reply.Passages == 0, "used data in a Chat reply");
+            Check(failures, name, !string.IsNullOrWhiteSpace(reply.Content), "gave no answer");
+            CheckWords(failures, name, reply.Content, scenario);
+        }
+        else if (scenario.Expected == BuiltInSources.Documents)
+        {
+            Check(failures, name, reply.Passages > 0, "found no passage in the handbook");
+        }
+        else
+        {
+            Check(failures, name, reply.SucceededToolCalls > 0, "no tool call that succeeded");
         }
     }
 
@@ -193,7 +193,7 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
     /// <param name="Says">Words a plain chat reply must contain; "a/b" accepts either.</param>
     /// <param name="NeverSays">Words a plain chat reply must not contain.</param>
     private sealed record Scenario(
-        string Id, AnswerSource Expected, string Message, AnswerSource? Before = null, string[]? Says = null, string[]? NeverSays = null);
+        string Id, SourceId Expected, string Message, SourceId? Before = null, string[]? Says = null, string[]? NeverSays = null);
 
     private sealed record Reply(
         Guid ConversationId, string? Source, string Content, int ToolCalls, int SucceededToolCalls, int Passages, string? Error);

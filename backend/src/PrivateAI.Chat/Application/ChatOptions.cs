@@ -2,7 +2,10 @@ using System.ComponentModel.DataAnnotations;
 
 namespace PrivateAI.Chat.Application;
 
-/// <summary>Settings from the "Chat" section of appsettings.json; validated when the API starts.</summary>
+/// <summary>
+/// Settings from the "Chat" section of appsettings.json, with the system prompt and possibly the models of the
+/// customer's folder; validated when the API starts.
+/// </summary>
 public sealed class ChatOptions : IValidatableObject
 {
     public const string SectionName = "Chat";
@@ -35,7 +38,10 @@ public sealed class ChatOptions : IValidatableObject
     [Range(0.0, 2.0)]
     public double? Temperature { get; set; }
 
-    /// <summary>Instructions sent to the model before every conversation; never stored as chat history.</summary>
+    /// <summary>
+    /// Instructions sent to the model before every conversation; never stored as chat history. Set from the customer's
+    /// folder (prompts/system.md), not in appsettings.
+    /// </summary>
     [Required]
     public string SystemPrompt { get; set; } = string.Empty;
 

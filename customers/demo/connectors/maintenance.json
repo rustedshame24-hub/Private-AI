@@ -8,6 +8,8 @@
   "maxResultCharacters": 6000,
   "source": {
     "label": "Maintenance",
+    // For the user, on the start page; "description" and "examples" are for the model.
+    "about": "Model mengambil data dari sistem maintenance: mesin, work order, kerusakan dan downtime, jadwal perawatan, dan stok suku cadang. Bisa juga grafik pie atau batang, misalnya downtime per mesin.",
     "description": "Machines, work orders, breakdowns and downtime, maintenance schedules, spare part stock.",
     "examples": [
       "work order mana yang masih terbuka?",
@@ -25,5 +27,16 @@
     "downtime_summary": { "sha256": "bfe8843eba43b081fc359b458042270b4f251e013d7a1391e6cc9d87a37fc333", "chart": { "label": "group", "value": "downtime_minutes", "title": "Downtime (menit)" } },
     "list_maintenance_schedule": { "sha256": "196304a18dae607eb471fd0d3498ead61f99b7f1bbcdaed3f4e42fdd5288d584" },
     "list_spare_parts": { "sha256": "50c7f8e55433547a0fc5bc0a32ac71ee721d511a098485d7d3a3efe95f547673" }
-  }
+  },
+  // One per tool, asked to the real model by the command "check maintenance": the tool it must call, and every argument
+  // it must fill in. Name no period such as "bulan ini": its dates are different every month.
+  "testQuestions": [
+    { "question": "mesin apa saja yang sedang rusak?", "tool": "list_assets", "arguments": { "status": "down" } },
+    { "question": "riwayat work order mesin M-08", "tool": "list_work_orders", "arguments": { "asset": "M-08" } },
+    { "question": "detail WO-2026-0136", "tool": "get_work_order", "arguments": { "number": "WO-2026-0136" } },
+    { "question": "jumlah work order per status", "tool": "work_order_summary", "arguments": { "group_by": "status" } },
+    { "question": "berapa total downtime tiap mesin?", "tool": "downtime_summary", "arguments": { "group_by": "asset" } },
+    { "question": "perawatan mana yang sudah terlambat?", "tool": "list_maintenance_schedule", "arguments": { "overdue": "true" } },
+    { "question": "suku cadang mana yang stoknya di bawah minimum?", "tool": "list_spare_parts", "arguments": { "below_minimum": "true" } }
+  ]
 }

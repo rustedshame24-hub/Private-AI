@@ -71,6 +71,7 @@ Hanya nama dan tempatnya; nilainya tidak pernah ditulis di repo, log, atau dokum
 | `Maintenance:ApiToken` | user-secrets simulator maintenance | (hanya simulator, tidak dideploy) | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | Pintu `/mcp` simulator |
 
 - Setiap connector baru butuh `Connectors:<id>:Token`. Tanpa itu, API menolak start.
+- `Customer:Folder` (folder pelanggan) bukan secret. Di laptop sudah diisi `customers/demo`; di server wajib diisi, `Customer__Folder`, atau API menolak start.
 - `Connectors:<id>:Url` bukan secret, tetapi biasanya diisi di tempat yang sama untuk lingkungan lain.
 - user-secrets ada di `%APPDATA%\Microsoft\UserSecrets\<id>\secrets.json`, di luar repo. Isinya bisa dilihat dengan `dotnet user-secrets list --project <project>`, yang **menampilkan nilainya**; jangan jalankan di layar yang dibagikan.
 
@@ -100,7 +101,7 @@ Hanya untuk unduhan pertama (image + model). Menjalankan semuanya tidak butuh in
 | 8–12 GB | `llama3.1:8b` penuh di GPU, dengan context lebih panjang | |
 | 16 GB ke atas | Model 13B–14B | Cek library Ollama untuk pilihan terbaru |
 
-Spesifikasi server on-prem dan rumus VRAM-nya ada di [rencana PoC, section 10](../rencana/01-rencana-poc.md#10-spesifikasi-server-on-prem-hardware-ideal).
+Spesifikasi server on-prem dan rumus VRAM-nya ada di [rencana PoC, section 10](../rencana/01-rencana-poc.md#10-spesifikasi-server-on-prem).
 
 ## Memindahkan disk Docker ke D:
 

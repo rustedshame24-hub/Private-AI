@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using PrivateAI.SharedKernel.Configuration;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Infrastructure.Connectors;
@@ -17,49 +18,55 @@ public static class ConnectorFiles
     /// <summary>The configuration key that overrides a connector file's address.</summary>
     public static string UrlSetting(string connectorId) => $"Connectors:{connectorId}:Url";
 
-    /// <summary>Every connector file of the folder, in file name order; none when the folder is blank or missing.</summary>
-    /// <param name="folder">The folder; relative to <paramref name="contentRoot"/> unless it is a full path.</param>
-    /// <exception cref="ConnectorConfigurationException">A file, an address or a token cannot be used, or two files share an id.</exception>
-    public static IReadOnlyList<ConnectorDefinition> Load(string? folder, string contentRoot, IConfiguration configuration)
+    /// <summary>Every connector file of the folder, in file name order; none when the folder is missing.</summary>
+    /// <exception cref="InvalidConfigurationException">
+    /// A file, an address or a token cannot be used, or two files share an id; every problem of every file is named.
+    /// </exception>
+    public static IReadOnlyList<ConnectorDefinition> Load(string folder, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
-        if (string.IsNullOrWhiteSpace(folder))
-        {
-            return [];
-        }
-
-        var path = Path.Combine(contentRoot, folder);
-        if (!Directory.Exists(path))
+        if (!Directory.Exists(folder))
         {
             return [];
         }
 
         var definitions = new List<ConnectorDefinition>();
+        var problems = new List<ConfigurationProblem>();
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var file in Directory.GetFiles(path, FilePattern).Order(StringComparer.Ordinal))
+        foreach (var file in Directory.GetFiles(folder, FilePattern).Order(StringComparer.Ordinal))
         {
-            var fileName = Path.GetFileName(file);
-            var definition = Configured(ConnectorDefinitionReader.Read(fileName, File.ReadAllText(file)), configuration);
-            if (!files.TryAdd(definition.Id, fileName))
+            var name = $"{Path.GetFileName(folder)}/{Path.GetFileName(file)}";
+            try
             {
-                throw new ConnectorConfigurationException(
-                    $"Connector files '{files[definition.Id]}' and '{fileName}' both have the id '{definition.Id}'. Each system needs its own id.");
+                var definition = ConnectorDefinitionReader.Read(name, File.ReadAllText(file));
+                if (files.TryAdd(definition.Id, name))
+                {
+                    definitions.Add(Configured(definition, configuration, problems));
+                }
+                else
+                {
+                    problems.Add(new($"The id '{definition.Id}' is already used by {files[definition.Id]}. Each system needs its own id.", name));
+                }
             }
-
-            definitions.Add(definition);
+            catch (InvalidConfigurationException exception)
+            {
+                problems.AddRange(exception.Problems);
+            }
         }
 
-        return definitions;
+        return problems.Count == 0 ? definitions : throw new InvalidConfigurationException(problems);
     }
 
-    private static ConnectorDefinition Configured(ConnectorDefinition definition, IConfiguration configuration)
+    /// <summary>The definition with the address of this environment; what the configuration lacks is added to the problems.</summary>
+    private static ConnectorDefinition Configured(
+        ConnectorDefinition definition, IConfiguration configuration, List<ConfigurationProblem> problems)
     {
         if (string.IsNullOrWhiteSpace(configuration[TokenSetting(definition.Id)]))
         {
-            throw new ConnectorConfigurationException(
+            problems.Add(new(
                 $"Connector '{definition.Id}' has no token. Set '{TokenSetting(definition.Id)}' in user-secrets or as an " +
-                $"environment variable; for local development run scripts/set-connector-secrets.ps1.");
+                "environment variable; for local development run scripts/set-connector-secrets.ps1."));
         }
 
         if (configuration[UrlSetting(definition.Id)] is not { Length: > 0 } url)
@@ -67,12 +74,12 @@ public static class ConnectorFiles
             return definition;
         }
 
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
+        if (Uri.TryCreate(url, UriKind.Absolute, out var address) && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps))
         {
-            throw new ConnectorConfigurationException(
-                $"'{UrlSetting(definition.Id)}' must be a full http or https address, such as http://localhost:5095/mcp.");
+            return definition with { Url = address };
         }
 
-        return definition with { Url = address };
+        problems.Add(new($"'{UrlSetting(definition.Id)}' must be a full http or https address, such as http://localhost:5095/mcp."));
+        return definition;
     }
 }

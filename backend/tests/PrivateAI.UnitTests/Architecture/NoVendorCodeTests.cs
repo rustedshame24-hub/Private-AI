@@ -10,8 +10,7 @@ public sealed class NoVendorCodeTests
     public void The_backend_has_no_code_that_names_a_connected_system()
     {
         var backend = Repository.BackendSource;
-        var folder = Path.Combine(backend, "PrivateAI.API", "Connectors");
-        var connectors = (Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json") : [])
+        var connectors = Directory.GetFiles(Path.Combine(Repository.DemoCustomer, "connectors"), "*.json")
             .Select(file => Path.GetFileNameWithoutExtension(file))
             .ToList();
 

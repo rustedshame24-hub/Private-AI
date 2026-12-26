@@ -1,0 +1,16 @@
+{
+  // What differs per customer. Tokens, passwords and addresses of servers are never here: they are set per
+  // environment. Every mistake in this folder stops the API at the start, with the file and the line.
+  "name": "Demo",
+  // Written to the log at the start. Raise it with every change.
+  "version": "1",
+  "sources": {
+    "chat": { "label": "Biasa" },
+    "documents": { "label": "Dokumen" },
+    // Clocking in after "lateAfter" counts as late (exactly that time is not late).
+    "attendance": { "enabled": true, "label": "Absensi", "lateAfter": "08:00" },
+    "employees": { "enabled": true, "label": "Karyawan" }
+  }
+  // Optional: "models": { "default": "...", "allowed": ["..."], "thinkingOff": ["..."] } replaces the models of the
+  // environment (appsettings.Development.json, appsettings.Production.json) as a whole.
+}

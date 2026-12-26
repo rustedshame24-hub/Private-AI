@@ -211,7 +211,7 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | 503 `EmbeddingModelNotFound` | `docker exec privateai-ollama-1 ollama pull bge-m3:567m` |
 | 503 `KnowledgeIndexUnavailable` | Qdrant mati: `docker compose start qdrant`. Chat tanpa `useKnowledge` tetap jalan |
 | 400 "too long to answer from the documents" | Pertanyaan menghabiskan anggaran token. Persingkat, atau matikan `useKnowledge` |
-| Jawaban tanpa `[1]` | Model 8B kadang lupa mengutip; sumbernya tetap ada di event `sources`. Kalau sering terjadi, cek apakah `Chat:SystemPrompt` diubah |
+| Jawaban tanpa `[1]` | Model 8B kadang lupa mengutip; sumbernya tetap ada di event `sources`. Kalau sering terjadi, cek apakah `prompts/system.md` di folder pelanggan diubah |
 | Chat sangat lambat saat upload | Seharusnya hanya beberapa detik pertama. Kalau terus lambat, cek `Knowledge:EmbeddingBatchSize` (harus kecil, misalnya 4) |
 | Model dimuat ulang terus (`ollama ps` berubah-ubah) | `Chat:ContextWindowTokens` berbeda dengan `OLLAMA_CONTEXT_LENGTH` yang dipakai klien lain (misalnya Open WebUI) |
 
@@ -303,16 +303,31 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 
 | Gejala | Kemungkinan penyebab | Yang dicek |
 |---|---|---|
-| "Dijawab dari" salah | Pemilih salah memilih | Tulis ulang pertanyaannya. Kalau satu pola terus salah, tambahkan ke `AnswerSourcePickerDataset`, ukur, lalu ubah aturan di `AnswerSourcePicker.cs` dan ukur lagi |
+| "Dijawab dari" salah | Pemilih salah memilih | Tulis ulang pertanyaannya. Kalau satu pola terus salah, tambahkan ke `AnswerSourcePickerDataset`, ukur, lalu ubah aturan atau contoh di `Guide` sumbernya (atau `source.examples` di file connector) dan ukur lagi |
 | Pertanyaan dokumen dijawab Biasa | Belum ada dokumen berstatus *Siap*, atau potongannya di bawah `Knowledge:MinRelevanceScore` (0.5) | Halaman Pengetahuan; `POST /api/knowledge/search` dengan pertanyaan yang sama |
 | Log API: "The answer source picker's reply … was unusable" | Model membalas selain JSON yang diminta | Model dan versi Ollama. Jawabannya tetap ada, dari sumber sebelumnya atau Biasa |
 | Log API: "The documents could not be searched before the answer source picker" | bge-m3 atau Qdrant mati | `docker ps`, `scripts/verify-infra.ps1`. Absensi dan karyawan tetap terjawab |
 | Semua jawaban lambat sekitar +3 detik di pertanyaan pertama | bge-m3 dimuat ke memori sekali | Normal; pertanyaan berikutnya ±50–100 ms |
 
+## Folder pelanggan: API tidak mau start
+
+Semua kesalahan disebut sekaligus, dengan file dan nomor barisnya. Untuk memeriksa tanpa menyalakan API: `dotnet run --project backend/src/PrivateAI.API -- check`.
+
+| Pesan | Penyebab | Solusi |
+|---|---|---|
+| "'Customer:Folder' is not set" | Setelan folder pelanggan kosong. Hanya laptop yang punya nilai bawaan (`appsettings.Development.json`) | Isi `Customer:Folder`; di server lewat environment variable `Customer__Folder` |
+| "'Customer:Folder' names a folder that does not exist" | Path salah. Path relatif dihitung dari folder API | Pakai path lengkap |
+| "'Connectors:Folder' moved to …", juga `Chat:SystemPrompt` dan `Attendance:LateAfter` | Setelan lama masih terisi di user-secrets, environment, atau appsettings | Pindahkan nilainya ke tempat yang disebut pesan, lalu hapus setelan lamanya |
+| "'…' is not a field of this file. Check the spelling." | Nama field salah ketik. Kesalahan lain di file yang sama baru terlihat setelah ini dibetulkan | Betulkan di baris yang disebut |
+| "This is not valid JSON" | Koma atau kurung salah, biasanya tepat sebelum baris yang disebut | Betulkan JSON-nya |
+| "The answer sources '…' and '…' have the same id" | `id` connector sama dengan sumber bawaan (`chat`, `documents`, `attendance`, `employees`) | Ganti `id` connector |
+
 ## Connector MCP: sistem vendor lewat konfigurasi
 
 | Gejala | Kemungkinan penyebab | Yang dicek |
 |---|---|---|
+| Belum tahu masalahnya di mana | — | `dotnet run --project backend/src/PrivateAI.API -- check maintenance` menyebut yang harus dibetulkan |
+| Pertanyaan connector langsung dijawab "tidak bisa dihubungi", padahal sistemnya sudah jalan lagi | Sistemnya baru gagal beberapa kali, jadi dibiarkan sebentar | Tunggu 30 detik (`pauseSeconds` di file connector) |
 | API berhenti saat start: "Connector 'maintenance' has no token" | Langkah 1 belum dijalankan di komputer ini | `scripts/set-connector-secrets.ps1`, lalu restart simulator dan API |
 | Simulator berhenti saat start: "Maintenance:ApiToken is missing" | Sama | Sama |
 | Log API: "not connected", `/health` `Degraded` | Simulator belum jalan, atau port 5095 dipakai program lain | Terminal simulator; http://localhost:5095/api/assets |

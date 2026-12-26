@@ -2,10 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.TestSupport;
@@ -56,7 +56,7 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_built_in_source_has_no_label_the_ui_knows_its_own()
+    public async Task A_built_in_source_has_a_label_too()
     {
         postgres.SkipIfUnavailable();
         var model = ScriptedChatModel.Replying(Stats, "Halo!");
@@ -66,8 +66,8 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
         using var response = await client.PostAsJsonAsync("/api/chat", new { message = "halo", source = "chat" }, Ct);
 
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
-        Assert.Equal(("chat", "request", null), SourceOf(events[1].Data));
-        Assert.Equal(("chat", null), AnswerSourceOf(events[^1].Data));
+        Assert.Equal(("chat", "request", "Biasa"), SourceOf(events[1].Data));
+        Assert.Equal(("chat", "Biasa"), AnswerSourceOf(events[^1].Data));
     }
 
     [Fact]
@@ -96,21 +96,14 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
     private ApiTestHost CreateApi(ScriptedChatModel model) =>
         new(postgres.ConnectionString, model, configureServices: services =>
         {
-            services.RemoveAll<IConnectorRegistry>();
-            services.AddSingleton<IConnectorRegistry>(new OneConnector(Warehouse, new OneTool()));
+            services.AddSingleton<IAnswerSource>(new ConnectorAnswerSource(Warehouse, _ => Task.FromResult<IChatToolbox?>(new OneTool())));
         });
-
-    private sealed class OneConnector(ConnectorSource source, IChatToolbox toolbox) : IConnectorRegistry
-    {
-        public IReadOnlyList<ConnectorSource> Sources { get; } = [source];
-
-        public Task<IChatToolbox?> ToolboxAsync(string connectorId, CancellationToken cancellationToken) =>
-            Task.FromResult<IChatToolbox?>(connectorId == source.Id ? toolbox : null);
-    }
 
     private sealed class OneTool : IChatToolbox
     {
         public IReadOnlyList<ChatTool> Tools { get; } = [new(ToolName, "Checks stock.", [new("barang", "What to look up.", Required: false)])];
+
+        public IReadOnlyList<CatalogTool> Catalog => [new(Tools[0], ToolEffect.ReadsData, Version: "0123456789abcdef")];
 
         public int ReservedTokens => 50;
 

@@ -65,7 +65,7 @@ flowchart LR
 
 ### Lapisan backend (Clean Architecture)
 
-Satu project per modul (modular monolith, [ADR-0022](docs/arsitektur/02-keputusan.md#adr-0022--satu-project-per-modul-modular-monolith)). Ketergantungan hanya boleh mengarah **ke dalam**: modul tidak tahu apa-apa tentang database atau Ollama, dan modul hanya saling memakai lewat project `Contracts` milik modul lain. Satu referensi langsung masih diizinkan sementara (garis putus-putus), sampai tahap yang menghapusnya. Aturan ini dicek otomatis oleh test di `backend/tests/PrivateAI.UnitTests/Architecture`.
+Satu project per modul (modular monolith, [ADR-0022](docs/arsitektur/02-keputusan.md#adr-0022--satu-project-per-modul-modular-monolith)). Ketergantungan hanya boleh mengarah **ke dalam**: modul tidak tahu apa-apa tentang database atau Ollama, dan modul hanya saling memakai lewat project `Contracts` milik modul lain. Aturan ini dicek otomatis oleh test di `backend/tests/PrivateAI.UnitTests/Architecture`.
 
 ```mermaid
 flowchart TD
@@ -77,14 +77,13 @@ flowchart TD
     Knowledge["PrivateAI.Knowledge<br/>dokumen perusahaan (Domain + Application)"]
     Sources["PrivateAI.Sources<br/>absensi, karyawan, connector, mesin query"]
     Contracts["PrivateAI.Knowledge.Contracts<br/>query yang boleh dipakai modul lain"]
-    Kernel["PrivateAI.SharedKernel<br/>tipe yang dipakai semua modul: alat, chart, sumber jawaban"]
+    Kernel["PrivateAI.SharedKernel<br/>tipe yang dipakai semua modul: alat, chart, kontrak sumber jawaban"]
 
     API --> Infra & AI & RAG & Chat
     Infra --> Chat & Knowledge & Sources
     AI --> Chat & Knowledge
     RAG --> Knowledge
     Chat & Knowledge --> Contracts
-    Chat -. "sementara, sampai R2a" .-> Sources
     Chat & Knowledge & Sources --> Kernel
 ```
 
@@ -93,19 +92,21 @@ flowchart TD
 - **Satu use case = satu pesan + satu handler** ([ADR-0023](docs/arsitektur/02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs)). Endpoint mengirim *command* (mengubah data) atau *query* (hanya membaca) lewat mediator. Setiap pesan melewati pipeline yang sama: log, izin, pemeriksaan input, lalu handler. Pesan, aturan input, dan handler ada dalam satu folder, misalnya `PrivateAI.Knowledge/Application/UploadDocument/`.
 - **Repository dan unit of work:** query membaca lewat `...ReadOnlyRepository`, command mengubah lewat `...Repository`, dan hanya handler command yang menyimpan, lewat unit of work modulnya (`IChatUnitOfWork`, `IKnowledgeUnitOfWork`).
 - **Pemilik dan tenant** ([ADR-0024](docs/arsitektur/02-keputusan.md#adr-0024--pemilik-tenant-dan-izin-sebelum-login)): percakapan hanya terlihat oleh pemiliknya, dokumen oleh semua pengguna di tenant yang sama. Penyaringnya ada di `ChatDbContext`, jadi query baru otomatis ikut tersaring. Sampai ada login, semua orang adalah satu pengguna bawaan.
+- **Sumber jawaban** ([ADR-0025](docs/arsitektur/02-keputusan.md#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat)): setiap sumber, bawaan maupun connector, memenuhi satu kontrak (`IAnswerSource`). Chat hanya mengenal daftarnya, jadi sumber baru tidak mengubah chat, database, atau UI. Semua alat dijalankan satu pelaksana.
+- **Folder pelanggan** ([ADR-0026](docs/arsitektur/02-keputusan.md#adr-0026--satu-folder-konfigurasi-per-pelanggan)): yang berbeda per pelanggan ada di satu folder, contohnya `customers/demo`, dan diperiksa saat start.
 
 ### Alur jawaban
 
-0. **Memilih sumber jawaban:** pengguna tidak memilih. Sebelum menjawab, model memilih sumbernya (biasa, dokumen, absensi, atau karyawan) dalam satu ronde singkat yang tidak ditampilkan. Kalau ada dokumen siap, potongan dokumen yang paling mirip ikut dibaca. Sumber yang dipilih dikirim sebagai event SSE `source` dan tampil di bawah jawaban. Alasannya ada di [ADR-0020](docs/arsitektur/02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban).
+0. **Memilih sumber jawaban:** pengguna tidak memilih. Sebelum menjawab, model memilih sumbernya (biasa, dokumen, absensi, karyawan, atau sistem vendor) dalam satu ronde singkat yang tidak ditampilkan. Kalau ada dokumen siap, potongan dokumen yang paling mirip ikut dibaca. Sumber yang dipilih dikirim sebagai event SSE `source` dan tampil di bawah jawaban. Alasannya ada di [ADR-0020](docs/arsitektur/02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban).
 1. **Chat biasa:** UI → `POST /api/chat` → riwayat percakapan diambil dari PostgreSQL → Llama menjawab → potongan jawaban dikirim ke browser lewat SSE → jawaban lengkap disimpan.
 2. **Dari dokumen (RAG):**
    - *Saat unggah:* teks diekstrak dan disimpan di PostgreSQL, lalu background worker memotongnya (±375 token per potongan), mengubah tiap potongan menjadi vector dengan `bge-m3`, dan menyimpannya di Qdrant.
    - *Saat bertanya:* pertanyaan diubah menjadi vector → Qdrant mencari potongan paling mirip (skor ≥ 0,5) → potongan diberi nomor dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
 3. **Dari data absensi atau karyawan (*tool calling*):** putaran 1, model memilih alat (`data_absensi`, `jumlah_absensi`, `data_karyawan`, atau `jumlah_karyawan`) beserta argumennya → kode mengambil data HR (sekali sehari: karyawan semuanya, absensi per bulan) lalu menyaring, menghitung, dan menggambar grafik dengan satu mesin query generik → putaran 2, model menjawab dari hasil yang dimasukkan ke prompt. Alasannya ada di [ADR-0012](docs/arsitektur/02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), [ADR-0018](docs/arsitektur/02-keputusan.md#adr-0018--data-karyawan-dari-cache-harian-dijawab-oleh-satu-mesin-query-generik), dan [ADR-0019](docs/arsitektur/02-keputusan.md#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan).
 
-4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `backend/src/PrivateAI.API/Connectors/*.json`, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
+4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `connectors/*.json` di folder pelanggan, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0022).
+Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0026).
 
 ---
 
@@ -346,6 +347,14 @@ docker compose start     # nyalakan lagi (cepat, tanpa internet)
 docker compose ps        # cek status
 ```
 
+Setelah mengubah folder pelanggan (`customers/demo`) atau file connector, periksa dulu tanpa menyalakan API:
+
+```powershell
+cd D:\Development\Private-AI
+dotnet run --project backend/src/PrivateAI.API -- check              # isi folder dan semua connector
+dotnet run --project backend/src/PrivateAI.API -- check maintenance  # ditambah pertanyaan uji ke model asli
+```
+
 Data tersimpan di volume Docker `privateai_ollama-models`, `privateai_postgres-data`, dan `privateai_qdrant-data`, di luar folder project, sehingga tetap aman walaupun folder project dipindah atau dihapus. ⚠️ `docker compose down -v` menghapus **semua** model dan database.
 
 ---
@@ -359,6 +368,8 @@ Private-AI/
 │   ├── env.template                template .env: versi image, nama model, port
 │   ├── certs/                      sertifikat CA kantor (opsional, tidak di-commit)
 │   └── postgres/init/              script pembuat database + user aplikasi (hak terbatas)
+├── customers/
+│   └── demo/                       yang berbeda per pelanggan: customer.json, prompts/system.md, connectors/*.json (tanpa token)
 ├── backend/                        Private AI (.NET 10)
 │   ├── src/
 │   │   ├── PrivateAI.SharedKernel/     tipe yang dipakai semua modul: alat untuk model, chart, sumber jawaban
@@ -366,11 +377,10 @@ Private-AI/
 │   │   ├── PrivateAI.Knowledge/        modul dokumen: KnowledgeDocument (Domain); unggah, proses, cari, hapus (Application)
 │   │   ├── PrivateAI.Knowledge.Contracts/  query dan exception dokumen yang boleh dipakai modul lain
 │   │   ├── PrivateAI.Sources/          modul sumber data: Attendance, Employees, Connectors, Querying, Snapshots
-│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work), adapter HR API, client MCP + pembaca file connector
+│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work), adapter HR API, client MCP, pembaca folder pelanggan
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
-│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen; Pipeline/ untuk semua use case
-│   │       └── Connectors/             satu file JSON per sistem vendor (maintenance.json); token di user-secrets
+│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen; Pipeline/ untuk semua use case; Checking/ untuk perintah check
 │   └── tests/
 │       ├── PrivateAI.UnitTests/        unit test + aturan arsitektur (referensi antar modul, folder Domain, paket)
 │       ├── PrivateAI.IntegrationTests/ PostgreSQL dan Qdrant sementara (Testcontainers), tanpa model; aman untuk CI
@@ -413,7 +423,7 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 ## Keamanan dan data
 
 - Semua port hanya terbuka di `127.0.0.1`, jadi tidak bisa diakses dari jaringan.
-- Secret disimpan di `infrastructure/.env` (dibuat acak oleh script) dan di .NET user-secrets, termasuk token connector. Keduanya **tidak pernah di-commit**. File connector (`Connectors/*.json`) tidak boleh berisi token.
+- Secret disimpan di `infrastructure/.env` (dibuat acak oleh script) dan di .NET user-secrets, termasuk token connector. Keduanya **tidak pernah di-commit**. Folder pelanggan tidak boleh berisi token. Repo ini publik, jadi hanya `customers/demo` yang ada di sini.
 - Connector MCP: hanya alat yang ada di allowlist dan definisinya tidak berubah (hash) yang ditawarkan ke model, dan hasil dari vendor diperlakukan sebagai data, bukan instruksi ([ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik)).
 - Aplikasi memakai user database khusus dengan hak terbatas, bukan admin.
 - Qdrant wajib memakai API key, dan telemetry-nya dimatikan. Cloud model Ollama juga dimatikan (`OLLAMA_NO_CLOUD=true`).
@@ -436,6 +446,7 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 | API `/health` menjawab 503 | Ada service yang mati. Cek dengan `cd infrastructure; docker compose ps`. |
 | API langsung berhenti saat start karena connection string `ChatDb` kosong | Langkah 9 belum dijalankan di komputer ini. |
 | API atau simulator maintenance berhenti saat start: "Connector 'maintenance' has no token" atau "Maintenance:ApiToken is missing" | `scripts\set-connector-secrets.ps1` (langkah 9) belum dijalankan di komputer ini. |
+| API berhenti saat start: "The configuration cannot be used" | Isi folder pelanggan salah, atau setelan lama belum dipindah. Pesannya menyebut file dan barisnya; lihat [troubleshooting](docs/panduan/03-troubleshooting.md#folder-pelanggan-api-tidak-mau-start). |
 | `/health` menjawab `Degraded` | Ada connector yang belum tersambung, biasanya simulator maintenance belum jalan (terminal 3). Chat lain tetap jalan. |
 | UI menampilkan "API tidak bisa dihubungi" | Jalankan API (Terminal 1) di port 5080. |
 

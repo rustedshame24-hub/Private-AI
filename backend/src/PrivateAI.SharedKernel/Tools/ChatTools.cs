@@ -42,6 +42,9 @@ public interface IChatToolbox
 {
     IReadOnlyList<ChatTool> Tools { get; }
 
+    /// <summary>The same tools with what the model is not told: what they do to the data, and their version.</summary>
+    IReadOnlyList<CatalogTool> Catalog { get; }
+
     /// <summary>
     /// Tokens to keep free in the context window for the tools' definitions and their results, so they never
     /// push the system prompt out of a small model's window.

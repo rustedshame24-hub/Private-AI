@@ -1,5 +1,6 @@
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Sources.Attendance;
 
@@ -9,6 +10,9 @@ namespace PrivateAI.Sources.Attendance;
 /// </summary>
 internal static class HrToolParts
 {
+    /// <summary>The system the data comes from, as shown to the user.</summary>
+    public const string SystemName = "sistem HR";
+
     // JSON schema wrapping the tool definitions when the model server sends them to the model.
     public const int DefinitionFrameTokens = 120;
 
@@ -20,6 +24,10 @@ internal static class HrToolParts
         TokenEstimate.Of(string.Concat(tools.Select(tool =>
             tool.Name + tool.Description + string.Concat(tool.Parameters.Select(parameter => parameter.Name + parameter.Description)))))
         + DefinitionFrameTokens;
+
+    /// <summary>The HR tools only ask the HR system for data; none of them can change it.</summary>
+    public static IReadOnlyList<CatalogTool> Catalog(IEnumerable<ChatTool> tools) =>
+        [.. tools.Select(tool => new CatalogTool(tool, ToolEffect.ReadsData, ToolDefinitionHash.Compute(tool)))];
 
     /// <summary>
     /// How to talk about a chart the application drew, only when one was drawn. Said in the answer round's instructions

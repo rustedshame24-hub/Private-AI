@@ -14,7 +14,7 @@ Semua dokumen project ada di folder ini: tiga folder, masing-masing tiga file. S
 | Kenapa dibuat begitu (catatan keputusan, ADR) | [arsitektur/02-keputusan.md](arsitektur/02-keputusan.md) |
 | Rancangan tiap fitur, skenario uji, dan angka hasil ukur | [arsitektur/03-hasil-ukur.md](arsitektur/03-hasil-ukur.md) |
 | Service, port, secret, dan setup sekali per komputer | [panduan/01-setup-dan-infrastruktur.md](panduan/01-setup-dan-infrastruktur.md) |
-| Menambah sistem vendor lewat connector MCP | [panduan/02-connector-mcp.md](panduan/02-connector-mcp.md) |
+| Menambah sistem vendor lewat connector MCP, dan memeriksanya | [panduan/02-connector-mcp.md](panduan/02-connector-mcp.md) |
 | Ada yang tidak jalan | [panduan/03-troubleshooting.md](panduan/03-troubleshooting.md) |
 
 ## Susunan
@@ -28,7 +28,7 @@ docs/
 │   └── 03-refactoring.md              daftar gap dan tahap R0–R9
 ├── arsitektur/
 │   ├── 01-cara-kerja.md               cara kerja sistem (bagian A–D)
-│   ├── 02-keputusan.md                ADR-0001 sampai ADR-0021
+│   ├── 02-keputusan.md                ADR-0001 sampai ADR-0026
 │   └── 03-hasil-ukur.md               laporan phase, rancangan fitur, hasil ukur, kerangka evaluasi
 └── panduan/
     ├── 01-setup-dan-infrastruktur.md

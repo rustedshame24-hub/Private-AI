@@ -1,3 +1,4 @@
+using PrivateAI.SharedKernel.Configuration;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.UnitTests.Application.Connectors;
@@ -15,9 +16,13 @@ public sealed class ConnectorDefinitionReaderTests
           "type": "mcp",
           "url": "http://localhost:5096/mcp",
           "timeoutSeconds": 15,
+          "retries": 2,
+          "failuresBeforePause": 5,
+          "pauseSeconds": 60,
           "maxResultCharacters": 8000,
           "source": {
             "label": "Gudang",
+            "about": "Stok barang di gudang.",
             "description": "Stock of goods in the warehouse.",
             "examples": ["stok kardus tinggal berapa?", "barang masuk minggu ini"]
           },
@@ -27,6 +32,10 @@ public sealed class ConnectorDefinitionReaderTests
             "ringkasan_stok": { "sha256": "{{PinnedHash}}", "chart": { "label": "group", "value": "count", "title": "Stok" } },
             "barang_masuk": {}
           },
+          "testQuestions": [
+            { "question": "sisa kardus?", "tool": "cek_stok", "arguments": { "barang": "kardus" } },
+            { "question": "barang masuk apa saja?", "tool": "barang_masuk" }
+          ],
         }
         """;
 
@@ -39,10 +48,12 @@ public sealed class ConnectorDefinitionReaderTests
         Assert.Equal("mcp", definition.Type);
         Assert.Equal(new Uri("http://localhost:5096/mcp"), definition.Url);
         Assert.Equal(TimeSpan.FromSeconds(15), definition.Timeout);
+        Assert.Equal(new ConnectorFailurePolicy(2, 5, TimeSpan.FromSeconds(60)), definition.FailurePolicy);
         Assert.Equal(8000, definition.MaxResultCharacters);
         Assert.Equal("Gudang", definition.Source.Label);
         Assert.Equal("gudang", definition.Source.Id);
         Assert.Equal("Stock of goods in the warehouse.", definition.Source.Description);
+        Assert.Equal("Stok barang di gudang.", definition.Source.About);
         Assert.Equal(["stok kardus tinggal berapa?", "barang masuk minggu ini"], definition.Source.Examples);
         Assert.Equal("Items are named in Indonesian.", definition.Instructions);
     }
@@ -59,7 +70,7 @@ public sealed class ConnectorDefinitionReaderTests
     }
 
     [Fact]
-    public void Timeout_result_size_instructions_and_examples_have_defaults()
+    public void Timeout_failure_policy_result_size_instructions_and_examples_have_defaults()
     {
         var definition = ConnectorDefinitionReader.Read(FileName, """
             {
@@ -70,10 +81,41 @@ public sealed class ConnectorDefinitionReaderTests
             """);
 
         Assert.Equal(TimeSpan.FromSeconds(10), definition.Timeout);
+        Assert.Equal(new ConnectorFailurePolicy(1, 3, TimeSpan.FromSeconds(30)), definition.FailurePolicy);
         Assert.Equal(6000, definition.MaxResultCharacters);
         Assert.Equal(string.Empty, definition.Instructions);
         Assert.Empty(definition.Source.Examples);
+        Assert.Null(definition.Source.About);
+        Assert.Empty(definition.TestQuestions);
     }
+
+    [Fact]
+    public void The_test_questions_are_read_with_the_call_they_expect()
+    {
+        var questions = ConnectorDefinitionReader.Read(FileName, Complete).TestQuestions;
+
+        Assert.Equal([("sisa kardus?", "cek_stok"), ("barang masuk apa saja?", "barang_masuk")], questions.Select(question => (question.Question, question.Tool)));
+        Assert.Equal(new Dictionary<string, string> { ["barang"] = "kardus" }, questions[0].Arguments);
+        Assert.Empty(questions[1].Arguments);
+    }
+
+    /// <summary>Such a question could never pass, whatever the model does.</summary>
+    [Theory]
+    [InlineData("\"question\": \"sisa kardus?\", ", "", "has a question without text")]
+    [InlineData("\"tool\": \"cek_stok\"", "\"tool\": \"cek_stock\"", "'cek_stock' for \"sisa kardus?\"")]
+    [InlineData("\"tool\": \"cek_stok\", ", "", "\"sisa kardus?\"")]
+    [InlineData("\"barang\": \"kardus\"", "\"barang\": \" \"", "'barang' of \"sisa kardus?\"")]
+    public void A_test_question_that_can_never_pass_is_refused(string original, string replacement, string named)
+    {
+        var problem = Assert.Single(Refused(Complete.Replace(original, replacement, StringComparison.Ordinal)).Problems);
+
+        Assert.Contains("testQuestions", problem.Message, StringComparison.Ordinal);
+        Assert.Contains(named, problem.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_empty_text_for_the_start_page_is_refused_and_not_shown_as_an_empty_entry() =>
+        Assert.Contains("source.about", Refused(Complete.Replace("Stok barang di gudang.", " ", StringComparison.Ordinal)).Message, StringComparison.Ordinal);
 
     [Fact]
     public void A_misspelt_field_is_refused_with_the_file_and_the_field()
@@ -96,22 +138,10 @@ public sealed class ConnectorDefinitionReaderTests
     [InlineData("gudang besar")]
     [InlineData("1gudang")]
     [InlineData("gudang-yang-namanya-panjang-sekali")]
+    [InlineData("auto")]
     public void An_id_must_be_a_short_lowercase_name(string id)
     {
         Assert.Contains("id", Refused(Complete.Replace("\"gudang\"", $"\"{id}\"", StringComparison.Ordinal)).Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("auto")]
-    [InlineData("attendance")]
-    [InlineData("absensi")]
-    [InlineData("biasa")]
-    [InlineData("connector")]
-    public void An_id_must_not_be_the_name_of_a_built_in_source(string id)
-    {
-        var error = Refused(Complete.Replace("\"gudang\"", $"\"{id}\"", StringComparison.Ordinal));
-
-        Assert.Contains(id, error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -156,6 +186,10 @@ public sealed class ConnectorDefinitionReaderTests
     [Theory]
     [InlineData("\"timeoutSeconds\": 15", "\"timeoutSeconds\": 0", "timeoutSeconds")]
     [InlineData("\"timeoutSeconds\": 15", "\"timeoutSeconds\": 600", "timeoutSeconds")]
+    [InlineData("\"retries\": 2", "\"retries\": 4", "retries")]
+    [InlineData("\"retries\": 2", "\"retries\": -1", "retries")]
+    [InlineData("\"failuresBeforePause\": 5", "\"failuresBeforePause\": 0", "failuresBeforePause")]
+    [InlineData("\"pauseSeconds\": 60", "\"pauseSeconds\": 0", "pauseSeconds")]
     [InlineData("\"maxResultCharacters\": 8000", "\"maxResultCharacters\": 10", "maxResultCharacters")]
     public void Limits_must_be_sensible(string original, string replacement, string field)
     {
@@ -190,6 +224,6 @@ public sealed class ConnectorDefinitionReaderTests
         Assert.Contains("source.label", error.Message, StringComparison.Ordinal);
     }
 
-    private static ConnectorConfigurationException Refused(string json) =>
-        Assert.Throws<ConnectorConfigurationException>(() => ConnectorDefinitionReader.Read(FileName, json));
+    private static InvalidConfigurationException Refused(string json) =>
+        Assert.Throws<InvalidConfigurationException>(() => ConnectorDefinitionReader.Read(FileName, json));
 }

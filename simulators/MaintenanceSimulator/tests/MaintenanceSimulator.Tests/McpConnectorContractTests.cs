@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using Microsoft.Extensions.Logging.Abstractions;
 using PrivateAI.Infrastructure.Connectors;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 
 namespace MaintenanceSimulator.Tests;
@@ -23,6 +24,7 @@ public sealed class McpConnectorContractTests(SimulatorFactory factory) : IClass
         Assert.Equal(7, tools.Count);
         Assert.All(tools, tool => Assert.Null(ToolParameters.Read(tool.InputSchema).Unsupported));
         Assert.All(tools, tool => Assert.NotNull(tool.OutputSchema));
+        Assert.All(tools, tool => Assert.Equal(ToolEffect.ReadsData, tool.MarkedEffect));
         var downtime = ToolParameters.Read(tools.Single(tool => tool.Name == "downtime_summary").InputSchema).Parameters!;
         Assert.True(downtime.Single(parameter => parameter.Name == "group_by").Required);
         Assert.Equal(ConnectorParameterKind.TrueOrFalse, ToolParameters.Read(tools.Single(tool => tool.Name == "list_spare_parts").InputSchema)

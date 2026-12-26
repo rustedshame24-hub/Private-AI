@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.Infrastructure.Persistence.Configurations;
 
@@ -12,7 +13,6 @@ namespace PrivateAI.Infrastructure.Persistence.Configurations;
 internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
 {
     private const int RoleMaxLength = 16;
-    private const int AnswerSourceMaxLength = 16;
     private const int ModelMaxLength = 200;
 
     // Enums by name ("pie", not 0), so reordering an enum can never change what an old row means.
@@ -80,17 +80,12 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasColumnType("jsonb")
             .HasConversion(ToolCallsConverter, ToolCallsComparer);
 
-        // Where a reply's answer came from, by name ("Attendance") like the role: readable in psql, and reordering
-        // the enum can never change what an old row means. NULL for user messages and replies saved before it existed.
+        // Where a reply's answer came from: the source's id, "attendance" or a connector's such as "gudang". NULL for
+        // user messages and replies saved before it existed.
         builder.Property(message => message.AnswerSource)
             .HasColumnName("answer_source")
-            .HasConversion<string>()
-            .HasMaxLength(AnswerSourceMaxLength);
-
-        // Which connector answered (its file's id, such as "gudang") when answer_source is Connector; NULL otherwise.
-        builder.Property(message => message.AnswerConnector)
-            .HasColumnName("answer_connector")
-            .HasMaxLength(Message.MaxAnswerConnectorLength);
+            .HasConversion(source => source!.Value, value => new SourceId(value))
+            .HasMaxLength(SourceId.MaxLength);
 
         // One message per position in a conversation. If two requests append at the same moment,
         // the database rejects the second one instead of mixing their messages.

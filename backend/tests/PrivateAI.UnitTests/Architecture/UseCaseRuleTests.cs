@@ -7,6 +7,7 @@ using PrivateAI.API;
 using PrivateAI.API.Knowledge;
 using PrivateAI.API.Pipeline;
 using PrivateAI.SharedKernel.Messaging;
+using PrivateAI.UnitTests.Api;
 
 namespace PrivateAI.UnitTests.Architecture;
 
@@ -133,8 +134,8 @@ public sealed class UseCaseRuleTests
         var builder = WebApplication.CreateSlimBuilder();
         return builder.Services
             .AddUseCasePipeline()
-            .AddChatUseCases(builder.Configuration)
-            .AddAttendanceUseCases(builder.Configuration)
+            .AddChatUseCases(builder.Configuration, SomeCustomer.Settings)
+            .AddAttendanceUseCases(builder.Configuration, SomeCustomer.Settings)
             .AddKnowledgeUseCases(builder.Configuration);
     }
 }

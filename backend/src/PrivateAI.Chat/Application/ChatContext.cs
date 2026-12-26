@@ -42,7 +42,7 @@ public static class ChatContext
         return [new ChatTurn(ChatRole.System, systemPrompt), .. newestFirst];
     }
 
-    /// <summary>Rough token count of one message, shared with <see cref="KnowledgeContext"/>.</summary>
+    /// <summary>Rough token count of one message, shared with the answer sources.</summary>
     internal static int EstimateTokens(string text) => TokenEstimate.Of(text);
 
     private static ChatRole ToChatRole(MessageRole role) => role switch

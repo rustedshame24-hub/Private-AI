@@ -1,8 +1,13 @@
+using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol.Protocol;
 using PrivateAI.Infrastructure.Connectors;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.AI;
 
@@ -54,6 +59,59 @@ public sealed class McpToolServerTests
         Assert.IsNotType<RemoteToolServerException>(error);
     }
 
+    /// <summary>Another request may give the connection up while this one still waits; this one may then be repeated.</summary>
+    [Fact]
+    public async Task A_connection_closed_while_waiting_has_failed_and_not_timed_out()
+    {
+        var server = Server(NeverAnswering(), LongTimeout);
+        var waiting = server.ListToolsAsync(Ct);
+
+        await server.DisposeAsync();
+
+        var error = await Assert.ThrowsAsync<RemoteToolServerException>(() => waiting);
+        Assert.Equal(RemoteToolServerError.Failed, error.Error);
+    }
+
+    /// <summary>Closing says goodbye to a server that keeps sessions; one that hangs or is gone must not hold up the next question.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Closing_does_not_wait_for_a_system_that_hangs_or_is_gone(bool hangs)
+    {
+        var handler = new FakeHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            if (request.Method != HttpMethod.Post)
+            {
+                await (hangs ? Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken) : throw new HttpRequestException("No such host is known."));
+            }
+
+            var asked = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)).RootElement;
+            if (!asked.TryGetProperty("id", out var id))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Accepted);
+            }
+
+            var answered = asked.GetProperty("method").GetString() switch
+            {
+                "initialize" => """ "result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"gudang","version":"1"}}""",
+                "tools/list" => """ "result":{"tools":[]}""",
+                _ => """ "error":{"code":-32601,"message":"Method not found"}""",
+            };
+            var answer = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($$"""{"jsonrpc":"2.0","id":{{id.GetRawText()}},{{answered}}}""", Encoding.UTF8, "application/json"),
+            };
+            answer.Headers.Add("Mcp-Session-Id", "session-1");
+            return answer;
+        });
+        var server = Server(handler, LongTimeout);
+        Assert.Empty(await server.ListToolsAsync(Ct));
+
+        await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.Contains(handler.Requests, request => request.Method == HttpMethod.Delete);
+    }
+
     [Fact]
     public async Task The_factory_sends_the_connectors_token_from_the_configuration()
     {
@@ -76,6 +134,17 @@ public sealed class McpToolServerTests
 
         Assert.Equal(new AuthenticationHeaderValue("Bearer", "a-token-for-tests-only"), sent);
     }
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(true, null, ToolEffect.ReadsData)]
+    [InlineData(true, false, ToolEffect.ReadsData)]
+    [InlineData(false, null, ToolEffect.ChangesData)]
+    [InlineData(false, false, ToolEffect.ChangesData)]
+    [InlineData(null, true, ToolEffect.ChangesData)]
+    [InlineData(true, true, ToolEffect.ChangesData)]
+    public void What_the_vendor_marks_is_read_carefully(bool? readOnly, bool? destructive, ToolEffect? expected) =>
+        Assert.Equal(expected, McpToolServer.EffectOf(new ToolAnnotations { ReadOnlyHint = readOnly, DestructiveHint = destructive }));
 
     private static McpToolServer Server(HttpMessageHandler handler, TimeSpan? timeout = null) =>
         new(new HttpClient(handler), Endpoint, "gudang", timeout ?? ShortTimeout, NullLoggerFactory.Instance);

@@ -765,7 +765,7 @@ Yang masih gagal di ronde 3:
 #### 15.3 Yang ditemukan setelah pengukuran
 
 - **UI:** panggilan alat connector tampil di bawah "Data dari sistem HR" dan dideskripsikan seperti alat absensi ("downtime_summary semua karyawan"). Diperbaiki di Task 26: judulnya "Data dari <label sumber>", dan argumen alat vendor ditampilkan apa adanya.
-- **Batas di section 13 terbukti**, ditambah satu: penulis ulang pertanyaan lanjutan perlu dibuat generik per sumber sebelum connector dipakai sungguhan (tahap R2a di rencana refactoring).
+- **Batas di section 13 terbukti**, ditambah satu: penulis ulang pertanyaan lanjutan perlu dibuat generik per sumber sebelum connector dipakai sungguhan (tahap R2b di rencana refactoring).
 
 ## Kerangka evaluasi model
 
@@ -1333,7 +1333,7 @@ Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0):
 | Scenario pemilih, cek gagal | 2 | 1 |
 | Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 22/25; 0; 0 |
 
-**Pilihan chart tidak memenuhi aturan section 2 rencana refactoring:** ulangannya juga di atas angka terburuk R0. Pemilik project menerimanya sebagai pengecualian (2026-12-25), dan perbaikannya masuk R2a. Yang ditemukan saat ditelusuri:
+**Pilihan chart tidak memenuhi aturan section 2 rencana refactoring:** ulangannya juga di atas angka terburuk R0. Pemilik project menerimanya sebagai pengecualian (2026-12-25), dan perbaikannya masuk R2a (sejak 2026-12-26 dipecah: R2b). Yang ditemukan saat ditelusuri:
 
 - Test ini berisi dua percakapan "ada pilihan chart apa aja?" setelah pertanyaan absensi, dan setiap percakapan yang gagal menghasilkan 3 sampai 5 cek gagal. Di R0, lima dari enam percakapan sudah gagal.
 - Polanya sama sejak R0. Dari 18 percakapan di semua run (R0, R1a, R1b), hanya 1 yang benar:
@@ -1503,3 +1503,209 @@ Quality test (llama3.1:8b, 1 run, dibandingkan dengan 3 run R0). Semua kelas mem
 | Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 21/25; 1; 0, diulang sekali: 19/25; 0; 0 |
 
 Angka karangan itu di "pie work order per status" (M8). Pemeriksa jawaban terhadap data alat dikerjakan di R8 (gap O6).
+
+## Rancangan R2a: sumber jawaban sebagai modul, katalog alat, dan konfigurasi per pelanggan
+
+**Status: disetujui 2026-12-26.** Tahap R2a di [rencana refactoring](../rencana/03-refactoring.md) (gap O2, C3–C5, sebagian U2; gap analysis nomor 1, 2, dan 5). Keputusannya dicatat sebagai [ADR-0025](02-keputusan.md#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat) dan [ADR-0026](02-keputusan.md#adr-0026--satu-folder-konfigurasi-per-pelanggan); section 12 adalah drafnya.
+
+### 1. Tujuan dan batas
+
+- Menambah sumber jawaban cukup dengan menambah satu modul atau satu file connector. Orkestrasi chat, database, dan frontend tidak ikut diubah.
+- Semua yang berbeda antar pelanggan ada di satu folder yang diperiksa saat start.
+- **Tidak berubah:** cara menjawab. Dengan konfigurasi sekarang, permintaan ke model harus sama persis dengan `main`.
+- **Bukan bagian R2a:** pertanyaan lanjutan, pertanyaan bantuan, nama ke kode, dan kamus istilah (R2b); connector REST dan pemeriksaan bentuk hasil alat (R2c); izin per pengguna dan batas laju (R7).
+
+### 2. Keadaan sekarang
+
+- Sumber bawaan disebut satu per satu di 38 tempat dalam 8 file backend, dan di 4 file frontend. Project `Chat` masih mereferensikan `Sources`, yang dijanjikan hilang di R2a (ADR-0022).
+- Sumber connector disimpan sebagai pasangan nilai: `Connector` ditambah id-nya. Keduanya harus selalu dibawa bersama.
+- Konfigurasi tersebar: file connector di project API, system prompt dan jam masuk di `appsettings.json`, model di `appsettings` per lingkungan.
+- Halaman awal UI selalu menampilkan Absensi dan Karyawan, dan tidak pernah menampilkan connector.
+- Connector yang gagal disambung dibiarkan 30 detik. Tetapi connector yang tersambung dan alatnya selalu gagal dicoba terus di setiap pertanyaan.
+- Nomor baris di pesan kesalahan file connector meleset satu, karena .NET menghitungnya dari 0.
+
+### 3. Kontrak sumber jawaban
+
+Kontraknya, `IAnswerSource`, ada di `PrivateAI.SharedKernel`. Setiap sumber membawa sendiri:
+
+| Yang dibawa | Dipakai untuk |
+|---|---|
+| Id (`attendance`, `maintenance`), label, teks untuk pengguna, dan nama sistemnya ("sistem HR") | API, database, dan UI |
+| Nama, penjelasan, aturan, dan contoh untuk pemilih | Prompt pemilih sumber |
+| Siap dipakai atau tidak | Dokumen hanya ditawarkan kalau ada dokumen siap |
+| Petunjuk untuk pemilih (opsional) | Dokumen: potongan yang paling mirip dengan pertanyaannya |
+| Cara menjawab: system prompt, ditambah alat atau potongan dokumen | Ronde jawaban |
+| Kemampuan yang disebut saat pengguna bertanya "bisa apa?" | Prompt obrolan biasa |
+
+- **Biasa** dan **Dokumen** ada di modul Chat, **Absensi**, **Karyawan**, dan connector di modul Sources. Registry mengumpulkan semuanya, dan orkestrasi hanya mengenal registry. Referensi `Chat` → `Sources` dihapus. Project `Sources.Contracts` yang semula direncanakan tidak diperlukan.
+- **Prompt pemilih disusun dari bagian tiap sumber.** Aturan dan contoh menyebut sumber yang dibicarakannya, dan hanya ikut kalau semua sumber itu aktif. Urutannya ditulis eksplisit supaya hasilnya sama persis dengan prompt sekarang.
+- Penanda lama di API (`useKnowledge`, `useAttendance`, `useEmployees`) tetap diterima. Penerjemahannya ke id sumber pindah ke lapisan API.
+
+### 4. Id sumber dan database
+
+- Enum `AnswerSource` diganti `SourceId`, tipe kecil berisi teks dengan aturan yang sama seperti id connector.
+- Satu migrasi: isi `answer_source` diubah dari `Attendance` menjadi `attendance`. Untuk connector isinya langsung id-nya, lalu kolom `answer_connector` dihapus. Migrasinya bisa dibalik.
+- Ini mengubah keputusan 2026-12-24 ([Connector MCP](#connector-mcp) section 7) yang mempertahankan enum. Alasan waktu itu, test lama tidak perlu disentuh, tidak berlaku lagi karena sekarang semua sumber memang dirombak.
+- Pesan lama dari sumber yang dimatikan tetap terbaca dengan labelnya. Untuk connector yang sudah dihapus, labelnya memakai id-nya, seperti sekarang.
+
+### 5. Katalog alat dan kebijakan connector
+
+Semua panggilan alat, termasuk HR, lewat satu pelaksana. Pelaksana mengecek alatnya terdaftar dan hanya membaca, menjalankannya, lalu menulis satu baris log: sumber, alat, versi, lama, dan hasilnya. Isi argumen tidak ditulis.
+
+| Metadata | Asalnya |
+|---|---|
+| Baca atau ubah | Alat bawaan: di kode. Connector: penanda dari vendor. Alat yang ditandai mengubah atau merusak data tidak ditawarkan, walaupun ada di file |
+| Risiko, perlu approval, dan nama izin | Diturunkan dari baca atau ubah dan sumbernya, jadi tidak ditulis tangan dan tidak bisa bertentangan |
+| Versi | Sidik jari definisi alat. Sudah ada untuk connector; sekarang juga untuk alat bawaan |
+| Timeout dan retry | Connector: file-nya. HR: `HrApi:RequestTimeout`, seperti sekarang |
+| Aktif atau tidak, dengan alasannya | Seperti sekarang di `GET /api/connectors` |
+
+- Validasi argumen tidak diubah: connector menolak argumen di luar skema, dan alat HR mengabaikan argumen tak dikenal dengan catatan. Test memastikan setiap alat di katalog punya salah satunya.
+- **Retry:** satu kali, hanya kalau sistemnya tidak bisa dihubungi atau jawabannya rusak. Timeout, token ditolak, dan penolakan dari vendor tidak diulang.
+- **Jeda (circuit breaker):** setelah 3 kegagalan berturut-turut, connector dibiarkan 30 detik dan pertanyaannya langsung dijawab "tidak bisa dihubungi".
+- Angka retry dan jeda bisa diatur per connector.
+- **Ditulis sendiri, tanpa package baru.** Jeda 30 detiknya sudah ada di registry connector, jadi yang ditambah hanya hitungan gagal dan satu kali ulang. Polly bisa disetel mendekati aturan ini dan layak ditinjau lagi di R2c, kalau connector REST butuh aturan yang lebih rumit.
+
+### 6. Folder konfigurasi pelanggan
+
+```text
+customers/demo/
+  customer.json              nama, versi, sumber bawaan, jam masuk, label, dan model
+  prompts/system.md          system prompt
+  connectors/maintenance.json
+```
+
+- Folder dipilih lewat setelan `Customer:Folder`. Di laptop isinya `customers/demo`. Di server wajib diisi, dan aplikasi menolak start kalau kosong.
+- **Bagian `models` opsional.** Kalau tidak diisi, model mengikuti `appsettings` per lingkungan seperti sekarang. Kalau diisi, seluruh daftar modelnya diganti.
+- **Yang tetap di luar folder:** token dan password (user-secrets atau environment variable), alamat database, Ollama, dan HR, serta batas teknis.
+- **Dibaca ketat,** seperti file connector sekarang: field tak dikenal, nilai salah, atau file yang kurang membuat aplikasi menolak start. Semua masalah disebut sekaligus, dengan file dan nomor barisnya.
+- `version` ditulis di log saat start, dan nanti di jejak jawaban (R4).
+- **Repo ini publik, jadi hanya berisi `customers/demo`.** Folder pelanggan sungguhan disimpan di tempat lain.
+
+### 7. Mematikan sumber bawaan
+
+- `customer.json` bisa mematikan `attendance` dan `employees`. Yang mati tidak ditawarkan ke pemilih, tidak disebut di obrolan biasa, tidak tampil di UI, dan ditolak kalau diminta lewat API.
+- Mematikan Karyawan tidak mematikan datanya untuk Absensi, karena saringan absensi menurut pendidikan, kota, dan umur memakainya.
+- Percakapan lama yang jawaban terakhirnya dari sumber yang mati diperlakukan seperti connector yang dihapus: kalau pemilih gagal, jawabannya dari obrolan biasa.
+
+### 8. API dan frontend
+
+- Endpoint baru `GET /api/sources`: id, label, teks untuk pengguna, dan nama sistemnya. Sisa dokumen OpenAPI tidak berubah.
+- UI membaca daftar itu untuk halaman awal, label jawaban, dan teks tunggu, sehingga daftar sumber di frontend dihapus. Teks yang tampil untuk empat sumber bawaan tetap sama.
+- **Satu perubahan yang terlihat:** halaman awal juga menampilkan Maintenance. Teksnya dari field baru `source.about` di file connector. Connector tanpa field itu tidak ditampilkan di sana.
+- Penyusunan teks argumen HR di `format.ts` dan warna status di `chart.ts` tetap menunggu R6.
+
+### 9. Pemeriksa connector
+
+```powershell
+dotnet run --project backend/src/PrivateAI.API -- check              # folder pelanggan dan semua connector
+dotnet run --project backend/src/PrivateAI.API -- check maintenance  # satu connector, termasuk pertanyaan ujinya
+```
+
+- Memeriksa berurutan: isi folder, sambungan dan token, daftar alat beserta alasan yang tidak aktif, lalu pertanyaan uji.
+- Pertanyaan uji ditulis di file connector: pertanyaan, alat, dan argumen yang diharapkan. Modelnya sungguhan. Yang dicek: sumber yang dipilih, alat dan argumennya, dan apakah panggilannya berhasil.
+- Tidak menjalankan web server, tidak menulis ke database, dan tidak menampilkan isi data. Exit code 0 kalau semuanya lolos.
+
+### 10. Test dan urutan kerja
+
+Delapan commit di satu branch, test ditulis lebih dulu:
+
+1. Kontrak dan registry; lima jenis sumber memakainya; referensi `Chat` → `Sources` dihapus.
+2. `SourceId` menggantikan enum, beserta migrasinya.
+3. Katalog dan pelaksana alat.
+4. Retry dan jeda per connector.
+5. Folder pelanggan, dan Absensi serta Karyawan yang bisa dimatikan.
+6. `GET /api/sources` dan frontend.
+7. Perintah `check`.
+8. Dokumen, ADR, lalu quality test.
+
+**Bukti yang diminta:**
+
+- **Permintaan ke model** sama persis dengan `main`. Rekamannya dibuat dari `main` dulu, dan diperluas: kelima sumber, dengan dan tanpa dokumen siap, pertanyaan lanjutan, pemilih gagal, dan connector mati.
+- **Sumber tiruan** didaftarkan dari test, lalu dipilih, dijawab, disimpan, dan tampil di `GET /api/sources`, tanpa mengubah kode lain.
+- **Arsitektur:** orkestrasi chat tidak memuat nama sumber mana pun. Pengecualian sementara: `FollowUpQuestion`, yang dirombak di R2b.
+- **Absensi dan Karyawan dimatikan:** test lewat HTTP. Pemilih juga diukur dengan pertanyaan Dokumen, Maintenance, dan Biasa dari dataset yang ada, dengan patokan 95%.
+- **Migrasi:** database dengan pesan lama dari semua sumber dinaikkan, lalu diturunkan lagi, tanpa kehilangan sumbernya.
+- **Quality test** memenuhi aturan section 2 rencana refactoring.
+
+### 11. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Prompt pemilih bergeser sedikit saat disusun dari bagian-bagian | Rekaman permintaan dibandingkan byte demi byte setelah setiap commit |
+| Prompt pemilih tanpa Absensi dan Karyawan belum pernah diukur | Diukur sebelum tahap ini selesai (section 10) |
+| Pertanyaan absensi saat Absensi mati dijawab dengan data karangan | Tiga pertanyaan uji: jawabannya tidak boleh memuat data kehadiran |
+| Setelan lama masih dipakai di suatu komputer setelah pindah folder | Setelan yang dipindah (`Connectors:Folder`, `Chat:SystemPrompt`, `Attendance:LateAfter`) menghentikan start, dengan pesan yang menunjuk tempat barunya |
+| Sumber di riwayat chat hilang karena migrasi | Test migrasi; database lokal dicadangkan sebelum API dijalankan |
+
+### 12. Draf ADR
+
+**ADR-0025 – Sumber jawaban sebagai modul, dan satu pelaksana alat**
+
+- **Keputusan.** Semua sumber memenuhi satu kontrak dan dikenal lewat id teks. Semua alat dijalankan satu pelaksana yang memegang katalognya.
+- **Alternatif yang ditolak.**
+  - Enum dipertahankan dan sumber baru selalu lewat connector: sumber bawaan tetap tersebar di 8 file.
+  - Prompt pemilih ditulis ulang supaya lebih mudah disusun: hasil ukur 268/274 tidak berlaku lagi, dan sebab perubahan nilainya tidak bisa dibedakan dari perubahan struktur.
+  - Semua metadata alat ditulis tangan: field yang belum dipakai apa pun cepat salah tanpa ketahuan.
+  - Polly untuk retry dan circuit breaker: ditunda, alasannya di section 5.
+- **Akibatnya.** R2c dan R7 punya satu tempat untuk menambah jenis connector dan izin. Bayarannya: prompt pemilih tidak lagi terbaca sebagai satu teks utuh di kode, jadi test menyimpan versi lengkapnya.
+
+**ADR-0026 – Satu folder konfigurasi per pelanggan**
+
+- **Keputusan.** Yang berbeda antar pelanggan ada di satu folder di luar project API, dibaca ketat saat start, dengan versi sendiri.
+- **Alternatif yang ditolak.**
+  - `appsettings` per pelanggan: field yang salah ketik diabaikan diam-diam, dan daftar digabung menurut posisi.
+  - Konfigurasi di database dengan layar admin: perubahannya tidak lewat review, dan butuh login dulu (R7).
+  - Folder di dalam project API: ikut ter-build, sehingga setiap pelanggan butuh build sendiri.
+- **Akibatnya.** Pelanggan baru berarti folder baru dan tokennya. Bayarannya: deploy harus membawa folder itu dan mengisi setelannya (R9).
+
+### 13. Yang perlu diputuskan
+
+| # | Pertanyaan | Usul |
+|---|---|---|
+| 1 | Rancangan ini, termasuk migrasi kolom sumber, hanya `customers/demo` di repo ini, Maintenance di halaman awal, retry dan jeda tanpa package baru, dan data karyawan yang tetap dipakai saringan absensi | **Diputuskan 2026-12-26: setuju.** |
+
+### 14. Pelaksanaan (2026-12-26)
+
+Delapan commit. Yang berbeda dari rancangan:
+
+- **Urutan commit 1 dan 2 ditukar.** `SourceId` dan migrasinya dikerjakan dulu, supaya kontraknya langsung memakai id teks.
+- **Alat vendor tanpa penanda dianggap membaca,** karena pemilik file connector sudah memeriksa dan menguncinya. Penanda yang bertentangan dianggap mengubah data.
+- **Menyambung juga diulang sekali,** bukan hanya memanggil alat. Yang dihitung untuk jeda adalah panggilan yang tetap gagal setelah diulang. Kalau sistemnya sama sekali tidak bisa disambung, jedanya langsung berlaku.
+- **`customer.json` wajib menyebut `enabled`** untuk Absensi dan Karyawan, dan `lateAfter` kalau Absensi aktif. Field yang ditulis dua kali ditolak.
+- **Batas:** field yang salah ketik menutupi kesalahan lain di file yang sama sampai dibetulkan. Kesalahan di file lain tetap disebut.
+- **Argumen tambahan dari model hanya menjadi catatan di `check`,** bukan masalah. Semula dihitung gagal, dan `check` gagal secara acak: 3 dari 7 pertanyaan di dua putaran pertama, setiap kali karena periode atau grafik yang ditambahkan model sendiri. Argumen yang diharapkan tetap harus benar.
+- **Pertanyaan uji lewat jalur chat yang sama** (`TryQuestionQuery`), bukan jalur sendiri, jadi hasilnya berlaku untuk chat. Percakapannya tidak pernah didaftarkan ke repository, sehingga tidak ada yang tersimpan.
+
+Yang ditemukan dan diperbaiki sambil jalan:
+
+- **Menutup sambungan ke server MCP yang menggantung bisa menunggu selamanya,** dan pertanyaan berikutnya ikut menunggu. Sekarang dibatasi 2 detik.
+- **Keterangan gambar grafik connector** di file PNG memakai kalimat HR. Sekarang memakai nama alat dan argumennya.
+
+Bukti (section 10):
+
+- Build 0 warning. Unit test 1122 menjadi 1235, integration 136 menjadi 168, simulator 49 dan 68, frontend 158 menjadi 159, semuanya lolos.
+- **Permintaan ke model:** 153 permintaan sama persis dengan `main`, dibandingkan setelah setiap commit.
+- **Dokumen OpenAPI** sama dengan `main`, kecuali `GET /api/sources` yang baru.
+- **Sumber tiruan** (`ChatWithMadeUpSourceTests`) dan aturan arsitektur (`OrchestrationKnowsNoSourceTests`) lolos. Referensi `Chat` ke `Sources` sudah tidak ada.
+- **Absensi dan Karyawan dimatikan** (llama3.1:8b): pemilih benar 81 dari 83 pertanyaan (98%, patokan 95%). Sembilan dari sembilan pertanyaan absensi dijawab tanpa data karangan.
+- **Migrasi** naik dan turun tanpa kehilangan sumber pesan lama.
+- **`check` dengan model asli:** folder yang salah, simulator mati, dan simulator menyala menghasilkan laporan yang benar. Dengan aturan akhir, 7 dari 7 pertanyaan uji lolos di dua putaran. Jumlah baris di database tidak berubah.
+
+Quality test (llama3.1:8b, 1 run, 51 menit, dibandingkan dengan 3 run R0). Semua kelas memenuhi aturan section 2 di [rencana refactoring](../rencana/03-refactoring.md#2-use-case-yang-harus-tetap-jalan), tanpa ada yang perlu diulang:
+
+| Test | R0 | R2a |
+|---|---|---|
+| Pencarian dokumen: kode, makna, di luar topik | 7/10, 20/20, 6/6 | 7/10, 20/20, 6/6 |
+| Pertanyaan bahasa Indonesia, hit@1 | 20/20 | 20/20 |
+| Jawaban dokumen, cek gagal | 0 | 0 |
+| Cari absensi, cek gagal | 5–11 | 6 |
+| Pertanyaan lanjutan, cek gagal | 6–9 | 8 |
+| Pilihan chart, cek gagal | 5–9 | 7 |
+| Cari karyawan, cek gagal | 3–6 | 5 |
+| Scenario karyawan lain, cek gagal | 15–29 | 25 |
+| Pemilih sumber: semua, empat sumber lama, connector | 268/274, 222/228, 46/46 | 269/274, 223/228, 46/46 |
+| Scenario pemilih, cek gagal | 2 | 2 |
+| Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 21/25; 0; 0 |
+
+**Selisih satu di pemilih bukan perbaikan.** Yang berubah hanya "mksdnya per status kehadiran perdepartment yng tidak hadir" setelah jawaban karyawan. Permintaannya sama dengan `main`, tetapi pilihannya hampir seri: peluang `absensi` 53–56% dan `karyawan` 44–47%, dan angkanya sedikit bergeser antar panggilan walaupun suhunya 0. Pertanyaan ini bisa berbalik lagi di run berikutnya.

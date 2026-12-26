@@ -1,11 +1,16 @@
 using System.Text.Json;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Sources.Connectors;
 
 /// <summary>A tool as a remote system defines it.</summary>
 /// <param name="InputSchema">JSON schema of its arguments.</param>
 /// <param name="OutputSchema">JSON schema of its structured result; <c>null</c> when it gives none.</param>
-public sealed record RemoteTool(string Name, string Description, JsonElement InputSchema, JsonElement? OutputSchema);
+/// <param name="MarkedEffect">
+/// What the vendor says it does to the data; <c>null</c> when the vendor says nothing. Not part of the fingerprint.
+/// </param>
+public sealed record RemoteTool(
+    string Name, string Description, JsonElement InputSchema, JsonElement? OutputSchema, ToolEffect? MarkedEffect = null);
 
 /// <summary>What a remote tool returned.</summary>
 /// <param name="Text">The result as text, for the model.</param>
@@ -29,22 +34,26 @@ public enum RemoteToolServerError
     Failed,
 }
 
-/// <summary>A remote system could not be asked. Its message is for the log, never for the model.</summary>
+/// <summary>A remote system could not be asked. Its message is for the log and the administrator, never for the model.</summary>
 public sealed class RemoteToolServerException(RemoteToolServerError error, string message, Exception? innerException = null)
     : Exception(message, innerException)
 {
     public RemoteToolServerError Error { get; } = error;
 }
 
-/// <summary>A remote system that offers tools, whatever protocol it speaks.</summary>
-public interface IRemoteToolServer : IAsyncDisposable
+/// <summary>Calls the tools of a remote system.</summary>
+public interface IRemoteToolCaller
 {
-    /// <exception cref="RemoteToolServerException">The system could not be asked.</exception>
-    Task<IReadOnlyList<RemoteTool>> ListToolsAsync(CancellationToken cancellationToken);
-
     /// <summary>Calls one tool. A refusal by the system is a result with <see cref="RemoteToolResult.IsError"/>.</summary>
     /// <exception cref="RemoteToolServerException">The system could not be asked.</exception>
     Task<RemoteToolResult> CallAsync(string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken);
+}
+
+/// <summary>One connection to a remote system that offers tools, whatever protocol it speaks.</summary>
+public interface IRemoteToolServer : IRemoteToolCaller, IAsyncDisposable
+{
+    /// <exception cref="RemoteToolServerException">The system could not be asked.</exception>
+    Task<IReadOnlyList<RemoteTool>> ListToolsAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Opens a connection to the system a connector file describes.</summary>

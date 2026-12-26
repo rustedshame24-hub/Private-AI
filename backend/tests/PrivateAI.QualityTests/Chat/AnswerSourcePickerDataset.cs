@@ -21,18 +21,18 @@ internal sealed record PickerCase(
 /// </summary>
 internal static class AnswerSourcePickerDataset
 {
-    public const string ChatSource = "biasa";
-    public const string DocumentsSource = "dokumen";
-    public const string AttendanceSource = "absensi";
-    public const string EmployeesSource = "karyawan";
+    public const string ChatLabel = "biasa";
+    public const string DocumentsLabel = "dokumen";
+    public const string AttendanceLabel = "absensi";
+    public const string EmployeesLabel = "karyawan";
 
-    /// <summary>The connector of backend/src/PrivateAI.API/Connectors/maintenance.json: its id is its name in the picker.</summary>
-    public const string MaintenanceSource = "maintenance";
+    /// <summary>The connector of customers/demo/connectors/maintenance.json: its id is its name in the picker.</summary>
+    public const string MaintenanceLabel = "maintenance";
 
     private static readonly PickerCase[] AskedWithDocuments =
     [
         // RagAnswerQualityTests: answerable, distractors (a related passage exists), and off-topic.
-        .. First(DocumentsSource, "dokumen",
+        .. First(DocumentsLabel, "dokumen",
             "Berapa hari cuti tahunan untuk karyawan tetap?",
             "Suhu barrel harus turun sampai berapa sebelum mold diganti?",
             "Lembur paling banyak berapa jam dalam seminggu?",
@@ -46,7 +46,7 @@ internal static class AnswerSourcePickerDataset
             "Bagaimana cara reset kata sandi akun kantor?",
             "APD apa saja yang wajib dipakai di area produksi?",
             "Berapa lama bahan baku boleh disimpan di gudang?"),
-        .. First(ChatSource, "biasa",
+        .. First(ChatLabel, "biasa",
             "Bagaimana resep rendang padang?",
             "Siapa presiden pertama Indonesia?",
             "buatkan email izin sakit yang sopan untuk atasan",
@@ -58,12 +58,12 @@ internal static class AnswerSourcePickerDataset
             "buat pengumuman libur akhir tahun untuk karyawan",
             // Decision 7 of the design: without context, the answer lists what can be asked.
             "ada pilihan chart apa aja?"),
-        .. First(ChatSource, "salam", "Halo, apa kabar?", "selamat pagi", "terima kasih ya"),
-        new("terima kasih", AttendanceSource, true, ChatSource, "salam"),
-        new("terima kasih", EmployeesSource, true, ChatSource, "salam"),
+        .. First(ChatLabel, "salam", "Halo, apa kabar?", "selamat pagi", "terima kasih ya"),
+        new("terima kasih", AttendanceLabel, true, ChatLabel, "salam"),
+        new("terima kasih", EmployeesLabel, true, ChatLabel, "salam"),
 
         // AttendanceAnswerQualityTests and the attendance question of EmployeeScenarioQualityTests.
-        .. First(AttendanceSource, "absensi",
+        .. First(AttendanceLabel, "absensi",
             "Minta data absensi nik K-003 tanggal 15 Desember 2026",
             "Siapa saja yang sakit di minggu pertama Desember 2026?",
             "Bagaimana absensi departemen Gudang pada 7 Desember 2026?",
@@ -84,8 +84,8 @@ internal static class AnswerSourcePickerDataset
             "tampilkan data absensi karyawan K-002 desember 2026",
             "siapa aja yng tidak hadir bagian gudang bulan desember"),
         // The first message of a follow-up conversation; without the conversation it could be either.
-        new("kalau per department bulan des 2026 pie ?", null, true, AttendanceSource, "ambigu", EmployeesSource),
-        .. After(AttendanceSource, AttendanceSource, "absensi lanjutan",
+        new("kalau per department bulan des 2026 pie ?", null, true, AttendanceLabel, "ambigu", EmployeesLabel),
+        .. After(AttendanceLabel, AttendanceLabel, "absensi lanjutan",
             "bikin pie",
             "bikin pie untuk november 2026",
             "kalau Produksi?",
@@ -94,7 +94,7 @@ internal static class AnswerSourcePickerDataset
             "ada pilihan chart apa aja?"),
 
         // The employee questions of AttendanceAnswerQualityTests and EmployeeScenarioQualityTests.
-        .. First(EmployeesSource, "karyawan",
+        .. First(EmployeesLabel, "karyawan",
             "saya mau data employeenya nik,nama",
             "data karyawan departemen Gudang beserta lulusan, tanggal masuk dan alamatnya",
             "bisa bikin summary jumlah karyawan bedasarkan masa kerja misalnya 1 tahun, 2 tahun berapa byk",
@@ -147,7 +147,7 @@ internal static class AnswerSourcePickerDataset
             "data karyawan K-002 dan absensinya",
             "coba summary karyawan yng umurnya diatas 30",
             "siapa saja karyawan Gudang?"),
-        .. After(EmployeesSource, EmployeesSource, "karyawan lanjutan",
+        .. After(EmployeesLabel, EmployeesLabel, "karyawan lanjutan",
             "bikin jd table saja",
             "bikin chart bedasarkan umur",
             "kalau Produksi?",
@@ -155,26 +155,26 @@ internal static class AnswerSourcePickerDataset
             "kalau umurnya?"),
 
         // New: a change of topic in the middle of a conversation.
-        new("bisa bikin summary jumlah karyawan bedasarkan masa kerja", AttendanceSource, true, EmployeesSource, "pindah topik"),
-        new("berapa hari cuti tahunan?", AttendanceSource, true, DocumentsSource, "pindah topik"),
-        new("siapa yang paling lama bekerja?", AttendanceSource, true, EmployeesSource, "pindah topik"),
-        new("siapa yang tidak hadir kemarin?", EmployeesSource, true, AttendanceSource, "pindah topik"),
-        new("berapa jam lembur maksimal seminggu menurut aturan?", EmployeesSource, true, DocumentsSource, "pindah topik"),
-        new("buatkan email undangan rapat untuk besok", AttendanceSource, true, ChatSource, "pindah topik"),
-        new("berapa karyawan di departemen Gudang?", DocumentsSource, true, EmployeesSource, "pindah topik"),
-        new("siapa yang terlambat minggu ini?", DocumentsSource, true, AttendanceSource, "pindah topik"),
+        new("bisa bikin summary jumlah karyawan bedasarkan masa kerja", AttendanceLabel, true, EmployeesLabel, "pindah topik"),
+        new("berapa hari cuti tahunan?", AttendanceLabel, true, DocumentsLabel, "pindah topik"),
+        new("siapa yang paling lama bekerja?", AttendanceLabel, true, EmployeesLabel, "pindah topik"),
+        new("siapa yang tidak hadir kemarin?", EmployeesLabel, true, AttendanceLabel, "pindah topik"),
+        new("berapa jam lembur maksimal seminggu menurut aturan?", EmployeesLabel, true, DocumentsLabel, "pindah topik"),
+        new("buatkan email undangan rapat untuk besok", AttendanceLabel, true, ChatLabel, "pindah topik"),
+        new("berapa karyawan di departemen Gudang?", DocumentsLabel, true, EmployeesLabel, "pindah topik"),
+        new("siapa yang terlambat minggu ini?", DocumentsLabel, true, AttendanceLabel, "pindah topik"),
         // Measured end to end: a correction that names attendance after an employee answer stayed with karyawan.
-        new("mksdnya per status kehadiran perdepartment yng tidak hadir", EmployeesSource, true, AttendanceSource, "pindah topik"),
+        new("mksdnya per status kehadiran perdepartment yng tidak hadir", EmployeesLabel, true, AttendanceLabel, "pindah topik"),
 
         // New: look-alike pairs.
-        .. First(AttendanceSource, "pasangan", "siapa yang cuti minggu lalu?", "berapa orang yang tidak hadir di Gudang bulan ini?", "jam berapa Budi pulang kemarin?"),
-        .. First(DocumentsSource, "pasangan", "berapa hari cuti tahunan yang didapat karyawan baru?"),
-        .. First(EmployeesSource, "pasangan", "berapa karyawan di departemen Gudang?", "Budi lulusan mana?", "kapan Budi mulai bekerja?"),
+        .. First(AttendanceLabel, "pasangan", "siapa yang cuti minggu lalu?", "berapa orang yang tidak hadir di Gudang bulan ini?", "jam berapa Budi pulang kemarin?"),
+        .. First(DocumentsLabel, "pasangan", "berapa hari cuti tahunan yang didapat karyawan baru?"),
+        .. First(EmployeesLabel, "pasangan", "berapa karyawan di departemen Gudang?", "Budi lulusan mana?", "kapan Budi mulai bekerja?"),
 
         // New: no document is ready, so "dokumen" is not offered.
-        new("Berapa hari cuti tahunan untuk karyawan tetap?", null, false, ChatSource, "tanpa dokumen"),
-        new("Apa yang harus dilakukan kalau ada kebakaran di area produksi?", null, false, ChatSource, "tanpa dokumen"),
-        new("Lembur paling banyak berapa jam dalam seminggu?", null, false, ChatSource, "tanpa dokumen"),
+        new("Berapa hari cuti tahunan untuk karyawan tetap?", null, false, ChatLabel, "tanpa dokumen"),
+        new("Apa yang harus dilakukan kalau ada kebakaran di area produksi?", null, false, ChatLabel, "tanpa dokumen"),
+        new("Lembur paling banyak berapa jam dalam seminggu?", null, false, ChatLabel, "tanpa dokumen"),
     ];
 
     /// <summary>
@@ -200,7 +200,7 @@ internal static class AnswerSourcePickerDataset
     /// <summary>Questions answered only by <see cref="OtherDocuments"/>.</summary>
     private static readonly PickerCase[] AboutOtherDocuments =
     [
-        .. First(DocumentsSource, "dokumen lain",
+        .. First(DocumentsLabel, "dokumen lain",
             "apa saja keputusan rapat produksi tanggal 10 Desember?",
             "target line 2 jadi berapa mulai Januari?",
             "jam berapa bus karyawan rute Bekasi berangkat?",
@@ -216,7 +216,7 @@ internal static class AnswerSourcePickerDataset
     /// </summary>
     private static readonly PickerCase[] AboutTheConnector =
     [
-        .. First(MaintenanceSource, "maintenance",
+        .. First(MaintenanceLabel, "maintenance",
             "mesin apa saja yang sedang rusak?",
             "detail WO-2026-0136",
             "berapa downtime per mesin bulan ini?",
@@ -236,17 +236,17 @@ internal static class AnswerSourcePickerDataset
             "grafik downtime per lini bulan ini",
             "work order yang menunggu suku cadang"),
         // Look-alikes that belong to another source.
-        new("prosedur perawatan mesin press", null, true, DocumentsSource, "maintenance pasangan"),
-        new("teknisi yang tidak hadir hari ini", null, true, AttendanceSource, "maintenance pasangan"),
-        new("berapa karyawan di bagian maintenance?", null, true, EmployeesSource, "maintenance pasangan"),
-        .. After(MaintenanceSource, MaintenanceSource, "maintenance lanjutan",
+        new("prosedur perawatan mesin press", null, true, DocumentsLabel, "maintenance pasangan"),
+        new("teknisi yang tidak hadir hari ini", null, true, AttendanceLabel, "maintenance pasangan"),
+        new("berapa karyawan di bagian maintenance?", null, true, EmployeesLabel, "maintenance pasangan"),
+        .. After(MaintenanceLabel, MaintenanceLabel, "maintenance lanjutan",
             "kalau bulan lalu?",
             "yang di M-02 saja",
             "bikin pie",
             "yang prioritas tinggi saja"),
-        new("oke makasih", MaintenanceSource, true, ChatSource, "salam"),
-        new("siapa yang cuti kemarin?", MaintenanceSource, true, AttendanceSource, "pindah topik"),
-        new("ada work order yang masih terbuka di M-05?", AttendanceSource, true, MaintenanceSource, "pindah topik"),
+        new("oke makasih", MaintenanceLabel, true, ChatLabel, "salam"),
+        new("siapa yang cuti kemarin?", MaintenanceLabel, true, AttendanceLabel, "pindah topik"),
+        new("ada work order yang masih terbuka di M-05?", AttendanceLabel, true, MaintenanceLabel, "pindah topik"),
     ];
 
     /// <summary>
@@ -259,7 +259,7 @@ internal static class AnswerSourcePickerDataset
         .. AskedWithDocuments,
         .. AboutOtherDocuments,
         .. AskedWithDocuments
-            .Where(one => one.DocumentsReady && one.Previous != DocumentsSource && one.Expected is AttendanceSource or EmployeesSource)
+            .Where(one => one.DocumentsReady && one.Previous != DocumentsLabel && one.Expected is AttendanceLabel or EmployeesLabel)
             .Select(one => one with { DocumentsReady = false, Group = $"{one.Group}, tanpa dokumen" }),
     ];
 
@@ -268,7 +268,7 @@ internal static class AnswerSourcePickerDataset
     [
         .. AboutTheConnector,
         .. AboutTheConnector
-            .Where(one => one.Previous is null && one.Expected == MaintenanceSource)
+            .Where(one => one.Previous is null && one.Expected == MaintenanceLabel)
             .Select(one => one with { DocumentsReady = false, Group = $"{one.Group}, tanpa dokumen" }),
     ];
 

@@ -14,7 +14,10 @@ namespace PrivateAI.TestSupport;
 /// </summary>
 /// <param name="connectionString">The throwaway PostgreSQL.</param>
 /// <param name="chatModel">Replaces Ollama for chat.</param>
-/// <param name="settings">Extra or overriding configuration, e.g. a test Qdrant.</param>
+/// <param name="settings">
+/// Extra or overriding configuration, e.g. a test Qdrant, or "Customer:Folder" for a test with its own
+/// <see cref="TestCustomer"/>; without it, the demo customer without its connectors.
+/// </param>
 /// <param name="embedder">Replaces Ollama for embeddings; a <see cref="KeywordEmbedder"/> when null.</param>
 /// <param name="configureServices">Last-minute service changes for one test.</param>
 public sealed class ApiTestHost(
@@ -35,6 +38,8 @@ public sealed class ApiTestHost(
 
     public const string FastModel = "llama3.2:3b-instruct-q4_K_M";
 
+    private readonly TestCustomer _customer = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // "Testing", not "Development": user-secrets, which hold the real database password and Qdrant key,
@@ -46,8 +51,7 @@ public sealed class ApiTestHost(
         builder.UseSetting("Chat:DefaultModel", DefaultModel);
         builder.UseSetting("Chat:AllowedModels:0", DefaultModel);
         builder.UseSetting("Chat:AllowedModels:1", FastModel);
-        // No connector files: the API's own folder registers real systems, which need a token tests do not have.
-        builder.UseSetting("Connectors:Folder", string.Empty);
+        builder.UseSetting("Customer:Folder", _customer.Folder);
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {
             builder.UseSetting(key, value);
@@ -61,5 +65,14 @@ public sealed class ApiTestHost(
             services.AddSingleton(embedder ?? new KeywordEmbedder());
             configureServices?.Invoke(services);
         });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            _customer.Dispose();
+        }
     }
 }

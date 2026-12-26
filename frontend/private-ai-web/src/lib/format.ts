@@ -99,6 +99,24 @@ export function hrLookups(toolCalls: ToolCallDto[]): ToolCallDto[] {
   return toolCalls.filter((call) => !HelpTools.has(call.name));
 }
 
+// The HR system's tools have sentences of their own below; any other tool belongs to a connector.
+const HrTools = new Set([
+  "data_absensi",
+  "jumlah_absensi",
+  "cari_absensi",
+  "ringkasan_absensi",
+  "grafik_absensi",
+  "data_karyawan",
+  "jumlah_karyawan",
+  "masa_kerja_karyawan",
+  "ulang_tahun_karyawan",
+]);
+
+/** One lookup in a sentence, whichever system it read. */
+export function describeLookup(call: ToolCallDto): string {
+  return HrTools.has(call.name) ? describeToolCall(call) : describeRemoteToolCall(call);
+}
+
 /**
  * One HR lookup in a sentence, e.g. "Absensi harian K-001, 2 Des 2026: 1 catatan" or
  * "Absensi harian semua karyawan, 30 Nov – 4 Des 2026: gagal diambil".

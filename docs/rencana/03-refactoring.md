@@ -98,7 +98,7 @@ Kesimpulannya: pencarian makna sudah cukup. Nomor panjang yang hanya beda angka 
 | # | Gap | Bukti |
 |---|---|---|
 | S1 | Hanya pencarian makna; kata persis gagal | Nomor WO 0/3 |
-| S2 | Pencarian hanya memakai pesan terakhir, tidak ikut riwayat percakapan | `ReplyRequests.SearchDocumentsAsync`; [ADR-0016](../arsitektur/02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat) |
+| S2 | Pencarian hanya memakai pesan terakhir, tidak ikut riwayat percakapan | `DocumentsSource.FindHintAsync`; [ADR-0016](../arsitektur/02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat) |
 | S3 | Potongan dokumen miskin konteks: yang disimpan hanya id dokumen, urutan, halaman, dan teks. Tidak ada judul, tanggal, versi, atau pemilik, jadi tidak bisa difilter | `QdrantKnowledgeIndex.ToPoint` |
 | S4 | Tidak ada reranker; selalu 4 hasil teratas; ambang 0,5 diukur dari sampel kecil | [ADR-0014](../arsitektur/02-keputusan.md#adr-0014--jawaban-dari-dokumen-kutipan-bernomor-di-system-prompt-model-yang-menyatakan-tidak-ditemukan) |
 | S5 | Model embedding tidak dicatat di index. Ganti model berarti collection baru dan unggah ulang manual; tidak ada perintah index ulang | [ADR-0011](../arsitektur/02-keputusan.md#adr-0011--model-embedding-bge-m3-dijalankan-di-cpu) |
@@ -174,7 +174,7 @@ Gap analysis (2026-12-20) mencatat 12 gap produk; ringkasannya ada di [02-arah-p
 
 | Gap | Di rencana ini | Tahap |
 |---|---|---|
-| 1. Integration Engine | **Sebagian.** Connector MCP sudah ada. Ditambahkan: timeout, retry, circuit breaker, dan batas laju per connector; validasi keluaran alat terhadap skema; catatan eksekusi tanpa data sensitif. Connector REST generik dengan login API key dan OAuth 2.0 | R2a, R2b, R7 |
+| 1. Integration Engine | **Sebagian.** Connector MCP sudah ada. Ditambahkan: timeout, retry, circuit breaker, dan batas laju per connector; validasi keluaran alat terhadap skema; catatan eksekusi tanpa data sensitif. Connector REST generik dengan login API key dan OAuth 2.0 | R2a, R2c, R7 |
 | 2. Tool Registry | **Ya.** Katalog alat dengan metadata per alat: baca atau ubah, izin yang dibutuhkan, tingkat risiko, perlu approval atau tidak, timeout, versi, aktif atau nonaktif; argumen divalidasi dengan skema | R2a |
 | 3. Login dan otorisasi terlalu akhir | **Ya, bentuknya dimajukan.** Pengguna aktif, kolom pemilik dan tenant, dan pemeriksaan izin di pipeline masuk R1c. Login OIDC, peran, dan izin per sumber tetap di R7 (keputusan 2026-12-25) | R1c, R7 |
 | 4. Isolasi tenant dan data | **Sebagian.** Kolom tenant sejak R1c, dibawa ke index di R3, dan ditegakkan dengan login di R7. Model deploy tetap keputusan produk | R1c, R3, R7 |
@@ -286,8 +286,9 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R1a | Kode dipindah ke project per modul; class tidak diubah | K4 | ✅ Selesai 2026-12-25 | #11 |
 | R1b | Mediator, pipeline, dan CQRS | K1, K2, K5 | ✅ Selesai 2026-12-25 | #11 |
 | R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) | ✅ Selesai 2026-12-26 | #11 |
-| R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O1, O2, O5, C3–C5, sebagian U2 | ⬜ Belum | — |
-| R2b | Connector REST generik | C1, C2 | ⬜ Belum | — |
+| R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O2, C3–C5, sebagian U2 | ✅ Selesai 2026-12-26 | #12 |
+| R2b | Pertanyaan lanjutan untuk semua sumber; pertanyaan bantuan; nama ke kode | O1, O5 | ⬜ Belum | — |
+| R2c | Connector REST generik | C1, C2 | ⬜ Belum | — |
 | R3 | Pipeline pencarian dokumen dan pemeriksa jawabannya | S1–S5, S7, S8, K3 | ⬜ Belum | — |
 | R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
 | R5 | Memori | L2 | ⬜ Belum | — |
@@ -334,22 +335,29 @@ Tiga bagian dalam satu branch dan satu PR, yang dibuka setelah R1c selesai. Seti
 
 ### R2. Sumber jawaban, katalog alat, dan integrasi lewat konfigurasi
 
-Dua PR. Gap analysis nomor 1, 2, dan 5.
+Tiga PR. Gap analysis nomor 1, 2, dan 5. Semula dua; R2a dipecah 2026-12-26 supaya perubahan struktur dan perubahan cara menjawab bisa dinilai terpisah.
 
-**R2a. Sumber jawaban sebagai modul, katalog alat, dan konfigurasi per pelanggan (O1, O2, O5, C3–C5, sebagian U2)**
+**R2a. Sumber jawaban sebagai modul, katalog alat, dan konfigurasi per pelanggan (O2, C3–C5, sebagian U2)**
 
 - Sumber bawaan (Biasa, Dokumen, Absensi, Karyawan) dan connector memakai satu kontrak modul dan satu registry.
-- Penulis ulang pertanyaan lanjutan menjadi generik: instruksi dasar, ditambah aturan dari modul sumbernya.
-- Pertanyaan bantuan ("ada pilihan chart apa aja?") dikenali kode, bukan model (keputusan 2026-12-25). Kalau cocok, penulisan ulang dilewati, backend memanggil alat bantuan sumbernya, dan model hanya menyusun jawabannya. Pesan yang memuat nama, tanggal, atau status tidak pernah dianggap pertanyaan bantuan. Sebabnya diukur di [Rancangan R1b](../arsitektur/03-hasil-ukur.md#rancangan-r1b-mediator-pipeline-dan-cqrs) section 13: 17 dari 18 percakapan gagal walaupun prompt-nya sudah melarang.
-- Modul bisa mencocokkan nama ke kode di backend sebelum alat dipanggil ("kompresor" ke M-07, "bagian gudang" ke Gudang, nama salah ketik, istilah khas pelanggan). Kandidat caranya: embedding atas daftar nilai dan sinonimnya, bukan atas baris data.
 - Katalog alat: setiap alat punya metadata (baca atau ubah, izin, tingkat risiko, perlu approval, timeout, versi, aktif atau nonaktif), dan argumennya divalidasi dengan skema. Semua alat tetap hanya membaca.
 - Kebijakan per connector: timeout, retry, dan circuit breaker.
 - Folder konfigurasi per pelanggan (section 4.2), diperiksa saat aplikasi start. Kesalahan isi membuat aplikasi menolak start dengan pesan yang menunjuk file dan barisnya.
 - Sumber bawaan (Absensi, Karyawan) bisa dimatikan lewat konfigurasi.
 - Pemeriksa connector: satu perintah yang menguji sambungan, login, dan daftar alat sebuah connector, lalu menjalankan pertanyaan uji yang ditulis di konfigurasinya.
-- **Selesai kalau:** tidak ada lagi `switch` per sumber di orkestrasi chat; M19 dan M14 lolos; test pilihan chart 0 cek gagal di bagian alat, dan permintaan ke model untuk pertanyaan lain tidak berubah karena pengenal ini; sumber tiruan untuk test bisa ditambahkan tanpa mengubah orkestrasi; aplikasi berjalan benar dengan Absensi dan Karyawan dimatikan; quality test memenuhi aturan section 2.
+- **Selesai kalau:** tidak ada lagi `switch` per sumber di orkestrasi chat; dengan konfigurasi sekarang, permintaan ke model sama persis dengan `main`; sumber tiruan untuk test bisa ditambahkan tanpa mengubah orkestrasi; aplikasi berjalan benar dengan Absensi dan Karyawan dimatikan; quality test memenuhi aturan section 2.
 
-**R2b. Connector REST generik (C1, C2)**
+**R2b. Cara menjawab: pertanyaan lanjutan, pertanyaan bantuan, dan nama ke kode (O1, O5)**
+
+- Penulis ulang pertanyaan lanjutan menjadi generik: instruksi dasar, ditambah aturan dari modul sumbernya.
+- Pertanyaan bantuan ("ada pilihan chart apa aja?") dikenali kode, bukan model (keputusan 2026-12-25). Kalau cocok, penulisan ulang dilewati, backend memanggil alat bantuan sumbernya, dan model hanya menyusun jawabannya. Pesan yang memuat nama, tanggal, atau status tidak pernah dianggap pertanyaan bantuan. Sebabnya diukur di [Rancangan R1b](../arsitektur/03-hasil-ukur.md#rancangan-r1b-mediator-pipeline-dan-cqrs) section 13: 17 dari 18 percakapan gagal walaupun prompt-nya sudah melarang.
+- Modul bisa mencocokkan nama ke kode di backend sebelum alat dipanggil ("kompresor" ke M-07, "bagian gudang" ke Gudang, nama salah ketik, istilah khas pelanggan). Kandidat caranya: embedding atas daftar nilai dan sinonimnya, bukan atas baris data. Kamus istilahnya masuk folder konfigurasi pelanggan dari R2a.
+- Daftar dari alat menyebut jumlah karyawannya, bukan hanya jumlah barisnya. Ditemukan 2026-12-26: satu karyawan yang terlambat di dua tanggal dijawab sebagai "2 orang".
+- Model tidak lagi menambah periode atau grafik yang tidak diminta. Ditemukan lagi 2026-12-26 dengan perintah `check`: "jumlah work order per status" pernah diberi periode tahun 2024, sehingga hasilnya 0 baris. Caranya ditentukan di rancangan.
+- Dengan Absensi dimatikan, petunjuk alat Karyawan tidak lagi menyarankan bertanya absensi di pesan terpisah.
+- **Selesai kalau:** M19 dan M14 lolos; test pilihan chart 0 cek gagal di bagian alat, dan permintaan ke model untuk pertanyaan lain tidak berubah karena pengenal ini; quality test memenuhi aturan section 2.
+
+**R2c. Connector REST generik (C1, C2)**
 
 - Jenis connector kedua di samping MCP, lewat katalog alat dan kebijakan yang sama.
 - File connector berisi endpoint, parameter, dan bentuk jawabannya. Setiap operasi menjadi satu alat.
@@ -480,11 +488,15 @@ Dua PR. Gap analysis nomor 1, 2, dan 5.
 - **Satu project per modul,** bukan folder modul di dalam project berlapis, karena timnya akan bertambah (section 4.1).
 - **CI dan deploy ke VPS tetap di tahap terakhir (R9).**
 - **Satu codebase dan satu build untuk semua pelanggan;** yang berbeda hanya konfigurasi (section 3.8).
-- **Connector REST generik dibuat di dalam Private AI,** di samping connector MCP, dan dikerjakan langsung setelah R2a sebagai R2b.
+- **Connector REST generik dibuat di dalam Private AI,** di samping connector MCP, dan dikerjakan langsung setelah R2a sebagai R2b. Sejak 2026-12-26 namanya R2c, setelah R2b yang baru.
 - **Qwen3-Embedding diukur di R3** sebagai pembanding bge-m3.
 - **Arah R6: model menyusun tabel dan chart dalam markdown dari data backend; backend memeriksa setiap blok** (sintaks, angka, label) dan menggantinya dengan versi backend kalau gagal. Pemeriksaannya tetap ada walaupun nanti modelnya lebih kuat.
 - **Model untuk angka awal dan seluruh refactoring: llama3.1:8b.** Qwen3 (8B dan yang lebih besar) diukur di R8, supaya selama refactoring yang berubah hanya kodenya.
 - **Jawaban dari dokumen diperiksa kode** (kutipan, angka, dan "tidak ditemukan"), dikerjakan di R3. Sebelumnya prinsip "backend yang memeriksa" baru berlaku untuk data dari alat.
+
+**2026-12-26**
+
+- **R2a dipecah menjadi dua PR.** R2a hanya mengubah struktur dan dibuktikan dengan permintaan ke model yang sama persis. R2b mengubah cara menjawab dan dinilai dengan quality test. Connector REST menjadi R2c.
 
 ### 8.2 Masih terbuka
 
@@ -506,3 +518,5 @@ Keputusan produk (pelanggan pilot, model deploy, sistem bisnis sungguhan) dicata
 | 2026-12-25 | R1a | Kode dipindah ke project per modul dalam lima commit. Unit test 1052 (10 test arsitektur baru), integration 124, simulator 49 dan 68, frontend 158, semuanya lolos. Dokumen OpenAPI sama persis dengan `main`, dan tidak ada perubahan model EF. Quality test memenuhi aturan section 2; pertanyaan lanjutan perlu diulang sekali (11, lalu 7). Rinciannya di [Rancangan R1a](../arsitektur/03-hasil-ukur.md#rancangan-r1a-satu-project-per-modul) section 13 |
 | 2026-12-25 | R1b | Lima belas use case lewat mediator dengan pipeline log dan pemeriksaan input, dalam lima commit ditambah satu untuk unit of work per modul. Unit test 1105, integration 125, simulator 49 dan 68, frontend 158, semuanya lolos. Dokumen OpenAPI sama persis dengan `main`, tidak ada perubahan model EF, dan permintaan ke model sama persis dengan R1a. Quality test dalam rentang R0 kecuali pilihan chart (10, diulang 10, R0 paling buruk 9). Pemilik project menerimanya sebagai pengecualian, karena kode R1a juga menghasilkan 10; perbaikannya masuk R2a. Rinciannya di [Rancangan R1b](../arsitektur/03-hasil-ukur.md#rancangan-r1b-mediator-pipeline-dan-cqrs) section 13 |
 | 2026-12-26 | R1c | Percakapan dan dokumen mencatat pemilik dan tenant, disaring terpusat di `ChatDbContext`, dan izin diperiksa di pipeline, dalam lima commit. Data lama menjadi milik pengguna bawaan. Unit test 1122, integration 136, simulator 49 dan 68, frontend 158, semuanya lolos. Test pemisahan dengan tiga pengguna tiruan lolos lewat HTTP. Dokumen OpenAPI sama persis dengan `main`, dan permintaan ke model sama persis dengan R1b. Quality test memenuhi aturan section 2; connector perlu diulang sekali (1 angka karangan, lalu 0). Rinciannya di [Rancangan R1c](../arsitektur/03-hasil-ukur.md#rancangan-r1c-pengguna-aktif-pemilik-tenant-dan-izin) section 13 |
+| 2026-12-26 | R2 | R2a dipecah: struktur (R2a) dan cara menjawab (R2b). Connector REST bergeser menjadi R2c |
+| 2026-12-26 | R2a | Sumber jawaban menjadi modul dengan satu registry, semua alat lewat satu pelaksana, konfigurasi per pelanggan di satu folder, retry dan jeda per connector, dan perintah `check`, dalam delapan commit. Unit test 1235, integration 168, simulator 49 dan 68, frontend 159, semuanya lolos. Dokumen OpenAPI hanya bertambah `GET /api/sources`, dan 153 permintaan ke model sama persis dengan `main`. Quality test memenuhi aturan section 2 tanpa pengulangan. Rinciannya di [Rancangan R2a](../arsitektur/03-hasil-ukur.md#rancangan-r2a-sumber-jawaban-sebagai-modul-katalog-alat-dan-konfigurasi-per-pelanggan) section 14 |

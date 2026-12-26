@@ -154,7 +154,7 @@ Contoh: *"berapa hari cuti tahunan menurut peraturan perusahaan?"*
 
 Contoh: *"berapa downtime per mesin bulan ini? buatkan bar chart"*
 
-Aplikasi maintenance (sekarang tiruan, `MaintenanceSimulator`) adalah **sistem vendor**. Ia punya server MCP: daftar alat dengan nama dan penjelasan yang ditulis vendor sendiri. Private AI tidak punya kode khusus untuk sistem ini; yang ada hanya file `backend/src/PrivateAI.API/Connectors/maintenance.json` dan token rahasianya.
+Aplikasi maintenance (sekarang tiruan, `MaintenanceSimulator`) adalah **sistem vendor**. Ia punya server MCP: daftar alat dengan nama dan penjelasan yang ditulis vendor sendiri. Private AI tidak punya kode khusus untuk sistem ini; yang ada hanya file `customers/demo/connectors/maintenance.json` dan token rahasianya.
 
 **Sekali, saat API start:** API meminta daftar alat ke vendor, lalu hanya mengaktifkan alat yang tercantum di file dan yang "sidik jarinya" (hash) masih sama. Kalau vendor mengubah penjelasan sebuah alat, alat itu otomatis tidak dipakai sampai diperiksa orang.
 
@@ -168,7 +168,7 @@ Aplikasi maintenance (sekarang tiruan, `MaintenanceSimulator`) adalah **sistem v
 
 Di layar tampil "Dijawab dari: Maintenance" dan baris **"Data dari Maintenance"** yang menyebut alat dan isiannya.
 
-Kalau sistem vendor mati, chat tetap jalan, dan jawabannya bilang sistemnya tidak bisa dihubungi. Rincian setiap langkah, lengkap dengan kode dan tabelnya, ada di [Bagian C](#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
+Kalau panggilan gagal karena sambungannya terputus, backend mencoba sekali lagi. Kalau sistem vendor memang mati, chat tetap jalan, dan jawabannya bilang sistemnya tidak bisa dihubungi. Rincian setiap langkah, lengkap dengan kode dan tabelnya, ada di [Bagian C](#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
 ---
 
@@ -202,10 +202,10 @@ Yang harus didefinisikan untuk kemampuan baru:
 
 | No | Yang dibuat | Contoh untuk maintenance |
 |---|---|---|
-| 1 | **Satu file connector** | `backend/src/PrivateAI.API/Connectors/maintenance.json`: alamat, label "Maintenance", penjelasan untuk pemilih sumber, petunjuk untuk model, daftar alat yang boleh dipakai beserta hash-nya, alat mana yang bisa digrafikkan |
+| 1 | **Satu file connector** | `customers/demo/connectors/maintenance.json`: alamat, label "Maintenance", penjelasan untuk pemilih sumber, petunjuk untuk model, daftar alat yang boleh dipakai beserta hash-nya, alat mana yang bisa digrafikkan |
 | 2 | **Token** | user-secrets `Connectors:maintenance:Token`, tidak pernah di file |
 | 3 | **Contoh kalimat** | `source.examples` dan `instructions` di file yang sama |
-| 4 | **Tes** | Quality test dengan pertanyaan dan jawaban yang diharapkan |
+| 4 | **Tes** | Beberapa pertanyaan uji di file yang sama (`testQuestions`), dijalankan dengan perintah `check` ([panduan](../panduan/02-connector-mcp.md#memeriksa-dengan-perintah-check)) |
 
 Batasnya: hitungan hanya sebatas alat vendor. Pengelompokan yang tidak ada di alat vendor, atau gabungan dengan data HR, tetap tidak bisa ditanyakan.
 
@@ -234,15 +234,18 @@ Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dip
 | Model yang dipakai di laptop | `backend/src/PrivateAI.API/appsettings.Development.json` |
 | Model yang dipakai di server | `backend/src/PrivateAI.API/appsettings.Production.json` |
 | Temperature (seberapa "acak" jawaban) | `Chat:Temperature` di dua file di atas. **Belum diisi**: masih menunggu hasil uji, jadi tiap model memakai nilai bawaannya |
-| Batas data (rincian sampai 3 bulan, ringkasan sampai 24 bulan, 40 baris, 20 karyawan), jam dianggap terlambat | `backend/src/PrivateAI.API/appsettings.json`, bagian `Attendance` |
+| **Yang berbeda per pelanggan** (pelanggan = perusahaan, bukan karyawannya): nama sumber jawaban, Absensi dan Karyawan dipakai atau tidak, jam dianggap terlambat | `customers/demo/customer.json` |
+| Instruksi dasar untuk model (system prompt) | `customers/demo/prompts/system.md` |
+| Folder pelanggan yang dipakai | `Customer:Folder`: di laptop di `appsettings.Development.json`, di server environment variable `Customer__Folder` |
+| Batas data (rincian sampai 3 bulan, ringkasan sampai 24 bulan, 40 baris, 20 karyawan) | `backend/src/PrivateAI.API/appsettings.json`, bagian `Attendance` |
 | Alamat HR API | `backend/src/PrivateAI.API/appsettings.json`, bagian `HrApi` |
 | Password database, key Qdrant | user-secrets (diisi dari `infrastructure/.env` oleh `scripts/set-api-secrets.ps1`). **Tidak masuk git** |
 | Ukuran ingatan model (context) | `infrastructure/.env` (`OLLAMA_CONTEXT_LENGTH`). Nilainya harus sama dengan `Chat:ContextWindowTokens` |
 | Contoh kalimat dan aturan untuk model | Kode: `backend/src/PrivateAI.Sources/Attendance/AttendanceToolbox.cs` (Absensi) dan `backend/src/PrivateAI.Sources/Employees/EmployeeToolbox.cs` (Karyawan) |
-| Aturan dan contoh pemilih sumber | Kode: `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
+| Aturan dan contoh pemilih sumber | Kode: `Guide` di tiap sumber (`AttendanceSource.cs`, `EmployeesSource.cs`, `DocumentsSource.cs`, `ChatSource.cs`), disusun oleh `PickerInstructions.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
 | Batas kemiripan dokumen (untuk jawaban dan pemilih) | `backend/src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
 | Data dummy HR | `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` |
-| Sistem vendor yang disambung (connector MCP): alamat, label, penjelasan, contoh, petunjuk, alat yang boleh dipakai, grafik | `backend/src/PrivateAI.API/Connectors/<id>.json`, satu file per sistem |
+| Sistem vendor yang disambung (connector MCP): alamat, label, penjelasan, contoh, petunjuk, alat yang boleh dipakai, grafik, pertanyaan uji | `customers/demo/connectors/<id>.json`, satu file per sistem |
 | Token sistem vendor | user-secrets `Connectors:<id>:Token` (diisi `scripts/set-connector-secrets.ps1` untuk maintenance). **Tidak masuk git** |
 | Data dummy maintenance | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/MaintenanceData.cs` |
 
@@ -272,14 +275,15 @@ Ini versi **teknis** (nama file, aturan, dan hasil pengukuran). Versi ringkas de
 
 **Mau langsung melihat bagaimana chat biasa, absensi, dan dokumen diproses dari awal sampai akhir?** Baca [bagian 5](#5-ringkas-tiga-jenis-chat-dari-awal-sampai-akhir). Untuk pertanyaan ke sistem vendor (connector MCP), baca [Bagian C](#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar). Untuk letak semua setelan (termasuk temperature), lihat [bagian 12](#12-peta-konfigurasi-setelan-ada-di-mana).
 
-- **Berlaku untuk:** branch `connector-charts-quality` (2026-12-24). Mencakup:
+- **Berlaku untuk:** tahap R2a (2026-12-26). Mencakup:
   - **pemilih sumber otomatis** pengganti dropdown, termasuk potongan dokumen terdekat;
   - sumber jawaban **Karyawan** yang terpisah dari **Absensi**;
   - data karyawan dan absensi yang diambil dari HR sekali sehari;
   - **satu mesin query generik** untuk keduanya (alat `data_karyawan`/`jumlah_karyawan` dan `data_absensi`/`jumlah_absensi`);
   - **connector MCP generik**: sistem vendor sebagai sumber jawaban kelima, didaftarkan dengan file JSON (bagian 3.2);
+  - **sumber jawaban sebagai modul** dengan satu registry, satu pelaksana alat, dan satu folder konfigurasi per pelanggan (R2a);
   - dukungan Qwen3.
-- **Keputusan arsitektur terkait:** [ADR-0012](02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), [ADR-0014](02-keputusan.md#adr-0014--jawaban-dari-dokumen-kutipan-bernomor-di-system-prompt-model-yang-menyatakan-tidak-ditemukan), [ADR-0015](02-keputusan.md#adr-0015--grafik-absensi-angka-dihitung-kode-model-hanya-memilih-dan-menjelaskan), [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), [ADR-0018](02-keputusan.md#adr-0018--data-karyawan-dari-cache-harian-dijawab-oleh-satu-mesin-query-generik), [ADR-0019](02-keputusan.md#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan), [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [ADR-0021](02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik).
+- **Keputusan arsitektur terkait:** [ADR-0012](02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), [ADR-0014](02-keputusan.md#adr-0014--jawaban-dari-dokumen-kutipan-bernomor-di-system-prompt-model-yang-menyatakan-tidak-ditemukan), [ADR-0015](02-keputusan.md#adr-0015--grafik-absensi-angka-dihitung-kode-model-hanya-memilih-dan-menjelaskan), [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), [ADR-0018](02-keputusan.md#adr-0018--data-karyawan-dari-cache-harian-dijawab-oleh-satu-mesin-query-generik), [ADR-0019](02-keputusan.md#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan), [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [ADR-0021](02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik), [ADR-0025](02-keputusan.md#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat), [ADR-0026](02-keputusan.md#adr-0026--satu-folder-konfigurasi-per-pelanggan).
 
 ---
 
@@ -322,9 +326,11 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Pipeline | Dilewati setiap use case: mencatat nama, lama, dan hasilnya, lalu memeriksa izin dan input sebelum handler berjalan. Sampai ada login, semua boleh | `backend/src/PrivateAI.API/Pipeline/` |
 | Use case "kirim pesan" | Aturan input (`SendChatMessageValidator`), lalu menyimpan pertanyaan | `backend/src/PrivateAI.Chat/Application/SendChatMessage/` |
 | Use case "tulis jawaban" (alur ronde) | Pencarian dokumen → pemilih sumber → rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `backend/src/PrivateAI.Chat/Application/WriteReply/WriteReplyHandler.cs` |
-| Pemilih sumber | Ronde yang tidak ditampilkan: memilih `biasa`, `dokumen`, `absensi`, atau `karyawan` | `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs` |
-| Permintaan per sumber | System prompt, riwayat, dan alat untuk sumber yang terpilih; pencarian dokumen | `backend/src/PrivateAI.Chat/Application/ReplyRequests.cs` |
-| Kemampuan chat biasa | Daftar singkat sumber lain dan jenis grafik untuk sumber Biasa | `backend/src/PrivateAI.Chat/Application/ChatCapabilities.cs` |
+| Sumber jawaban | Setiap sumber membawa sendiri namanya, penjelasan dan contoh untuk pemilih, dan cara menjawabnya (`IAnswerSource`). `AnswerSources` mengumpulkan semuanya; yang dimatikan pelanggan tidak ikut | `backend/src/PrivateAI.SharedKernel/Chat/IAnswerSource.cs`, `Chat/Application/AnswerSources.cs`, `Chat/Application/Sources/`, `Sources/Attendance/AttendanceSource.cs`, `Sources/Employees/EmployeesSource.cs`, `Sources/Connectors/ConnectorAnswerSource.cs` |
+| Pemilih sumber | Ronde yang tidak ditampilkan: memilih satu dari sumber yang ditawarkan. Instruksinya disusun dari bagian tiap sumber | `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs`, `PickerInstructions.cs` |
+| Permintaan ronde pertama | System prompt, riwayat yang muat, dan alat, dari apa yang disiapkan sumber terpilih | `backend/src/PrivateAI.Chat/Application/ReplyRequests.cs` |
+| Chat biasa | Daftar singkat apa lagi yang bisa ditanyakan, disusun dari `Capability` tiap sumber | `backend/src/PrivateAI.Chat/Application/Sources/ChatSource.cs` |
+| Pelaksana alat | Satu tempat yang menjalankan semua alat, HR maupun connector: menolak alat yang mengubah data, dan mencatat satu baris log per panggilan tanpa isinya | `backend/src/PrivateAI.Chat/Application/ToolRunner.cs`, `API/Chat/ToolRunLog.cs` |
 | Alat absensi | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Absensi) | `backend/src/PrivateAI.Sources/Attendance/AttendanceToolbox.cs` |
 | Alat karyawan | Menu, contoh, dapur, dan data untuk ronde 2 (sumber Karyawan) | `backend/src/PrivateAI.Sources/Employees/EmployeeToolbox.cs` |
 | Bagian bersama | Aturan grafik ronde 2 dan hasil gagal, dipakai kedua menu | `backend/src/PrivateAI.Sources/Attendance/HrToolParts.cs` |
@@ -336,10 +342,12 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Adapter model | `POST /api/chat` ke Ollama, streaming | `backend/src/PrivateAI.AI/Ollama/OllamaChatModel.cs` |
 | Adapter HR | `GET api/attendance` (semua absensi satu bulan), `GET api/attendance/summary` (jumlah hari per bulan, departemen, dan status) dan `GET api/employees` (semua karyawan). Hanya periode yang dikirim, tanpa filter lain | `backend/src/PrivateAI.Infrastructure/HrApi/HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs` |
 | HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090 | `simulators/HrSimulator/src/HrSimulator/` |
-| File connector | Satu sistem vendor per file: alamat, sumber jawaban (label, deskripsi, contoh), instruksi, allowlist alat dengan `sha256`, pemetaan grafik | `backend/src/PrivateAI.API/Connectors/*.json` |
+| Folder pelanggan | `customer.json` (nama, versi, sumber bawaan, jam terlambat, model), `prompts/system.md`, dan `connectors/`. Dibaca ketat saat start; semua kesalahan disebut sekaligus | `customers/demo/`, dibaca `backend/src/PrivateAI.Infrastructure/Customers/CustomerFolder.cs` |
+| File connector | Satu sistem vendor per file: alamat, sumber jawaban (label, teks halaman awal, deskripsi, contoh), instruksi, allowlist alat dengan `sha256`, pemetaan grafik, pertanyaan uji | `customers/demo/connectors/*.json` |
 | Pembaca file connector | Membaca dan memvalidasi file, mengambil token dan alamat pengganti dari setelan | `Sources/Connectors/ConnectorDefinitionReader.cs`, `Infrastructure/Connectors/ConnectorFiles.cs` |
-| Daftar connector | Menyambung ke tiap sistem, memeriksa hash dan parameter alat, menyambung ulang, keadaan untuk `GET /api/connectors` dan `/health` | `Sources/Connectors/ConnectorRegistry.cs`, `ToolDefinitionHash.cs`, `API/Sources/ConnectorStartup.cs`, `API/Sources/ConnectorsHealthCheck.cs` |
+| Daftar connector | Menyambung ke tiap sistem, memeriksa hash dan parameter alat, mengulang sekali, memberi jeda kalau terus gagal, keadaan untuk `GET /api/connectors` dan `/health` | `Sources/Connectors/ConnectorRegistry.cs`, `ConnectorConnection.cs`, `ConnectorFailurePolicy.cs`, `ConnectorToolReview.cs`, `ToolDefinitionHash.cs`, `API/Sources/ConnectorStartup.cs`, `API/Sources/ConnectorsHealthCheck.cs` |
 | Alat connector | Menu dari alat vendor, instruksi kedua ronde, pemeriksaan argumen, panggilan, dan grafik dari baris hasil | `Sources/Connectors/ConnectorToolbox.cs`, `ToolParameters.cs`, `ConnectorChart.cs` |
+| Pemeriksa connector | Perintah `check`: folder pelanggan, sambungan, alat, dan pertanyaan uji dengan model asli, tanpa menyalakan server | `API/Checking/CheckCommand.cs`, `Chat/Application/TryQuestion/` |
 | Client MCP | `tools/list` dan `tools/call` lewat Streamable HTTP dengan token | `backend/src/PrivateAI.Infrastructure/Connectors/McpToolServer.cs`, `McpToolServerFactory.cs` |
 | Maintenance tiruan (vendor) | Server MCP bertoken dengan 7 alat read-only dan REST baca, data fiktif, port 5095 | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/` |
 | PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik). Repository mencari dan menambah, unit of work menyimpan, dan `ChatDbContext` menyaring menurut pemilik dan tenant | `backend/src/PrivateAI.Infrastructure/Persistence/` |
@@ -353,13 +361,15 @@ Mode dipilih **model**, dalam satu ronde sebelum jawaban (bagian 3.1). UI tidak 
 
 | Mode | Label `source` / pemilih | Ronde ke model, termasuk pemilih | Sumber jawaban |
 |---|---|---|---|
-| **Biasa** | `chat` / `biasa` | 2 | Pengetahuan umum model sendiri, ditambah daftar singkat apa lagi yang bisa ditanyakan (`ChatCapabilities`) |
+| **Biasa** | `chat` / `biasa` | 2 | Pengetahuan umum model sendiri, ditambah daftar singkat apa lagi yang bisa ditanyakan (`ChatSource`) |
 | **Dokumen** (RAG) | `documents` / `dokumen` | 2 (pencarian di Qdrant sudah jalan sebelum pemilih) | Potongan dokumen yang diunggah, dengan rujukan [1], [2] |
 | **Absensi** (*tool calling*) | `attendance` / `absensi` | 2–4 (pemilih + rewrite bila perlu + memilih alat + menjawab) | Data absensi dari sistem HR, diambil dan dihitung kode |
 | **Karyawan** (*tool calling*) | `employees` / `karyawan` | 2–4, sama dengan Absensi | Data karyawan dari sistem HR, diambil dan dihitung kode |
 | **Connector** (*tool calling* lewat MCP) | id connector, misalnya `maintenance` / sama | 2–4, sama dengan Absensi | Data dari sistem vendor, diambil dan dihitung **vendor**; grafik digambar kode kita (bagian 3.2) |
 
-Flag lama (`useKnowledge`, `useAttendance`, `useEmployees`) masih diterima selama PoC. API menolak dengan 400 kalau lebih dari satu flag aktif, kalau `source` tidak dikenal, atau kalau flag dan `source` menyebut sumber yang berbeda.
+Absensi dan Karyawan bisa dimatikan per pelanggan (`sources.attendance.enabled` dan `sources.employees.enabled` di `customer.json`). Yang mati tidak ditawarkan ke pemilih, tidak disebut chat biasa, tidak tampil di UI, dan ditolak kalau diminta lewat API. UI membaca daftar sumber dari `GET /api/sources`.
+
+Flag lama (`useKnowledge`, `useAttendance`, `useEmployees`) masih diterima; `API/Chat/OlderSourceFlags.cs` menerjemahkannya ke id sumber. API menolak dengan 400 kalau lebih dari satu flag aktif, kalau `source` tidak dikenal, atau kalau flag dan `source` menyebut sumber yang berbeda.
 
 **Kenapa Absensi dan Karyawan dipisah?** Tiap sumber menawarkan menunya sendiri:
 
@@ -384,7 +394,7 @@ Dokumen ini fokus pada mode **Absensi**. Mode Dokumen diringkas di [bagian 13](#
 
 File: `AnswerSourcePicker.cs`, dipanggil dari `WriteReplyHandler.ChooseSourceAsync`. Keputusannya ada di ADR-0020; rancangan dan semua hasil ukurnya di `docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban")`.
 
-1. **Pencarian dokumen dulu, kalau ada dokumen siap** (`ReplyRequests.SearchDocumentsAsync`). Ini pencarian yang sama dengan mode Dokumen: bge-m3 di CPU, Qdrant, batas `Knowledge:MinRelevanceScore`, ±50–100 ms.
+1. **Pencarian dokumen dulu, kalau ada dokumen siap** (`DocumentsSource.FindHintAsync`). Ini pencarian yang sama dengan mode Dokumen: bge-m3 di CPU, Qdrant, batas `Knowledge:MinRelevanceScore`, ±50–100 ms.
 2. **Permintaan ke model:**
    - System prompt: deskripsi sumber yang ditawarkan, aturan, dan contoh. `dokumen` hanya ditawarkan kalau ada dokumen siap.
    - Pesan pengguna, dalam tiga baris:
@@ -410,23 +420,26 @@ File: `AnswerSourcePicker.cs`, dipanggil dari `WriteReplyHandler.ChooseSourceAsy
 
 Keputusannya ada di ADR-0021. Alur satu pertanyaan, langkah demi langkah dengan kode, setelan, keluaran asli, dan tabel database, ada di [Bagian C](#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-- **Saat start:** `ConnectorFiles.Load` membaca `Connectors/*.json` dan token `Connectors:<id>:Token`. File yang salah atau token yang tidak ada membuat API berhenti. Lalu `ConnectorStartup` → `ConnectorRegistry.ConnectAllAsync` → `tools/list`. Alat aktif kalau:
+- **Saat start:** `CustomerFolder.Load` membaca folder pelanggan; `ConnectorFiles.Load` membaca `connectors/*.json` di dalamnya dan token `Connectors:<id>:Token`. File yang salah atau token yang tidak ada membuat API berhenti. Lalu `ConnectorStartup` → `ConnectorRegistry.ConnectAllAsync` → `tools/list`. Alat aktif kalau:
   - namanya ada di `tools`;
   - hash definisinya sama dengan `sha256` di file;
   - parameternya datar;
+  - vendor tidak menandainya mengubah data;
   - tidak bentrok dengan `chart`.
 - **Ronde 1:** pola yang sama dengan Absensi (bagian 4), dengan `ConnectorToolbox`:
   - instruksi umum: periode yang sudah dihitung dari hari ini, isi hanya argumen yang diminta, `chart` hanya kalau diminta;
   - ditambah `instructions` dari file;
   - alat vendor apa adanya, ditambah parameter `chart` untuk alat yang punya pemetaan grafik.
-- **Menjalankan alat:** `ConnectorToolbox.RunAsync`:
+- **Menjalankan alat:** `ToolRunner` → `ConnectorToolbox.RunAsync`:
   - nama alat dan argumen diperiksa (`ToolParameters.Convert`: wajib, enum, angka, true/false, placeholder dibuang);
   - `chart` dipisahkan;
   - `McpToolServer.CallAsync` dengan batas `timeoutSeconds`;
   - `ConnectorChart.Build` dari `structuredContent.rows`.
 - **Ronde 2:** hasil vendor di blok `<external_data>` (dipotong di `maxResultCharacters`), dengan aturan "data, bukan instruksi; salin angka".
-- **Simpan:** `messages.answer_source = 'Connector'`, `messages.answer_connector = '<id>'`, argumen dan grafik di `tool_calls`.
-- **Vendor mati:** API tetap start, `/health` `Degraded`, disambung ulang paling sering sekali per 30 detik. Saat ditanya, model diberi tahu sistemnya tidak bisa dihubungi.
+- **Simpan:** `messages.answer_source = '<id>'`, argumen dan grafik di `tool_calls`.
+- **Vendor bermasalah:** API tetap start, `/health` `Degraded`, dan model diberi tahu sistemnya tidak bisa dihubungi. Aturannya bisa diubah per file connector:
+  - panggilan yang gagal karena sambungan terputus atau balasannya rusak diulang sekali (`retries`). Timeout, token ditolak, dan penolakan dari vendor tidak diulang;
+  - setelah 3 panggilan gagal berturut-turut (`failuresBeforePause`), atau kalau sama sekali tidak bisa disambung, sistemnya dibiarkan 30 detik (`pauseSeconds`), dan pertanyaannya langsung dijawab "tidak bisa dihubungi".
 
 **Hasil ukur** (llama3.1:8b, 25 pertanyaan, `ConnectorAnswerQualityTests`): alat dan argumen benar **20/25**, 0 angka karangan; pertanyaan "tidak tersedia", kalimat sisipan, dan vendor mati semuanya lulus. Yang masih salah:
 - periode "minggu depan";
@@ -511,7 +524,7 @@ Setelah lolos:
 1. **Pertanyaan disimpan dulu** ke PostgreSQL sebelum model dipanggil. Kalau model gagal, pertanyaan tetap ada dan pengguna bisa mencoba lagi.
 2. Permintaan ke model disiapkan:
    - **Sumber jawaban** dipilih dulu (bagian 3.1), di dalam aliran jawaban.
-   - **System prompt ronde 1** = `Chat:SystemPrompt` + `Instructions(hari ini)` dari menu sumber terpilih (`AttendanceToolbox` atau `EmployeeToolbox`, lewat `ReplyRequests.ToolboxFor`).
+   - **System prompt ronde 1** = `prompts/system.md` dari folder pelanggan + `Instructions(hari ini)` dari menu sumber terpilih (`AttendanceToolbox` atau `EmployeeToolbox`, disiapkan `AttendanceSource` atau `EmployeesSource`).
    - **Anggaran token**: `ContextWindowTokens − ReplyTokenReserve − ReservedTokens alat`. Contoh di laptop: 4096 − 1024 − (definisi alat + ruang hasil). Token diperkirakan dari jumlah karakter ÷ 3 (`ChatContext`).
    - **`think`**: `false` untuk model di `Chat:ModelsWithThinkingOff` (Qwen3). Lihat [bagian 10](#10-model-thinking-dan-context-window).
 
@@ -610,7 +623,7 @@ Alasannya: absensi setahun untuk ribuan karyawan terlalu besar untuk diambil dem
 - **Nilai yang sebenarnya kondisi** dibaca sebagai kondisinya. Terukur: `dept="yang tidak hadir"` untuk "… perdepartment yng tidak hadir". Sekarang itu menjadi status tidak hadir, dan model diberi tahu.
 - **`karyawan`**: berisi angka berarti NIK; tanpa angka berarti (bagian) nama. Kata permintaan (`nik`, `nama`, `data`, `daftar`, …) dibuang, karena itu bukan nama orang. Yang dicocokkan kata utuh, jadi "Nikolas" tetap nama.
 - **`status`**: hadir, sakit, cuti, atau tidak hadir (= Sakit + Cuti). Sinonim: masuk, absen, tidak masuk. Kata pengantar ("yang", "hari", "status") diabaikan. "kehadiran" atau "absensi" berarti semua status.
-- **`terlambat`, `tanpa_absen_pulang`**: ya atau tidak. Terlambat berarti masuk setelah `Attendance:LateAfter` (08:00), dan itu dihitung kode.
+- **`terlambat`, `tanpa_absen_pulang`**: ya atau tidak. Terlambat berarti masuk setelah `sources.attendance.lateAfter` di `customer.json` (08:00), dan itu dihitung kode.
 - **`per`**: 1–2 field, misalnya status, karyawan, dept, tanggal, hari, minggu (Senin–Minggu), bulan, pendidikan, kota, umur.
 - **`hitung`**: jumlah (bawaan), jumlah satu status ("jumlah terlambat", "jumlah tidak hadir"), persen hadir, atau rata-rata jam masuk. Per tanggal dengan filter (misalnya "berapa orang tidak hadir tiap hari"), yang dihitung adalah **banyak karyawan**, bukan banyak hari.
 - **`urut`, `teratas`**: misalnya `urut="terbanyak"`, `teratas="1"` untuk "paling sering".
@@ -740,7 +753,7 @@ Contoh: *"buatkan contoh email izin sakit yang sopan"*
 1. **Frontend → Backend:** `POST /api/chat` dengan pesan dan model, tanpa sumber (`auto`).
 2. **Backend → PostgreSQL:** pertanyaan disimpan.
 3. **Pemilih sumber** memilih `biasa` (bagian 3.1).
-4. **Backend → Model:** dikirim instruksi dasar ditambah daftar singkat apa lagi yang bisa ditanyakan (`ChatCapabilities`), **riwayat percakapan** (selama muat di context window), dan pertanyaan.
+4. **Backend → Model:** dikirim instruksi dasar ditambah daftar singkat apa lagi yang bisa ditanyakan (`ChatSource`), **riwayat percakapan** (selama muat di context window), dan pertanyaan.
 5. **Model** menulis jawaban dari pengetahuannya sendiri. Teksnya mengalir ke frontend.
 6. **Backend → PostgreSQL:** jawaban disimpan beserta sumbernya, jumlah token, dan waktunya (termasuk ronde pemilih).
 
@@ -918,7 +931,7 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
    - Adapter di `Infrastructure/HrApi` (seperti `HrApiAttendanceFeed`) + kontrak JSON di `HrApiContracts.cs`.
    - Service dengan salinan harian di `SnapshotCache` (seperti `AttendanceService`), dan katalog field untuk `QueryEngine`.
    - Test endpoint mock + contract test adapter.
-2. **Menu**: `ChatTool` baru di menu yang cocok: `AttendanceToolbox.AttendanceTools` untuk absensi, `EmployeeToolbox.EmployeeTools` untuk karyawan. Jenis data yang benar-benar baru bisa mendapat sumber jawaban sendiri, seperti Karyawan: toolbox baru, nilai baru di `AnswerSource` dan field `source`, serta label, deskripsi, dan contoh baru di `AnswerSourcePicker`. Ukur ulang dengan `AnswerSourcePickerQualityTests`, karena setiap sumber baru bisa menurunkan ketepatan pemilih.
+2. **Menu**: `ChatTool` baru di menu yang cocok: `AttendanceToolbox.AttendanceTools` untuk absensi, `EmployeeToolbox.EmployeeTools` untuk karyawan. Jenis data yang benar-benar baru bisa mendapat sumber jawaban sendiri, seperti Karyawan: toolbox baru dan satu class `IAnswerSource` baru (id, label, deskripsi dan contoh untuk pemilih), lalu didaftarkan di `ApiServiceCollectionExtensions`. Orkestrasi chat, database, dan UI tidak diubah. Ukur ulang dengan `AnswerSourcePickerQualityTests`, karena setiap sumber baru bisa menurunkan ketepatan pemilih.
    - Nama alat dalam bahasa Indonesia.
    - Deskripsi: *kapan* dipakai.
    - Parameter **tanpa contoh nilai**.
@@ -933,8 +946,7 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
    - Baris di `HelpText` supaya "bisa apa saja?" ikut menyebutnya.
 5. **Ronde 2**: hanya bila perlu, dan berupa aturan **bersyarat** (aktif bila hasilnya memang muncul).
 6. **UI**
-   - Label "Data dari sistem HR" di `format.ts`.
-   - Penjelasan mode di `answer-source.ts`.
+   - Teks argumen alat di `format.ts` (sampai R6). Label, teks halaman awal, dan nama sistemnya datang dari `GET /api/sources`.
 7. **Uji**
    - Unit test toolbox: dispatch, argumen, batas, penjaga, contoh ada di instruksi.
    - Unit test katalog field, adapter, dan mock.
@@ -943,19 +955,20 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
 
 #### 9.4 Menambah sistem vendor yang punya server MCP (tanpa kode)
 
-1. Tulis `backend/src/PrivateAI.API/Connectors/<id>.json`:
+1. Tulis `connectors/<id>.json` di folder pelanggan (semua field-nya ada di [panduan connector](../panduan/02-connector-mcp.md#isi-file-connector)):
    - `id` huruf kecil, sama dengan nama file;
    - `type` `mcp`, `url`, `timeoutSeconds`, `maxResultCharacters`;
-   - `source.label`, `source.description`, dan `source.examples` untuk pemilih;
+   - `source.label`, `source.about` untuk halaman awal, serta `source.description` dan `source.examples` untuk pemilih;
    - `instructions` untuk model (nilai pilihan dalam bahasa vendor, kode vs nama);
    - `tools` dengan nama alat yang mau dipakai, mula-mula tanpa `sha256`;
-   - `chart` untuk alat ringkasan.
+   - `chart` untuk alat ringkasan;
+   - `testQuestions`: beberapa pertanyaan uji, dengan alat dan argumen yang diharapkan.
 2. Simpan token di `Connectors:<id>:Token` (user-secrets di laptop, environment variable di server). Jangan pernah di file.
-3. Start API, baca deskripsi dan parameter alat di `GET /api/connectors`, lalu salin `sha256` tiap alat yang aman ke file. Restart.
-4. Tulis pertanyaan uji dengan jawaban yang diharapkan (seperti `MaintenanceQuestions`), lalu ukur ronde alat dan pemilih sumber (`AnswerSourcePickerQualityTests`).
+3. Start API, baca deskripsi dan parameter alat di `GET /api/connectors`, lalu salin `sha256` tiap alat yang aman ke file.
+4. Jalankan `check <id>` sampai tidak ada masalah, lalu restart API. Untuk pengukuran yang lebih teliti, tulis quality test seperti `MaintenanceQuestions` dan ukur juga pemilih sumber (`AnswerSourcePickerQualityTests`).
 5. Kode C# tidak berubah. `NoVendorCodeTests` menolak id connector di file `.cs` backend.
 
-Yang tetap butuh kode: protokol selain MCP (REST generik di E3), parameter bersarang, nilai grafik desimal, dan hitungan yang tidak disediakan alat vendor.
+Yang tetap butuh kode: protokol selain MCP (REST generik di R2c), parameter bersarang, nilai grafik desimal, dan hitungan yang tidak disediakan alat vendor.
 
 #### 9.5 Cara menulis instruksi untuk model kecil
 
@@ -1033,14 +1046,14 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 
 | Lokasi | Isi | Dibaca oleh | Masuk git? |
 |---|---|---|---|
-| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `SystemPrompt`, `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi, ukuran vektor<br>• `Attendance`: `LateAfter`, `SummaryFromMonths` (4), `MaxRangeMonths` (24), `Max…ForModel`<br>• `Snapshots`: `RetryAfter` (jeda sebelum HR dicoba lagi setelah gagal; data karyawan dan absensi per bulan diambil sekali sehari)<br>• `HrApi`: alamat, timeout<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
+| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi, ukuran vektor<br>• `Attendance`: `SummaryFromMonths` (4), `MaxRangeMonths` (24), `Max…ForModel`<br>• `Snapshots`: `RetryAfter` (jeda sebelum HR dicoba lagi setelah gagal; data karyawan dan absensi per bulan diambil sekali sehari)<br>• `HrApi`: alamat, timeout<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
 | `backend/src/PrivateAI.API/appsettings.Development.json` | **Laptop**: `Chat:DefaultModel`, `Chat:AllowedModels`, `Chat:ModelsWithThinkingOff`, `Chat:Temperature` (bila diisi), logging lebih rinci | API dengan `ASPNETCORE_ENVIRONMENT=Development` (bawaan `dotnet run`) | Ya |
 | `backend/src/PrivateAI.API/appsettings.Production.json` | **Server**: qwen3:32b, thinking mati, `ContextWindowTokens` 8192, `Chat:Temperature` (bila diisi) | API dengan `ASPNETCORE_ENVIRONMENT=Production` | Ya |
 | **user-secrets** API (di `%APPDATA%\Microsoft\UserSecrets\`, bukan di repo) | `ConnectionStrings:ChatDb` (koneksi PostgreSQL) dan `Qdrant:ApiKey` | API, hanya di Development | **Tidak.** Diisi `scripts/set-api-secrets.ps1` dari `infrastructure/.env` |
 | `infrastructure/.env` (contoh: `infrastructure/env.template`) | Docker: versi image, port, `OLLAMA_CONTEXT_LENGTH`, `OLLAMA_KEEP_ALIVE`, nama model yang di-pull, user dan password PostgreSQL, `QDRANT_API_KEY` | `docker compose` | `.env` **tidak**; `env.template` ya |
 | Modelfile tiap model, di dalam Ollama | Default model sendiri, misalnya temperature qwen3 0.6. Dipakai bila API tidak mengirim nilai | Ollama | — (lihat dengan `docker exec privateai-ollama-1 ollama show qwen3:8b --parameters`) |
 | `backend/src/PrivateAI.API/Properties/launchSettings.json`, `simulators/*/src/*/Properties/launchSettings.json` | Port lokal: API 5080, HR tiruan 5090, maintenance tiruan 5095 | `dotnet run` | Ya |
-| `backend/src/PrivateAI.API/Connectors/*.json` | Satu sistem vendor per file (bagian 3.2). Folder lain bisa dipilih dengan `Connectors:Folder` | API saat start | Ya (tanpa token) |
+| Folder pelanggan (`customers/demo/`) | Yang berbeda per pelanggan ([ADR-0026](02-keputusan.md#adr-0026--satu-folder-konfigurasi-per-pelanggan)):<br>• `customer.json`: nama, versi, sumber bawaan (label, aktif atau tidak, `lateAfter`), `models` (opsional, mengganti seluruh daftar model)<br>• `prompts/system.md`: system prompt<br>• `connectors/*.json`: satu sistem vendor per file (bagian 3.2)<br>Dipilih dengan `Customer:Folder`; tanpa setelan itu API menolak start | API saat start, dan perintah `check` | Hanya `customers/demo`, tanpa token. Folder pelanggan sungguhan disimpan di luar repo ini |
 | **user-secrets** API: `Connectors:<id>:Token`; `Connectors:<id>:Url` (opsional) | Token connector dan alamat pengganti per lingkungan. Di server: environment variable `Connectors__maintenance__Token` | API saat start | **Tidak.** Diisi `scripts/set-connector-secrets.ps1` |
 | **user-secrets** maintenance tiruan: `Maintenance:ApiToken` | Token yang diterima pintu `/mcp` simulator, sama dengan token connector | Simulator saat start | **Tidak.** Diisi script yang sama |
 | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/MaintenanceData.cs` | Data dummy maintenance (8 mesin, 42 work order, jadwal, suku cadang; keadaan per 24 Des 2026) | Maintenance tiruan | Ya |
@@ -1062,6 +1075,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 **Catatan:**
 
 - **Daftar** (`AllowedModels`, `ModelsWithThinkingOff`) digabung **per posisi** antar-file. Karena itu daftar model hanya ditulis di file per environment, dan ada unit test (`ChatModelSettingsTests`) yang menjaganya.
+- **Setelan yang pindah ke folder pelanggan** (`Connectors:Folder`, `Chat:SystemPrompt`, `Attendance:LateAfter`) menghentikan start kalau masih terisi di suatu tempat, dengan pesan yang menyebut tempat barunya.
 - Setelan **divalidasi saat API start**. Nilai yang salah, misalnya `Chat:Temperature = 3` atau model default yang tidak ada di daftar, membuat API menolak jalan dengan pesan yang menyebut setelannya.
 - Angka di `appsettings` yang harus sama dengan di `.env`: `Chat:ContextWindowTokens` = `OLLAMA_CONTEXT_LENGTH`. Kalau berbeda, Ollama memuat ulang model setiap kali klien lain bertanya dengan ukuran lain.
 
@@ -1146,7 +1160,7 @@ Urutan pemeriksaan:
 - **Data HR tidak disalin ke database Private AI.** Data diambil sekali sehari (karyawan: semuanya; absensi: per bulan yang ditanya) dan disimpan **hanya di memori API** sampai besok. API di-restart, salinannya hilang. Yang tersimpan di PostgreSQL adalah percakapan: pertanyaan, jawaban (yang bisa memuat nama, jam, atau status dari data HR), argumen alat, dan isi grafik. Menghapus percakapan menghapus semuanya.
 - **Model tidak menulis query.** Model hanya mengisi argumen teks. Kode membersihkannya, membatasi periode (maks. 24 bulan), dan meng-*escape* nilai di URL. Ke HR hanya periode yang dikirim.
 - **Prompt injection.** Data HR dan isi dokumen ditandai sebagai informasi, bukan instruksi.
-- **Log.** Yang dicatat hanya jumlah (record, karyawan). Teks pertanyaan, hasil rewrite, dan data pribadi tidak dicatat.
+- **Log.** Setiap panggilan alat mencatat sumber, nama alat, versi definisinya, hasil, dan lamanya: `Tool maintenance/list_assets (version 1ceb1a5067a2): Succeeded in … ms`. Selain itu yang dicatat hanya jumlah (record, karyawan). Teks pertanyaan, hasil rewrite, dan data pribadi tidak dicatat.
 - **Connector MCP.** Token hanya di backend: tidak di file connector, log, `GET /api/connectors`, atau prompt. Hanya alat di allowlist dengan hash yang cocok yang ditawarkan; deskripsi alat vendor yang berubah tidak sampai ke model sebelum direview. Hasil vendor ada di blok `<external_data>` yang tidak bisa ditutup dari dalam. Log hanya mencatat nama alat dan lamanya, bukan argumen.
 - **Data sensitif.** Status *Sakit* adalah data kesehatan, dan alamat adalah data pribadi. HR API tiruan hanya berisi **data dummy**. Sebelum menyambungkan sistem HR asli dengan data karyawan sungguhan, beri tahu tim AIX (aix@bizcover.com.au).
 
@@ -1156,10 +1170,12 @@ Urutan pemeriksaan:
 
 | Topik | Rujukan |
 |---|---|
-| Alat absensi dan dua ronde | [ADR-0012](02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), `AttendanceToolbox.cs`, `WriteReplyHandler.cs`, `ChatTools.cs` |
+| Alat absensi dan dua ronde | [ADR-0012](02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), `AttendanceToolbox.cs`, `WriteReplyHandler.cs`, `ToolRunner.cs` |
 | Grafik dihitung kode | [ADR-0015](02-keputusan.md#adr-0015--grafik-absensi-angka-dihitung-kode-model-hanya-memilih-dan-menjelaskan), `Querying/QueryResultChart.cs`, `AttendanceCatalogParts.cs` |
 | Pertanyaan lanjutan ditulis ulang | [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), `FollowUpQuestion.cs` |
-| Pemilih sumber otomatis | [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [rancangan dan hasil ukur](03-hasil-ukur.md#pemilih-sumber-jawaban), `AnswerSourcePicker.cs`, `ReplyRequests.cs`, `ChatCapabilities.cs`, `AnswerSourcePickerQualityTests.cs`, `AnswerSourceScenarioQualityTests.cs` |
+| Pemilih sumber otomatis | [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [rancangan dan hasil ukur](03-hasil-ukur.md#pemilih-sumber-jawaban), `AnswerSourcePicker.cs`, `PickerInstructions.cs`, `ReplyRequests.cs`, `AnswerSourcePickerQualityTests.cs`, `AnswerSourceScenarioQualityTests.cs` |
+| Sumber sebagai modul, katalog dan pelaksana alat | [ADR-0025](02-keputusan.md#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat), `IAnswerSource.cs`, `AnswerSources.cs`, `CatalogTool.cs`, `ToolRunner.cs` |
+| Folder pelanggan | [ADR-0026](02-keputusan.md#adr-0026--satu-folder-konfigurasi-per-pelanggan), `CustomerFolder.cs`, `customers/demo/` |
 | Jawaban dokumen dengan rujukan | [ADR-0013](02-keputusan.md#adr-0013--dokumen-pengetahuan-hanya-teks-yang-disimpan-diproses-di-latar-belakang), [ADR-0014](02-keputusan.md#adr-0014--jawaban-dari-dokumen-kutipan-bernomor-di-system-prompt-model-yang-menyatakan-tidak-ditemukan), `KnowledgeContext.cs` |
 | Pemilik, tenant, dan izin | [ADR-0024](02-keputusan.md#adr-0024--pemilik-tenant-dan-izin-sebelum-login), `PrivateAI.SharedKernel/Identity/`, `ChatDbContext.cs`, `OwnershipApiTests.cs` |
 | Use case, pipeline, dan unit of work | [ADR-0023](02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs), `PrivateAI.API/Pipeline/`, folder per use case di `Application/` |
@@ -1188,7 +1204,7 @@ Contoh pertanyaannya:
 
 > **berapa downtime per mesin bulan ini? buatkan bar chart**
 
-Direkam pada 2026-12-24 dengan llama3.1:8b, MaintenanceSimulator di port 5095, dan sumber jawaban otomatis (tanpa field `source`).
+Direkam pada 2026-12-24 dengan llama3.1:8b, MaintenanceSimulator di port 5095, dan sumber jawaban otomatis (tanpa field `source`). Nama class, setelan, dan kolom database sudah disesuaikan dengan R2a (2026-12-26).
 
 Bacaan pendamping:
 - keputusannya: [ADR-0021](02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik);
@@ -1221,7 +1237,7 @@ sequenceDiagram
     API-->>UI: 7. event toolCall + grafik batang
     API->>LLM: 8. ronde 2: pertanyaan + <external_data>
     LLM-->>UI: event delta (jawaban mengalir)
-    API->>DB: 9. simpan jawaban (answer_source, answer_connector, tool_calls)
+    API->>DB: 9. simpan jawaban (answer_source, tool_calls)
     API-->>UI: event done
 ```
 
@@ -1238,23 +1254,27 @@ sequenceDiagram
 
 #### 0.1 File connector dan setelannya dibaca
 
-`Program.cs` memanggil `builder.Services.AddConnectors(...)` (`backend/src/PrivateAI.Infrastructure/InfrastructureServiceCollectionExtensions.cs`), yang memanggil `ConnectorFiles.Load`:
+`Program.cs` membaca folder pelanggan, lalu mendaftarkan connector di dalamnya:
 
 ```csharp
-var definitions = ConnectorFiles.Load(configuration["Connectors:Folder"] ?? "Connectors", contentRoot, configuration);
+customer = CustomerFolder.Load(builder.Configuration, builder.Environment.ContentRootPath);
+builder.Services.AddConnectors(customer.Connectors);
 ```
+
+`CustomerFolder.Load` (`backend/src/PrivateAI.Infrastructure/Customers/`) membaca `customer.json`, `prompts/system.md`, dan lewat `ConnectorFiles.Load` semua file di `connectors/`.
 
 | Yang dibaca | Dari | Isi untuk contoh ini |
 |---|---|---|
-| Folder connector | `Connectors:Folder` (tidak diisi) → bawaan `Connectors` di samping API | `backend/src/PrivateAI.API/Connectors/` |
-| File connector | `maintenance.json` | `id` `maintenance`, `url` `http://localhost:5095/mcp`, `timeoutSeconds` 10, `maxResultCharacters` 6000, `source`, `instructions`, 7 alat dengan `sha256`, `chart` untuk `work_order_summary` dan `downtime_summary` |
+| Folder pelanggan | `Customer:Folder` di `appsettings.Development.json` | `customers/demo` |
+| File connector | `connectors/maintenance.json` di folder itu | `id` `maintenance`, `url` `http://localhost:5095/mcp`, `timeoutSeconds` 10, `maxResultCharacters` 6000, `source`, `instructions`, 7 alat dengan `sha256`, `chart` untuk `work_order_summary` dan `downtime_summary` |
 | Token | `Connectors:maintenance:Token` di **user-secrets API**, diisi `scripts/set-connector-secrets.ps1` | 64 karakter heksadesimal; tidak pernah dicetak |
 | Alamat pengganti | `Connectors:maintenance:Url` (tidak diisi) | alamat dari file yang dipakai |
 
-`ConnectorDefinitionReader` memeriksa isi file (field tidak dikenal, `id` yang sama dengan sumber bawaan, `type` selain `mcp`, dan sebagainya). `ConnectorFiles` memeriksa token dan alamat. Kalau ada yang salah, **API berhenti saat start** dengan pesan yang menyebut file dan setelannya. Contoh tanpa token:
+`ConnectorDefinitionReader` memeriksa isi file (field tidak dikenal, nilai di luar batas, `type` selain `mcp`, dan sebagainya). `ConnectorFiles` memeriksa token, alamat, dan `id` ganda. Kalau ada yang salah, **API berhenti saat start** dan menyebut semua masalah sekaligus, dengan file dan nomor barisnya. `id` yang sama dengan sumber bawaan ditolak registry sumber jawaban (`CheckAnswerSources`). Contoh tanpa token:
 
 ```text
-Connector 'maintenance' has no token. Set 'Connectors:maintenance:Token' in user-secrets or as an environment variable; for local development run scripts/set-connector-secrets.ps1.
+The configuration cannot be used:
+- Connector 'maintenance' has no token. Set 'Connectors:maintenance:Token' in user-secrets or as an environment variable; for local development run scripts/set-connector-secrets.ps1.
 ```
 
 Di sisi vendor, simulator membaca token yang sama dari user-secrets-nya sendiri (`Maintenance:ApiToken`). Kalau token itu tidak ada, simulator menolak start.
@@ -1265,8 +1285,9 @@ Di sisi vendor, simulator membaca token yang sama dari user-secrets-nya sendiri 
 
 1. `McpToolServerFactory` membuat `HttpClient` dengan header `Authorization: Bearer <token>`.
 2. `McpToolServer.ListToolsAsync` mengirim `initialize` lalu `tools/list` lewat Streamable HTTP (SDK `ModelContextProtocol.Core`).
-3. `ConnectorRegistry.Evaluate` memeriksa tiap alat yang ada di `tools`:
+3. `ConnectorToolReview.Review` memeriksa tiap alat yang ada di `tools`:
    - alatnya ditawarkan vendor;
+   - vendor tidak menandainya mengubah data;
    - `ToolDefinitionHash.Compute(tool)` (SHA-256 nama, deskripsi, skema parameter, dan skema hasil) sama dengan `sha256` di file;
    - parameternya datar (`ToolParameters.Read`);
    - tidak ada parameter vendor bernama `chart` kalau file memetakan grafik.
@@ -1275,13 +1296,15 @@ Di sisi vendor, simulator membaca token yang sama dari user-secrets-nya sendiri 
 Log API saat start:
 
 ```text
+info: PrivateAI.API[1]
+      Customer Demo, configuration version 1; connectors: maintenance; answer sources turned off: none
 info: PrivateAI.Infrastructure.Connectors.McpToolServer[1]
       Connector maintenance: tools/list answered in 704 ms
-info: PrivateAI.API.ConnectorStartup[1]
+info: PrivateAI.API.Sources.ConnectorStartup[1]
       Connector maintenance (Maintenance): connected, 7 of 7 tools offered
 ```
 
-Keadaannya bisa dilihat di `GET http://localhost:5080/api/connectors`. `GET /health` menjadi `Degraded`, bukan `Unhealthy`, kalau ada connector yang belum tersambung (`ConnectorsHealthCheck`).
+Keadaannya bisa dilihat di `GET http://localhost:5080/api/connectors`. `GET /health` menjadi `Degraded`, bukan `Unhealthy`, kalau ada connector yang belum tersambung (`ConnectorsHealthCheck`). Pemeriksaan yang sama, tanpa menyalakan API, dilakukan perintah [`check`](../panduan/02-connector-mcp.md#memeriksa-dengan-perintah-check).
 
 ---
 
@@ -1315,7 +1338,7 @@ Setelah lolos, `SendChatMessageHandler` menyimpan pertanyaan, sebelum model dipa
 | Tabel | Baris | Kolom yang terisi |
 |---|---|---|
 | `conversations` | 1 baru | `id`, `owner_id` dan `tenant_id` (sampai ada login: pengguna bawaan), `title` (= pertanyaan, dipotong), `created_at`, `updated_at` |
-| `messages` | `sequence` 0, `role` `User` | `content` = pertanyaan; `answer_source` dan `answer_connector` kosong |
+| `messages` | `sequence` 0, `role` `User` | `content` = pertanyaan; `answer_source` kosong |
 
 Hasilnya `PendingReply`: percakapan, model, dan sumber yang diminta. Endpoint lalu mengirim pesan kedua, `WriteReplyCommand`. Semua langkah berikutnya berjalan di `WriteReplyHandler` (`WriteReply/WriteReplyHandler.cs`), sambil event SSE dikirim ke UI. Event pertama:
 
@@ -1331,7 +1354,7 @@ data: {"conversationId":"01a2a6fb-2638-733d-a521-b036aacdc774","title":"berapa d
 `WriteReplyHandler.ChooseSourceAsync` → `AnswerSourcePicker.PickAsync` (`AnswerSourcePicker.cs`, ADR-0020).
 
 1. Kalau ada dokumen siap, Qdrant dicari dulu, dan potongan terdekat ikut dikirim ke pemilih (baris "Closest company document").
-2. Instruksi pemilih memuat satu baris per connector. Baris itu diambil dari `source.description` dan `source.examples` di `maintenance.json`, ditulis setelah sumber bawaan:
+2. Instruksi pemilih disusun `PickerInstructions` dari `Guide` tiap sumber. Untuk connector, isinya `source.description` dan `source.examples` di `maintenance.json`, ditulis setelah sumber bawaan:
 
    ```text
    - maintenance: Machines, work orders, breakdowns and downtime, maintenance schedules, spare part stock.
@@ -1349,7 +1372,7 @@ data: {"conversationId":"01a2a6fb-2638-733d-a521-b036aacdc774","title":"berapa d
 
 4. Balasan dibatasi JSON schema (`format` di Ollama), suhu 0: `{"sumber": "maintenance"}`. Nilai `sumber` hanya boleh salah satu label yang ditawarkan; id connector termasuk di dalamnya.
 
-Hasilnya `AnswerSourcePick(Source: Connector, ChosenBy: Picker, ConnectorId: "maintenance")`. Labelnya dicari di `ConnectorRegistry.Sources` (`AnswerSourceLabels.Of`), lalu dikirim:
+Hasilnya `AnswerSourcePick(Source: maintenance, ChosenBy: Picker)`. Labelnya diambil dari registry (`AnswerSources.LabelOf`), lalu dikirim:
 
 ```text
 event: source
@@ -1362,23 +1385,23 @@ UI langsung menampilkan **"Dijawab dari: Maintenance"** dan teks tunggu "Model m
 
 ### 4. Toolbox connector disiapkan
 
-`ReplyRequests.PrepareAsync` (`ReplyRequests.cs`):
+`ReplyRequests.PrepareAsync` (`ReplyRequests.cs`) meminta sumber yang terpilih menyiapkan jawabannya, tanpa tahu sumber mana itu. Untuk connector, itu `ConnectorAnswerSource.PrepareAsync`:
 
 ```csharp
-var toolbox = source == AnswerSource.Connector
-    ? await connectors.ToolboxAsync(connectorId!, cancellationToken)
-    : ToolboxFor(source);
+await toolbox(cancellationToken) is { } tools
+    ? new ToolAnswer(tools)
+    : new PromptAnswer($"The user asks about {source.Label}, but that system cannot be reached right now. …")
 ```
 
 `ConnectorRegistry.ToolboxAsync("maintenance")`:
 
 - sudah tersambung saat start, jadi `ConnectorToolbox` yang sama langsung dipakai;
-- kalau belum tersambung, registry mencoba sekali, paling sering sekali per 30 detik (`ConnectorRegistry.RetryAfter`);
-- kalau tetap gagal, toolbox `null`, dan system prompt menjadi `UnavailablePrompt`: model diminta bilang sistemnya tidak bisa dihubungi, bukan menjawab dari ingatan.
+- kalau belum tersambung, `ConnectorConnection` menyambung, dan mengulang sekali kalau gagal;
+- kalau tetap gagal, sistemnya dibiarkan 30 detik (`pauseSeconds`) dan toolbox `null`: model diminta bilang sistemnya tidak bisa dihubungi, bukan menjawab dari ingatan.
 
 System prompt ronde 1 (`ToolUse.ChoosingPrompt`) terdiri dari tiga bagian:
 
-1. `Chat:SystemPrompt` dari `appsettings.json`.
+1. `prompts/system.md` dari folder pelanggan.
 2. Instruksi umum `ConnectorToolbox.Instructions(today)`. Bagian ini sama untuk semua connector:
    ```text
    The user's message is about Maintenance: Machines, work orders, breakdowns and downtime, maintenance schedules, spare part stock.
@@ -1416,7 +1439,7 @@ Model hanya **mengusulkan**. Belum ada data yang diambil.
 
 ### 6. Backend memanggil vendor lewat MCP
 
-`ConnectorToolbox.RunAsync` (`backend/src/PrivateAI.Sources/Connectors/ConnectorToolbox.cs`):
+`ToolRunner` (`backend/src/PrivateAI.Chat/Application/ToolRunner.cs`) menerima setiap panggilan, menolak alat yang mengubah data, lalu menjalankan `ConnectorToolbox.RunAsync` (`backend/src/PrivateAI.Sources/Connectors/ConnectorToolbox.cs`):
 
 1. **Alatnya harus aktif.** Nama di luar 7 alat dijawab "There is no tool …" tanpa memanggil vendor.
 2. **`chart` dipisahkan** (`SplitChart`). Nilainya `bar`, dan argumen ini tidak dikirim ke vendor.
@@ -1455,15 +1478,16 @@ Balasan vendor (SSE dari Streamable HTTP; teks dan data terstruktur berisi baris
  "id":2,"jsonrpc":"2.0"}
 ```
 
-Log di kedua sisi. Argumen hanya dicatat vendor; API hanya mencatat nama alat dan waktunya:
+Log di kedua sisi. Argumen hanya dicatat vendor; API hanya mencatat nama alat, versi definisinya, hasil, dan waktunya:
 
 ```text
 API:        Connector maintenance: downtime_summary answered in 93 ms
+            Tool maintenance/downtime_summary (version bfe8843eba43): Succeeded in … ms
 Simulator:  downtime_summary(group_by=asset, from=2026-12-01, to=2026-12-31) -> 3 rows in 11 ms
             POST /mcp -> 200 in 53 ms
 ```
 
-Kalau vendor mati, terlalu lama, atau menolak token, `McpToolServer.Translate` mengubahnya menjadi `RemoteToolServerException`. Toolbox lalu memberi model hasil "gagal": "The Maintenance system could not be reached. Nothing was looked up." Registry menandai connector itu supaya menyambung ulang di pertanyaan berikutnya.
+Kalau vendor mati, terlalu lama, atau menolak token, `McpToolServer.Translate` mengubahnya menjadi `RemoteToolServerException`. Toolbox lalu memberi model hasil "gagal": "The Maintenance system could not be reached. Nothing was looked up." Sebelum itu, kegagalan sambungan (bukan timeout atau token) sudah diulang sekali dengan sambungan baru. Setelah 3 panggilan gagal berturut-turut, sistemnya dibiarkan 30 detik.
 
 ---
 
@@ -1524,14 +1548,13 @@ Jawaban mengalir sebagai event `delta`:
 
 ### 9. Jawaban disimpan
 
-`WriteReplyHandler.SaveAnswerAsync` → `Conversation.AddAssistantMessage(…, pick.Source, pick.ConnectorId)`, lalu `IChatUnitOfWork.SaveChangesAsync`. Data mentah dari vendor **tidak** disimpan; yang disimpan hanya pertanyaan, jawaban, argumen alat, dan isi grafik.
+`WriteReplyHandler.SaveAnswerAsync` → `Conversation.AddAssistantMessage(…, answerSource)`, lalu `IChatUnitOfWork.SaveChangesAsync`. Data mentah dari vendor **tidak** disimpan; yang disimpan hanya pertanyaan, jawaban, argumen alat, dan isi grafik.
 
 | Kolom `messages` (`sequence` 1, `role` `Assistant`) | Isi |
 |---|---|
 | `content` | teks jawaban |
 | `model`, `prompt_tokens`, `completion_tokens`, `generation_duration` | `llama3.1:8b-instruct-q4_K_M`, 2952, 137, ±6,4 detik (jumlah semua ronde) |
-| `answer_source` | `Connector` (nama enum, migration `AddMessageAnswerSource`) |
-| `answer_connector` | `maintenance` (migration `AddMessageAnswerConnector`, `varchar(32)`) |
+| `answer_source` | `maintenance`: id sumbernya. Sampai R2a isinya nama enum, dan id connector ada di kolom sendiri (migration `AnswerSourceId`) |
 | `tool_calls` (jsonb) | `[{"name":"downtime_summary","arguments":{…},"succeeded":true,"recordCount":3,"chart":{"kind":"bar",…}}]` |
 | `sources` | kosong (hanya untuk dokumen) |
 
@@ -1542,7 +1565,7 @@ event: done
 data: {"id":"01a2a6fb-8e44-…","role":"assistant","content":"Menurut data yang tersedia, …","stats":{"promptTokens":2952,"completionTokens":137,…},"toolCalls":[…],"answerSource":"maintenance","answerSourceLabel":"Maintenance",…}
 ```
 
-`answer_connector` juga menjadi "sumber sebelumnya" untuk pesan berikutnya di percakapan ini, sehingga "kalau bulan lalu?" tetap ke `maintenance`.
+`answer_source` juga menjadi "sumber sebelumnya" untuk pesan berikutnya di percakapan ini, sehingga "kalau bulan lalu?" tetap ke `maintenance`.
 
 ---
 
@@ -1562,8 +1585,8 @@ Menurut data yang tersedia, mesin M-02 memiliki downtime 42 menit, …
 | Bagian | Kode |
 |---|---|
 | "Dijawab dari: Maintenance" | `answeredFrom(source, label)` di `lib/answer-source.ts`; label dari API |
-| "Data dari Maintenance" | `lookupsHeading(source, label)`. Sumber bawaan tetap "Data dari sistem HR" |
-| Baris alat | `describeRemoteToolCall(call)` di `lib/format.ts`: argumen ditampilkan apa adanya, tanpa yang kosong |
+| "Data dari Maintenance" | `lookupsHeading(sources, source, label)`, dengan nama sistem dari `GET /api/sources`. Absensi dan Karyawan: "Data dari sistem HR" |
+| Baris alat | `describeLookup(call)` di `lib/format.ts`: argumen ditampilkan apa adanya, tanpa yang kosong |
 | Grafik | `ChartView` (`components/chart-view.tsx`), komponen yang sama dengan grafik absensi |
 
 Membuka percakapan ini lagi (`GET /api/conversations/{id}`) menampilkan hal yang sama dari database.
@@ -1574,20 +1597,21 @@ Membuka percakapan ini lagi (`GET /api/conversations/{id}`) menampilkan hal yang
 
 | Setelan | Tempat | Dipakai di langkah |
 |---|---|---|
-| File connector | `backend/src/PrivateAI.API/Connectors/maintenance.json` | 0, 3, 4, 7 |
-| `Connectors:Folder` | `appsettings*.json` atau environment (tidak diisi; bawaan `Connectors`) | 0 |
+| `Customer:Folder` | `appsettings.Development.json` (laptop), environment variable `Customer__Folder` (server) | 0 |
+| File connector | `customers/demo/connectors/maintenance.json` | 0, 3, 4, 6, 7 |
+| System prompt | `customers/demo/prompts/system.md` | 4, 8 |
 | `Connectors:maintenance:Token` | user-secrets API (`scripts/set-connector-secrets.ps1`); environment variable di server | 0, 6 |
 | `Connectors:maintenance:Url` | user-secrets atau environment (tidak diisi) | 0, 6 |
 | `Maintenance:ApiToken` | user-secrets simulator (script yang sama) | 6 |
 | Port simulator 5095 | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/Properties/launchSettings.json` | 0, 6 |
-| `Chat:SystemPrompt`, `Chat:MaxMessageLength`, `Chat:ContextWindowTokens` | `backend/src/PrivateAI.API/appsettings.json` | 2, 4, 8 |
+| `Chat:MaxMessageLength`, `Chat:ContextWindowTokens` | `backend/src/PrivateAI.API/appsettings.json` | 2, 4, 8 |
 | `Chat:DefaultModel`, `Chat:AllowedModels` | `appsettings.Development.json` (laptop), `appsettings.Production.json` (server) | 2 |
 | `ConnectionStrings:ChatDb` | user-secrets API (`scripts/set-api-secrets.ps1`) | 2, 9 |
 
 | Tabel PostgreSQL | Diisi di langkah |
 |---|---|
 | `conversations` | 2 |
-| `messages` (`content`, `answer_source`, `answer_connector`, `tool_calls`) | 2 dan 9 |
+| `messages` (`content`, `answer_source`, `tool_calls`) | 2 dan 9 |
 
 ---
 
@@ -1599,7 +1623,7 @@ Membuka percakapan ini lagi (`GET /api/conversations/{id}`) menampilkan hal yang
 curl "http://localhost:5095/api/downtime/summary?group_by=asset&from=2026-12-01&to=2026-12-31"
 ```
 
-**Keadaan connector:** `curl http://localhost:5080/api/connectors`
+**Keadaan connector:** `curl http://localhost:5080/api/connectors`, atau tanpa API: `dotnet run --project backend/src/PrivateAI.API -- check maintenance`
 
 **Pertanyaan yang sama lewat API** (Git Bash):
 
@@ -1611,7 +1635,7 @@ curl -N http://localhost:5080/api/chat -H 'Content-Type: application/json' \
 **Baris yang tersimpan:**
 
 ```powershell
-docker exec privateai-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d privateai -c "select sequence, role, answer_source, answer_connector, jsonb_pretty(tool_calls) from messages order by created_at desc limit 2;"'
+docker exec privateai-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d privateai -c "select sequence, role, answer_source, jsonb_pretty(tool_calls) from messages order by created_at desc limit 2;"'
 ```
 
 ---
@@ -1626,7 +1650,7 @@ docker exec privateai-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d privateai -c
 | Pemilih memilih sumber lain | 3 | Label "Dijawab dari" berbeda; lihat [Bagian B, bagian 14](#14-mencari-tahu-kenapa-jawaban-salah) |
 | Model tidak memanggil alat | 5 | Tidak ada baris "Data dari Maintenance"; model biasanya bilang datanya tidak tersedia |
 | Argumen salah, misalnya `status=libur` | 6 | Ditolak backend (nilai di luar `enum`) atau oleh vendor (`isError`); barisnya merah "gagal diambil", dan model menjelaskan sebabnya |
-| Simulator mati saat ditanya | 6 | Hasil "gagal": model bilang sistem Maintenance tidak bisa dihubungi. Chat tidak error |
+| Simulator mati saat ditanya | 6 | Diulang sekali, lalu hasil "gagal": model bilang sistem Maintenance tidak bisa dihubungi. Chat tidak error |
 | Tidak minta grafik | 7 | `chart` kosong, tidak ada grafik; angka tetap di teks |
 | Pertanyaan lanjutan ("kalau bulan lalu?") | 5 | Ada ronde tulis ulang. Instruksinya masih khusus absensi, sehingga saringan bisa hilang (M19, batas yang diketahui) |
 
@@ -1771,7 +1795,7 @@ Daftar hal yang bisa ditanyakan soal karyawan. Tidak punya argumen.
 
 ### Maintenance (connector MCP)
 
-Ketujuh alat ini **milik vendor**. Nama, deskripsi, dan parameternya diambil dari server MCP maintenance lewat `tools/list`, tanpa diubah. Private AI hanya menentukan alat mana yang boleh dipakai dan mengunci definisinya dengan `sha256` di `backend/src/PrivateAI.API/Connectors/maintenance.json`. Keadaannya bisa dilihat lewat `GET /api/connectors`.
+Ketujuh alat ini **milik vendor**. Nama, deskripsi, dan parameternya diambil dari server MCP maintenance lewat `tools/list`, tanpa diubah. Private AI hanya menentukan alat mana yang boleh dipakai dan mengunci definisinya dengan `sha256` di `customers/demo/connectors/maintenance.json`. Keadaannya bisa dilihat lewat `GET /api/connectors`.
 
 Semua alat bersifat **read-only** dan mengembalikan hasil terstruktur berbentuk `{"rows": [...]}`; khusus `get_work_order`, hasilnya satu objek. Nilai filter memakai bahasa Inggris, misalnya `open` dan `breakdown`. Padanan kata Indonesianya ada di `instructions` di `maintenance.json`.
 

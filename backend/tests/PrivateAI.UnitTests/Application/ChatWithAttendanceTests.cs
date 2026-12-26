@@ -5,7 +5,6 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
-using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Knowledge;
@@ -620,37 +619,6 @@ public sealed class ChatWithAttendanceTests
         return conversation;
     }
 
-    [Fact]
-    public async Task Documents_and_attendance_cannot_be_used_together()
-    {
-        var model = ScriptedChatModel.Replying(RoundStats, "x");
-
-        var outcome = await CreateHandler(model).StartAsync(
-            new SendChatMessageCommand(null, "Halo", null, UseKnowledge: true, UseAttendance: true), Ct);
-
-        Assert.Equal("useAttendance", outcome.Refused.Field);
-        Assert.Null(model.LastRequest);
-        Assert.Equal(0, _conversations.SaveCount);
-    }
-
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task Employees_cannot_be_used_together_with_another_answer_source(bool useKnowledge, bool useAttendance)
-    {
-        // Attendance and employees are separate answer sources, so their tools never mix in one menu.
-        var model = ScriptedChatModel.Replying(RoundStats, "x");
-
-        var outcome = await CreateHandler(model).StartAsync(
-            new SendChatMessageCommand(null, "Halo", null, UseKnowledge: useKnowledge, UseAttendance: useAttendance, UseEmployees: true), Ct);
-
-        var invalid = outcome.Refused;
-        Assert.Equal("useEmployees", invalid.Field);
-        Assert.StartsWith("Choose one answer source", invalid.Error, StringComparison.Ordinal);
-        Assert.Null(model.LastRequest);
-        Assert.Equal(0, _conversations.SaveCount);
-    }
-
     private static ChatToolCall SearchCall(params (string Name, string Value)[] arguments) =>
         new(AttendanceToolbox.DataToolName, arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
 
@@ -689,8 +657,7 @@ public sealed class ChatWithAttendanceTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            _clock,
-            NoConnectors.Instance);
+            _clock);
 
     private Message SavedReply() => _conversations.Conversations.Single().Messages[^1];
 

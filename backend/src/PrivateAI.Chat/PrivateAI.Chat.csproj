@@ -7,9 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
     <ProjectReference Include="..\PrivateAI.Knowledge.Contracts\PrivateAI.Knowledge.Contracts.csproj" />
-    <!-- Temporary, until R2a, when Chat reaches the answer sources through their Contracts project.
-         DependencyRuleTests lists it with the stage that removes it. -->
-    <ProjectReference Include="..\PrivateAI.Sources\PrivateAI.Sources.csproj" />
   </ItemGroup>
 
   <ItemGroup>

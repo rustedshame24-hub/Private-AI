@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { KnowledgeDocumentDto, ModelsDto } from "@/lib/api-types";
-import { isConnector } from "@/lib/answer-source";
+import type { AnswerSourceDto, KnowledgeDocumentDto, ModelsDto } from "@/lib/api-types";
+import { waitingAnnouncement } from "@/lib/answer-source";
 import { chatApi, knowledgeApi } from "@/lib/api-client";
 import { chatReducer, initialChatState, type ChatState } from "@/lib/chat-state";
 import { shortModelName } from "@/lib/format";
@@ -16,6 +16,7 @@ import { ErrorBanner } from "./error-banner";
 export function ChatApp() {
   const [chat, dispatch] = useReducer(chatReducer, initialChatState);
   const [models, setModels] = useState<ModelsDto | null>(null);
+  const [sources, setSources] = useState<AnswerSourceDto[]>([]);
   const [chosenModel, setChosenModel] = useState<string | null>(null);
   const [documents, setDocuments] = useState<KnowledgeDocumentDto[] | null>(null);
   const [list, setList] = useState<ConversationList | null>(null);
@@ -39,6 +40,7 @@ export function ChatApp() {
 
   useEffect(() => {
     chatApi.getModels().then(setModels, (error: unknown) => dispatch({ type: "failed", error }));
+    chatApi.getSources().then(setSources, (error: unknown) => dispatch({ type: "failed", error }));
     // Only counts the ready documents for the sidebar and the empty chat, so a failure (e.g. Qdrant down) shows none.
     knowledgeApi.listDocuments().then(setDocuments, () => setDocuments([]));
     refreshList();
@@ -165,7 +167,7 @@ export function ChatApp() {
           </label>
         </header>
 
-        <MessageList messages={chat.messages} phase={chat.phase} model={model} readyDocuments={readyDocuments} />
+        <MessageList messages={chat.messages} phase={chat.phase} model={model} sources={sources} readyDocuments={readyDocuments} />
 
         <div className="mx-auto w-full max-w-[46rem] space-y-3 px-5 pt-2 pb-5 md:px-8">
           {chat.error !== null && <ErrorBanner error={chat.error} onDismiss={() => dispatch({ type: "errorDismissed" })} />}
@@ -173,7 +175,7 @@ export function ChatApp() {
         </div>
 
         <p className="sr-only" aria-live="polite">
-          {announce(chat)}
+          {announce(chat, sources)}
         </p>
       </main>
     </div>
@@ -181,22 +183,13 @@ export function ChatApp() {
 }
 
 /** Short status for screen readers; the reply text itself is not read out piece by piece. */
-function announce(chat: ChatState): string {
+function announce(chat: ChatState, sources: AnswerSourceDto[]): string {
   if (chat.phase === "waiting") {
     return "Pesan terkirim. Memilih sumber jawaban.";
   }
   const last = chat.messages.at(-1);
   if (chat.phase === "streaming" && last?.content === "") {
-    switch (chat.answerSource) {
-      case "attendance":
-        return "Mengambil data absensi.";
-      case "employees":
-        return "Mengambil data karyawan.";
-      case "documents":
-        return "Mencari di dokumen.";
-      default:
-        return chat.answerSource && isConnector(chat.answerSource) ? "Mengambil data." : "Menunggu jawaban.";
-    }
+    return waitingAnnouncement(sources, chat.answerSource);
   }
   if (chat.phase === "streaming") {
     return "Model sedang menjawab.";

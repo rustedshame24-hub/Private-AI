@@ -3,7 +3,7 @@ using Mediator;
 namespace PrivateAI.Sources.Connectors.ListConnectors;
 
 /// <summary>
-/// A system not connected yet is tried first (at most once per <see cref="ConnectorRegistry.RetryAfter"/>), so the
+/// A system not connected yet is tried first (not while it is left alone after failing), so the
 /// list shows the state now, also right after the start, when the administrator reads it to pin the tools.
 /// </summary>
 public sealed class ListConnectorsHandler(ConnectorRegistry registry)

@@ -21,7 +21,7 @@ namespace PrivateAI.QualityTests.Connectors;
 
 /// <summary>
 /// How well the chat model answers from the maintenance connector, end to end: the API with its real connector file
-/// (backend/src/PrivateAI.API/Connectors/maintenance.json), the real MCP client, PostgreSQL (throwaway container) and
+/// (customers/demo/connectors/maintenance.json), the real MCP client, PostgreSQL (throwaway container) and
 /// the model in Ollama. The maintenance simulator runs in memory, so no process needs to be started; "today" is
 /// Thursday 24 December 2026, the day of the simulator's data.
 /// The criteria were set before measuring (design 11.1): the right tool and arguments for at least 85% of the
@@ -85,7 +85,7 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
             recorder,
             new Dictionary<string, string?>(QualityTestModel.Settings())
             {
-                ["Connectors:Folder"] = ConnectorFolder(),
+                ["Customer:Folder"] = RepositoryFolder.DemoCustomer,
                 ["Connectors:maintenance:Token"] = Simulator.Token,
             },
             configureServices: services =>
@@ -260,19 +260,6 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
         {
             failures.Add(problem);
         }
-    }
-
-    private static string ConnectorFolder()
-    {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "PrivateAI.sln")))
-        {
-            folder = folder.Parent;
-        }
-
-        return Path.Combine(
-            folder?.FullName ?? throw new InvalidOperationException("PrivateAI.sln was not found above the test output."),
-            "backend", "src", "PrivateAI.API", "Connectors");
     }
 
     [GeneratedRegex(@"\d+")]

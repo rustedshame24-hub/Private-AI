@@ -10,11 +10,12 @@ Private AI menyambung ke sistem vendor yang punya **server MCP**, tanpa kode C# 
 
 | Sebelum | Sesudah |
 |---|---|
-| Setiap sumber data punya kode sendiri (adapter, alat, contoh) | Sistem dengan server MCP cukup didaftarkan di `backend/src/PrivateAI.API/Connectors/<id>.json` |
+| Setiap sumber data punya kode sendiri (adapter, alat, contoh) | Sistem dengan server MCP cukup didaftarkan di folder pelanggan, `customers/demo/connectors/<id>.json` |
 | Pemilih sumber memilih dari 4 sumber tetap | Ditambah satu pilihan per connector. Contoh ini: `maintenance` |
 | Alat untuk model selalu ditulis kita | Alat vendor dipakai apa adanya, tetapi hanya yang ada di allowlist dan definisinya tidak berubah (hash) |
 | — | `GET /api/connectors`: keadaan connector, alasan sebuah alat tidak aktif, dan hash untuk dikunci |
 | — | Grafik dibuat backend dari baris hasil vendor (`chart` di file JSON) |
+| — | Perintah `check`: memeriksa folder pelanggan dan connector tanpa menyalakan API ([caranya](#memeriksa-dengan-perintah-check)) |
 | "Data dari sistem HR" untuk semua panggilan alat | "Data dari Maintenance" untuk connector, dengan argumen alat apa adanya |
 
 Keputusannya ada di [ADR-0021](../arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik). Rancangannya di [rancangan connector MCP](../arsitektur/03-hasil-ukur.md#connector-mcp), dan rencana beserta catatan pelaksanaannya di [rencana connector MCP](../arsitektur/03-hasil-ukur.md#connector-mcp). Alur satu pertanyaan dari chat sampai layar, lengkap dengan kode, setelan, dan tabel database: [Bagian C](../arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
@@ -48,7 +49,7 @@ UI ──► API Private AI ──► Ollama (memilih sumber, memilih alat, menu
 ```
 
 - **Backend adalah MCP client.** UI tidak pernah menyentuh MCP, dan model hanya *mengusulkan* panggilan alat.
-- **File connector** (`maintenance.json`) berisi alamat, label dan deskripsi untuk pemilih, instruksi untuk model, daftar alat yang boleh dipakai beserta `sha256`-nya, dan pemetaan grafik. Token **tidak** ada di file itu.
+- **File connector** (`customers/demo/connectors/maintenance.json`) berisi alamat, label dan deskripsi untuk pemilih, instruksi untuk model, daftar alat yang boleh dipakai beserta `sha256`-nya, pemetaan grafik, dan pertanyaan uji ([semua field](#isi-file-connector)). Token **tidak** ada di file itu.
 - **Hash:** saat start, backend menghitung SHA-256 setiap definisi alat vendor. Hanya alat yang hash-nya sama dengan `sha256` di file yang ditawarkan ke model. Kalau vendor mengubah deskripsi alat, alat itu otomatis tidak aktif sampai direview.
 - **Vendor yang menghitung, kode kita yang menggambar.** Jumlah dan pengelompokan datang dari alat ringkasan vendor. Grafik dibuat backend dari baris hasilnya.
 
@@ -60,6 +61,61 @@ UI ──► API Private AI ──► Ollama (memilih sumber, memilih alat, menu
 | REST baca | `http://localhost:5095/api/...` | tidak | kamu, untuk memeriksa data di browser. Backend **tidak** memanggilnya |
 
 Tujuh alat MCP dan endpoint REST padanannya ada di [Bagian D](../arsitektur/01-cara-kerja.md#maintenance-connector-mcp).
+
+## Isi file connector
+
+Folder pelanggan dipilih dengan `Customer:Folder` (di laptop: `customers/demo`). Setiap file di `connectors/` adalah satu sistem. File dibaca ketat: field yang salah ketik, nilai di luar batas, atau token yang tidak ada membuat API menolak start, dengan nama file dan nomor barisnya. Komentar `//` boleh.
+
+| Field | Isi | Wajib |
+|---|---|---|
+| `id` | Huruf kecil, angka, dan `-`, 2–32 karakter. Dipakai di API, database, dan nama token | ya |
+| `type` | `mcp` | ya |
+| `url` | Alamat server MCP. Bisa diganti per lingkungan dengan `Connectors:<id>:Url` | ya |
+| `source.label` | Nama yang dilihat pengguna: "Dijawab dari: …" | ya |
+| `source.about` | Teks di halaman awal UI. Tanpa ini, sistemnya tidak ditampilkan di sana | — |
+| `source.description`, `source.examples` | Untuk pemilih sumber: apa yang diketahui sistemnya, dan contoh pertanyaan | deskripsi ya |
+| `instructions` | Petunjuk tambahan untuk model, misalnya padanan istilah dan kode mesin | — |
+| `tools` | Alat yang boleh dipakai, dengan `sha256` dan pemetaan `chart` | minimal satu |
+| `timeoutSeconds` | Batas satu panggilan, 1–120 | bawaan 10 |
+| `retries` | Berapa kali panggilan diulang kalau sambungannya gagal, 0–3. Timeout, token ditolak, dan penolakan dari vendor tidak diulang | bawaan 1 |
+| `failuresBeforePause`, `pauseSeconds` | Setelan jeda: setelah sekian panggilan gagal berturut-turut (1–20), sistemnya dibiarkan sekian detik (1–3600) | bawaan 3 dan 30 |
+| `maxResultCharacters` | Hasil terpanjang yang diberikan ke model, 500–20.000 | bawaan 6000 |
+| `testQuestions` | Pertanyaan uji: `question`, `tool`, dan `arguments` (semuanya teks) | — |
+
+## Memeriksa dengan perintah `check`
+
+```powershell
+dotnet run --project backend/src/PrivateAI.API -- check              # folder pelanggan dan semua connector
+dotnet run --project backend/src/PrivateAI.API -- check maintenance  # satu connector, ditambah pertanyaan ujinya
+```
+
+Perintah ini tidak menyalakan server, tidak menyimpan apa pun, dan tidak menampilkan isi data. Setelannya sama dengan API, jadi token dan password harus sudah ada. Untuk pertanyaan uji, PostgreSQL, Qdrant, dan Ollama juga harus jalan. Contoh hasil:
+
+```text
+Customer Demo, configuration version 1
+  ok       customer folder
+
+Connector maintenance (Maintenance) at http://localhost:5095/mcp
+  ok       connected
+  ok       tool downtime_summary
+  …
+Test questions for maintenance, asked to llama3.1:8b-instruct-q4_K_M
+  ok       "mesin apa saja yang sedang rusak?" -> list_assets (status: down), 1 record(s)
+  ok       "berapa total downtime tiap mesin?" -> downtime_summary (group_by: asset, to: 2026-12-26), 7 record(s)
+  note     the model added what the question does not ask for: to '2026-12-26'
+
+No problems found.
+```
+
+| Tulisan | Artinya |
+|---|---|
+| `ok` | Beres |
+| `note` | Perlu diketahui, bukan masalah. Misalnya alat vendor yang tidak ada di file |
+| `PROBLEM` | Harus dibetulkan. Exit code-nya 1; kalau tidak ada masalah, 0 |
+
+- **Yang dinilai dari pertanyaan uji:** sumber yang dipilih, alatnya, setiap argumen yang ditulis di file, dan apakah panggilannya berhasil. Isi jawabannya tidak dinilai.
+- **Argumen tambahan hanya menjadi `note`.** llama3.1:8b kadang menambah periode atau grafik yang tidak diminta, secara acak. Baca catatannya: periode yang salah bisa membuat hasilnya kosong, dan barisnya tetap `ok`.
+- **Hindari kata seperti "bulan ini" di pertanyaan uji,** karena tanggal yang diharapkan berubah setiap bulan.
 
 ## Langkah hands-on
 
@@ -123,11 +179,11 @@ Connector maintenance: tools/list answered in … ms
 Connector maintenance (Maintenance): connected, 7 of 7 tools offered
 ```
 
-Buka http://localhost:5080/api/connectors. Setiap alat punya `active: true`, `sha256`, dan `pinnedSha256` yang sama.
+Buka http://localhost:5080/api/connectors. Setiap alat punya `active: true`, `sha256`, dan `pinnedSha256` yang sama. Keadaan yang sama bisa dilihat tanpa API dengan [perintah `check`](#memeriksa-dengan-perintah-check).
 
 ### 5. Kunci satu alat
 
-1. Di `backend/src/PrivateAI.API/Connectors/maintenance.json`, hapus `"sha256": "…"` dari `list_spare_parts`, sehingga tinggal `"list_spare_parts": { }`.
+1. Di `customers/demo/connectors/maintenance.json`, hapus `"sha256": "…"` dari `list_spare_parts`, sehingga tinggal `"list_spare_parts": { }`.
 2. Restart API. Log menulis `tool list_spare_parts is not offered. Not pinned yet. … sha256 50c7…`, dan `GET /api/connectors` menampilkan alat itu dengan `active: false` dan alasannya.
 3. Tanyakan di UI "suku cadang mana yang stoknya di bawah minimum?". Model tidak punya alat suku cadang, jadi jawabannya tidak memuat data suku cadang.
 4. Salin `sha256` dari `GET /api/connectors` ke file, lalu restart API. Alat aktif lagi.
@@ -168,7 +224,7 @@ Hentikan simulator (Ctrl+C), lalu tanyakan "work order mana yang masih terbuka?"
 - jawabannya bilang sistem Maintenance tidak bisa dihubungi, dan chat tetap jalan;
 - http://localhost:5080/health menjadi `Degraded`.
 
-Nyalakan simulator lagi. Pertanyaan berikutnya menyambung ulang sendiri, paling lambat 30 detik kemudian.
+Nyalakan simulator lagi. Pertanyaan berikutnya menyambung ulang sendiri, paling lambat 30 detik kemudian (`pauseSeconds`).
 
 ## Eksperimen: connector kedua tanpa kode
 
@@ -176,7 +232,7 @@ Sistem kedua cukup ditambah satu file dan satu token. Di sini file kedua menunju
 
 ```powershell
 # 1. Salin file, lalu ganti "id" di dalamnya menjadi "maintenance-b" dan "label" menjadi "Maintenance B"
-Copy-Item backend/src/PrivateAI.API/Connectors/maintenance.json backend/src/PrivateAI.API/Connectors/maintenance-b.json
+Copy-Item customers/demo/connectors/maintenance.json customers/demo/connectors/maintenance-b.json
 
 # 2. Token untuk id baru: sama dengan token simulator, dikirim lewat stdin supaya tidak muncul di command line
 $t = (dotnet user-secrets list --project simulators/MaintenanceSimulator/src/MaintenanceSimulator |
@@ -185,13 +241,15 @@ $t = (dotnet user-secrets list --project simulators/MaintenanceSimulator/src/Mai
 Remove-Variable t
 ```
 
-Restart API. Yang diharapkan:
+Jalankan `check maintenance-b`, lalu restart API. Yang diharapkan:
 
+- `check` tidak menemukan masalah;
+- halaman awal UI menampilkan "Maintenance B";
 - log: `Connector maintenance-b (Maintenance B): connected, 7 of 7 tools offered`;
 - `GET /api/connectors` berisi dua connector;
 - request API dengan `"source":"maintenance-b"` dijawab dengan label "Dijawab dari: Maintenance B".
 
-Tidak ada file `.cs` yang berubah. Setelah selesai, **hapus `maintenance-b.json`** dan `dotnet user-secrets remove "Connectors:maintenance-b:Token" --project backend/src/PrivateAI.API`. Test `ShippedConnectorFilesTests` dan `NoVendorCodeTests` membaca semua file di folder itu.
+Tidak ada file `.cs` yang berubah. Setelah selesai, **hapus `maintenance-b.json`** dan `dotnet user-secrets remove "Connectors:maintenance-b:Token" --project backend/src/PrivateAI.API`. Test `DemoCustomerTests` dan `NoVendorCodeTests` membaca semua file di folder itu.
 
 ## Uji kualitas dengan model asli
 
@@ -241,6 +299,7 @@ Yang masih salah:
 - [ ] Data simulator terlihat lewat REST di browser
 - [ ] `tools/list` dan `tools/call` lewat file `.http`; tanpa token 401
 - [ ] `GET /api/connectors`: 7 alat aktif
+- [ ] `check maintenance`: tidak ada masalah
 - [ ] Satu alat dilepas dan dikunci lagi (langkah 5)
 - [ ] Deskripsi alat diubah dan alatnya nonaktif (langkah 6)
 - [ ] Pertanyaan di langkah 7 dijawab sesuai data REST, termasuk grafik
@@ -251,6 +310,7 @@ Yang masih salah:
 
 | Gejala | Kemungkinan penyebab | Yang dicek |
 |---|---|---|
+| Belum tahu masalahnya di mana | — | `dotnet run --project backend/src/PrivateAI.API -- check maintenance` menyebut yang harus dibetulkan |
 | API berhenti saat start: "Connector 'maintenance' has no token" | Langkah 1 belum dijalankan di komputer ini | `scripts/set-connector-secrets.ps1`, lalu restart simulator dan API |
 | Simulator berhenti saat start: "Maintenance:ApiToken is missing" | Sama | Sama |
 | Log API: "not connected", `/health` `Degraded` | Simulator belum jalan, atau port 5095 dipakai program lain | Terminal simulator; http://localhost:5095/api/assets |

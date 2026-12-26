@@ -17,7 +17,14 @@ public sealed record ConnectorDefinition(
     int MaxResultCharacters,
     ConnectorSource Source,
     string Instructions,
-    IReadOnlyDictionary<string, ConnectorToolSettings> Tools);
+    IReadOnlyDictionary<string, ConnectorToolSettings> Tools)
+{
+    /// <summary>What happens when the system cannot be asked.</summary>
+    public ConnectorFailurePolicy FailurePolicy { get; init; } = ConnectorFailurePolicy.Default;
+
+    /// <summary>What the model is asked when the connector is checked.</summary>
+    public IReadOnlyList<ConnectorTestQuestion> TestQuestions { get; init; } = [];
+}
 
 /// <summary>What the connector file says about one tool.</summary>
 /// <param name="Sha256">
@@ -30,6 +37,3 @@ public sealed record ConnectorToolSettings(string? Sha256, ConnectorChartMapping
 /// <summary>How a tool's structured rows become a chart: which column names the bars or slices and which holds their value.</summary>
 /// <param name="Title">The chart's title; the value column's name when <c>null</c>.</param>
 public sealed record ConnectorChartMapping(string Label, string Value, string? Title);
-
-/// <summary>A connector file that cannot be used; the application does not start with one.</summary>
-public sealed class ConnectorConfigurationException(string message) : Exception(message);

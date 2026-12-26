@@ -3,10 +3,13 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using PrivateAI.API.Chat;
 using PrivateAI.API.Sources;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.ListConversations;
 using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.Sources;
+using PrivateAI.Infrastructure.Customers;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Attendance;
@@ -22,10 +25,12 @@ internal static class ApiServiceCollectionExtensions
     /// Registers what the chat use cases need: their settings (validated at startup), input rules and shared services.
     /// The handlers are registered with the mediator.
     /// </summary>
-    public static IServiceCollection AddChatUseCases(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddChatUseCases(
+        this IServiceCollection services, IConfiguration configuration, CustomerSettings customer)
     {
         services.AddOptions<ChatOptions>()
             .Bind(configuration.GetSection(ChatOptions.SectionName))
+            .Configure(options => Apply(customer, options))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -33,27 +38,31 @@ internal static class ApiServiceCollectionExtensions
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<ChatOptions>>().Value);
         services.AddSingleton(TimeProvider.System);
         services.TryAddSingleton<ChatActivity>(); // shared with document indexing, which waits for replies
-        services.TryAddSingleton<IConnectorRegistry>(NoConnectors.Instance); // AddConnectors registers the configured ones
+        services.AddScoped<IAnswerSource, ChatSource>();
+        services.AddScoped<IAnswerSource, DocumentsSource>();
+        services.AddSingleton(customer.Sources);
+        services.AddScoped<AnswerSources>(); // these two, and those the other modules register
         services.AddScoped<ReplyRequests>();
-        services.AddScoped(provider => new AnswerSourcePicker(
-            provider.GetRequiredService<IChatModel>(),
-            provider.GetRequiredService<ChatOptions>(),
-            provider.GetRequiredService<IConnectorRegistry>().Sources));
-        services.AddSingleton<IInputValidator<SendChatMessageCommand>, SendChatMessageValidator>();
+        services.AddScoped<AnswerSourcePicker>();
+        services.AddSingleton<IToolRunLog, ToolRunLog>();
+        services.AddSingleton<ToolRunner>();
+        services.AddScoped<IInputValidator<SendChatMessageCommand>, SendChatMessageValidator>();
         services.AddSingleton<IInputValidator<ListConversationsQuery>, ListConversationsValidator>();
 
         return services;
     }
 
     /// <summary>
-    /// Registers the attendance tools the chat offers with useAttendance, the employee tools it offers with
-    /// useEmployees and the daily cache of employees behind them, and their settings (validated at startup). The HR
+    /// Registers the answer sources Absensi and Karyawan with their tools, the daily cache behind them, and their
+    /// settings (validated at startup). The HR
     /// system itself and the cache's store are registered by AddHrAttendanceApi.
     /// </summary>
-    public static IServiceCollection AddAttendanceUseCases(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddAttendanceUseCases(
+        this IServiceCollection services, IConfiguration configuration, CustomerSettings customer)
     {
         services.AddOptions<AttendanceOptions>()
             .Bind(configuration.GetSection(AttendanceOptions.SectionName))
+            .Configure(options => options.LateAfter = customer.LateAfter ?? options.LateAfter)
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -69,8 +78,30 @@ internal static class ApiServiceCollectionExtensions
         services.AddScoped<AttendanceService>();
         services.AddScoped<AttendanceToolbox>();
         services.AddScoped<EmployeeToolbox>();
+        services.AddScoped<IAnswerSource, AttendanceSource>();
+        services.AddScoped<IAnswerSource, EmployeesSource>();
 
         return services;
+    }
+
+    /// <summary>The customer's models replace the environment's as a whole: configuration would merge the lists by position.</summary>
+    private static void Apply(CustomerSettings customer, ChatOptions options)
+    {
+        options.SystemPrompt = customer.SystemPrompt;
+        if (customer.Models is { } models)
+        {
+            options.DefaultModel = models.Default;
+            options.AllowedModels = [.. models.Allowed];
+            options.ModelsWithThinkingOff = [.. models.ThinkingOff];
+        }
+    }
+
+    /// <summary>Stops the start when two answer sources clash, such as a connector file with a built-in source's id.</summary>
+    /// <exception cref="InvalidOperationException">Two sources share an id or a name.</exception>
+    public static void CheckAnswerSources(this IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        _ = scope.ServiceProvider.GetRequiredService<AnswerSources>();
     }
 
     /// <summary>

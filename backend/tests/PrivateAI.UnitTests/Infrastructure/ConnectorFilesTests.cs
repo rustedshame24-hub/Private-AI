@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using PrivateAI.Infrastructure.Connectors;
-using PrivateAI.Sources.Connectors;
+using PrivateAI.SharedKernel.Configuration;
 
 namespace PrivateAI.UnitTests.Infrastructure;
 
@@ -10,12 +10,11 @@ namespace PrivateAI.UnitTests.Infrastructure;
 /// </summary>
 public sealed class ConnectorFilesTests : IDisposable
 {
-    private const string Folder = "Connectors";
     private const string TestToken = "a-token-for-tests-only";
 
-    private readonly string _contentRoot = Directory.CreateTempSubdirectory("connector-files-").FullName;
+    private readonly string _folder = Directory.CreateTempSubdirectory("connectors-").FullName;
 
-    public void Dispose() => Directory.Delete(_contentRoot, recursive: true);
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Fact]
     public void Every_json_file_of_the_folder_is_a_connector()
@@ -24,32 +23,14 @@ public sealed class ConnectorFilesTests : IDisposable
         Write("gudang.json", File("gudang", "http://localhost:5096/mcp"));
         Write("notes.txt", "not a connector");
 
-        var definitions = ConnectorFiles.Load(Folder, _contentRoot, Configuration(Tokens("gudang", "toko")));
+        var definitions = ConnectorFiles.Load(_folder, Configuration(Tokens("gudang", "toko")));
 
         Assert.Equal(["gudang", "toko"], definitions.Select(definition => definition.Id));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  ")]
-    [InlineData("NoSuchFolder")]
-    public void A_missing_or_blank_folder_means_no_connectors(string? folder)
-    {
-        var definitions = ConnectorFiles.Load(folder, _contentRoot, Configuration());
-
-        Assert.Empty(definitions);
-    }
-
     [Fact]
-    public void A_folder_can_be_given_as_a_full_path()
-    {
-        Write("gudang.json", File("gudang", "http://localhost:5096/mcp"));
-
-        var definitions = ConnectorFiles.Load(Path.Combine(_contentRoot, Folder), "C:/somewhere/else", Configuration(Tokens("gudang")));
-
-        Assert.Equal("gudang", Assert.Single(definitions).Id);
-    }
+    public void A_missing_folder_means_no_connectors() =>
+        Assert.Empty(ConnectorFiles.Load(Path.Combine(_folder, "NoSuchFolder"), Configuration()));
 
     [Fact]
     public void The_address_can_be_set_per_environment()
@@ -57,7 +38,7 @@ public sealed class ConnectorFilesTests : IDisposable
         Write("gudang.json", File("gudang", "http://localhost:5096/mcp"));
         var settings = Tokens("gudang").Append(new("Connectors:gudang:Url", "http://gudang.internal:8080/mcp"));
 
-        var definition = Assert.Single(ConnectorFiles.Load(Folder, _contentRoot, Configuration(settings)));
+        var definition = Assert.Single(ConnectorFiles.Load(_folder, Configuration(settings)));
 
         Assert.Equal(new Uri("http://gudang.internal:8080/mcp"), definition.Url);
     }
@@ -68,8 +49,8 @@ public sealed class ConnectorFilesTests : IDisposable
         Write("gudang.json", File("gudang", "http://localhost:5096/mcp"));
         var settings = Tokens("gudang").Append(new("Connectors:gudang:Url", "gudang.internal"));
 
-        var error = Assert.Throws<ConnectorConfigurationException>(
-            () => ConnectorFiles.Load(Folder, _contentRoot, Configuration(settings)));
+        var error = Assert.Throws<InvalidConfigurationException>(
+            () => ConnectorFiles.Load(_folder, Configuration(settings)));
 
         Assert.Contains("Connectors:gudang:Url", error.Message, StringComparison.Ordinal);
     }
@@ -79,8 +60,8 @@ public sealed class ConnectorFilesTests : IDisposable
     {
         Write("gudang.json", File("gudang", "http://localhost:5096/mcp"));
 
-        var error = Assert.Throws<ConnectorConfigurationException>(
-            () => ConnectorFiles.Load(Folder, _contentRoot, Configuration([new("Connectors:gudang:Token", " ")])));
+        var error = Assert.Throws<InvalidConfigurationException>(
+            () => ConnectorFiles.Load(_folder, Configuration([new("Connectors:gudang:Token", " ")])));
 
         Assert.Contains("Connectors:gudang:Token", error.Message, StringComparison.Ordinal);
     }
@@ -91,8 +72,8 @@ public sealed class ConnectorFilesTests : IDisposable
         Write("gudang.json", File("gudang", "http://localhost:5096/mcp"));
         Write("gudang-copy.json", File("gudang", "http://localhost:5098/mcp"));
 
-        var error = Assert.Throws<ConnectorConfigurationException>(
-            () => ConnectorFiles.Load(Folder, _contentRoot, Configuration(Tokens("gudang"))));
+        var error = Assert.Throws<InvalidConfigurationException>(
+            () => ConnectorFiles.Load(_folder, Configuration(Tokens("gudang"))));
 
         Assert.Contains("gudang.json", error.Message, StringComparison.Ordinal);
         Assert.Contains("gudang-copy.json", error.Message, StringComparison.Ordinal);
@@ -103,17 +84,29 @@ public sealed class ConnectorFilesTests : IDisposable
     {
         Write("gudang.json", "{ \"id\": \"gudang\" }");
 
-        var error = Assert.Throws<ConnectorConfigurationException>(
-            () => ConnectorFiles.Load(Folder, _contentRoot, Configuration(Tokens("gudang"))));
+        var error = Assert.Throws<InvalidConfigurationException>(
+            () => ConnectorFiles.Load(_folder, Configuration(Tokens("gudang"))));
 
         Assert.Contains("gudang.json", error.Message, StringComparison.Ordinal);
     }
 
-    private void Write(string fileName, string content)
+    /// <summary>One start is enough to see everything that has to be repaired.</summary>
+    [Fact]
+    public void The_problems_of_every_file_are_named_at_once()
     {
-        var folder = Directory.CreateDirectory(Path.Combine(_contentRoot, Folder));
-        System.IO.File.WriteAllText(Path.Combine(folder.FullName, fileName), content);
+        Write("gudang.json", "{ \"id\": \"gudang\" }");
+        Write("kasir.json", File("kasir", "http://localhost:5096/mcp"));
+        Write("toko.json", "{ \"idd\": \"toko\" }");
+
+        var error = Assert.Throws<InvalidConfigurationException>(() => ConnectorFiles.Load(_folder, Configuration()));
+
+        Assert.Contains("gudang.json: 'type' must be 'mcp'.", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'Connectors:kasir:Token'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("toko.json, line 1: 'idd' is not a field of this file.", error.Message, StringComparison.Ordinal);
     }
+
+    private void Write(string fileName, string content) =>
+        System.IO.File.WriteAllText(Path.Combine(_folder, fileName), content);
 
     private static string File(string id, string url) => $$"""
         {

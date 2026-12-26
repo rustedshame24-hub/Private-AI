@@ -1,18 +1,10 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { ChatMessage, ChatPhase, MessageState } from "@/lib/chat-state";
-import type { MessageSourceDto, ToolCallDto } from "@/lib/api-types";
-import { AnswerSources, ChoosingSourceText, answeredFrom, isConnector, lookupsHeading, waitingText } from "@/lib/answer-source";
+import type { AnswerSourceDto, MessageSourceDto, ToolCallDto } from "@/lib/api-types";
+import { ChoosingSourceText, DocumentsSource, answeredFrom, listedSources, lookupsHeading, waitingText } from "@/lib/answer-source";
 import { splitCitations } from "@/lib/citations";
-import {
-  describeRemoteToolCall,
-  describeSource,
-  describeStats,
-  describeToolCall,
-  formatSpeed,
-  hrLookups,
-  shortModelName,
-} from "@/lib/format";
+import { describeLookup, describeSource, describeStats, formatSpeed, hrLookups, shortModelName } from "@/lib/format";
 import { ChartView } from "./chart-view";
 
 interface MessageListProps {
@@ -20,6 +12,8 @@ interface MessageListProps {
   phase: ChatPhase;
   /** Model that will answer the next question; named in the empty state. */
   model: string | null;
+  /** Where answers can come from; empty while the list is unknown. */
+  sources: AnswerSourceDto[];
   /** Ready documents in the knowledge base; null while the list is unknown. */
   readyDocuments: number | null;
 }
@@ -36,7 +30,7 @@ const notes: Partial<Record<MessageState, string>> = {
 };
 
 /** The conversation as a transcript. Message text is rendered as plain text, never as HTML (prevents XSS). */
-export function MessageList({ messages, phase, model, readyDocuments }: MessageListProps) {
+export function MessageList({ messages, phase, model, sources, readyDocuments }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
 
@@ -58,10 +52,12 @@ export function MessageList({ messages, phase, model, readyDocuments }: MessageL
     <div ref={scrollerRef} onScroll={onScroll} className="flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[46rem] px-5 py-8 md:px-8">
         {phase === "loading" && <p className="text-muted">Memuat percakapan…</p>}
-        {phase !== "loading" && messages.length === 0 && <EmptyState model={model} readyDocuments={readyDocuments} />}
+        {phase !== "loading" && messages.length === 0 && (
+          <EmptyState model={model} sources={listedSources(sources)} readyDocuments={readyDocuments} />
+        )}
         <ol className="space-y-8" aria-busy={phase === "waiting" || phase === "streaming"}>
           {messages.map((message) => (
-            <li key={message.key}>{message.role === "user" ? <UserTurn message={message} /> : <AssistantTurn message={message} />}</li>
+            <li key={message.key}>{message.role === "user" ? <UserTurn message={message} /> : <AssistantTurn message={message} sources={sources} />}</li>
           ))}
         </ol>
         {phase === "waiting" && <p className="mt-8 text-[0.9375rem] text-muted">{ChoosingSourceText}</p>}
@@ -70,7 +66,15 @@ export function MessageList({ messages, phase, model, readyDocuments }: MessageL
   );
 }
 
-function EmptyState({ model, readyDocuments }: { model: string | null; readyDocuments: number | null }) {
+function EmptyState({
+  model,
+  sources,
+  readyDocuments,
+}: {
+  model: string | null;
+  sources: ReturnType<typeof listedSources>;
+  readyDocuments: number | null;
+}) {
   return (
     <div className="pt-[8vh]">
       <h2 className="max-w-[20ch] font-display text-balance text-[2.25rem] leading-[1.1] font-semibold tracking-tight md:text-[2.75rem]">
@@ -80,28 +84,30 @@ function EmptyState({ model, readyDocuments }: { model: string | null; readyDocu
         Jawaban dibuat oleh {model ? <strong className="font-semibold text-ink">{shortModelName(model)}</strong> : "model lokal"} lewat
         Ollama di mesin ini, dan riwayatnya disimpan di PostgreSQL lokal. Tidak ada yang dikirim ke internet.
       </p>
-      <div className="mt-8 max-w-[52ch]">
-        <h3 className="text-[0.9375rem] font-semibold">Tanya saja. AI memilih sendiri dari mana jawabannya diambil:</h3>
-        <dl className="mt-3 space-y-2.5 text-[0.875rem] leading-relaxed">
-          {AnswerSources.map((source) => (
-            <div key={source.value}>
-              <dt className="font-semibold text-ink">{source.label}</dt>
-              <dd className="text-muted">
-                {source.value === "documents" && readyDocuments === 0 ? (
-                  <>
-                    Belum ada dokumen yang siap.{" "}
-                    <Link href="/pengetahuan" className="font-semibold text-accent underline-offset-2 hover:underline">
-                      Unggah di halaman Pengetahuan
-                    </Link>
-                  </>
-                ) : (
-                  source.description
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+      {sources.length > 0 && (
+        <div className="mt-8 max-w-[52ch]">
+          <h3 className="text-[0.9375rem] font-semibold">Tanya saja. AI memilih sendiri dari mana jawabannya diambil:</h3>
+          <dl className="mt-3 space-y-2.5 text-[0.875rem] leading-relaxed">
+            {sources.map((source) => (
+              <div key={source.id}>
+                <dt className="font-semibold text-ink">{source.label}</dt>
+                <dd className="text-muted">
+                  {source.id === DocumentsSource && readyDocuments === 0 ? (
+                    <>
+                      Belum ada dokumen yang siap.{" "}
+                      <Link href="/pengetahuan" className="font-semibold text-accent underline-offset-2 hover:underline">
+                        Unggah di halaman Pengetahuan
+                      </Link>
+                    </>
+                  ) : (
+                    source.about
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
     </div>
   );
 }
@@ -116,9 +122,9 @@ function UserTurn({ message }: { message: ChatMessage }) {
   );
 }
 
-function AssistantTurn({ message }: { message: ChatMessage }) {
+function AssistantTurn({ message, sources }: { message: ChatMessage; sources: AnswerSourceDto[] }) {
   const streaming = message.state === "streaming";
-  const sources = message.sources ?? [];
+  const passages = message.sources ?? [];
   const lookups = hrLookups(message.toolCalls ?? []);
   // Nothing to show yet: say what the reply is waiting for, from the answer source the API chose.
   const waiting = streaming && message.content === "" && lookups.length === 0;
@@ -131,19 +137,18 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
       </p>
       {lookups.length > 0 && (
         <ToolCallList
-          heading={lookupsHeading(message.answerSource, message.answerSourceLabel)}
+          heading={lookupsHeading(sources, message.answerSource, message.answerSourceLabel)}
           toolCalls={lookups}
-          describe={message.answerSource !== null && isConnector(message.answerSource) ? describeRemoteToolCall : describeToolCall}
         />
       )}
       {message.toolCalls?.map((call, index) => (call.chart ? <ChartView key={index} chart={call.chart} call={call} /> : null))}
       {waiting && (
         <p className="mt-1 text-[0.9375rem] text-muted">
-          {message.answerSource ? waitingText(message.answerSource, message.answerSourceLabel) : ChoosingSourceText}
+          {message.answerSource ? waitingText(sources, message.answerSource) : ChoosingSourceText}
         </p>
       )}
       <p className={`mt-1 text-base leading-relaxed break-words whitespace-pre-wrap ${streaming ? "reply-caret" : ""}`}>
-        {splitCitations(message.content, sources.length).map((part, index) =>
+        {splitCitations(message.content, passages.length).map((part, index) =>
           part.citation === undefined ? (
             part.text
           ) : (
@@ -171,22 +176,14 @@ function AssistantTurn({ message }: { message: ChatMessage }) {
 }
 
 /** The lookups the model made, in order, before the reply text that is based on them. */
-function ToolCallList({
-  heading,
-  toolCalls,
-  describe,
-}: {
-  heading: string;
-  toolCalls: ToolCallDto[];
-  describe: (call: ToolCallDto) => string;
-}) {
+function ToolCallList({ heading, toolCalls }: { heading: string; toolCalls: ToolCallDto[] }) {
   return (
     <div className="mt-2 mb-3">
       <p className="text-[0.8125rem] text-muted">{heading}</p>
       <ul className="mt-1 space-y-0.5 border-l-2 border-accent-wash pl-3 text-[0.875rem] tabular-nums">
         {toolCalls.map((call, index) => (
           <li key={index} className={call.succeeded ? "text-ink" : "text-alert"}>
-            {describe(call)}
+            {describeLookup(call)}
           </li>
         ))}
       </ul>

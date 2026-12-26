@@ -71,6 +71,14 @@ describe("createChatApi reads", () => {
     assert.equal(calls[0].url, "http://api.test/api/models");
   });
 
+  it("gets the answer sources", async () => {
+    const sources = [{ id: "chat", label: "Biasa", about: "Jawaban dari model saja, tanpa data tambahan.", system: null }];
+    const { calls, fetchImpl } = fakeFetch(() => json(sources));
+
+    assert.deepEqual(await createChatApi(BaseUrl, fetchImpl).getSources(), sources);
+    assert.equal(calls[0].url, "http://api.test/api/sources");
+  });
+
   it("lists the conversations", async () => {
     const { calls, fetchImpl } = fakeFetch(() => json([]));
 

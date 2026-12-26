@@ -3,7 +3,7 @@ import type { ChartDto, ToolCallDto } from "@/lib/api-types";
 import { barColorKey, barRows, chartColor, describeChart, groupLabel, pieSlices, shares, type BarSegment } from "@/lib/chart";
 import { chartCsv, chartFileName, chartSvg, LightExportPalette } from "@/lib/chart-export";
 import { csvBlob, pngFromSvg, saveFile } from "@/lib/download";
-import { describeToolCall } from "@/lib/format";
+import { describeLookup } from "@/lib/format";
 
 const whole = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 
@@ -36,7 +36,7 @@ function ChartDownloads({ chart, call }: { chart: ChartDto; call: ToolCallDto })
   const downloadPng = async () => {
     setFailed(false);
     try {
-      const png = await pngFromSvg(chartSvg(chart, describeToolCall(call), LightExportPalette));
+      const png = await pngFromSvg(chartSvg(chart, describeLookup(call), LightExportPalette));
       saveFile(png, chartFileName(chart, call, "png"));
     } catch (error) {
       console.error("Could not make the chart's PNG", error);

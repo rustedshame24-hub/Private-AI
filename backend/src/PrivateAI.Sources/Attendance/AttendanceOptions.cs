@@ -7,7 +7,10 @@ public sealed class AttendanceOptions
 {
     public const string SectionName = "Attendance";
 
-    /// <summary>Clocking in after this time counts as late (exactly this time is not late).</summary>
+    /// <summary>
+    /// Clocking in after this time counts as late (exactly this time is not late). Set from the customer's folder
+    /// (customer.json), not in appsettings.
+    /// </summary>
     public TimeOnly LateAfter { get; set; } = new(8, 0);
 
     /// <summary>

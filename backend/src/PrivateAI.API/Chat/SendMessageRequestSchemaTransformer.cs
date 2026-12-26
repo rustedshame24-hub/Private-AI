@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using PrivateAI.Chat.Application;
-using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.API.Chat;
 
@@ -28,7 +27,7 @@ internal sealed class SendMessageRequestSchemaTransformer(ChatOptions options) :
             $"Model that answers. Leave it out for the default ({options.DefaultModel}). " +
             $"Allowed: {string.Join(", ", options.AllowedModels)}.");
         Describe(schema, "source",
-            $"Where the answer comes from: {string.Join(", ", AnswerSourceNames.All)}. Leave it out or 'auto' to let the " +
+            "Where the answer comes from: auto, chat, documents, attendance, employees. Leave it out or 'auto' to let the " +
             "model choose in a short round first; the 'source' event says what was chosen and how. 'documents' answers " +
             "from the uploaded documents (a 'sources' event lists the passages, cited as [1], [2]); 'attendance' and " +
             "'employees' let the model look the data up in the HR system (a 'toolCall' event shows each lookup); " +

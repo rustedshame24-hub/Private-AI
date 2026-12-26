@@ -2,9 +2,11 @@ using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Sources.Connectors;
 
-/// <summary>What is known about one connector right now, for GET /api/connectors, the health check and the log.</summary>
+/// <summary>What is known about one connector right now, for GET /api/connectors, the health check, the log and the check.</summary>
 /// <param name="Connected">Whether the system answered the last time it was asked for its tools.</param>
-public sealed record ConnectorStatus(string Id, string Label, string Type, bool Connected, IReadOnlyList<ConnectorToolStatus> Tools);
+/// <param name="Failure">Why it is not connected; <c>null</c> when it is, or was not tried yet.</param>
+public sealed record ConnectorStatus(
+    string Id, string Label, string Type, bool Connected, IReadOnlyList<ConnectorToolStatus> Tools, RemoteToolServerException? Failure);
 
 /// <summary>One tool of a connector: offered to the model, or why not.</summary>
 /// <param name="Description">The vendor's description; <c>null</c> when the system does not offer the tool, or was not reached.</param>

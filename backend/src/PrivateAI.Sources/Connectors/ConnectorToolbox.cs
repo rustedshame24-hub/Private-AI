@@ -18,9 +18,8 @@ public sealed record ActiveTool(RemoteTool Tool, IReadOnlyList<ConnectorParamete
 /// A tool the connector file maps to a chart gets one more argument, <see cref="ChartArgument"/>: the model only asks
 /// for a chart, and code draws it from the system's rows (<see cref="ConnectorChart"/>).
 /// </remarks>
-/// <param name="serverFailed">Told when the remote system could not be asked, so the next question connects again.</param>
 public sealed class ConnectorToolbox(
-    ConnectorDefinition definition, IReadOnlyList<ActiveTool> tools, IRemoteToolServer server, Action? serverFailed = null) : IChatToolbox
+    ConnectorDefinition definition, IReadOnlyList<ActiveTool> tools, IRemoteToolCaller system) : IChatToolbox
 {
     /// <summary>The argument with which the model asks for a chart; never sent to the remote system.</summary>
     public const string ChartArgument = "chart";
@@ -32,6 +31,11 @@ public sealed class ConnectorToolbox(
         ChartArgument, "Only when the user asks for a chart (grafik, diagram): pie or bar. Leave it out otherwise.", Required: false);
 
     public IReadOnlyList<ChatTool> Tools { get; } = [.. tools.Select(Offered)];
+
+    // The registry never activates a tool the vendor marks as changing data; the mark is kept, so one that got here
+    // anyway would still not run.
+    public IReadOnlyList<CatalogTool> Catalog { get; } =
+        [.. tools.Select(tool => new CatalogTool(Offered(tool), tool.Tool.MarkedEffect ?? ToolEffect.ReadsData, ToolDefinitionHash.Compute(tool.Tool)))];
 
     /// <summary>The tool definitions go with the first round, and up to the largest result with the second.</summary>
     public int ReservedTokens =>
@@ -98,12 +102,11 @@ public sealed class ConnectorToolbox(
         RemoteToolResult result;
         try
         {
-            result = await server.CallAsync(tool.Tool.Name, arguments, cancellationToken);
+            result = await system.CallAsync(tool.Tool.Name, arguments, cancellationToken);
         }
         catch (RemoteToolServerException)
         {
             // Why it failed is logged where it happened; the model only learns that nothing was looked up.
-            serverFailed?.Invoke();
             return Failed(toolCall, $"The {definition.Source.Label} system could not be reached. Nothing was looked up.");
         }
 

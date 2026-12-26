@@ -44,7 +44,6 @@ public sealed class DependencyRuleTests
     /// <summary>Direct references between modules that are allowed for now, and the stage that removes each.</summary>
     private static readonly Dictionary<(string From, string To), string> TemporaryModuleReferences = new()
     {
-        [(Chat, Sources)] = "R2a: answer sources become modules behind one registry (Sources.Contracts)",
     };
 
     [Theory]

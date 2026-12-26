@@ -32,10 +32,10 @@ internal static class QualityTestModel
 
     /// <summary>True when the picker chooses the answer source of every question.</summary>
     public static bool PickerChoosesSource =>
-        string.Equals(Environment.GetEnvironmentVariable(SourceVariable)?.Trim(), AnswerSourceNames.Auto, StringComparison.OrdinalIgnoreCase);
+        string.Equals(Environment.GetEnvironmentVariable(SourceVariable)?.Trim(), SourceId.Auto, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The "source" a question sends: "auto" when the picker chooses, else the one the test is about.</summary>
-    public static string SourceFor(string expected) => PickerChoosesSource ? AnswerSourceNames.Auto : expected;
+    public static string SourceFor(string expected) => PickerChoosesSource ? SourceId.Auto : expected;
 
     /// <summary>"thinking off", "thinking on", or "model server default" for the laptop's model.</summary>
     public static string Thinking => Chosen is null ? "model server default" : ThinkingOn ? "thinking on" : "thinking off";
