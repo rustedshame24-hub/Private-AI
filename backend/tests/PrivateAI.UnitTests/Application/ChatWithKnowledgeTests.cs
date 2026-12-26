@@ -1,12 +1,12 @@
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
-using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Knowledge;
 
@@ -253,8 +253,7 @@ public sealed class ChatWithKnowledgeTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            _clock,
-            NoConnectors.Instance);
+            _clock);
 
         return await handler.StartAsync(
             new SendChatMessageCommand(conversationId, message, null, Source: useKnowledge ? "documents" : "chat"), Ct);

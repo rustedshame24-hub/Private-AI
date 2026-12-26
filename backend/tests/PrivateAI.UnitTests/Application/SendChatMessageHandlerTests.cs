@@ -3,7 +3,6 @@ using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
-using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Knowledge;
 
@@ -281,8 +280,7 @@ public sealed class SendChatMessageHandlerTests
                 ReplyTokenReserve = 1024,
                 MaxMessageLength = 100,
             },
-            _clock,
-            NoConnectors.Instance);
+            _clock);
 
     private void AssertNothingHappened(ScriptedChatModel model)
     {

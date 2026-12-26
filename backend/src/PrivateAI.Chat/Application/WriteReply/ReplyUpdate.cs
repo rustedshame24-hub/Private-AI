@@ -7,16 +7,16 @@ namespace PrivateAI.Chat.Application.WriteReply;
 public abstract record ReplyUpdate;
 
 /// <summary>The answer source is known; always the first update, so the user can see where the answer will come from.</summary>
-/// <param name="DocumentSearchFailure">
-/// Why the documents could not be searched before the picker, which then chose without the closest passage; for the
-/// caller to log. <c>null</c> when the search ran, or did not have to.
+/// <param name="Label">The name to show for it.</param>
+/// <param name="HintFailure">
+/// Why a source could not look at the question before the picker, which then chose without its hint; for the caller to
+/// log. <c>null</c> when all could, or did not have to.
 /// </param>
-/// <param name="Label">The name to show for a connector; <c>null</c> for the built-in sources.</param>
 public sealed record ReplySourceChosen(
     SourceId Source,
     AnswerSourceChosenBy ChosenBy,
-    Exception? DocumentSearchFailure = null,
-    string? Label = null) : ReplyUpdate;
+    string Label,
+    Exception? HintFailure = null) : ReplyUpdate;
 
 /// <summary>
 /// The document passages the reply may cite as [1], [2], in that order; empty when nothing relevant was found.
@@ -31,5 +31,5 @@ public sealed record ReplyText(string Text) : ReplyUpdate;
 public sealed record ReplyToolCalled(MessageToolCall ToolCall) : ReplyUpdate;
 
 /// <summary>The reply is complete and saved; always the last update.</summary>
-/// <param name="Label">The name to show for the connector the answer came from; <c>null</c> for the built-in sources.</param>
-public sealed record ReplyFinished(Message AssistantMessage, string? Label = null) : ReplyUpdate;
+/// <param name="Label">The name to show for where the answer came from.</param>
+public sealed record ReplyFinished(Message AssistantMessage, string Label) : ReplyUpdate;

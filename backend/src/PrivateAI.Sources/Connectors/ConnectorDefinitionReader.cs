@@ -28,10 +28,6 @@ public static partial class ConnectorDefinitionReader
         AllowTrailingCommas = true,
     };
 
-    /// <summary>Names an id must not take: the API's and the picker's names of the built-in sources.</summary>
-    private static readonly HashSet<string> Reserved =
-        [.. AnswerSourceNames.All, .. AnswerSourceNames.PickerLabels.Values, "connector"];
-
     /// <exception cref="ConnectorConfigurationException">The file cannot be used; the message says why.</exception>
     public static ConnectorDefinition Read(string fileName, string json)
     {
@@ -79,11 +75,7 @@ public static partial class ConnectorDefinitionReader
     {
         if (!SourceId.IsValid(file.Id))
         {
-            problems.Add("'id' must be 2 to 32 characters: lowercase letters, digits and '-', starting with a letter.");
-        }
-        else if (Reserved.Contains(file.Id))
-        {
-            problems.Add($"'id' must not be '{file.Id}': that is the name of a built-in answer source.");
+            problems.Add("'id' must be 2 to 32 characters: lowercase letters, digits and '-', starting with a letter, and not 'auto'.");
         }
 
         if (file.Type != McpType)

@@ -10,6 +10,7 @@ using PrivateAI.Infrastructure.HrApi;
 using PrivateAI.Infrastructure.Persistence;
 using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Employees;
@@ -78,7 +79,7 @@ public static class InfrastructureServiceCollectionExtensions
 
     /// <summary>
     /// Registers the systems of the connector folder (<c>Connectors:Folder</c>, "Connectors" next to the API by default)
-    /// as <see cref="IConnectorRegistry"/>, reached over MCP. The files are read here, so a file, an address or a token
+    /// as answer sources, reached over MCP. The files are read here, so a file, an address or a token
     /// that cannot be used stops the application at startup; the systems themselves are only reached later.
     /// </summary>
     public static IServiceCollection AddConnectors(this IServiceCollection services, IConfiguration configuration, string contentRoot)
@@ -92,7 +93,13 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IRemoteToolServerFactory, McpToolServerFactory>();
         services.AddSingleton(provider => new ConnectorRegistry(
             definitions, provider.GetRequiredService<IRemoteToolServerFactory>(), provider.GetRequiredService<TimeProvider>()));
-        services.Replace(ServiceDescriptor.Singleton<IConnectorRegistry>(provider => provider.GetRequiredService<ConnectorRegistry>()));
+        foreach (var definition in definitions)
+        {
+            services.AddSingleton<IAnswerSource>(provider => new ConnectorAnswerSource(
+                definition.Source,
+                cancellationToken => provider.GetRequiredService<ConnectorRegistry>().ToolboxAsync(definition.Id, cancellationToken)));
+        }
+
         return services;
     }
 

@@ -3,7 +3,7 @@ using System.Text;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Contracts;
 
-namespace PrivateAI.Chat.Application;
+namespace PrivateAI.Chat.Application.Sources;
 
 /// <summary>
 /// Adds the knowledge base to what the model sees: instructions to answer only from the user's documents,

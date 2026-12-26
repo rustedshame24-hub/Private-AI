@@ -1,10 +1,16 @@
 using System.Security.Cryptography;
 using System.Text;
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Employees;
+using PrivateAI.UnitTests.Application.Attendance;
+using PrivateAI.UnitTests.Application.Knowledge;
 
 namespace PrivateAI.UnitTests.Application;
 
@@ -85,7 +91,7 @@ public sealed class AnswerSourcePickerTests
         // Measured: without it, short follow-ups such as "kalau umurnya?" fell to plain chat (A3, 67%).
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "karyawan"}""");
 
-        await Picker(model).PickAsync("yang di QC saja", AnswerSourceNames.Employees, documentsReady: true, Model, Ct);
+        await Picker(model).PickAsync("yang di QC saja", BuiltInSources.Employees, documentsReady: true, Model, Ct);
 
         Assert.Equal("Previous answer source: karyawan\nMessage: yang di QC saja", Assert.Single(model.Requests).Messages[^1].Content);
     }
@@ -143,7 +149,7 @@ public sealed class AnswerSourcePickerTests
         // and four more attendance and employee questions, to biasa (A2, 5 questions that were right without it).
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "absensi"}""");
 
-        await Picker(model).PickAsync("bikin pie", AnswerSourceNames.Attendance, documentsReady: true, [], Model, Ct);
+        await Picker(model).PickAsync("bikin pie", BuiltInSources.Attendance, documentsReady: true, [], Model, Ct);
 
         Assert.Equal("Previous answer source: absensi\nMessage: bikin pie", Assert.Single(model.Requests).Messages[^1].Content);
     }
@@ -194,9 +200,9 @@ public sealed class AnswerSourcePickerTests
     {
         var model = ScriptedChatModel.Replying(Stats, reply);
 
-        var pick = await Picker(model).PickAsync("lanjut", AnswerSourceNames.Employees, documentsReady: true, Model, Ct);
+        var pick = await Picker(model).PickAsync("lanjut", BuiltInSources.Employees, documentsReady: true, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(AnswerSourceNames.Employees, AnswerSourceChosenBy.Fallback, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(BuiltInSources.Employees, AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     [Fact]
@@ -206,7 +212,7 @@ public sealed class AnswerSourcePickerTests
 
         var pick = await Picker(model).PickAsync("halo", previous: null, documentsReady: true, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(AnswerSourceNames.Chat, AnswerSourceChosenBy.Fallback, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(BuiltInSources.Chat, AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     [Fact]
@@ -214,9 +220,9 @@ public sealed class AnswerSourcePickerTests
     {
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "dokumen"}""");
 
-        var pick = await Picker(model).PickAsync("berapa hari cuti tahunan?", AnswerSourceNames.Attendance, documentsReady: false, Model, Ct);
+        var pick = await Picker(model).PickAsync("berapa hari cuti tahunan?", BuiltInSources.Attendance, documentsReady: false, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(AnswerSourceNames.Attendance, AnswerSourceChosenBy.Fallback, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(BuiltInSources.Attendance, AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     [Fact]
@@ -287,7 +293,7 @@ public sealed class AnswerSourcePickerTests
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "gudang"}""");
 
         await PickerWith(model, Warehouse).PickAsync(
-            new PickerQuestion("kalau lakban?", new SourceId("gudang"), DocumentsReady: false, ClosestPassages: null), Model, Ct);
+            "kalau lakban?", new SourceId("gudang"), documentsReady: false, Model, Ct);
 
         Assert.Equal("Previous answer source: gudang\nMessage: kalau lakban?", Assert.Single(model.Requests).Messages[^1].Content);
     }
@@ -298,7 +304,7 @@ public sealed class AnswerSourcePickerTests
         var model = ScriptedChatModel.Replying(Stats, "tidak tahu");
 
         var pick = await PickerWith(model, Warehouse).PickAsync(
-            new PickerQuestion("kalau lakban?", new SourceId("gudang"), DocumentsReady: false, ClosestPassages: null), Model, Ct);
+            "kalau lakban?", new SourceId("gudang"), documentsReady: false, Model, Ct);
 
         Assert.Equal(new AnswerSourcePick(new SourceId("gudang"), AnswerSourceChosenBy.Fallback, Stats), pick);
     }
@@ -309,20 +315,49 @@ public sealed class AnswerSourcePickerTests
         var model = ScriptedChatModel.Replying(Stats, "tidak tahu");
 
         var pick = await Picker(model).PickAsync(
-            new PickerQuestion("kalau lakban?", new SourceId("gudang"), DocumentsReady: false, ClosestPassages: null), Model, Ct);
+            "kalau lakban?", new SourceId("gudang"), documentsReady: false, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(AnswerSourceNames.Chat, AnswerSourceChosenBy.Fallback, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(BuiltInSources.Chat, AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     private static ChatOptions Options() =>
         new() { DefaultModel = Model, AllowedModels = [Model], ModelsWithThinkingOff = [Model], SystemPrompt = "Kamu asisten." };
 
-    private static AnswerSourcePicker Picker(ScriptedChatModel model, ChatOptions? options = null) =>
-        new(model, options ?? Options());
+    private static PickerWithDocuments Picker(ScriptedChatModel model, ChatOptions? options = null) => new(model, options ?? Options());
 
-    private static AnswerSourcePicker PickerWith(ScriptedChatModel model, params ConnectorSource[] connectors) =>
-        new(model, Options(), connectors);
+    private static PickerWithDocuments PickerWith(ScriptedChatModel model, params ConnectorSource[] connectors) => new(model, Options(), connectors);
 
     private static KnowledgeSearchResult Passage(string fileName, string text, double score) =>
         new(Guid.NewGuid(), fileName, PageNumber: null, ChunkIndex: 0, text, score);
+
+    /// <summary>
+    /// The picker with the application's own sources, asked as the chat asks it: what the documents found for the
+    /// message is told to the picker, unless no search ran (<c>null</c> passages).
+    /// </summary>
+    private sealed class PickerWithDocuments(ScriptedChatModel model, ChatOptions options, params ConnectorSource[] connectors)
+    {
+        public async Task<AnswerSourcePick> PickAsync(
+            string message, SourceId? previous, bool documentsReady, string name, CancellationToken cancellationToken) =>
+            await PickAsync(message, previous, documentsReady, closestPassages: null, name, cancellationToken);
+
+        public async Task<AnswerSourcePick> PickAsync(
+            string message,
+            SourceId? previous,
+            bool documentsReady,
+            IReadOnlyList<KnowledgeSearchResult>? closestPassages,
+            string name,
+            CancellationToken cancellationToken)
+        {
+            var clock = new FixedTimeProvider(DateTimeOffset.UnixEpoch);
+            var documents = new DocumentsSource(new FixedDocuments(documentsReady, closestPassages ?? []), options);
+            var sources = new AnswerSources(
+            [
+                new ChatSource(), documents, new AttendanceSource(AttendanceTools.Empty()), new EmployeesSource(EmployeeTools.Create(new FakeEmployeeFeed(), clock)),
+                .. connectors.Select(connector => new ConnectorAnswerSource(connector, _ => Task.FromResult<IChatToolbox?>(null))),
+            ]);
+            var hint = closestPassages is null ? null : await documents.FindHintAsync(message, cancellationToken);
+            return await new AnswerSourcePicker(model, options, sources).PickAsync(
+                new PickerQuestion(message, previous, hint?.PickerLine is { } line ? [line] : []), name, cancellationToken);
+        }
+    }
 }

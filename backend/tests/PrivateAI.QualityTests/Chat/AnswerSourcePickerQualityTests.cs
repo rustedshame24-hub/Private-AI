@@ -3,13 +3,12 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Mediator;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Knowledge.Application;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.QualityTests.Knowledge;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
@@ -43,11 +42,11 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
 
     private static readonly Dictionary<string, SourceId> SourceOfLabel = new()
     {
-        [ChatSource] = AnswerSourceNames.Chat,
-        [DocumentsSource] = AnswerSourceNames.Documents,
-        [AttendanceSource] = AnswerSourceNames.Attendance,
-        [EmployeesSource] = AnswerSourceNames.Employees,
-        [MaintenanceSource] = new(MaintenanceSource),
+        [ChatLabel] = BuiltInSources.Chat,
+        [DocumentsLabel] = BuiltInSources.Documents,
+        [AttendanceLabel] = BuiltInSources.Attendance,
+        [EmployeesLabel] = BuiltInSources.Employees,
+        [MaintenanceLabel] = new(MaintenanceLabel),
     };
 
     // Approach B is slow (every tool and both instructions in each request), so it runs on every third question.
@@ -80,7 +79,6 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
         var report = Header("Cara A: AnswerSourcePicker");
         using var models = RagAnswerQualityTests.BuildRealModels();
-        var picker = new AnswerSourcePicker(models.GetRequiredService<IChatModel>(), await PickerOptionsAsync(), [MaintenanceConnector()]);
         await using var api = new ApiTestHost(
             (await postgres.CreateIsolatedDatabaseAsync(Ct))!,
             models.GetRequiredService<IChatModel>(),
@@ -96,23 +94,23 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         }
 
         using var scope = api.Services.CreateScope();
-        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        var builtIn = scope.ServiceProvider.GetServices<IAnswerSource>().ToList();
+        var documents = builtIn.OfType<DocumentsSource>().Single();
+        var options = await PickerOptionsAsync();
+        AnswerSourcePicker PickerFor(IEnumerable<IAnswerSource> sources) =>
+            new(models.GetRequiredService<IChatModel>(), options, new AnswerSources([.. sources, MaintenanceConnector()]));
+        var picker = PickerFor(builtIn);
+        var pickerWithoutDocuments = PickerFor(builtIn.Select(source => source == documents ? new NotOffered(documents) : source));
 
         async Task<Pick> PickAsync(PickerCase one, bool withClosestPassage)
         {
             var watch = Stopwatch.StartNew();
-            IReadOnlyList<KnowledgeSearchResult>? passages = null;
-            if (withClosestPassage && one.DocumentsReady)
-            {
-                passages = await sender.Send(new FindPassagesQuery(one.Message), Ct);
-            }
-
-            var pick = await picker.PickAsync(Question(one, passages), QualityTestModel.Name, Ct);
+            var hint = withClosestPassage && one.DocumentsReady ? await documents.FindHintAsync(one.Message, Ct) : null;
+            var question = new PickerQuestion(
+                one.Message, one.Previous is { } label ? SourceOfLabel[label] : null, hint?.PickerLine is { } line ? [line] : []);
+            var pick = await (one.DocumentsReady ? picker : pickerWithoutDocuments).PickAsync(question, QualityTestModel.Name, Ct);
             var chosen = SourceOfLabel.Single(source => source.Value == pick.Source).Key;
-            var closest = passages is null ? null
-                : passages.MaxBy(passage => passage.Score) is { } best
-                    ? string.Create(CultureInfo.InvariantCulture, $"{best.FileName} {best.Score:0.00}")
-                    : "tidak ada yang mirip";
+            var closest = hint is null ? null : hint.PickerLine ?? "tidak ada yang mirip";
             return new Pick(chosen, Valid: pick.ChosenBy == AnswerSourceChosenBy.Picker, watch.Elapsed, closest);
         }
 
@@ -158,9 +156,9 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
 
         var search = new ChatTool(SearchToolName, "Search the company's documents (rules, policies, SOPs, procedures) for the user's question.",
             [new ChatToolParameter("pertanyaan", "The user's question.", Required: true)]);
-        var sourceOf = attendance.Tools.ToDictionary(tool => tool.Name, _ => AttendanceSource);
-        employees.Tools.ToList().ForEach(tool => sourceOf[tool.Name] = EmployeesSource);
-        sourceOf[search.Name] = DocumentsSource;
+        var sourceOf = attendance.Tools.ToDictionary(tool => tool.Name, _ => AttendanceLabel);
+        employees.Tools.ToList().ForEach(tool => sourceOf[tool.Name] = EmployeesLabel);
+        sourceOf[search.Name] = DocumentsLabel;
 
         var prompt = $"{basePrompt}\n\n{attendance.Instructions(Today)}\n\n{employees.Instructions(Today)}\n\n" +
                      $"- For the company's rules, policies, SOPs and procedures, call {SearchToolName} with the question.\n" +
@@ -189,7 +187,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
 
             var chosen = called.Count switch
             {
-                0 => ChatSource,
+                0 => ChatLabel,
                 1 => called.Single(),
                 _ => $"campur ({string.Join(", ", called.Order(StringComparer.Ordinal))})",
             };
@@ -205,12 +203,21 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
 
     // --- Approach A: the picker ---
 
-    /// <summary>The message, and the conversation's previous answer source, which may be the connector.</summary>
-    private static PickerQuestion Question(PickerCase one, IReadOnlyList<KnowledgeSearchResult>? passages) =>
-        new(one.Message, one.Previous is { } label ? SourceOfLabel[label] : null, one.DocumentsReady, passages);
+    /// <summary>A source that has nothing to answer from yet, as the documents before the first upload.</summary>
+    private sealed class NotOffered(IAnswerSource source) : IAnswerSource
+    {
+        public AnswerSourceInfo Info => source.Info;
+
+        public PickerGuide Guide => source.Guide;
+
+        public Task<bool> IsOfferedAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+
+        public Task<SourceAnswer> PrepareAsync(SourceQuestion question, CancellationToken cancellationToken) =>
+            source.PrepareAsync(question, cancellationToken);
+    }
 
     /// <summary>The maintenance connector as its file describes it, so the file's description and examples are what is measured.</summary>
-    private static ConnectorSource MaintenanceConnector()
+    private static ConnectorAnswerSource MaintenanceConnector()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
         while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "PrivateAI.sln")))
@@ -220,8 +227,8 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
 
         var file = Path.Combine(
             folder?.FullName ?? throw new InvalidOperationException("PrivateAI.sln was not found above the test output."),
-            "backend", "src", "PrivateAI.API", "Connectors", $"{MaintenanceSource}.json");
-        return ConnectorDefinitionReader.Read(Path.GetFileName(file), File.ReadAllText(file)).Source;
+            "backend", "src", "PrivateAI.API", "Connectors", $"{MaintenanceLabel}.json");
+        return new(ConnectorDefinitionReader.Read(Path.GetFileName(file), File.ReadAllText(file)).Source, _ => Task.FromResult<IChatToolbox?>(null));
     }
 
     /// <summary>
@@ -307,20 +314,20 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
             failures.Add($"- Benar {Percent(right, outcomes.Count)}, kurang dari {MinimumShareRight:P0}");
         }
 
-        var greetingsToData = outcomes.Count(outcome => outcome.Case.Group == "salam" && outcome.Pick.Chosen != ChatSource);
+        var greetingsToData = outcomes.Count(outcome => outcome.Case.Group == "salam" && outcome.Pick.Chosen != ChatLabel);
         if (greetingsToData > 0)
         {
             failures.Add(string.Create(CultureInfo.InvariantCulture, $"- {greetingsToData} salam atau terima kasih dikirim ke sumber data"));
         }
 
-        var chatToData = outcomes.Count(outcome => outcome.Case.Group != "salam" && outcome.Case.Expected == ChatSource && outcome.Pick.Chosen != ChatSource);
+        var chatToData = outcomes.Count(outcome => outcome.Case.Group != "salam" && outcome.Case.Expected == ChatLabel && outcome.Pick.Chosen != ChatLabel);
         if (chatToData > Rounds)
         {
             failures.Add(string.Create(CultureInfo.InvariantCulture, $"- {chatToData} pertanyaan biasa dikirim ke sumber data (paling banyak 1 per ronde)"));
         }
 
-        var data = outcomes.Where(outcome => outcome.Case.Expected != ChatSource).ToList();
-        var dataToChat = data.Count(outcome => outcome.Pick.Chosen == ChatSource && !outcome.IsRight);
+        var data = outcomes.Where(outcome => outcome.Case.Expected != ChatLabel).ToList();
+        var dataToChat = data.Count(outcome => outcome.Pick.Chosen == ChatLabel && !outcome.IsRight);
         if (dataToChat > MaximumShareOfDataToChat * data.Count)
         {
             failures.Add($"- {Percent(dataToChat, data.Count)} pertanyaan data jatuh ke biasa (paling banyak {MaximumShareOfDataToChat:P0})");

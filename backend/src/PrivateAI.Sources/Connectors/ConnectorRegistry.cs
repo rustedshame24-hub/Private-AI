@@ -12,7 +12,7 @@ namespace PrivateAI.Sources.Connectors;
 /// reached", and it is tried again after <see cref="RetryAfter"/>. A system that fails a call is connected again on
 /// the next question.
 /// </remarks>
-public sealed class ConnectorRegistry : IConnectorRegistry, IAsyncDisposable
+public sealed class ConnectorRegistry : IAsyncDisposable
 {
     /// <summary>How long a system that could not be reached is left alone, so every question does not wait for it.</summary>
     public static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
@@ -30,16 +30,17 @@ public sealed class ConnectorRegistry : IConnectorRegistry, IAsyncDisposable
         _entries = [.. definitions.Select(definition => new Entry(definition, NotConnected(definition)))];
         _servers = servers;
         _clock = clock;
-        Sources = [.. definitions.Select(definition => definition.Source)];
     }
-
-    public IReadOnlyList<ConnectorSource> Sources { get; }
 
     /// <summary>Every connector as it is now; never the token.</summary>
     public IReadOnlyList<ConnectorStatus> Statuses =>
         [.. _entries.Select(entry => new ConnectorStatus(
             entry.Definition.Id, entry.Definition.Source.Label, entry.Definition.Type, entry.State.Connected, entry.State.Tools))];
 
+    /// <summary>
+    /// The tools of a connector; <c>null</c> when the system cannot be used right now (unreachable, or none of its
+    /// tools is active) or the id is unknown. Connects when it has not yet.
+    /// </summary>
     public async Task<IChatToolbox?> ToolboxAsync(string connectorId, CancellationToken cancellationToken)
     {
         if (_entries.FirstOrDefault(candidate => candidate.Definition.Id == connectorId) is not { } entry)

@@ -96,22 +96,10 @@ public sealed class ConnectorDefinitionReaderTests
     [InlineData("gudang besar")]
     [InlineData("1gudang")]
     [InlineData("gudang-yang-namanya-panjang-sekali")]
+    [InlineData("auto")]
     public void An_id_must_be_a_short_lowercase_name(string id)
     {
         Assert.Contains("id", Refused(Complete.Replace("\"gudang\"", $"\"{id}\"", StringComparison.Ordinal)).Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("auto")]
-    [InlineData("attendance")]
-    [InlineData("absensi")]
-    [InlineData("biasa")]
-    [InlineData("connector")]
-    public void An_id_must_not_be_the_name_of_a_built_in_source(string id)
-    {
-        var error = Refused(Complete.Replace("\"gudang\"", $"\"{id}\"", StringComparison.Ordinal));
-
-        Assert.Contains(id, error.Message, StringComparison.Ordinal);
     }
 
     [Theory]

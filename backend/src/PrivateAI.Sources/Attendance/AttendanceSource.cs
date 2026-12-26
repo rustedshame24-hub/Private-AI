@@ -1,0 +1,31 @@
+using PrivateAI.SharedKernel.Chat;
+
+namespace PrivateAI.Sources.Attendance;
+
+/// <summary>Attendance ("Absensi"): the HR system's days, through <see cref="AttendanceToolbox"/>.</summary>
+public sealed class AttendanceSource(AttendanceToolbox toolbox) : IAnswerSource
+{
+    public AnswerSourceInfo Info { get; } = new(BuiltInSources.Attendance, "Absensi");
+
+    public PickerGuide Guide { get; } = new(
+        Order: 10,
+        Name: "absensi",
+        Description: "attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times, and counts, percentages and charts of attendance.",
+        Rules:
+        [
+            new(20, "Attendance is absensi even when the message says karyawan or pegawai: who was present, sick, on leave, absent or late, and lists, counts and charts of that."),
+        ],
+        Examples:
+        [
+            new(10, "\"siapa yang izin sakit hari Senin?\" -> absensi"),
+            new(11, "\"grafik keterlambatan per departemen bulan lalu\" -> absensi"),
+        ]);
+
+    public SourceCapability Capability { get; } = new(
+        Order: 20,
+        Text: "Attendance (absensi): who was present, sick, on leave, absent or late on which dates, clock-in and clock-out times, and counts and percentages.",
+        Charts: "attendance");
+
+    public Task<SourceAnswer> PrepareAsync(SourceQuestion question, CancellationToken cancellationToken) =>
+        Task.FromResult<SourceAnswer>(new ToolAnswer(toolbox));
+}

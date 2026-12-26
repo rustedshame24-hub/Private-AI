@@ -12,7 +12,6 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.UnitTests.Application;
-using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Knowledge;
 
 namespace PrivateAI.UnitTests.Api.Pipeline;
@@ -54,8 +53,6 @@ public sealed class ChatThroughMediatorTests : IDisposable
             .AddSingleton<IKnowledgeDocumentReadOnlyRepository>(documents)
             .AddSingleton<ITextEmbedder>(new FakeTextEmbedder())
             .AddSingleton<IKnowledgeIndex>(new InMemoryKnowledgeIndex())
-            .AddSingleton(AttendanceTools.Empty())
-            .AddSingleton(EmployeeTools.Create(new FakeEmployeeFeed(), TimeProvider.System))
             .AddSingleton<IChatModel>(ScriptedChatModel.Rounds(
                 [new ChatTextDelta("""{"sumber": "biasa"}"""), new ChatCompleted(stats)],
                 [new ChatTextDelta("Hal"), new ChatTextDelta("o!"), new ChatCompleted(stats)]))
@@ -83,11 +80,10 @@ public sealed class ChatThroughMediatorTests : IDisposable
 
         Assert.Equal(["Hal", "o!"], text);
         Assert.Equal([Question, "Halo!"], Assert.Single(_conversations.Conversations).Messages.Select(message => message.Content));
-        // Plain chat asks twice whether documents are ready: for the picker, and for what else can be asked.
+        // Whether documents are ready is asked once: for the picker, and for what else can be asked.
         Assert.Equal(
             [
                 "Chat SendChatMessageCommand finished",
-                "Knowledge AnyDocumentReadyQuery finished",
                 "Knowledge AnyDocumentReadyQuery finished",
                 "Chat WriteReplyCommand finished",
             ],

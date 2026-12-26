@@ -197,15 +197,6 @@ public sealed class ConnectorRegistryTests
         Assert.False(registry.Statuses[0].Connected);
     }
 
-    [Fact]
-    public void The_sources_come_from_the_files()
-    {
-        var registry = Registry(new FakeToolServerFactory(Server(Pinned)));
-
-        Assert.Equal(["gudang"], registry.Sources.Select(source => source.Id));
-        Assert.Equal("Gudang", registry.Sources[0].Label);
-    }
-
     private ConnectorRegistry Registry(FakeToolServerFactory servers, params (string Name, string Sha256, ConnectorChartMapping? Chart)[] extraTools)
     {
         var tools = new Dictionary<string, ConnectorToolSettings>

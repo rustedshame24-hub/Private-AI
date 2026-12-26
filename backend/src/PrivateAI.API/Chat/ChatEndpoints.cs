@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.ListModels;
 using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
@@ -50,16 +51,14 @@ internal static partial class ChatEndpoints
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
+        var source = OlderSourceFlags.SourceOf(request);
+        if (source.Invalid is { } refused)
+        {
+            return refused.ToValidationProblem();
+        }
+
         var result = await sender.Send(
-            new SendChatMessageCommand(
-                request.ConversationId,
-                request.Message,
-                request.Model,
-                request.UseKnowledge ?? false,
-                request.UseAttendance ?? false,
-                request.UseEmployees ?? false,
-                request.Source),
-            cancellationToken);
+            new SendChatMessageCommand(request.ConversationId, request.Message, request.Model, source.Value), cancellationToken);
         if (result.Invalid is { } invalid)
         {
             return invalid.ToValidationProblem();
@@ -118,9 +117,9 @@ internal static partial class ChatEndpoints
                     LogPickerFallback(logger, reply.ConversationId, fallback.Source.Value);
                 }
 
-                if (updates.Current is ReplySourceChosen { DocumentSearchFailure: { } searchFailure })
+                if (updates.Current is ReplySourceChosen { HintFailure: { } hintFailure })
                 {
-                    LogDocumentSearchBeforePickerFailed(logger, reply.ConversationId, searchFailure);
+                    LogHintFailed(logger, reply.ConversationId, hintFailure);
                 }
 
                 yield return ToEvent(updates.Current);
@@ -170,7 +169,7 @@ internal static partial class ChatEndpoints
         ReplySourceChosen chosen => new SseItem<object>(
             new AnswerSourceEvent(
                 chosen.Source.Value,
-                AnswerSourceNames.Of(chosen.ChosenBy),
+                NameOf(chosen.ChosenBy),
                 chosen.Label),
             "source"),
         ReplySourcesFound found => new SseItem<object>(new SourcesEvent(MessageSourceResponse.FromAll(found.Sources)!), "sources"),
@@ -186,6 +185,14 @@ internal static partial class ChatEndpoints
         return TypedResults.Ok(new ModelsResponse(models.DefaultModel, models.AllowedModels));
     }
 
+    private static string NameOf(AnswerSourceChosenBy chosenBy) => chosenBy switch
+    {
+        AnswerSourceChosenBy.Picker => "picker",
+        AnswerSourceChosenBy.Request => "request",
+        AnswerSourceChosenBy.Fallback => "fallback",
+        _ => throw new ArgumentOutOfRangeException(nameof(chosenBy), chosenBy, "Unknown way of choosing."),
+    };
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Reply for conversation {ConversationId} failed while streaming")]
     private static partial void LogReplyFailed(ILogger logger, Guid conversationId, Exception exception);
 
@@ -196,6 +203,6 @@ internal static partial class ChatEndpoints
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "The documents could not be searched before the answer source picker for conversation {ConversationId}; it chose without the closest passage")]
-    private static partial void LogDocumentSearchBeforePickerFailed(ILogger logger, Guid conversationId, Exception exception);
+        Message = "An answer source could not look at the question before the picker for conversation {ConversationId}; it chose without that hint")]
+    private static partial void LogHintFailed(ILogger logger, Guid conversationId, Exception exception);
 }

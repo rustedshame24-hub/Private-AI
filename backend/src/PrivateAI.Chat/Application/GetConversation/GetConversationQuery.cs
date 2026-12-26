@@ -12,7 +12,7 @@ public sealed record ConversationDetails(
 
 /// <summary>A message, and the name to show for where its answer came from.</summary>
 /// <param name="AnswerSourceLabel">
-/// The connector's label, such as "Gudang" (its id when it is no longer registered); <c>null</c> for the built-in
-/// sources, which the UI names itself, and for user messages.
+/// The source's label, such as "Absensi" (its id when it is no longer registered); <c>null</c> for user messages and
+/// replies saved without a source.
 /// </param>
 public sealed record MessageDetails(Message Message, string? AnswerSourceLabel);

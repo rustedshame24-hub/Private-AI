@@ -1,5 +1,6 @@
 using Mediator;
 using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Identity;
 using PrivateAI.SharedKernel.Messaging;
 
@@ -50,6 +51,10 @@ public sealed class SendChatMessageHandler(
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         var model = string.IsNullOrWhiteSpace(command.Model) ? options.DefaultModel : command.Model;
-        return new ReplyStarted(new PendingReply(conversation, model, RequestedSource.Of(command)));
+        return new ReplyStarted(new PendingReply(conversation, model, RequestedSource(command)));
     }
+
+    /// <summary>The source a checked message names; <c>null</c> to let the model choose.</summary>
+    private static SourceId? RequestedSource(SendChatMessageCommand command) =>
+        command.Source is null or SourceId.Auto ? null : new SourceId(command.Source);
 }

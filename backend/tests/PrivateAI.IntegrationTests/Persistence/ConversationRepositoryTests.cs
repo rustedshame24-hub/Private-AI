@@ -102,14 +102,14 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
     {
         postgres.SkipIfUnavailable();
         var conversation = Conversation.Start("siapa yang cuti kemarin?", T0);
-        conversation.AddAssistantMessage("Rina cuti.", ChatModel, Stats(), T0.AddSeconds(3), answerSource: AnswerSourceNames.Attendance);
+        conversation.AddAssistantMessage("Rina cuti.", ChatModel, Stats(), T0.AddSeconds(3), answerSource: BuiltInSources.Attendance);
         conversation.AddUserMessage("terima kasih", T0.AddSeconds(5));
         conversation.AddAssistantMessage("Sama-sama!", ChatModel, Stats(), T0.AddSeconds(6));
         await SaveNewAsync(conversation);
 
         var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages;
 
-        Assert.Equal([null, AnswerSourceNames.Attendance, null, null], reloaded.Select(message => message.AnswerSource));
+        Assert.Equal([null, BuiltInSources.Attendance, null, null], reloaded.Select(message => message.AnswerSource));
     }
 
     [Fact]
@@ -120,12 +120,12 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         conversation.AddAssistantMessage(
             "Kardus tinggal 40.", ChatModel, Stats(), T0.AddSeconds(3), answerSource: new SourceId("gudang"));
         conversation.AddUserMessage("siapa yang cuti kemarin?", T0.AddSeconds(5));
-        conversation.AddAssistantMessage("Rina cuti.", ChatModel, Stats(), T0.AddSeconds(6), answerSource: AnswerSourceNames.Attendance);
+        conversation.AddAssistantMessage("Rina cuti.", ChatModel, Stats(), T0.AddSeconds(6), answerSource: BuiltInSources.Attendance);
         await SaveNewAsync(conversation);
 
         var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages;
 
-        Assert.Equal([null, new SourceId("gudang"), null, AnswerSourceNames.Attendance], reloaded.Select(message => message.AnswerSource));
+        Assert.Equal([null, new SourceId("gudang"), null, BuiltInSources.Attendance], reloaded.Select(message => message.AnswerSource));
     }
 
     [Fact]

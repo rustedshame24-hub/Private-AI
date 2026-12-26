@@ -16,6 +16,7 @@ public sealed class WriteReplyHandler(
     IChatUnitOfWork unitOfWork,
     IChatModel chatModel,
     ChatActivity chatActivity,
+    AnswerSources sources,
     ReplyRequests requests,
     AnswerSourcePicker picker,
     TimeProvider timeProvider) : IStreamCommandHandler<WriteReplyCommand, ReplyUpdate>
@@ -26,9 +27,9 @@ public sealed class WriteReplyHandler(
     /// </summary>
     /// <remarks>
     /// First the answer source: the one the request named, or the one the model picks in a round that is not shown
-    /// (<see cref="AnswerSourcePicker"/>), reported as <see cref="ReplySourceChosen"/>. When documents are ready, they
-    /// are searched before the picker, which is told the closest passage; that search is reused if it picks them.
-    /// The documents' passages are then sent (<see cref="ReplySourcesFound"/>), or the source's tools offered.
+    /// (<see cref="AnswerSourcePicker"/>), reported as <see cref="ReplySourceChosen"/>. Before the picker, each source may
+    /// look at the question; what it found is told to the picker and given back to the source that is picked.
+    /// The passages the source found are then sent (<see cref="ReplySourcesFound"/>), or its tools offered.
     /// With tools the reply may take two rounds. In the first the model may call them; each call is run and
     /// reported as <see cref="ReplyToolCalled"/>. The second offers no tools: the same question with the
     /// results in the system prompt (see <see cref="IChatToolbox.AnswerInstructions"/>), and the model answers.
@@ -53,19 +54,18 @@ public sealed class WriteReplyHandler(
         // Disposed however the stream ends: finished, failed, or abandoned by the caller.
         using var busy = chatActivity.BeginReply();
         var choice = await ChooseSourceAsync(reply, cancellationToken);
-        var pick = choice.Pick;
-        if (pick.Stats is { } pickStats)
+        if (choice.Stats is { } pickStats)
         {
             rounds.Add(pickStats);
         }
 
-        var label = requests.LabelOf(pick.Source);
-        yield return new ReplySourceChosen(pick.Source, pick.ChosenBy, choice.SearchFailure, label);
+        var source = choice.Source.Info;
+        yield return new ReplySourceChosen(source.Id, choice.ChosenBy, source.Label, choice.HintFailure);
 
-        var prepared = await requests.PrepareAsync(reply.Conversation, reply.Model, pick.Source, choice.Passages, cancellationToken);
-        if (prepared.Sources is { } sources)
+        var prepared = await requests.PrepareAsync(reply.Conversation, reply.Model, choice.Source, choice.Hint, cancellationToken);
+        if (prepared.Sources is { } passages)
         {
-            yield return new ReplySourcesFound(sources);
+            yield return new ReplySourcesFound(passages);
         }
 
         var used = prepared.Tools is null ? null : new List<MessageToolCall>();
@@ -95,46 +95,42 @@ public sealed class WriteReplyHandler(
             }
         }
 
-        var saved = await SaveAnswerAsync(reply, answer.ToString(), Total(rounds), prepared.Sources, used, pick);
-        yield return new ReplyFinished(saved, label);
+        var saved = await SaveAnswerAsync(reply, answer.ToString(), Total(rounds), prepared.Sources, used, source.Id);
+        yield return new ReplyFinished(saved, source.Label);
     }
 
     /// <summary>
-    /// The source the request named, or the one the model picks from the question, the previous reply's source and,
-    /// when documents are ready, the passage closest to the question.
+    /// The source the request named, or the one the model picks from the question, the previous reply's source and what
+    /// the offered sources found for the question.
     /// </summary>
     private async Task<SourceChoice> ChooseSourceAsync(PendingReply reply, CancellationToken cancellationToken)
     {
         if (reply.RequestedSource is { } requested)
         {
-            return new SourceChoice(
-                new AnswerSourcePick(requested, AnswerSourceChosenBy.Request, Stats: null),
-                Passages: null,
-                SearchFailure: null);
+            var named = sources.Find(requested)
+                ?? throw new InvalidOperationException($"Answer source '{requested}' was accepted but is not registered.");
+            return new SourceChoice(named, AnswerSourceChosenBy.Request, Stats: null, Hint: null, HintFailure: null);
         }
 
-        var conversation = reply.Conversation;
-        var message = conversation.Messages[^1].Content;
-        var documentsReady = await requests.DocumentsReadyAsync(cancellationToken);
-        IReadOnlyList<KnowledgeSearchResult>? passages = null;
-        Exception? searchFailure = null;
-        if (documentsReady)
+        var message = reply.Conversation.Messages[^1].Content;
+        var hints = new Dictionary<SourceId, SourceHint>();
+        foreach (var source in await sources.OfferedAsync(cancellationToken))
         {
-            try
+            if (await source.FindHintAsync(message, cancellationToken) is { } hint)
             {
-                passages = await requests.SearchDocumentsAsync(message, cancellationToken);
-            }
-            catch (Exception exception) when (exception is EmbeddingModelException or KnowledgeIndexException)
-            {
-                // The picker chooses without the closest passage, so HR questions are still answered. If it picks the
-                // documents, they are searched again and that failure ends the reply. The caller logs this one.
-                searchFailure = exception;
+                hints.Add(source.Info.Id, hint);
             }
         }
 
-        var question = new PickerQuestion(message, conversation.PreviousAnswerSource, documentsReady, passages);
-        var pick = await picker.PickAsync(question, reply.Model, cancellationToken);
-        return new SourceChoice(pick, passages, searchFailure);
+        var lines = hints.Values.Select(hint => hint.PickerLine).OfType<string>().ToList();
+        var pick = await picker.PickAsync(
+            new PickerQuestion(message, reply.Conversation.PreviousAnswerSource, lines), reply.Model, cancellationToken);
+        return new SourceChoice(
+            sources.Find(pick.Source)!,
+            pick.ChosenBy,
+            pick.Stats,
+            hints.GetValueOrDefault(pick.Source),
+            hints.Values.Select(hint => hint.Failure).FirstOrDefault(failure => failure is not null));
     }
 
     /// <summary>
@@ -215,8 +211,11 @@ public sealed class WriteReplyHandler(
                 rounds.Sum(stats => stats.CompletionTokens),
                 TimeSpan.FromTicks(rounds.Sum(stats => stats.Duration.Ticks)));
 
-    /// <summary>The answer source, the passages searched for the picker (reused if it picks the documents), and why that search failed.</summary>
-    private sealed record SourceChoice(AnswerSourcePick Pick, IReadOnlyList<KnowledgeSearchResult>? Passages, Exception? SearchFailure);
+    /// <param name="Stats">What the picker round cost; <c>null</c> when the request named the source.</param>
+    /// <param name="Hint">What the source found for the question before it was picked.</param>
+    /// <param name="HintFailure">Why a source, not necessarily this one, could not look.</param>
+    private sealed record SourceChoice(
+        IAnswerSource Source, AnswerSourceChosenBy ChosenBy, GenerationStats? Stats, SourceHint? Hint, Exception? HintFailure);
 
     private async Task<Message> SaveAnswerAsync(
         PendingReply reply,
@@ -224,7 +223,7 @@ public sealed class WriteReplyHandler(
         GenerationStats stats,
         IReadOnlyList<MessageSource>? sources,
         IReadOnlyList<MessageToolCall>? toolCalls,
-        AnswerSourcePick pick)
+        SourceId answerSource)
     {
         if (string.IsNullOrWhiteSpace(answer))
         {
@@ -232,7 +231,7 @@ public sealed class WriteReplyHandler(
         }
 
         var message = reply.Conversation.AddAssistantMessage(
-            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, pick.Source);
+            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await unitOfWork.SaveChangesAsync(CancellationToken.None);

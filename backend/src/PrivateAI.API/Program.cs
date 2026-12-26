@@ -26,7 +26,7 @@ builder.Services.AddChatUiCors(builder.Configuration);
 builder.Services.AddOllamaChatModel(builder.Configuration);
 builder.Services.AddChatDatabase(builder.Configuration);
 
-// Attendance in chat (useAttendance): the tools the model may call, and the HR system they ask (HrApi:BaseUrl).
+// The answer sources Absensi and Karyawan: the tools the model may call, and the HR system they ask (HrApi:BaseUrl).
 builder.Services.AddAttendanceUseCases(builder.Configuration);
 builder.Services.AddHrAttendanceApi(builder.Configuration);
 
@@ -48,6 +48,8 @@ builder.Services.AddHealthChecks()
     .AddConnectors();
 
 var app = builder.Build();
+
+app.Services.CheckAnswerSources();
 
 // Errors become RFC 7807 problem details; unexpected ones never leak stack traces.
 app.UseExceptionHandler();

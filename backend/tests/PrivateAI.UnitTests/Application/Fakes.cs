@@ -104,21 +104,6 @@ internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
-/// <summary>Connectors registered for a test, each with the toolbox it gives (<c>null</c>: the system cannot be used).</summary>
-internal sealed class FakeConnectorRegistry(params (ConnectorSource Source, IChatToolbox? Toolbox)[] connectors) : IConnectorRegistry
-{
-    public IReadOnlyList<ConnectorSource> Sources { get; } = [.. connectors.Select(connector => connector.Source)];
-
-    /// <summary>The connectors whose tools were asked for, in order.</summary>
-    public List<string> Asked { get; } = [];
-
-    public Task<IChatToolbox?> ToolboxAsync(string connectorId, CancellationToken cancellationToken)
-    {
-        Asked.Add(connectorId);
-        return Task.FromResult(connectors.FirstOrDefault(connector => connector.Source.Id == connectorId).Toolbox);
-    }
-}
-
 /// <summary>A toolbox with one tool that always finds the same result, and remembers its calls.</summary>
 internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
 {

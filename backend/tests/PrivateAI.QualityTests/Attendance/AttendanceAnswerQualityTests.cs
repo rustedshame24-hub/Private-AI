@@ -88,7 +88,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 
     private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase) { "", "-", "none", "null", "unknown", "all", "semua" };
 
-    private static readonly string ChatSource = AnswerSourceNames.Chat.Value;
+    private static readonly string ChatSource = BuiltInSources.Chat.Value;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -692,7 +692,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         HttpClient client, List<string> failures, string question, StringBuilder report, Guid? conversationId = null, bool employees = false,
         string? pickerShouldChoose = null)
     {
-        var about = (employees ? AnswerSourceNames.Employees : AnswerSourceNames.Attendance).Value;
+        var about = (employees ? BuiltInSources.Employees : BuiltInSources.Attendance).Value;
         var timer = Stopwatch.StartNew();
         using var response = await client.PostAsJsonAsync(
             "/api/chat", new { conversationId, message = question, source = QualityTestModel.SourceFor(about) }, Ct);

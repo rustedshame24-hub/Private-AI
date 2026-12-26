@@ -11,13 +11,16 @@ public sealed partial record SourceId
 {
     public const int MaxLength = 32;
 
+    /// <summary>What a request says instead of an id to let the model choose the source; never an id itself.</summary>
+    public const string Auto = "auto";
+
     /// <exception cref="ArgumentException">The text is not an id (<see cref="IsValid"/>).</exception>
     public SourceId(string value)
     {
         if (!IsValid(value))
         {
             throw new ArgumentException(
-                "An answer source id is 2 to 32 characters: lowercase letters, digits and '-', starting with a letter.", nameof(value));
+                "An answer source id is 2 to 32 characters: lowercase letters, digits and '-', starting with a letter, and not 'auto'.", nameof(value));
         }
 
         Value = value;
@@ -25,7 +28,7 @@ public sealed partial record SourceId
 
     public string Value { get; }
 
-    public static bool IsValid([NotNullWhen(true)] string? value) => value is not null && Pattern().IsMatch(value);
+    public static bool IsValid([NotNullWhen(true)] string? value) => value is not null and not Auto && Pattern().IsMatch(value);
 
     public override string ToString() => Value;
 

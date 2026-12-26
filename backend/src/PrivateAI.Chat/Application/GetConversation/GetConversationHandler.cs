@@ -1,10 +1,9 @@
 using Mediator;
-using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Chat.Application.GetConversation;
 
 /// <summary>Use case "the user opens a conversation".</summary>
-public sealed class GetConversationHandler(IConversationReadOnlyRepository conversations, IConnectorRegistry connectors)
+public sealed class GetConversationHandler(IConversationReadOnlyRepository conversations, AnswerSources sources)
     : IQueryHandler<GetConversationQuery, ConversationDetails?>
 {
     public async ValueTask<ConversationDetails?> Handle(GetConversationQuery query, CancellationToken cancellationToken)
@@ -20,8 +19,7 @@ public sealed class GetConversationHandler(IConversationReadOnlyRepository conve
                 conversation.CreatedAt,
                 conversation.UpdatedAt,
                 [
-                    .. conversation.Messages.Select(message => new MessageDetails(
-                        message, AnswerSourceLabels.Of(message.AnswerSource, connectors.Sources))),
+                    .. conversation.Messages.Select(message => new MessageDetails(message, sources.LabelOf(message.AnswerSource))),
                 ]);
     }
 }

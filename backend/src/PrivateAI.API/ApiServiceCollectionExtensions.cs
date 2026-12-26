@@ -7,6 +7,7 @@ using PrivateAI.API.Sources;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.ListConversations;
 using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.Sources;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Attendance;
@@ -33,21 +34,20 @@ internal static class ApiServiceCollectionExtensions
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<ChatOptions>>().Value);
         services.AddSingleton(TimeProvider.System);
         services.TryAddSingleton<ChatActivity>(); // shared with document indexing, which waits for replies
-        services.TryAddSingleton<IConnectorRegistry>(NoConnectors.Instance); // AddConnectors registers the configured ones
+        services.AddScoped<IAnswerSource, ChatSource>();
+        services.AddScoped<IAnswerSource, DocumentsSource>();
+        services.AddScoped<AnswerSources>(); // these two, and those the other modules register
         services.AddScoped<ReplyRequests>();
-        services.AddScoped(provider => new AnswerSourcePicker(
-            provider.GetRequiredService<IChatModel>(),
-            provider.GetRequiredService<ChatOptions>(),
-            provider.GetRequiredService<IConnectorRegistry>().Sources));
-        services.AddSingleton<IInputValidator<SendChatMessageCommand>, SendChatMessageValidator>();
+        services.AddScoped<AnswerSourcePicker>();
+        services.AddScoped<IInputValidator<SendChatMessageCommand>, SendChatMessageValidator>();
         services.AddSingleton<IInputValidator<ListConversationsQuery>, ListConversationsValidator>();
 
         return services;
     }
 
     /// <summary>
-    /// Registers the attendance tools the chat offers with useAttendance, the employee tools it offers with
-    /// useEmployees and the daily cache of employees behind them, and their settings (validated at startup). The HR
+    /// Registers the answer sources Absensi and Karyawan with their tools, the daily cache behind them, and their
+    /// settings (validated at startup). The HR
     /// system itself and the cache's store are registered by AddHrAttendanceApi.
     /// </summary>
     public static IServiceCollection AddAttendanceUseCases(this IServiceCollection services, IConfiguration configuration)
@@ -69,8 +69,18 @@ internal static class ApiServiceCollectionExtensions
         services.AddScoped<AttendanceService>();
         services.AddScoped<AttendanceToolbox>();
         services.AddScoped<EmployeeToolbox>();
+        services.AddScoped<IAnswerSource, AttendanceSource>();
+        services.AddScoped<IAnswerSource, EmployeesSource>();
 
         return services;
+    }
+
+    /// <summary>Stops the start when two answer sources clash, such as a connector file with a built-in source's id.</summary>
+    /// <exception cref="InvalidOperationException">Two sources share an id or a name.</exception>
+    public static void CheckAnswerSources(this IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        _ = scope.ServiceProvider.GetRequiredService<AnswerSources>();
     }
 
     /// <summary>
