@@ -60,8 +60,9 @@ public sealed class WriteReplyHandler(
             rounds.Add(pickStats);
         }
 
-        var source = choice.Source.Info;
-        yield return new ReplySourceChosen(source.Id, choice.ChosenBy, source.Label, choice.HintFailure);
+        var source = choice.Source.Info.Id;
+        var label = sources.LabelOf(source)!;
+        yield return new ReplySourceChosen(source, choice.ChosenBy, label, choice.HintFailure);
 
         var prepared = await requests.PrepareAsync(reply.Conversation, reply.Model, choice.Source, choice.Hint, cancellationToken);
         if (prepared.Sources is { } passages)
@@ -83,7 +84,7 @@ public sealed class WriteReplyHandler(
             var results = new List<ChatToolResult>();
             foreach (var toolCall in requested)
             {
-                var result = await toolRunner.RunAsync(source.Id, prepared.Tools!.Toolbox, toolCall, cancellationToken);
+                var result = await toolRunner.RunAsync(source, prepared.Tools!.Toolbox, toolCall, cancellationToken);
                 results.Add(result);
                 var record = new MessageToolCall(toolCall.Name, toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart);
                 used!.Add(record);
@@ -96,8 +97,8 @@ public sealed class WriteReplyHandler(
             }
         }
 
-        var saved = await SaveAnswerAsync(reply, answer.ToString(), Total(rounds), prepared.Sources, used, source.Id);
-        yield return new ReplyFinished(saved, source.Label);
+        var saved = await SaveAnswerAsync(reply, answer.ToString(), Total(rounds), prepared.Sources, used, source);
+        yield return new ReplyFinished(saved, label);
     }
 
     /// <summary>

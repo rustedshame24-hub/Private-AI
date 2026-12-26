@@ -9,6 +9,7 @@ using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.ListConversations;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.Sources;
+using PrivateAI.Infrastructure.Customers;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Attendance;
@@ -24,10 +25,12 @@ internal static class ApiServiceCollectionExtensions
     /// Registers what the chat use cases need: their settings (validated at startup), input rules and shared services.
     /// The handlers are registered with the mediator.
     /// </summary>
-    public static IServiceCollection AddChatUseCases(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddChatUseCases(
+        this IServiceCollection services, IConfiguration configuration, CustomerSettings customer)
     {
         services.AddOptions<ChatOptions>()
             .Bind(configuration.GetSection(ChatOptions.SectionName))
+            .Configure(options => Apply(customer, options))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -37,6 +40,7 @@ internal static class ApiServiceCollectionExtensions
         services.TryAddSingleton<ChatActivity>(); // shared with document indexing, which waits for replies
         services.AddScoped<IAnswerSource, ChatSource>();
         services.AddScoped<IAnswerSource, DocumentsSource>();
+        services.AddSingleton(customer.Sources);
         services.AddScoped<AnswerSources>(); // these two, and those the other modules register
         services.AddScoped<ReplyRequests>();
         services.AddScoped<AnswerSourcePicker>();
@@ -53,10 +57,12 @@ internal static class ApiServiceCollectionExtensions
     /// settings (validated at startup). The HR
     /// system itself and the cache's store are registered by AddHrAttendanceApi.
     /// </summary>
-    public static IServiceCollection AddAttendanceUseCases(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddAttendanceUseCases(
+        this IServiceCollection services, IConfiguration configuration, CustomerSettings customer)
     {
         services.AddOptions<AttendanceOptions>()
             .Bind(configuration.GetSection(AttendanceOptions.SectionName))
+            .Configure(options => options.LateAfter = customer.LateAfter ?? options.LateAfter)
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -76,6 +82,18 @@ internal static class ApiServiceCollectionExtensions
         services.AddScoped<IAnswerSource, EmployeesSource>();
 
         return services;
+    }
+
+    /// <summary>The customer's models replace the environment's as a whole: configuration would merge the lists by position.</summary>
+    private static void Apply(CustomerSettings customer, ChatOptions options)
+    {
+        options.SystemPrompt = customer.SystemPrompt;
+        if (customer.Models is { } models)
+        {
+            options.DefaultModel = models.Default;
+            options.AllowedModels = [.. models.Allowed];
+            options.ModelsWithThinkingOff = [.. models.ThinkingOff];
+        }
     }
 
     /// <summary>Stops the start when two answer sources clash, such as a connector file with a built-in source's id.</summary>

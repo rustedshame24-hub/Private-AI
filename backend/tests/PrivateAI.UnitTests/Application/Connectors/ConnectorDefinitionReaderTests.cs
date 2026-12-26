@@ -1,3 +1,4 @@
+using PrivateAI.SharedKernel.Configuration;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.UnitTests.Application.Connectors;
@@ -187,6 +188,6 @@ public sealed class ConnectorDefinitionReaderTests
         Assert.Contains("source.label", error.Message, StringComparison.Ordinal);
     }
 
-    private static ConnectorConfigurationException Refused(string json) =>
-        Assert.Throws<ConnectorConfigurationException>(() => ConnectorDefinitionReader.Read(FileName, json));
+    private static InvalidConfigurationException Refused(string json) =>
+        Assert.Throws<InvalidConfigurationException>(() => ConnectorDefinitionReader.Read(FileName, json));
 }

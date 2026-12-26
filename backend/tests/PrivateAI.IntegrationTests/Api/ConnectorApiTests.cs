@@ -45,11 +45,11 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
     private static readonly RemoteToolResult StockResult = new("""{"rows":[{"barang":"kardus","stok":40}]}""",
         JsonSerializer.Deserialize<JsonElement>("""{"rows":[{"barang":"kardus","stok":40}]}"""), IsError: false);
 
-    private readonly string _folder = Directory.CreateTempSubdirectory("connector-api-").FullName;
+    private readonly TestCustomer _customer = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => _customer.Dispose();
 
     [Fact]
     public async Task Connectors_are_listed_with_their_tools_and_fingerprints_and_never_a_token()
@@ -210,7 +210,7 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
 
     private ApiTestHost CreateApi(ScriptedToolServer server, ScriptedChatModel model)
     {
-        File.WriteAllText(Path.Combine(_folder, "gudang.json"), $$"""
+        _customer.WithConnector("gudang.json", $$"""
             {
               "id": "gudang",
               "type": "mcp",
@@ -229,7 +229,7 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
         return new ApiTestHost(
             postgres.ConnectionString,
             model,
-            new Dictionary<string, string?> { ["Connectors:Folder"] = _folder, ["Connectors:gudang:Token"] = TestToken },
+            new Dictionary<string, string?> { ["Customer:Folder"] = _customer.Folder, ["Connectors:gudang:Token"] = TestToken },
             configureServices: services => services.Replace(ServiceDescriptor.Singleton<IRemoteToolServerFactory>(server)));
     }
 }

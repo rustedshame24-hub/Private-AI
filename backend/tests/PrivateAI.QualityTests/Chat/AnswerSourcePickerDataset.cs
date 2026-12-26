@@ -26,7 +26,7 @@ internal static class AnswerSourcePickerDataset
     public const string AttendanceLabel = "absensi";
     public const string EmployeesLabel = "karyawan";
 
-    /// <summary>The connector of backend/src/PrivateAI.API/Connectors/maintenance.json: its id is its name in the picker.</summary>
+    /// <summary>The connector of customers/demo/connectors/maintenance.json: its id is its name in the picker.</summary>
     public const string MaintenanceLabel = "maintenance";
 
     private static readonly PickerCase[] AskedWithDocuments =

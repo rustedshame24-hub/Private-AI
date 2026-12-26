@@ -5,6 +5,7 @@ using PrivateAI.API.Knowledge;
 using PrivateAI.API.Pipeline;
 using PrivateAI.API.Sources;
 using PrivateAI.Infrastructure;
+using PrivateAI.Infrastructure.Customers;
 using PrivateAI.RAG;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -18,21 +19,24 @@ builder.Services.AddOpenApi(options =>
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 
+// What differs per customer: the folder in Customer:Folder. Anything wrong in it stops the start, all named at once.
+var customer = CustomerFolder.Load(builder.Configuration, builder.Environment.ContentRootPath);
+
 // Every command and query handler of the modules, and what runs around each of them (logging, input checks).
 builder.Services.AddUseCasePipeline();
 
-builder.Services.AddChatUseCases(builder.Configuration);
+builder.Services.AddChatUseCases(builder.Configuration, customer);
 builder.Services.AddChatUiCors(builder.Configuration);
 builder.Services.AddOllamaChatModel(builder.Configuration);
 builder.Services.AddChatDatabase(builder.Configuration);
 
 // The answer sources Absensi and Karyawan: the tools the model may call, and the HR system they ask (HrApi:BaseUrl).
-builder.Services.AddAttendanceUseCases(builder.Configuration);
+builder.Services.AddAttendanceUseCases(builder.Configuration, customer);
 builder.Services.AddHrAttendanceApi(builder.Configuration);
 
-// Connectors: the systems in the Connectors folder (one JSON file each), reached over MCP with the token from
-// Connectors:{id}:Token. A file that cannot be used stops the start; a system that is down does not.
-builder.Services.AddConnectors(builder.Configuration, builder.Environment.ContentRootPath);
+// Connectors: the systems in the customer's folder (one JSON file each), reached over MCP with the token from
+// Connectors:{id}:Token. A system that is down does not stop the start.
+builder.Services.AddConnectors(customer.Connectors);
 builder.Services.AddConnectorStartup();
 
 // Knowledge base: use cases + background worker, document reading, embeddings (Ollama) and the vector index (Qdrant).
@@ -49,6 +53,7 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
+CustomerLog.Write(app.Logger, customer);
 app.Services.CheckAnswerSources();
 
 // Errors become RFC 7807 problem details; unexpected ones never leak stack traces.

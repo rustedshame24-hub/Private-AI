@@ -52,14 +52,18 @@ public sealed class ChatModelSettingsTests
         Assert.False(shared.GetSection(nameof(ChatOptions.ModelsWithThinkingOff)).Exists());
     }
 
-    private static ChatOptions Bind(string environment) =>
-        new ConfigurationBuilder()
+    private static ChatOptions Bind(string environment)
+    {
+        var chat = new ConfigurationBuilder()
             .SetBasePath(AppContext.BaseDirectory)
             .AddJsonFile("appsettings.json")
             .AddJsonFile($"appsettings.{environment}.json")
             .Build()
             .GetSection(ChatOptions.SectionName)
             .Get<ChatOptions>()!;
+        chat.SystemPrompt = SomeCustomer.Settings.SystemPrompt; // comes from the customer's folder
+        return chat;
+    }
 
     private static List<ValidationResult> Validate(ChatOptions options)
     {

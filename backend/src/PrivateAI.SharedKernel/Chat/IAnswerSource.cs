@@ -31,7 +31,7 @@ public interface IAnswerSource
 }
 
 /// <param name="Id">Its name in the API, in the database and in the configuration.</param>
-/// <param name="Label">Shown to the user: "Dijawab dari: {Label}".</param>
+/// <param name="Label">Shown to the user: "Dijawab dari: {Label}". The customer's configuration may give another name.</param>
 public sealed record AnswerSourceInfo(SourceId Id, string Label);
 
 /// <summary>One thing the user can ask about, for plain chat.</summary>

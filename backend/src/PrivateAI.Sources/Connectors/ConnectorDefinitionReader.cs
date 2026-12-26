@@ -1,7 +1,6 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Configuration;
 
 namespace PrivateAI.Sources.Connectors;
 
@@ -23,39 +22,13 @@ public static partial class ConnectorDefinitionReader
     private const int MinResultCharacters = 500;
     private const int MaxResultCharacters = 20_000;
 
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
-
-    /// <exception cref="ConnectorConfigurationException">The file cannot be used; the message says why.</exception>
+    /// <exception cref="InvalidConfigurationException">The file cannot be used; the message says why, and on which line.</exception>
     public static ConnectorDefinition Read(string fileName, string json)
     {
-        FileContent? file;
-        try
-        {
-            file = JsonSerializer.Deserialize<FileContent>(json, Json);
-        }
-        catch (JsonException exception)
-        {
-            throw new ConnectorConfigurationException($"Connector file '{fileName}' cannot be read: {exception.Message}");
-        }
-
-        if (file is null)
-        {
-            throw new ConnectorConfigurationException($"Connector file '{fileName}' is empty.");
-        }
-
-        var problems = new List<string>();
-        Check(file, problems);
-        if (problems.Count > 0)
-        {
-            throw new ConnectorConfigurationException(
-                $"Connector file '{fileName}' cannot be used:{string.Concat(problems.Select(problem => $"\n- {problem}"))}");
-        }
+        var read = StrictJsonFile.Read<FileContent>(fileName, json);
+        var file = read.Content;
+        Check(file, read);
+        read.ThrowIfRefused();
 
         var id = file.Id!;
         var failures = ConnectorFailurePolicy.Default;
@@ -81,97 +54,97 @@ public static partial class ConnectorDefinitionReader
         };
     }
 
-    private static void Check(FileContent file, List<string> problems)
+    private static void Check(FileContent file, StrictJsonFile<FileContent> read)
     {
         if (!SourceId.IsValid(file.Id))
         {
-            problems.Add("'id' must be 2 to 32 characters: lowercase letters, digits and '-', starting with a letter, and not 'auto'.");
+            read.Refuse("id", "must be 2 to 32 characters: lowercase letters, digits and '-', starting with a letter, and not 'auto'.");
         }
 
         if (file.Type != McpType)
         {
-            problems.Add($"'type' must be '{McpType}'.");
+            read.Refuse("type", $"must be '{McpType}'.");
         }
 
         if (!Uri.TryCreate(file.Url, UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
         {
-            problems.Add("'url' must be an http or https address, such as http://localhost:5095/mcp.");
+            read.Refuse("url", "must be an http or https address, such as http://localhost:5095/mcp.");
         }
 
         if (file.TimeoutSeconds is < MinTimeoutSeconds or > MaxTimeoutSeconds)
         {
-            problems.Add($"'timeoutSeconds' must be {MinTimeoutSeconds} to {MaxTimeoutSeconds}.");
+            read.Refuse("timeoutSeconds", $"must be {MinTimeoutSeconds} to {MaxTimeoutSeconds}.");
         }
 
         if (file.Retries is < 0 or > MaxRetries)
         {
-            problems.Add($"'retries' must be 0 to {MaxRetries}.");
+            read.Refuse("retries", $"must be 0 to {MaxRetries}.");
         }
 
         if (file.FailuresBeforePause is < 1 or > MaxFailuresBeforePause)
         {
-            problems.Add($"'failuresBeforePause' must be 1 to {MaxFailuresBeforePause}.");
+            read.Refuse("failuresBeforePause", $"must be 1 to {MaxFailuresBeforePause}.");
         }
 
         if (file.PauseSeconds is < 1 or > MaxPauseSeconds)
         {
-            problems.Add($"'pauseSeconds' must be 1 to {MaxPauseSeconds}.");
+            read.Refuse("pauseSeconds", $"must be 1 to {MaxPauseSeconds}.");
         }
 
         if (file.MaxResultCharacters is < MinResultCharacters or > MaxResultCharacters)
         {
-            problems.Add($"'maxResultCharacters' must be {MinResultCharacters} to {MaxResultCharacters}.");
+            read.Refuse("maxResultCharacters", $"must be {MinResultCharacters} to {MaxResultCharacters}.");
         }
 
         if (string.IsNullOrWhiteSpace(file.Source?.Label))
         {
-            problems.Add("'source.label' is required: the name shown with an answer, such as \"Gudang\".");
+            read.Refuse("source.label", "is required: the name shown with an answer, such as \"Gudang\".");
         }
 
         if (string.IsNullOrWhiteSpace(file.Source?.Description))
         {
-            problems.Add("'source.description' is required: what the system knows, for choosing the answer source.");
+            read.Refuse("source.description", "is required: what the system knows, for choosing the answer source.");
         }
 
         if (file.Source?.Examples?.Any(string.IsNullOrWhiteSpace) == true)
         {
-            problems.Add("'source.examples' must not hold an empty example.");
+            read.Refuse("source.examples", "must not hold an empty example.");
         }
 
         if (file.Tools is not { Count: > 0 })
         {
-            problems.Add("'tools' must name at least one tool that may be used.");
+            read.Refuse("tools", "must name at least one tool that may be used.");
             return;
         }
 
         foreach (var (name, tool) in file.Tools)
         {
-            CheckTool(name, tool, problems);
+            CheckTool(name, tool, read);
         }
     }
 
-    private static void CheckTool(string name, ToolContent? tool, List<string> problems)
+    private static void CheckTool(string name, ToolContent? tool, StrictJsonFile<FileContent> read)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            problems.Add("A tool in 'tools' has no name.");
+            read.Refuse("tools", "has a tool without a name.");
         }
 
         if (tool?.Sha256 is { } sha256 && !Sha256Pattern().IsMatch(sha256))
         {
-            problems.Add($"'tools.{name}.sha256' must be 64 lowercase hexadecimal characters, as GET /api/connectors shows it.");
+            read.Refuse($"tools.{name}.sha256", "must be 64 lowercase hexadecimal characters, as GET /api/connectors shows it.");
         }
 
         if (tool?.Chart is { } chart)
         {
             if (string.IsNullOrWhiteSpace(chart.Label))
             {
-                problems.Add($"'tools.{name}.chart.label' is required: the column that names each bar or slice.");
+                read.Refuse($"tools.{name}.chart.label", "is required: the column that names each bar or slice.");
             }
 
             if (string.IsNullOrWhiteSpace(chart.Value))
             {
-                problems.Add($"'tools.{name}.chart.value' is required: the column that holds each bar's or slice's number.");
+                read.Refuse($"tools.{name}.chart.value", "is required: the column that holds each bar's or slice's number.");
             }
         }
     }

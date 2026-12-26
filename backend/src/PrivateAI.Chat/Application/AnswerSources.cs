@@ -10,18 +10,25 @@ namespace PrivateAI.Chat.Application;
 /// <remarks>One per request: which sources are offered is asked once and kept.</remarks>
 public sealed class AnswerSources
 {
+    private readonly Dictionary<SourceId, string> _labels;
     private IReadOnlyList<IAnswerSource>? _offered;
 
     /// <exception cref="InvalidOperationException">Two sources share an id or a picker name, or plain chat is missing.</exception>
-    public AnswerSources(IEnumerable<IAnswerSource> sources)
+    public AnswerSources(IEnumerable<IAnswerSource> sources, AnswerSourceSettings settings)
     {
-        All = [.. sources.OrderBy(source => source.Guide.Order)];
-        RefuseDuplicates("id", source => source.Info.Id.Value);
-        RefuseDuplicates("picker name", source => source.Guide.Name);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var registered = sources.OrderBy(source => source.Guide.Order).ToList();
+        RefuseDuplicates(registered, "id", source => source.Info.Id.Value);
+        RefuseDuplicates(registered, "picker name", source => source.Guide.Name);
+        _labels = registered.ToDictionary(
+            source => source.Info.Id, source => settings.Labels.GetValueOrDefault(source.Info.Id, source.Info.Label));
+        All = [.. registered.Where(source => !settings.TurnedOff.Contains(source.Info.Id))];
         PlainChat = All.OfType<ChatSource>().SingleOrDefault()
             ?? throw new InvalidOperationException("Plain chat is not registered: nothing would answer when no other source does.");
     }
 
+    /// <summary>The sources that can be asked. One the customer turned off is not here, as if it were not registered.</summary>
     public IReadOnlyList<IAnswerSource> All { get; }
 
     /// <summary>Answers when no other source does.</summary>
@@ -29,8 +36,11 @@ public sealed class AnswerSources
 
     public IAnswerSource? Find(SourceId? id) => id is null ? null : All.FirstOrDefault(source => source.Info.Id == id);
 
-    /// <summary>The name to show for a source: its id when it is no longer registered, and <c>null</c> without one.</summary>
-    public string? LabelOf(SourceId? id) => Find(id)?.Info.Label ?? id?.Value;
+    /// <summary>
+    /// The name to show for a source, also for one that is turned off: its id when it is no longer registered, and
+    /// <c>null</c> without one.
+    /// </summary>
+    public string? LabelOf(SourceId? id) => id is null ? null : _labels.GetValueOrDefault(id, id.Value);
 
     /// <summary>The sources the picker may choose from now.</summary>
     public async Task<IReadOnlyList<IAnswerSource>> OfferedAsync(CancellationToken cancellationToken)
@@ -52,9 +62,9 @@ public sealed class AnswerSources
         return _offered;
     }
 
-    private void RefuseDuplicates(string what, Func<IAnswerSource, string> value)
+    private static void RefuseDuplicates(List<IAnswerSource> sources, string what, Func<IAnswerSource, string> value)
     {
-        if (All.GroupBy(value, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } same)
+        if (sources.GroupBy(value, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } same)
         {
             throw new InvalidOperationException(
                 $"The answer sources {string.Join(" and ", same.Select(source => $"'{source.Info.Label}'"))} have the same {what} '{same.Key}'. Each needs its own.");

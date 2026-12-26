@@ -72,12 +72,52 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
     /// searched first, as the chat does. The criteria hold for A2, which is what the chat runs; A1 is the comparison.
     /// </summary>
     [Fact(Explicit = true)]
-    public async Task The_picker_chooses_the_answer_source_of_each_question()
+    public Task The_picker_chooses_the_answer_source_of_each_question() => WithPickerAsync(AnswerSourceSettings.Standard, async pick =>
+    {
+        var report = Header("Cara A: AnswerSourcePicker");
+
+        // Plain text and leaving out the previous source were measured once and were worse (design doc, section 7).
+        await MeasureAsync(report, "A1: JSON schema + sumber sebelumnya, suhu 0, tanpa potongan terdekat", Cases, one => pick(one, false));
+        var main = await MeasureAsync(report, "A2: seperti A1 + potongan dokumen terdekat (langkah 4c)", Cases, one => pick(one, true));
+
+        var failures = Criteria(main);
+        failures.AddRange(ConnectorCriteria(main));
+        foreach (var (name, cases) in new[] { ("empat sumber lama", FourSourceCases), ("connector", ConnectorCases) })
+        {
+            var part = main.Where(outcome => cases.Contains(outcome.Case)).ToList();
+            report.AppendLine(CultureInfo.InvariantCulture,
+                $"=== A2 {name}: {part.Count(outcome => outcome.IsRight)}/{part.Count} ({Percent(part.Count(outcome => outcome.IsRight), part.Count)})");
+        }
+
+        Conclude(report, "A2", failures);
+    });
+
+    /// <summary>
+    /// A customer without an HR system: Absensi and Karyawan are turned off, so the picker's instructions leave both out.
+    /// Asked are the questions that belong to what is left.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public Task The_picker_still_chooses_well_without_attendance_and_employees() => WithPickerAsync(
+        AnswerSourceSettings.Standard with { TurnedOff = new HashSet<SourceId> { BuiltInSources.Attendance, BuiltInSources.Employees } },
+        async pick =>
+        {
+            var report = Header("AnswerSourcePicker tanpa Absensi dan Karyawan");
+            var cases = Cases.Where(one => one.Expected is not (AttendanceLabel or EmployeesLabel)).ToList();
+
+            var outcomes = await MeasureAsync(report, "Dokumen, Maintenance, dan Biasa, dengan potongan dokumen terdekat", cases, one => pick(one, true));
+
+            Conclude(report, "tanpa Absensi dan Karyawan", Criteria(outcomes));
+        });
+
+    /// <summary>
+    /// The picker as the chat runs it, with the application's own sources and the maintenance connector. The handbook and
+    /// <see cref="OtherDocuments"/> are ready, and searched first for a question that is picked with the closest passage.
+    /// </summary>
+    private async Task WithPickerAsync(AnswerSourceSettings settings, Func<Func<PickerCase, bool, Task<Pick>>, Task> measure)
     {
         postgres.SkipIfUnavailable();
         qdrant.SkipIfUnavailable();
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
-        var report = Header("Cara A: AnswerSourcePicker");
         using var models = RagAnswerQualityTests.BuildRealModels();
         await using var api = new ApiTestHost(
             (await postgres.CreateIsolatedDatabaseAsync(Ct))!,
@@ -98,7 +138,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         var documents = builtIn.OfType<DocumentsSource>().Single();
         var options = await PickerOptionsAsync();
         AnswerSourcePicker PickerFor(IEnumerable<IAnswerSource> sources) =>
-            new(models.GetRequiredService<IChatModel>(), options, new AnswerSources([.. sources, MaintenanceConnector()]));
+            new(models.GetRequiredService<IChatModel>(), options, new AnswerSources([.. sources, MaintenanceConnector()], settings));
         var picker = PickerFor(builtIn);
         var pickerWithoutDocuments = PickerFor(builtIn.Select(source => source == documents ? new NotOffered(documents) : source));
 
@@ -116,21 +156,12 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
 
         // Loads the models, so the first measured question is not slower than the rest.
         await PickAsync(Cases[0], withClosestPassage: true);
+        await measure(PickAsync);
+    }
 
-        // Plain text and leaving out the previous source were measured once and were worse (design doc, section 7).
-        await MeasureAsync(report, "A1: JSON schema + sumber sebelumnya, suhu 0, tanpa potongan terdekat", Cases, one => PickAsync(one, false));
-        var main = await MeasureAsync(report, "A2: seperti A1 + potongan dokumen terdekat (langkah 4c)", Cases, one => PickAsync(one, true));
-
-        var failures = Criteria(main);
-        failures.AddRange(ConnectorCriteria(main));
-        foreach (var (name, cases) in new[] { ("empat sumber lama", FourSourceCases), ("connector", ConnectorCases) })
-        {
-            var part = main.Where(outcome => cases.Contains(outcome.Case)).ToList();
-            report.AppendLine(CultureInfo.InvariantCulture,
-                $"=== A2 {name}: {part.Count(outcome => outcome.IsRight)}/{part.Count} ({Percent(part.Count(outcome => outcome.IsRight), part.Count)})");
-        }
-
-        report.AppendLine(CultureInfo.InvariantCulture, $"=== Kriteria A2: {failures.Count} tidak terpenuhi");
+    private static void Conclude(StringBuilder report, string title, List<string> failures)
+    {
+        report.AppendLine(CultureInfo.InvariantCulture, $"=== Kriteria {title}: {failures.Count} tidak terpenuhi");
         failures.ForEach(failure => report.AppendLine(failure));
         TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
         Assert.Empty(failures);
@@ -219,15 +250,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
     /// <summary>The maintenance connector as its file describes it, so the file's description and examples are what is measured.</summary>
     private static ConnectorAnswerSource MaintenanceConnector()
     {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "PrivateAI.sln")))
-        {
-            folder = folder.Parent;
-        }
-
-        var file = Path.Combine(
-            folder?.FullName ?? throw new InvalidOperationException("PrivateAI.sln was not found above the test output."),
-            "backend", "src", "PrivateAI.API", "Connectors", $"{MaintenanceLabel}.json");
+        var file = Path.Combine(RepositoryFolder.DemoCustomer, "connectors", $"{MaintenanceLabel}.json");
         return new(ConnectorDefinitionReader.Read(Path.GetFileName(file), File.ReadAllText(file)).Source, _ => Task.FromResult<IChatToolbox?>(null));
     }
 

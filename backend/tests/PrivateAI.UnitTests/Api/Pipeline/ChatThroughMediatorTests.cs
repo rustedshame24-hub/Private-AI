@@ -35,7 +35,6 @@ public sealed class ChatThroughMediatorTests : IDisposable
             {
                 ["Chat:DefaultModel"] = "model",
                 ["Chat:AllowedModels:0"] = "model",
-                ["Chat:SystemPrompt"] = "Kamu asisten.",
             })
             .Build();
         var documents = new InMemoryKnowledgeDocumentRepository();
@@ -43,7 +42,7 @@ public sealed class ChatThroughMediatorTests : IDisposable
         _services = new ServiceCollection()
             .AddLogging(logging => logging.SetMinimumLevel(LogLevel.Debug).AddProvider(_log))
             .AddUseCasePipeline()
-            .AddChatUseCases(configuration)
+            .AddChatUseCases(configuration, SomeCustomer.Settings)
             .AddKnowledgeUseCases(configuration)
             .AddSingleton<IConversationRepository>(_conversations)
             .AddSingleton<IChatUnitOfWork>(_conversations)

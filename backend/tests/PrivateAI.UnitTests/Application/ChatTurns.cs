@@ -35,7 +35,8 @@ internal sealed class ChatTurns(
     [
         new ChatSource(), new DocumentsSource(knowledge, options), new AttendanceSource(attendanceTools), new EmployeesSource(employeeTools),
         .. connectors,
-    ]);
+    ],
+        AnswerSourceSettings.Standard);
 
     public async Task<ChatTurn> StartAsync(SendChatMessageCommand command, CancellationToken cancellationToken)
     {

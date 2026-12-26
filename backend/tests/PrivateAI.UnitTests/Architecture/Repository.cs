@@ -9,6 +9,9 @@ internal static class Repository
     /// <summary>The backend's production projects: <c>backend/src</c>.</summary>
     public static string BackendSource { get; } = Path.Combine(Root(), "backend", "src");
 
+    /// <summary>The example customer: <c>customers/demo</c>.</summary>
+    public static string DemoCustomer { get; } = Path.Combine(Root(), "customers", "demo");
+
     /// <summary>The C# files under <paramref name="folder"/>, without build output.</summary>
     public static IEnumerable<string> SourceFiles(string folder) =>
         Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)

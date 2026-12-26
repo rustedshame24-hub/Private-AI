@@ -89,7 +89,7 @@ public sealed class ConversationQueryTests
     private async Task<ConversationDetails?> GetAsync(Guid id) =>
         await new GetConversationHandler(
                 _conversations,
-                new AnswerSources([new ChatSource(), new ConnectorAnswerSource(new("gudang", "Gudang", "Stok barang", []), _ => Task.FromResult<IChatToolbox?>(null))]))
+                new AnswerSources([new ChatSource(), new ConnectorAnswerSource(new("gudang", "Gudang", "Stok barang", []), _ => Task.FromResult<IChatToolbox?>(null))], AnswerSourceSettings.Standard))
             .Handle(new GetConversationQuery(id), Ct);
 
     private async Task<bool> DeleteAsync(Guid id) =>
