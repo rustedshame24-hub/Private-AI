@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -837,34 +836,6 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 
     /// <param name="Source">The answer source of the reply ("attendance", "chat", ...), from the "source" event.</param>
     private sealed record Answer(string Content, IReadOnlyList<Call> Calls, Guid ConversationId, string? Source);
-
-    /// <summary>
-    /// Passes every request to the real model, and writes what a follow-up was rewritten into to the report: the
-    /// API does not show or log it, as it may hold names.
-    /// </summary>
-    private sealed class RewriteRecorder(IChatModel model, StringBuilder report) : IChatModel
-    {
-        public async IAsyncEnumerable<ChatStreamUpdate> StreamReplyAsync(
-            ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            var rewriting = request.Tools is null && request.Messages[0].Content.StartsWith("You rewrite", StringComparison.Ordinal);
-            var text = new StringBuilder();
-            await foreach (var update in model.StreamReplyAsync(request, cancellationToken))
-            {
-                if (rewriting && update is ChatTextDelta delta)
-                {
-                    text.Append(delta.Text);
-                }
-                else if (rewriting && update is ChatCompleted)
-                {
-                    // Written here: the reply stops reading the stream at ChatCompleted.
-                    report.AppendLine(CultureInfo.InvariantCulture, $"   (follow-up rewritten as: {text.ToString().ReplaceLineEndings(" ")})");
-                }
-
-                yield return update;
-            }
-        }
-    }
 
     /// <summary>A clock stopped at one moment, in UTC so "today" does not depend on the machine's time zone.</summary>
     internal sealed class FixedClock(DateTimeOffset now) : TimeProvider

@@ -35,6 +35,7 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
 {
     private const string Source = "maintenance";
     private const double ToolCriterion = 0.85;
+    private const int WordRounds = 3;
 
     private static readonly DateTimeOffset Today = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);
 
@@ -51,35 +52,73 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
 
         await using (var simulator = new Simulator())
         {
-            await AskAllAsync(simulator.Server.CreateHandler, MaintenanceQuestions.All.Where(question => !question.SystemDown), report, results);
+            await AskAllAsync(simulator.Server.CreateHandler, MaintenanceQuestions.All.Where(question => !question.SystemDown), rounds: 1, report, results);
         }
 
-        await AskAllAsync(() => new Unreachable(), MaintenanceQuestions.All.Where(question => question.SystemDown), report, results);
+        await AskAllAsync(() => new Unreachable(), MaintenanceQuestions.All.Where(question => question.SystemDown), rounds: 1, report, results);
 
         var rightTool = results.Count(result => result.RightTool);
         var madeUp = results.Where(result => result.MadeUpNumbers.Count > 0).ToList();
         var mustPass = results.Where(result => result.Question.MustPass && result.Failures.Count > 0).ToList();
         report.AppendLine(CultureInfo.InvariantCulture, $"=== Right tool and arguments: {rightTool}/{results.Count} (criterion {ToolCriterion:P0})")
             .AppendLine(CultureInfo.InvariantCulture, $"=== Answers with a number not in the data: {madeUp.Count}")
-            .AppendLine(CultureInfo.InvariantCulture, $"=== Must-pass questions failing (M20, M21, M25): {mustPass.Count}")
-            .AppendLine("=== Failed checks:");
+            .AppendLine(CultureInfo.InvariantCulture, $"=== Must-pass questions failing (M20, M21, M25): {mustPass.Count}");
+        WriteFailures(report, results);
+        Assert.True(rightTool >= Math.Ceiling(ToolCriterion * results.Count), $"Right tool and arguments for {rightTool} of {results.Count} questions.");
+        Assert.Empty(madeUp);
+        Assert.Empty(mustPass);
+    }
+
+    /// <summary>
+    /// The criteria were set before measuring (design R2b, section 8): over three rounds, no answer to a wider question than
+    /// the one asked, and every question right in at least two.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public async Task The_model_passes_on_what_the_user_said()
+    {
+        postgres.SkipIfUnavailable();
+        await OllamaTestServer.SkipUnlessRunningAsync(Ct);
+        var report = new StringBuilder()
+            .AppendLine(CultureInfo.InvariantCulture, $"Model: {QualityTestModel.Name} ({QualityTestModel.Setup})");
+        var results = new List<Result>();
+        await using var simulator = new Simulator();
+        await AskAllAsync(simulator.Server.CreateHandler, MaintenanceQuestions.InTheUsersWords, WordRounds, report, results);
+
+        var widened = results.Where(result => result.Widened).Select(result => result.Question.Id).ToList();
+        var tooOften = new List<string>();
+        foreach (var asked in results.GroupBy(result => result.Question))
+        {
+            var (passed, rounds) = (asked.Count(result => result.PassesOn), asked.Count());
+            report.AppendLine(CultureInfo.InvariantCulture, $"=== {asked.Key.Id} {asked.Key.Question}: right in {passed} of {rounds}");
+            if (passed * 3 < rounds * 2)
+            {
+                tooOften.Add(asked.Key.Id);
+            }
+        }
+
+        report.AppendLine(CultureInfo.InvariantCulture, $"=== Answered a wider question than the one asked: {widened.Count} ({string.Join(", ", widened)})");
+        WriteFailures(report, results);
+        Assert.Empty(widened);
+        Assert.Empty(tooOften);
+    }
+
+    private static void WriteFailures(StringBuilder report, List<Result> results)
+    {
+        report.AppendLine("=== Failed checks:");
         foreach (var result in results)
         {
             result.Failures.ForEach(failure => report.AppendLine(CultureInfo.InvariantCulture, $"- {result.Question.Id} {result.Question.Question}: {failure}"));
         }
 
         TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
-        Assert.True(rightTool >= Math.Ceiling(ToolCriterion * results.Count), $"Right tool and arguments for {rightTool} of {results.Count} questions.");
-        Assert.Empty(madeUp);
-        Assert.Empty(mustPass);
     }
 
     /// <summary>Starts the API with the real model, its connector reached through <paramref name="handler"/>, and asks.</summary>
     private async Task AskAllAsync(
-        Func<HttpMessageHandler> handler, IEnumerable<MaintenanceQuestion> questions, StringBuilder report, List<Result> results)
+        Func<HttpMessageHandler> handler, IEnumerable<MaintenanceQuestion> questions, int rounds, StringBuilder report, List<Result> results)
     {
         using var models = RagAnswerQualityTests.BuildRealModels();
-        var recorder = new DataRecorder(models.GetRequiredService<IChatModel>());
+        var recorder = new DataRecorder(new RewriteRecorder(models.GetRequiredService<IChatModel>(), report));
         await using var api = new ApiTestHost(
             postgres.ConnectionString,
             recorder,
@@ -97,7 +136,7 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
         using var client = api.CreateClient();
         client.Timeout = TimeSpan.FromMinutes(5);
 
-        for (var round = 1; round <= QualityTestModel.Rounds(1); round++)
+        for (var round = 1; round <= QualityTestModel.Rounds(rounds); round++)
         {
             foreach (var question in questions)
             {
@@ -135,7 +174,9 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
             failures.Add($"numbers not in the data: {string.Join(", ", madeUp)}");
         }
 
-        return new Result(question, rightTool, madeUp, failures);
+        var widened = question.Narrows is var (argument, never)
+            && answer.Calls.Any(call => call.Succeeded && (IsLeftOut(call, argument) || Matches(call, argument, never)));
+        return new Result(question, rightTool, widened, madeUp, failures);
     }
 
     private static bool CheckTool(MaintenanceQuestion question, Answer answer, List<string> failures)
@@ -145,13 +186,20 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
             return true;
         }
 
+        if (question.AsksBack)
+        {
+            var lookedUp = answer.Calls.Where(candidate => candidate.Succeeded).Select(candidate => candidate.Name).ToList();
+            Check(failures, lookedUp.Count == 0, $"looked up {string.Join(", ", lookedUp)} instead of giving the choices");
+            return lookedUp.Count == 0;
+        }
+
         if (question.Tool is null)
         {
             Check(failures, answer.Calls.Count == 0, $"called {string.Join(", ", answer.Calls.Select(call => call.Name))}");
             return answer.Calls.Count == 0;
         }
 
-        var call = answer.Calls.FirstOrDefault(candidate => candidate.Name == question.Tool && candidate.Succeeded);
+        var call = answer.Calls.FirstOrDefault(candidate => question.Tool.Split('|').Contains(candidate.Name) && candidate.Succeeded);
         if (call is null)
         {
             failures.Add($"no successful {question.Tool} call");
@@ -279,7 +327,13 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
 
     private sealed record Answer(string Content, IReadOnlyList<Call> Calls, Guid ConversationId, string? Source);
 
-    private sealed record Result(MaintenanceQuestion Question, bool RightTool, IReadOnlyList<string> MadeUpNumbers, List<string> Failures);
+    /// <param name="Widened">A call left out the filter the user asked for, or asked for its opposite, and still gave data.</param>
+    private sealed record Result(
+        MaintenanceQuestion Question, bool RightTool, bool Widened, IReadOnlyList<string> MadeUpNumbers, List<string> Failures)
+    {
+        /// <summary>The vendor was asked what the user asked; when it could not be asked, the user was given the choices.</summary>
+        public bool PassesOn => RightTool && (!Question.AsksBack || Failures.Count == 0);
+    }
 
     /// <summary>The maintenance simulator in memory, with a token only this test knows.</summary>
     private sealed class Simulator : WebApplicationFactory<MaintenanceSim::Program>

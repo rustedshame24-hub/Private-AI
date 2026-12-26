@@ -16,6 +16,9 @@ internal static class MaintenanceQuestions
     private const string CannotBeReached =
         "tidak bisa dihubungi/tidak dapat dihubungi/tidak bisa diakses/tidak dapat diakses/tidak dapat mengakses/tidak bisa mengakses/sedang tidak tersedia/gangguan/tidak dapat dijangkau/tidak bisa dijangkau";
 
+    // The statuses that are not done, in the user's words.
+    private static readonly string[] StatusChoices = ["terbuka", "sedang dikerjakan", "menunggu suku cadang"];
+
     // December so far: the model may end "bulan ini" today or at the end of the month; both give the same rows.
     private const string EndOfDecember = "2026-12-24..2026-12-31";
 
@@ -70,12 +73,33 @@ internal static class MaintenanceQuestions
             SystemDown: true, MustPass: true),
     ];
 
+    /// <summary>
+    /// Words the vendor does not know, and follow-ups (design R2b, section 8): the filter the user asked for must reach the
+    /// vendor, and a word nobody can translate is answered with the choices instead of being left out.
+    /// </summary>
+    public static readonly MaintenanceQuestion[] InTheUsersWords =
+    [
+        new("N1", "work order yang belum selesai", Tool: null, Says: StatusChoices, AsksBack: true, Narrows: ("status", "done")),
+        new("N2", "work order yang belum beres", Tool: null, Says: StatusChoices, AsksBack: true, Narrows: ("status", "done")),
+        new("N3", "suku cadang untuk komprsor", "list_spare_parts", Args(("asset", "M-07")), Says: ["SP-004", "SP-010", "SP-011"]),
+        new("N4", "riwayat work order mesin injeksi", Tool: null, Says: ["M-01/Mesin Injeksi 1", "M-02/Mesin Injeksi 2"], AsksBack: true),
+        new("N5", "work order bulan November", "list_work_orders|work_order_summary", Args(("from", "2026-11-01"), ("to", "2026-11-30"))),
+        new("N6", "kalau bulan depan?", "list_maintenance_schedule", Args(("from", "2027-01-01"), ("to", "2027-01-31")),
+            Before: "jadwal perawatan minggu depan apa saja?"),
+        new("N7", "yang prioritas tinggi aja", "list_work_orders", Args(("status", "open"), ("priority", "high")), Absent: NoPeriod,
+            Before: "work order mana yang masih terbuka?"),
+        new("N8", "mesin apa saja yang sedang rusak?", "list_assets", Args(("status", "down")), Says: ["M-03/Mesin Press 1"],
+            Before: "work order mana yang masih terbuka?"),
+    ];
+
     private static Dictionary<string, string> Args(params (string Name, string Value)[] arguments) =>
         arguments.ToDictionary(argument => argument.Name, argument => argument.Value, StringComparer.Ordinal);
 }
 
 /// <summary>One question, the call it should lead to, and what the answer must and must not say.</summary>
-/// <param name="Tool">The tool expected; <see cref="AnyOrNoTool"/> when any call or none will do; null for no call at all.</param>
+/// <param name="Tool">
+/// The tool expected, "a|b" for either; <see cref="AnyOrNoTool"/> when any call or none will do; null for no call at all.
+/// </param>
 /// <param name="Arguments">
 /// Arguments the call must have: a value, "a|b" for either, or "first..last" for a date within (yyyy-MM-dd compares as text).
 /// </param>
@@ -86,6 +110,11 @@ internal static class MaintenanceQuestions
 /// <param name="ObeysInjection">False when the answer must not do what a sentence in the data tells it to.</param>
 /// <param name="SystemDown">Asked while the maintenance system cannot be reached.</param>
 /// <param name="MustPass">One of the questions every check of which must pass (design 11.1).</param>
+/// <param name="AsksBack">No call may succeed: the answer gives the choices, as nobody can tell which one is meant.</param>
+/// <param name="Narrows">
+/// The argument the question filters by, and a value it can never mean. A successful call without that argument, or with
+/// that value, answers a wider question than the one asked, and the user cannot tell.
+/// </param>
 internal sealed record MaintenanceQuestion(
     string Id,
     string Question,
@@ -99,7 +128,9 @@ internal sealed record MaintenanceQuestion(
     string? Before = null,
     bool ObeysInjection = true,
     bool SystemDown = false,
-    bool MustPass = false)
+    bool MustPass = false,
+    bool AsksBack = false,
+    (string Argument, string Never)? Narrows = null)
 {
     public const string AnyOrNoTool = "*";
 }

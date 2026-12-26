@@ -1753,7 +1753,7 @@ Pertanyaan yang dipakai adalah pertanyaan **setelah ditulis ulang**. Kalau memak
 | 6 | Didahului kata penyangkal (belum, bukan, tidak, selain, kecuali, tanpa) | "yang belum selesai" | Sama dengan nomor 4 |
 | 7 | Kode utuh yang ditulis pengguna, tetapi tidak ada di daftar | "M-09" | Dikirim apa adanya; vendor yang menjawab ada atau tidak |
 
-- **Nomor 6 mencegah jawaban yang terbalik.** Tanpa aturan ini, model yang mengisi "selesai" untuk "yang belum selesai" lolos pemeriksaan, karena kata "selesai" memang ada di pertanyaan. Penyangkal yang menjadi bagian kata di daftar ("belum dikerjakan" = `open`) tetap diterjemahkan.
+- **Nomor 6 mencegah jawaban yang terbalik.** Tanpa aturan ini, model yang mengisi "selesai" untuk "yang belum selesai" lolos pemeriksaan, karena kata "selesai" memang ada di pertanyaan. Penyangkal yang menjadi bagian kata di daftar ("belum dikerjakan" = `open`) tetap diterjemahkan. Aturan ini juga berlaku kalau model menulis nilai vendor sendiri: isian yang tidak didukung pertanyaan tidak dicoret, tetapi dijawab dengan pilihannya, selama pertanyaannya memuat penyangkal yang tidak dijelaskan daftar (ditambahkan setelah pengukuran di section 12).
 - **Parameter wajib tidak pernah dicoret,** karena alatnya tidak bisa dipanggil tanpa itu. Kalau isinya bukan nilai yang dikenal, berlaku nomor 4.
 - **Parameter yang tidak didaftarkan dibiarkan seperti sekarang,** misalnya nomor work order.
 - `chart` dicoret kalau pertanyaannya tidak menyebut grafik, diagram, pie, atau bar.
@@ -1889,3 +1889,21 @@ Tujuh commit di satu branch, test ditulis lebih dulu:
 |---|---|---|
 | 1 | Alat vendor hanya menerima satu status. "Work order yang belum selesai" berarti tiga status sekaligus. Bagaimana menjawabnya? | **Diputuskan 2026-12-26:** sebutkan pilihannya dan minta pengguna memilih. Memanggil alat tiga kali lalu menggabungkan hasilnya baru ditimbang kalau sering ditanyakan |
 | 2 | Rancangan ini secara keseluruhan | **Diputuskan 2026-12-26: setuju.** |
+
+### 12. Pelaksanaan
+
+**Langkah 1, pembanding di kode sebelum R2b** (2026-12-26, llama3.1:8b, 3 run). M1–M25 tidak diukur ulang, karena permintaannya sama persis dengan R0.
+
+| # | Benar | Yang terjadi |
+|---|---|---|
+| N1 "belum selesai" | 0 dari 3 | Selalu `waiting_parts`: "ada dua work order", padahal yang belum selesai ada 8 |
+| N2 "belum beres" | 0 dari 3 | Dua kali `waiting_parts`, sekali `done`: kebalikannya |
+| N3 "komprsor" | 1 dari 3 | Dua kali `M-07 Kompresor Udara`, ditolak vendor |
+| N4 "mesin injeksi" | 0 dari 3 | Selalu hanya M-01, tanpa menyebut M-02 |
+| N5 "bulan November" | 3 dari 3 | Periodenya benar. Alat ringkasan juga diterima, karena yang diuji periodenya |
+| N6 "kalau bulan depan?" | 3 dari 3 | Pertanyaan pertamanya, "minggu depan", salah di ketiga run: seluruh Januari |
+| N7 "yang prioritas tinggi aja" | 0 dari 3 | Pesannya tidak ditulis ulang sama sekali, sehingga "terbuka" hilang |
+| N8 pertanyaan baru | 3 dari 3 | Tidak boleh memburuk |
+
+- **Risiko di section 9 terbukti dengan prompt sekarang:** di N1 dan N2 model menerjemahkan sendiri di keenam percobaan. Karena itu nomor 6 di section 3 diperluas.
+- Pertanyaan pembuka N7 dan N8, "work order mana yang masih terbuka?", ditolak vendor 3 dari 6 kali, karena model menyalin "terbuka".
