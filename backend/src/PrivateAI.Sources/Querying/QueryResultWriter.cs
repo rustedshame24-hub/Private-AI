@@ -54,7 +54,7 @@ internal static class QueryResultWriter
         StringBuilder text, FieldCatalog<T> catalog, QueryResult<T> result, string matching, QueryContext context, int maxItems)
     {
         var (rows, total) = (result.Rows, result.Matches.Count);
-        text.Append(CultureInfo.InvariantCulture, $"{ListHeading(catalog)}{total} {Noun(catalog, total)}{matching}{catalog.ListNote}");
+        text.Append(CultureInfo.InvariantCulture, $"{ListHeading(catalog)}{Among(catalog, result.Matches)}{total} {Noun(catalog, total)}{matching}{catalog.ListNote}");
         if (result.Spec.Sort is { Field: { } sortField } sort)
         {
             text.Append(CultureInfo.InvariantCulture, $". Sorted by {sortField.Label}, {sortField.Direction(sort.HighFirst)}");
@@ -92,6 +92,16 @@ internal static class QueryResultWriter
                 $"Only the first {maxItems} of {rows.Count} {catalog.Items.Plural} are listed; ask the user to narrow the question.");
         }
     }
+
+    /// <summary>
+    /// How many different ones the rows are about, when a row is not one of them, such as days of employees. Measured with
+    /// llama3.1:8b on two late days of one employee: "2 orang" in 13 of 30 answers without it, 11 of 30 with "2 days of 1
+    /// karyawan", and 0 of 24 with the employees named first.
+    /// </summary>
+    private static string Among<T>(FieldCatalog<T> catalog, IReadOnlyCollection<T> matches) =>
+        catalog.Distinct is { } distinct
+            ? string.Create(CultureInfo.InvariantCulture, $"{matches.Select(distinct.Key).Distinct(StringComparer.Ordinal).Count()} {distinct.Noun} with ")
+            : string.Empty;
 
     private static void WriteOverall<T>(StringBuilder text, FieldCatalog<T> catalog, QueryResult<T> result, string matching, int maxItems)
     {

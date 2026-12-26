@@ -25,8 +25,19 @@ public sealed class AttendanceFieldsTests
     {
         var text = Write(Run(("karyawan", "K-001"), ("tanggal", "2026-12-02")));
 
-        Assert.Contains("The HR system lists 1 attendance record matching karyawan 'K-001' and tanggal on 2026-12-02 (terlambat = clocking in after 08:00):", text, StringComparison.Ordinal);
+        Assert.Contains("The HR system lists 1 karyawan with 1 attendance record matching karyawan 'K-001' and tanggal on 2026-12-02 (terlambat = clocking in after 08:00):", text, StringComparison.Ordinal);
         Assert.Contains("- 2026-12-02: Budi Santoso (K-001, Produksi) Hadir, terlambat; masuk 08:25, pulang 17:20", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_list_of_days_says_how_many_days_and_how_many_employees_it_has()
+    {
+        // Measured: two late days of one employee were answered with "2 orang".
+        var days = Run(("status", "tidak hadir"));
+        var employees = days.Matches.Select(row => row.Record.EmployeeNumber).Distinct().Count();
+
+        Assert.True(employees < days.Matches.Count, "The test data has no employee with two such days.");
+        Assert.Contains($"The HR system lists {employees} karyawan with {days.Matches.Count} attendance records matching", Write(days), StringComparison.Ordinal);
     }
 
     [Theory]

@@ -687,6 +687,21 @@ public sealed partial class EmployeeToolboxTests
         Assert.Contains("write a markdown table", Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), []), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Nobody_is_sent_to_attendance_while_it_is_turned_off()
+    {
+        var without = EmployeeTools.Create(_hr, _clock, _options, attendanceIsOffered: false);
+        var help = new ChatToolCall(EmployeeToolbox.HelpToolName, new Dictionary<string, string>());
+
+        var told = (await without.RunAsync(help, Question, Ct)).Content;
+        Assert.DoesNotContain("attendance", told, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("this data is not available", without.AnswerInstructions(new DateOnly(2026, 12, 20), []), StringComparison.Ordinal);
+        Assert.DoesNotContain("separate message", without.AnswerInstructions(new DateOnly(2026, 12, 20), []), StringComparison.Ordinal);
+
+        Assert.EndsWith("Cuti) is asked in a separate message.", (await Toolbox.RunAsync(help, Question, Ct)).Content, StringComparison.Ordinal);
+        Assert.Contains("attendance can be asked in a separate message", Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), []), StringComparison.Ordinal);
+    }
+
     // --- Follow-up questions ---
 
     [Fact]

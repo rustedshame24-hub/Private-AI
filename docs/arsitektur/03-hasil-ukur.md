@@ -1830,7 +1830,7 @@ Daftarnya per parameter, karena nama parameter yang sama bisa punya pilihan berb
 - **Yang tidak bisa dibaca kode tidak ditolak,** misalnya "1/12/2026" atau "besoknya". Tulis ulang yang ditolak dua kali menghilangkan seluruh isi pertanyaan sebelumnya, dan itu lebih merugikan daripada periode yang tidak diperiksa.
 - Kalau ditolak penjaga, model diminta sekali lagi dengan menyebut apa yang hilang. Kalau masih salah, pesan asli dipakai, seperti sekarang. Tambahan waktunya sekitar 3–5 detik, hanya saat ditolak.
 
-**Pertanyaan bantuan** (diputuskan 2026-12-25). Dikenali kalau **semua** katanya ada di daftar kata bantuan yang tertutup ("ada", "pilihan", "chart", "apa", "aja", "bisa", …). Satu kata lain, misalnya nama, tanggal, atau status, sudah cukup untuk membatalkannya. Dicoba pada 967 kalimat di kode quality test: hanya dua yang dikenali, dan keduanya memang pertanyaan bantuan. Kalau dikenali, tulis ulang dan ronde pemilih alat dilewati, dan backend memanggil alat bantuan sumbernya. Connector tidak punya alat bantuan, jadi tetap seperti sekarang.
+**Pertanyaan bantuan** (diputuskan 2026-12-25). Dikenali kalau **semua** katanya ada di daftar kata bantuan yang tertutup ("ada", "pilihan", "chart", "apa", "aja", "bisa", …). Satu kata lain, misalnya nama, tanggal, atau status, sudah cukup untuk membatalkannya. Dicoba pada 967 kalimat di kode quality test: hanya dua yang dikenali, dan keduanya memang pertanyaan bantuan. **Diperketat saat dikerjakan (langkah 5):** kalimatnya juga harus menanyakan pilihannya ("apa", "pilihan", "opsi") dan menyebut grafik, pilihan, atau kemampuan ("bisa", "bantuan"). Tanpa syarat ini "bikin chart" dan "yang mana aja?" juga dikenali, padahal yang diminta data. Kalau dikenali, tulis ulang dan ronde pemilih alat dilewati, dan backend memanggil alat bantuan sumbernya. Connector tidak punya alat bantuan, jadi tetap seperti sekarang.
 
 **Dua perbaikan kecil:**
 - Daftar absensi menyebut jumlah hari **dan** jumlah karyawannya, supaya satu orang yang terlambat dua hari tidak dijawab "2 orang".
@@ -2008,3 +2008,15 @@ Ronde tulis ulangnya saja, benar dari 10 percobaan:
   - pertanyaan baru yang bentuknya mirip lanjutan masih bisa ditempeli saringan lama, misalnya "jadwal perawatan minggu depan apa saja?" setelah "downtime per lini bulan ini" (salah 10 dari 10, sama seperti dengan aturan lama);
   - lanjutan dari lanjutan ("kalau yang sedang dikerjakan?" setelah "yang prioritas tinggi aja") benar 3 dari 10, karena yang dibaca model adalah pesan asli, bukan hasil tulis ulangnya.
 - `PRIVATEAI_TEST_QUESTIONS` sekarang juga berlaku di skenario karyawan.
+
+**Langkah 5, pertanyaan bantuan** (2026-12-27).
+
+- "Ada pilihan chart apa aja?" setelah jawaban absensi: **0 cek gagal dalam 6 ronde**. Sebelumnya 5–9 cek gagal dalam 2 ronde. Patokan "0 cek gagal di bagian alat" tercapai.
+- Dari 1229 teks di kode quality test, tiga yang dikenali: "ada pilihan chart apa aja?", "kamu bisa bantu apa saja?", dan "Which charts are there?".
+- Ronde tulis ulang dan pemilih alat dilewati, jadi jawabannya juga lebih cepat. Panggilan alat bantuannya tetap disimpan dan tampil di layar.
+
+**Langkah 6, dua perbaikan kecil** (2026-12-27).
+
+- Daftar absensi sekarang berbunyi "lists 1 karyawan with 2 attendance records". Diukur di ronde jawaban, dengan dua hari terlambat dari satu karyawan: "2 orang" muncul di 13 dari 30 jawaban tanpa kalimat ini, 11 dari 30 dengan "2 attendance records of 1 karyawan", dan 0 dari 24 kalau karyawannya disebut lebih dulu. Menyebut jumlahnya saja tidak cukup; urutannya yang menentukan.
+- Pencarian absensi dengan kalimat akhirnya: 5 cek gagal (R0: 5–11, R2a: 6).
+- Kalau Absensi dimatikan, bantuan Karyawan tidak menyebut absensi, dan pertanyaan tentang absensi dijawab bahwa datanya tidak tersedia.
