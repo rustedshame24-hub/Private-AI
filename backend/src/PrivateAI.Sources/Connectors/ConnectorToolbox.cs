@@ -24,6 +24,9 @@ public sealed class ConnectorToolbox(
     /// <summary>The argument with which the model asks for a chart; never sent to the remote system.</summary>
     public const string ChartArgument = "chart";
 
+    /// <summary>The argument with which the model names a period, in the user's words; the remote system gets its two dates.</summary>
+    public const string PeriodArgument = "period";
+
     private const string DataTag = "external_data";
     private const string RowsProperty = "rows";
 

@@ -67,7 +67,7 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
 
         Assert.Equal(
             """
-            Customer Demo, configuration version 1
+            Customer Demo, configuration version {version}
               ok       customer folder
 
             Connector gudang (Gudang) at http://gudang.test/mcp
@@ -80,7 +80,8 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
 
             No problems found.
 
-            """.ReplaceLineEndings("\n").Replace("{sha256}", ToolDefinitionHash.Compute(GoodsInTool), StringComparison.Ordinal),
+            """.ReplaceLineEndings("\n").Replace("{sha256}", ToolDefinitionHash.Compute(GoodsInTool), StringComparison.Ordinal)
+                .Replace("{version}", TestCustomer.Version, StringComparison.Ordinal),
             Report);
         Assert.Equal(0, exitCode);
         Assert.Equal("kardus", Assert.Single(server.Calls).Arguments["barang"]);
