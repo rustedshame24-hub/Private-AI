@@ -14,7 +14,7 @@ internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemot
     private readonly SemaphoreSlim _connecting = new(1, 1);
 
     // Replaced as a whole, so readers never see half of a change.
-    private State _state = new(Server: null, Toolbox: null, ConnectorToolReview.NotReached(definition), PausedUntil: null);
+    private State _state = new(Server: null, Toolbox: null, ConnectorToolReview.NotReached(definition), PausedUntil: null, Failure: null);
 
     private int _failedCalls;
 
@@ -26,7 +26,8 @@ internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemot
         get
         {
             var state = Volatile.Read(ref _state);
-            return new ConnectorStatus(definition.Id, definition.Source.Label, definition.Type, state.Server is not null, state.Tools);
+            return new ConnectorStatus(
+                definition.Id, definition.Source.Label, definition.Type, state.Server is not null, state.Tools, state.Failure);
         }
     }
 
@@ -53,7 +54,7 @@ internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemot
 
                 // Not set back by the pause: after it, one more failure is enough for the next.
                 var pause = isLast && Interlocked.Increment(ref _failedCalls) >= definition.FailurePolicy.FailuresBeforePause;
-                await DisconnectAsync(server, pause);
+                await DisconnectAsync(server, exception, pause);
                 if (isLast)
                 {
                     throw;
@@ -117,7 +118,7 @@ internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemot
             {
                 var (active, statuses) = ConnectorToolReview.Review(definition, await server.ListToolsAsync(cancellationToken));
                 return new State(
-                    server, active.Count > 0 ? new ConnectorToolbox(definition, active, this) : null, statuses, PausedUntil: null);
+                    server, active.Count > 0 ? new ConnectorToolbox(definition, active, this) : null, statuses, PausedUntil: null, Failure: null);
             }
             catch (Exception exception) when (exception is RemoteToolServerException or OperationCanceledException)
             {
@@ -130,7 +131,7 @@ internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemot
                 // Why is logged by the server.
                 if (attempt == retries || !ConnectorFailurePolicy.IsWorthRepeating(failure.Error))
                 {
-                    return _state with { PausedUntil = clock.GetUtcNow() + definition.FailurePolicy.Pause };
+                    return _state with { PausedUntil = clock.GetUtcNow() + definition.FailurePolicy.Pause, Failure = failure };
                 }
             }
         }
@@ -139,7 +140,7 @@ internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemot
     /// <summary>
     /// Gives up a connection that failed, unless another request already did: then the state is of a newer connection.
     /// </summary>
-    private async Task DisconnectAsync(IRemoteToolServer failed, bool pause)
+    private async Task DisconnectAsync(IRemoteToolServer failed, RemoteToolServerException failure, bool pause)
     {
         var state = Volatile.Read(ref _state);
         var without = state with
@@ -147,6 +148,7 @@ internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemot
             Server = null,
             Toolbox = null,
             PausedUntil = pause ? clock.GetUtcNow() + definition.FailurePolicy.Pause : null,
+            Failure = failure,
         };
         if (state.Server == failed && Interlocked.CompareExchange(ref _state, without, state) == state)
         {
@@ -158,6 +160,11 @@ internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemot
     /// <param name="Toolbox">The tools offered on it; <c>null</c> when there are none.</param>
     /// <param name="Tools">Every tool with whether it is offered, as last seen.</param>
     /// <param name="PausedUntil">Until when the system is left alone.</param>
+    /// <param name="Failure">What ended the last connection, or kept it from being made.</param>
     private sealed record State(
-        IRemoteToolServer? Server, ConnectorToolbox? Toolbox, IReadOnlyList<ConnectorToolStatus> Tools, DateTimeOffset? PausedUntil);
+        IRemoteToolServer? Server,
+        ConnectorToolbox? Toolbox,
+        IReadOnlyList<ConnectorToolStatus> Tools,
+        DateTimeOffset? PausedUntil,
+        RemoteToolServerException? Failure);
 }

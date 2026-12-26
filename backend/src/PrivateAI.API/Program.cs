@@ -1,12 +1,17 @@
 using PrivateAI.AI;
 using PrivateAI.API;
 using PrivateAI.API.Chat;
+using PrivateAI.API.Checking;
 using PrivateAI.API.Knowledge;
 using PrivateAI.API.Pipeline;
 using PrivateAI.API.Sources;
 using PrivateAI.Infrastructure;
 using PrivateAI.Infrastructure.Customers;
 using PrivateAI.RAG;
+using PrivateAI.SharedKernel.Configuration;
+
+// Started with `check`, the program only looks at the customer's folder and its connectors, and ends.
+var check = CheckCommand.From(args, Console.Out);
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,7 +25,15 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 
 // What differs per customer: the folder in Customer:Folder. Anything wrong in it stops the start, all named at once.
-var customer = CustomerFolder.Load(builder.Configuration, builder.Environment.ContentRootPath);
+CustomerSettings customer;
+try
+{
+    customer = CustomerFolder.Load(builder.Configuration, builder.Environment.ContentRootPath);
+}
+catch (InvalidConfigurationException refusal) when (check is not null)
+{
+    return check.FolderRefused(refusal);
+}
 
 // Every command and query handler of the modules, and what runs around each of them (logging, input checks).
 builder.Services.AddUseCasePipeline();
@@ -51,7 +64,20 @@ builder.Services.AddHealthChecks()
     .AddQdrant()
     .AddConnectors();
 
+if (check is not null)
+{
+    builder.Logging.ClearProviders(); // its report says what went wrong
+}
+
 var app = builder.Build();
+
+if (check is not null)
+{
+    await using (app)
+    {
+        return await check.RunAsync(app.Services, customer, app.Lifetime.ApplicationStopping);
+    }
+}
 
 CustomerLog.Write(app.Logger, customer);
 app.Services.CheckAnswerSources();
@@ -80,3 +106,4 @@ app.MapKnowledgeEndpoints();
 app.MapConnectorEndpoints();
 
 await app.RunAsync();
+return CheckReport.Passed;

@@ -34,7 +34,7 @@ public enum RemoteToolServerError
     Failed,
 }
 
-/// <summary>A remote system could not be asked. Its message is for the log, never for the model.</summary>
+/// <summary>A remote system could not be asked. Its message is for the log and the administrator, never for the model.</summary>
 public sealed class RemoteToolServerException(RemoteToolServerError error, string message, Exception? innerException = null)
     : Exception(message, innerException)
 {

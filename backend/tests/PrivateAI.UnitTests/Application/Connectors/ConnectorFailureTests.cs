@@ -78,6 +78,35 @@ public sealed class ConnectorFailureTests
         Assert.NotNull(await Registry(new FakeToolServerFactory(down, Up())).ToolboxAsync("gudang", Ct));
     }
 
+    /// <summary>For the person who sets the connector up: a refused token is put right elsewhere than a wrong address.</summary>
+    [Fact]
+    public async Task The_status_says_why_the_system_could_not_be_connected_until_it_is()
+    {
+        var server = Up();
+        server.Failure = Because(RemoteToolServerError.Unauthorized);
+        var registry = Registry(new FakeToolServerFactory(server));
+
+        Assert.Null(registry.Statuses[0].Failure);
+        await registry.ToolboxAsync("gudang", Ct);
+        Assert.Equal((false, RemoteToolServerError.Unauthorized), (registry.Statuses[0].Connected, registry.Statuses[0].Failure?.Error));
+
+        server.Failure = null;
+        _clock.Now += TimeSpan.FromSeconds(30);
+        await ConnectedAsync(registry);
+        Assert.Null(registry.Statuses[0].Failure);
+    }
+
+    [Fact]
+    public async Task The_status_says_why_a_call_ended_the_connection()
+    {
+        var server = Up();
+        var registry = Registry(new FakeToolServerFactory(server));
+
+        await FailAsync(registry, server, times: 1);
+
+        Assert.Equal(RemoteToolServerError.TimedOut, registry.Statuses[0].Failure?.Error);
+    }
+
     [Fact]
     public async Task After_three_failed_calls_in_a_row_the_system_is_left_alone_for_the_pause()
     {

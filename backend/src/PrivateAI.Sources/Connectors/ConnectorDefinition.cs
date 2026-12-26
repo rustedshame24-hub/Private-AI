@@ -21,6 +21,9 @@ public sealed record ConnectorDefinition(
 {
     /// <summary>What happens when the system cannot be asked.</summary>
     public ConnectorFailurePolicy FailurePolicy { get; init; } = ConnectorFailurePolicy.Default;
+
+    /// <summary>What the model is asked when the connector is checked.</summary>
+    public IReadOnlyList<ConnectorTestQuestion> TestQuestions { get; init; } = [];
 }
 
 /// <summary>What the connector file says about one tool.</summary>

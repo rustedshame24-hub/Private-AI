@@ -51,6 +51,13 @@ public static partial class ConnectorDefinitionReader
                 file.Retries ?? failures.Retries,
                 file.FailuresBeforePause ?? failures.FailuresBeforePause,
                 file.PauseSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : failures.Pause),
+            TestQuestions =
+            [
+                .. (file.TestQuestions ?? []).Select(test => new ConnectorTestQuestion(
+                    test!.Question!.Trim(),
+                    test.Tool!,
+                    (test.Arguments ?? []).ToDictionary(argument => argument.Key, argument => argument.Value!, StringComparer.Ordinal))),
+            ],
         };
     }
 
@@ -126,6 +133,11 @@ public static partial class ConnectorDefinitionReader
         {
             CheckTool(name, tool, read);
         }
+
+        foreach (var test in file.TestQuestions ?? [])
+        {
+            CheckTestQuestion(test, file.Tools, read);
+        }
     }
 
     private static void CheckTool(string name, ToolContent? tool, StrictJsonFile<FileContent> read)
@@ -154,6 +166,27 @@ public static partial class ConnectorDefinitionReader
         }
     }
 
+    private static void CheckTestQuestion(
+        TestQuestionContent? test, Dictionary<string, ToolContent?> tools, StrictJsonFile<FileContent> read)
+    {
+        const string Field = "testQuestions";
+        if (string.IsNullOrWhiteSpace(test?.Question))
+        {
+            read.Refuse(Field, "has a question without text.");
+            return;
+        }
+
+        if (test.Tool is null || !tools.ContainsKey(test.Tool))
+        {
+            read.Refuse(Field, $"names the tool '{test.Tool}' for \"{test.Question}\", which is not one of 'tools'.");
+        }
+
+        foreach (var (name, _) in (test.Arguments ?? []).Where(argument => string.IsNullOrWhiteSpace(argument.Value)))
+        {
+            read.Refuse(Field, $"has no value for '{name}' of \"{test.Question}\". Leave out what the model must not fill in.");
+        }
+    }
+
     [GeneratedRegex("^[0-9a-f]{64}$", RegexOptions.CultureInvariant)]
     private static partial Regex Sha256Pattern();
 
@@ -169,11 +202,14 @@ public static partial class ConnectorDefinitionReader
         int? MaxResultCharacters,
         SourceContent? Source,
         string? Instructions,
-        Dictionary<string, ToolContent?>? Tools);
+        Dictionary<string, ToolContent?>? Tools,
+        List<TestQuestionContent?>? TestQuestions);
 
     private sealed record SourceContent(string? Label, string? About, string? Description, List<string>? Examples);
 
     private sealed record ToolContent(string? Sha256, ChartContent? Chart);
 
     private sealed record ChartContent(string? Label, string? Value, string? Title);
+
+    private sealed record TestQuestionContent(string? Question, string? Tool, Dictionary<string, string?>? Arguments);
 }

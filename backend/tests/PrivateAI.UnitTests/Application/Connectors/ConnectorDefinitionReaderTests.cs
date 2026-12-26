@@ -32,6 +32,10 @@ public sealed class ConnectorDefinitionReaderTests
             "ringkasan_stok": { "sha256": "{{PinnedHash}}", "chart": { "label": "group", "value": "count", "title": "Stok" } },
             "barang_masuk": {}
           },
+          "testQuestions": [
+            { "question": "sisa kardus?", "tool": "cek_stok", "arguments": { "barang": "kardus" } },
+            { "question": "barang masuk apa saja?", "tool": "barang_masuk" }
+          ],
         }
         """;
 
@@ -82,6 +86,31 @@ public sealed class ConnectorDefinitionReaderTests
         Assert.Equal(string.Empty, definition.Instructions);
         Assert.Empty(definition.Source.Examples);
         Assert.Null(definition.Source.About);
+        Assert.Empty(definition.TestQuestions);
+    }
+
+    [Fact]
+    public void The_test_questions_are_read_with_the_call_they_expect()
+    {
+        var questions = ConnectorDefinitionReader.Read(FileName, Complete).TestQuestions;
+
+        Assert.Equal([("sisa kardus?", "cek_stok"), ("barang masuk apa saja?", "barang_masuk")], questions.Select(question => (question.Question, question.Tool)));
+        Assert.Equal(new Dictionary<string, string> { ["barang"] = "kardus" }, questions[0].Arguments);
+        Assert.Empty(questions[1].Arguments);
+    }
+
+    /// <summary>Such a question could never pass, whatever the model does.</summary>
+    [Theory]
+    [InlineData("\"question\": \"sisa kardus?\", ", "", "has a question without text")]
+    [InlineData("\"tool\": \"cek_stok\"", "\"tool\": \"cek_stock\"", "'cek_stock' for \"sisa kardus?\"")]
+    [InlineData("\"tool\": \"cek_stok\", ", "", "\"sisa kardus?\"")]
+    [InlineData("\"barang\": \"kardus\"", "\"barang\": \" \"", "'barang' of \"sisa kardus?\"")]
+    public void A_test_question_that_can_never_pass_is_refused(string original, string replacement, string named)
+    {
+        var problem = Assert.Single(Refused(Complete.Replace(original, replacement, StringComparison.Ordinal)).Problems);
+
+        Assert.Contains("testQuestions", problem.Message, StringComparison.Ordinal);
+        Assert.Contains(named, problem.Message, StringComparison.Ordinal);
     }
 
     [Fact]

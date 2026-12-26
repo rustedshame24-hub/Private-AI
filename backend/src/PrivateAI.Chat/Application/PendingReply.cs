@@ -6,7 +6,7 @@ namespace PrivateAI.Chat.Application;
 /// <summary>
 /// A question that is saved and waiting for its answer: what <c>SendChatMessageCommand</c> hands to
 /// <c>WriteReplyCommand</c>. Both must be sent within one request, because the conversation is still loaded there and
-/// the answer is added to it.
+/// the answer is added to it. Only <c>TryQuestionQuery</c> makes one of a question that is not saved.
 /// </summary>
 public sealed class PendingReply
 {

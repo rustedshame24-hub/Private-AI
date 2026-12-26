@@ -121,7 +121,7 @@ public static class ToolParameters
     }
 
     /// <summary>Blank, or a placeholder that gives no value; the same words the attendance and employee tools drop.</summary>
-    internal static bool IsNothing(string text) => string.IsNullOrWhiteSpace(text) || QueryText.IsPlaceholder(text);
+    public static bool IsNothing(string text) => string.IsNullOrWhiteSpace(text) || QueryText.IsPlaceholder(text);
 
     private static ConnectorParameterKind? Kind(JsonElement schema)
     {
