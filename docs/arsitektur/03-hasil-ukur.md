@@ -1664,3 +1664,48 @@ Delapan commit di satu branch, test ditulis lebih dulu:
 | # | Pertanyaan | Usul |
 |---|---|---|
 | 1 | Rancangan ini, termasuk migrasi kolom sumber, hanya `customers/demo` di repo ini, Maintenance di halaman awal, retry dan jeda tanpa package baru, dan data karyawan yang tetap dipakai saringan absensi | **Diputuskan 2026-12-26: setuju.** |
+
+### 14. Pelaksanaan (2026-12-26)
+
+Delapan commit. Yang berbeda dari rancangan:
+
+- **Urutan commit 1 dan 2 ditukar.** `SourceId` dan migrasinya dikerjakan dulu, supaya kontraknya langsung memakai id teks.
+- **Alat vendor tanpa penanda dianggap membaca,** karena pemilik file connector sudah memeriksa dan menguncinya. Penanda yang bertentangan dianggap mengubah data.
+- **Menyambung juga diulang sekali,** bukan hanya memanggil alat. Yang dihitung untuk jeda adalah panggilan yang tetap gagal setelah diulang. Kalau sistemnya sama sekali tidak bisa disambung, jedanya langsung berlaku.
+- **`customer.json` wajib menyebut `enabled`** untuk Absensi dan Karyawan, dan `lateAfter` kalau Absensi aktif. Field yang ditulis dua kali ditolak.
+- **Batas:** field yang salah ketik menutupi kesalahan lain di file yang sama sampai dibetulkan. Kesalahan di file lain tetap disebut.
+- **Argumen tambahan dari model hanya menjadi catatan di `check`,** bukan masalah. Semula dihitung gagal, dan `check` gagal secara acak: 3 dari 7 pertanyaan di dua putaran pertama, setiap kali karena periode atau grafik yang ditambahkan model sendiri. Argumen yang diharapkan tetap harus benar.
+- **Pertanyaan uji lewat jalur chat yang sama** (`TryQuestionQuery`), bukan jalur sendiri, jadi hasilnya berlaku untuk chat. Percakapannya tidak pernah didaftarkan ke repository, sehingga tidak ada yang tersimpan.
+
+Yang ditemukan dan diperbaiki sambil jalan:
+
+- **Menutup sambungan ke server MCP yang menggantung bisa menunggu selamanya,** dan pertanyaan berikutnya ikut menunggu. Sekarang dibatasi 2 detik.
+- **Keterangan gambar grafik connector** di file PNG memakai kalimat HR. Sekarang memakai nama alat dan argumennya.
+
+Bukti (section 10):
+
+- Build 0 warning. Unit test 1122 menjadi 1235, integration 136 menjadi 168, simulator 49 dan 68, frontend 158 menjadi 159, semuanya lolos.
+- **Permintaan ke model:** 153 permintaan sama persis dengan `main`, dibandingkan setelah setiap commit.
+- **Dokumen OpenAPI** sama dengan `main`, kecuali `GET /api/sources` yang baru.
+- **Sumber tiruan** (`ChatWithMadeUpSourceTests`) dan aturan arsitektur (`OrchestrationKnowsNoSourceTests`) lolos. Referensi `Chat` ke `Sources` sudah tidak ada.
+- **Absensi dan Karyawan dimatikan** (llama3.1:8b): pemilih benar 81 dari 83 pertanyaan (98%, patokan 95%). Sembilan dari sembilan pertanyaan absensi dijawab tanpa data karangan.
+- **Migrasi** naik dan turun tanpa kehilangan sumber pesan lama.
+- **`check` dengan model asli:** folder yang salah, simulator mati, dan simulator menyala menghasilkan laporan yang benar. Dengan aturan akhir, 7 dari 7 pertanyaan uji lolos di dua putaran. Jumlah baris di database tidak berubah.
+
+Quality test (llama3.1:8b, 1 run, 51 menit, dibandingkan dengan 3 run R0). Semua kelas memenuhi aturan section 2 di [rencana refactoring](../rencana/03-refactoring.md#2-use-case-yang-harus-tetap-jalan), tanpa ada yang perlu diulang:
+
+| Test | R0 | R2a |
+|---|---|---|
+| Pencarian dokumen: kode, makna, di luar topik | 7/10, 20/20, 6/6 | 7/10, 20/20, 6/6 |
+| Pertanyaan bahasa Indonesia, hit@1 | 20/20 | 20/20 |
+| Jawaban dokumen, cek gagal | 0 | 0 |
+| Cari absensi, cek gagal | 5–11 | 6 |
+| Pertanyaan lanjutan, cek gagal | 6–9 | 8 |
+| Pilihan chart, cek gagal | 5–9 | 7 |
+| Cari karyawan, cek gagal | 3–6 | 5 |
+| Scenario karyawan lain, cek gagal | 15–29 | 25 |
+| Pemilih sumber: semua, empat sumber lama, connector | 268/274, 222/228, 46/46 | 269/274, 223/228, 46/46 |
+| Scenario pemilih, cek gagal | 2 | 2 |
+| Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 21/25; 0; 0 |
+
+**Selisih satu di pemilih bukan perbaikan.** Yang berubah hanya "mksdnya per status kehadiran perdepartment yng tidak hadir" setelah jawaban karyawan. Permintaannya sama dengan `main`, tetapi pilihannya hampir seri: peluang `absensi` 53–56% dan `karyawan` 44–47%, dan angkanya sedikit bergeser antar panggilan walaupun suhunya 0. Pertanyaan ini bisa berbalik lagi di run berikutnya.
