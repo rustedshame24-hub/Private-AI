@@ -2040,3 +2040,234 @@ Ronde tulis ulangnya saja, benar dari 10 percobaan:
 
 - M14 dan M19 benar di run ini.
 - Satu-satunya kegagalan alat di M1–M25 adalah M2 "mesin apa saja yang sedang rusak?": modelnya tidak berhenti menjawab dalam 120 detik. Kejadian yang sama muncul dua kali di pengukuran N8. Permintaannya tidak berubah sejak langkah 3, tetapi ini cukup sering sehingga batas panjang jawaban perlu diputuskan.
+
+## Rancangan R2c: connector REST generik, dengan Karyawan dari konfigurasi
+
+**Status: disetujui 2026-12-27.** Tahap R2c di [rencana refactoring](../rencana/03-refactoring.md) (gap C1 dan C2). Absensi menyusul sebagai R2d dengan rancangan sendiri; yang sudah diketahui tentangnya ada di section 9.
+
+### 1. Tujuan dan batas
+
+- Sistem yang hanya punya REST API tersambung dengan satu file di folder pelanggan. File itu berisi alamat data, daftar field, alat, dan teks untuk model.
+- **Buktinya Karyawan, lalu Absensi (R2d).** Keduanya dipindah dari kode ke file, sampai backend tidak lagi berisi kode khusus HR. Sistem tiruan baru tidak dibuat (keputusan pemilik project, 2026-12-27).
+- **Jawabannya tidak boleh berubah.** Ukurannya ada di section 3 nomor 1.
+- **Bukan bagian R2c:**
+  - Absensi (R2d);
+  - OAuth 2.0, angka desimal, dan jenis field "teks bebas, cari makna", karena HR tiruan tidak membutuhkannya;
+  - frontend yang masih hafal nama alat dan argumen HR (`format.ts`, `chart.ts`), yang dikerjakan di R6;
+  - perbaikan mutu jawaban, yang dikerjakan setelah refactoring selesai.
+
+### 2. Keadaan sekarang
+
+| Bagian | Tempat | Yang khusus HR di dalamnya |
+|---|---|---|
+| Daftar field Karyawan | `PrivateAI.Sources/Employees/EmployeeFields.cs` (197 baris) | 14 field dengan sinonimnya, urutan jenjang pendidikan, umur dan masa kerja yang dihitung dari tanggal, ulang tahun, dan bentuk satu baris karyawan |
+| Alat dan teks Karyawan | `EmployeeToolbox.cs` (264 baris) | Tiga alat, deskripsi argumennya, instruksi dan contohnya, teks bantuan, aturan menjawab, dan contoh pertanyaan lanjutan |
+| Sumber Karyawan | `EmployeesSource.cs` (40 baris) | Label, penjelasan, aturan, dan contoh untuk pemilih sumber |
+| Pengambil data HR | `PrivateAI.Infrastructure/HrApi/` (336 baris) | Alamat `api/employees`, nama kolom JSON; tanpa login dan tanpa halaman |
+| Absensi | `PrivateAI.Sources/Attendance/` (sekitar 1.400 baris) | Bagian R2d |
+| Mesin query | `PrivateAI.Sources/Querying/` | Sudah umum (`FieldCatalog<T>`), tetapi beberapa daftar katanya masih menyebut karyawan |
+
+- **Connector yang ada hanya mengenal MCP.** `ConnectorDefinition.Type` hanya menerima `mcp`, dan `ConnectorAnswerSource` belum bisa membawa aturan untuk pemilih sumber.
+- **Test yang menyentuh Karyawan atau Absensi:** 375 unit test di 27 file, 31 integration test, dan 11 quality test. Test inilah yang menjadi patokan perilaku.
+- **Kode di luar folder HR yang masih menyebut Karyawan atau Absensi** ("employees" di 19 file lain, "attendance" di 29 file):
+  - **API:** flag lama `useEmployees` dan `useAttendance` di permintaan kirim pesan, dan kalimat penjelasannya di dokumen OpenAPI. UI tidak memakai flag itu.
+  - **Pembaca `customer.json`:** `sources.employees` dan `sources.attendance` dibaca sebagai kolom tetap, termasuk `lateAfter`.
+  - **Pemilih sumber:** beberapa aturan milik sumber Biasa dan Dokumen menyebut karyawan dan absensi.
+  - **Mesin query:** satu daftar kata. Sisanya komentar.
+
+### 3. Prinsip
+
+1. **Permintaan ke model sama persis dengan kode sekarang:** daftar alat, instruksi, hasil alat, aturan menjawab, contoh pertanyaan lanjutan, dan bagian Karyawan di prompt pemilih sumber. Kalau teksnya sama, mutunya sama, dan quality test hanya menegaskannya. Perbedaan yang tidak bisa dihindari dicatat satu per satu di section 13 dan diukur.
+2. **Nama alat, nama argumen, dan id sumber tidak berubah** (`data_karyawan`, `dept`, `employees`). Frontend masih hafal nama-nama itu sampai R6, dan percakapan lama menyimpan id sumbernya.
+3. **Jenis field dipilih dari daftar tetap, bukan ditulis sebagai rumus.** File hanya menyebut jenis dan kolomnya. Kebutuhan baru berarti jenis baru di kode, yang dinamai menurut kerjanya ("tahun sejak tanggal"), bukan menurut sistemnya ("umur karyawan").
+4. **Mesin query tidak ditulis ulang.** `FieldCatalog<T>` dan field-nya dipakai apa adanya dengan satu jenis baris umum. Yang baru hanya pembuat katalog dari file.
+5. **Kata yang khusus satu sistem pindah ke file,** termasuk yang sekarang ada di mesin query ("semua karyawan", "jumlah karyawan").
+6. **Kode lama dihapus setelah versi file terbukti sama,** bukan sebelumnya. Selama perbandingan, file Karyawan ada di folder test, supaya di UI tidak ada dua sumber Karyawan.
+7. **Setiap kesalahan di file menghentikan API saat start,** dengan nama file dan barisnya, seperti file connector sekarang. Perintah `check` juga memeriksanya.
+
+### 4. Bentuk file connector REST
+
+Contoh yang dipendekkan. Nama kuncinya boleh berubah di langkah 2, selama prinsip di section 3 dipenuhi.
+
+```jsonc
+{
+  "id": "employees",
+  "type": "rest",
+  "url": "http://localhost:5090",
+  // Nilai kuncinya ada di Connectors:employees:Token, tidak pernah di file ini.
+  "auth": { "type": "apiKey", "header": "X-Api-Key" },
+  "source": {
+    "label": "Karyawan",
+    "name": "karyawan",
+    "order": 20,
+    "description": "the employees in the HR system: name, employee number (NIK), department, ...",
+    "rules": [{ "order": 50, "text": "\"masuk\" with a year ... is karyawan ...", "alsoNames": ["attendance"] }],
+    "examples": [{ "order": 20, "text": "berapa orang lulusan SMK di bagian QC?" }]
+  },
+  "data": {
+    "employees": {
+      "path": "api/employees",
+      "rows": "records",
+      "refresh": "daily",
+      "paging": { "page": "page", "size": "pageSize", "pageSize": 100 },
+      "columns": { "nik": "text", "nama": "text", "dept": "text", "tglLahir": "date", "tglMasuk": "date" }
+    }
+  },
+  "catalog": {
+    "data": "employees",
+    "noun": "karyawan",
+    "items": ["employee", "employees"],
+    "system": "the HR system",
+    "identify": "{nama}, NIK {nik}",
+    "order": ["nik"],
+    "missing": "tidak tercatat",
+    "line": [
+      "{nama} (NIK {nik}), {dept}",
+      { "text": "; masa kerja {masa_kerja} tahun (masuk kerja {tglMasuk})", "else": "; masuk kerja {tglMasuk}" }
+    ],
+    "fields": [
+      { "name": "karyawan", "kind": "text", "label": "karyawan", "column": "nama", "code": "nik", "words": ["nik", "nama", "pegawai"] },
+      { "name": "dept", "kind": "category", "label": "departemen", "column": "dept", "words": ["divisi", "bagian"] },
+      { "name": "pendidikan", "kind": "category", "label": "pendidikan", "column": "pendidikan", "ladder": ["SD", "SMP", "SMA", "D3", "S1", "S2"] },
+      { "name": "umur", "kind": "yearsSince", "label": "umur", "column": "tglLahir", "unit": "tahun", "groupSize": 10 },
+      { "name": "ulang_tahun", "kind": "anniversary", "label": "ulang tahun", "column": "tglLahir", "turns": "ke-{0}" }
+    ]
+  },
+  "tools": {
+    "list": { "name": "data_karyawan", "description": "List employees from the HR system ..." },
+    "count": { "name": "jumlah_karyawan", "description": "Count employees from the HR system per group ..." },
+    "help": { "name": "bantuan_karyawan", "text": "prompts/employees-help.md" }
+  },
+  "texts": {
+    "instructions": "prompts/employees-instructions.md",
+    "answer": "prompts/employees-answer.md",
+    "followUp": { "about": "the company's employees", "topic": "employees", "examples": ["..."] }
+  }
+}
+```
+
+| Bagian | Isinya | Menggantikan |
+|---|---|---|
+| `auth` | Cara login. Nilai kuncinya ada di secret | Baru |
+| `source` | Label, penjelasan, aturan, dan contoh untuk pemilih sumber | `EmployeesSource` |
+| `data` | Alamat, letak baris di JSON, halaman, kolom dan tipenya, dan seberapa sering diambil | `HrApiEmployeeFeed`, `HrApiContracts` |
+| `catalog` | Field, sinonim, kata benda, dan bentuk satu baris | `EmployeeFields` |
+| `tools` | Nama dan deskripsi alat daftar, alat hitung, dan alat bantuan | `EmployeeToolbox` |
+| `texts` | Instruksi, aturan menjawab, dan contoh pertanyaan lanjutan | `EmployeeToolbox` |
+
+- **Teks panjang ditaruh di folder `prompts`** milik pelanggan dan dirujuk dengan nama file, supaya tetap enak dibaca dan diubah.
+- **Baris yang menyebut sumber lain** (`alsoNames`) dilewati selama sumber itu mati. Contohnya kalimat "absensi ditanyakan di pesan terpisah" di teks bantuan Karyawan.
+- **Instruksi boleh memakai tanggal hari ini** lewat penanda seperti `{today}`. Daftar penandanya tetap dan ditulis di panduan.
+- **Bentuk satu baris** terdiri dari beberapa bagian. Bagian yang nilainya kosong diganti `else`-nya, atau diisi kata di `missing`.
+
+### 5. Jenis field
+
+| Jenis | Kerjanya | Dipakai Karyawan untuk | Di mesin query sekarang |
+|---|---|---|---|
+| `text` | Mencari sebagian teks. Dengan `code`, angka dicocokkan ke kolom kodenya | Nama dan NIK, lulusan, alamat | `TextField` |
+| `category` | Nilai yang ada di data. Bisa diberi urutan (`ladder`) dan awalan yang dibuang | Departemen, kota, pendidikan | `CategoryField` |
+| `date` | Tanggal dan periode | Tanggal lahir, tanggal masuk | `DateField` |
+| `yearsSince` | Tahun penuh dari sebuah tanggal sampai hari ini, bisa dikelompokkan | Umur, masa kerja | `NumberField`, hitungannya di `EmployeeFields` |
+| `yearOf` | Tahun dari sebuah tanggal | Tahun lahir, tahun masuk | Sama |
+| `anniversary` | Hari jadi berikutnya dari sebuah tanggal | Ulang tahun, ulang tahun kerja | `AnniversaryField` |
+| `number`, `flag` | Angka bulat, dan ya atau tidak | Belum dipakai; untuk Absensi | `NumberField`, `FlagField` |
+
+Yang juga pindah ke `catalog`: kata permintaan yang bukan nama ("nik, nama", "data", "semua"), kata untuk yang paling ("tertua", "terlama"), dan catatan daftar ("NIK is the company's employee number").
+
+### 6. Data: login, halaman, dan salinan harian
+
+- **API key.** Nama header-nya di file, nilainya di `Connectors:{id}:Token`. Nilainya tidak pernah ditulis ke file, log, atau prompt.
+- **Halaman.** Satu gaya dulu: nomor halaman dan ukuran halaman, berhenti saat sebuah halaman berisi lebih sedikit dari ukurannya. Gaya lain ditambah saat ada sistem yang membutuhkannya.
+- **Salinan harian.** Memakai `SnapshotCache` yang sekarang. Saat sistemnya mati, salinan terakhir dipakai dan jawabannya menyebut tanggal datanya (ADR-0018).
+- **Gagal.** Coba ulang dan jeda memakai kebijakan connector dari R2a. Statusnya terlihat di `/health` dan di perintah `check`.
+- **HR tiruan** mendapat API key yang wajib dan halaman yang opsional: tanpa parameter halaman, semua baris dikirim seperti sekarang. Pengambil data lama dikirimi key yang sama, dan ikut terhapus di R2d.
+
+### 7. Jalannya di kode
+
+| Yang dibuat atau diubah | Tempat | Catatan |
+|---|---|---|
+| Pembaca file `type: "rest"` | `PrivateAI.Sources/Connectors/Rest/` | Seketat pembaca MCP: kunci tidak dikenal, field tanpa kolom, atau alat tanpa nama menghentikan API |
+| Baris umum dan katalog dari file | Sama | `FieldCatalog<T>` dengan satu jenis baris; field dibuat menurut `kind` |
+| Toolbox dari file | Sama | `IChatToolbox` yang sama. `QuerySpecReader`, `QueryEngine`, `QueryResultWriter`, `QueryResultChart`, dan `FollowUpCheck` dipakai apa adanya |
+| Pengambil data REST | Antarmuka di `PrivateAI.Sources`, HTTP di `PrivateAI.Infrastructure/Connectors/` | Key di header, halaman, timeout; hasilnya lewat `SnapshotCache` |
+| `ConnectorRegistry` | `PrivateAI.Sources/Connectors/` | Memilih menurut `type`: `mcp` seperti sekarang, `rest` yang baru. Status, `/health`, dan `check` berlaku untuk keduanya |
+| `ConnectorAnswerSource` | Sama | Urutan, aturan, dan contoh pemilih bisa dari file. Tanpa itu perilakunya tetap, jadi Maintenance tidak berubah |
+| Pembaca `customer.json` | `PrivateAI.Infrastructure/Customers/` | `sources` dibaca per id sumber, bukan sebagai kolom tetap untuk Karyawan dan Absensi |
+| Aturan pemilih yang menyebut karyawan | `ChatSource`, `DocumentsSource` | Pindah ke `source.rules` di file Karyawan dengan nomor urut yang sama, supaya prompt pemilih tidak berubah |
+| Flag lama `useEmployees` | `PrivateAI.API/Chat/` | Dihapus kalau disetujui (section 12 nomor 5) |
+| Daftar kata di mesin query | `PrivateAI.Sources/Querying/` | Kata khusus HR pindah ke katalog |
+| `NoVendorCodeTests` | Unit test | Selain id, juga label dan nama alat dari setiap file connector. Folder `Attendance` dan `HrApi` dikecualikan sampai R2d |
+
+Tidak ada package baru atau migration. Daftar connector di API bertambah satu baris untuk Karyawan, dan perubahan API lainnya hanya yang ada di section 12 nomor 5.
+
+### 8. Test dan urutan kerja
+
+Aturannya sama dengan R2b: test ditulis dulu dan terlihat gagal, lalu kodenya, hasilnya di-stage untuk dibaca, dan commit setelah disetujui. Satu commit per langkah.
+
+| # | Langkah | Test yang ditulis dulu | Selesai kalau |
+|---|---|---|---|
+| 1 | HR tiruan: API key dan halaman | Tanpa key ditolak; halaman pertama, tengah, dan terakhir | 49 test simulator yang lama tetap lolos; Karyawan dan Absensi lama tetap jalan |
+| 2 | Pembaca file REST | File yang benar terbaca; setiap kesalahan ditolak dengan nama file dan barisnya | Belum dipakai; permintaan ke model sama dengan `main` |
+| 3 | Pengambil data: key, halaman, salinan harian, coba ulang | Dengan server HTTP tiruan di test | Data utuh lintas halaman; saat sistem mati, salinan terakhir dipakai |
+| 4 | Katalog dan jenis field dari file | Test `EmployeeFields` yang ada dijalankan juga terhadap katalog dari file | Hasil mesin query sama untuk semua kasus |
+| 5 | Toolbox dan sumber dari file | Teksnya dibandingkan dengan `EmployeeToolbox` dan `EmployeesSource` | Alat, instruksi, hasil alat, aturan menjawab, dan prompt pemilih sama persis |
+| 6 | Tukar: file masuk `customers/demo/connectors/`, kode Karyawan dihapus | `NoVendorCodeTests` yang diperluas | Semua test lolos; 153 permintaan ke model sama dengan `main`; dokumen OpenAPI hanya berubah sesuai section 12 nomor 5 |
+| 7 | Dokumen, quality test penuh, uji UI | — | Aturan section 2 di rencana dipenuhi |
+
+- **Test Karyawan yang lama tidak dibuang.** Test itu dipindah supaya menguji versi file, jadi jumlahnya tidak berkurang.
+- **Yang masih dipakai Absensi** (`Employee`, `IEmployeeFeed`, pencocokan NIK, urutan jenjang pendidikan) tetap ada sampai R2d, dipindah ke folder `Attendance`. Selama masa itu data karyawan diambil lewat dua jalur, masing-masing sekali sehari.
+- **Dokumen di langkah 7:** panduan mengisi file connector REST di `docs/panduan/02-connector-mcp.md`, cara kerja di `01-cara-kerja.md`, ADR-0028, dan hasil ukurnya di section 13.
+
+### 9. Absensi (R2d): yang sudah diketahui
+
+Yang ada di kode Absensi dan belum bisa ditulis di file setelah R2c:
+
+- **Periode wajib** (`dari`, `sampai`), dan contoh di instruksi yang memakai tanggal hitungan seperti minggu lalu dan bulan ini.
+- **Data per bulan.** Diambil dan disimpan per bulan, dan hari ini belum dihitung karena datanya baru lengkap besok.
+- **Rekap untuk periode panjang.** Empat bulan atau lebih memakai alamat lain dengan field yang lebih sedikit, dan lebih dari 24 bulan ditolak.
+- **Field hitungan:** terlambat (jam masuk setelah batas), menit terlambat, tanpa absen pulang, hari, minggu, bulan, dan jam sebagai angka.
+- **Gabungan dengan data karyawan** lewat NIK, untuk pendidikan, kota, lulusan, umur, dan masa kerja.
+- **Status dan aliasnya** ("tidak hadir" berarti Sakit dan Cuti), hitungan bersyarat ("jumlah terlambat"), dan hitungan orang ("jumlah karyawan").
+- **Aturan grafik:** pie dibagi per status, dan potongan kecil digabung.
+- **Rincian per kelompok** ("hadir 18; terlambat 2 (…)") dan bentuk baris dengan bagian bersyarat.
+- **Pemeriksaan pertanyaan lanjutan** yang khusus absensi (status, dan "siapa" dengan NIK).
+
+Rancangan rincinya ditulis setelah R2c selesai, karena bentuk file-nya akan dikoreksi oleh pengalaman Karyawan. Daftar ini dibaca lagi sebelum bentuk file dikunci di langkah 2.
+
+### 10. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| File konfigurasi tumbuh menjadi bahasa pemrograman | Daftar jenis yang tetap (prinsip 3). Tidak ada rumus atau skrip di file |
+| Ada teks yang tidak bisa dibuat sama persis | Dicatat di section 13 dan diukur dengan aturan quality test. Satu perbedaan, satu keputusan |
+| File menjadi panjang dan sulit dibaca | Teks panjang di `prompts`; `check` memeriksa file dan menjalankan pertanyaan ujinya |
+| Kata HR tersebar di file umum | Disapu di langkah 6 dan dijaga `NoVendorCodeTests` |
+| Aturan pemilih yang pindah ke file Karyawan ikut hilang saat Karyawan dimatikan | Hanya mengubah prompt pemilih di keadaan itu; diukur dengan test sumber yang dimatikan |
+| Absensi butuh hal yang tidak cocok dengan bentuk file R2c | Section 9 dibaca lagi sebelum bentuk file dikunci |
+| Mutu Karyawan turun setelah pindah | Kode lama baru dihapus setelah teksnya terbukti sama, lalu quality test penuh dijalankan |
+
+### 11. Draf ADR-0028: sumber data REST dari konfigurasi
+
+- **Keputusan.** Sistem yang hanya punya REST API disambung dengan file connector `type: "rest"`. File itu menyebut data, field, alat, dan teksnya. Saringan, hitungan, dan grafik dikerjakan mesin query di backend dari daftar field itu.
+- **Alasan.** Angka tetap tidak dihitung model, walaupun API pelanggan hanya memberi baris mentah. Sistem baru tidak butuh kode baru, dan build-nya tetap satu untuk semua pelanggan.
+- **Yang ditolak.**
+  - Rumus atau skrip di file konfigurasi: sulit diperiksa dan membuka celah keamanan.
+  - Satu operasi REST sebagai satu alat, dengan hitungan dari sistem pelanggan: belum ada sistem yang membutuhkannya, dan ditunda.
+  - Sistem tiruan baru sebagai bukti: Karyawan dan Absensi sudah punya test dan angka patokan, jadi perbandingannya lebih ketat.
+- **Akibatnya.** File connector REST lebih panjang dari file MCP, karena isinya menggantikan kode. Jenis field baru tetap butuh kode, tetapi ditulis sekali dan dipakai semua pelanggan.
+
+### 12. Yang diputuskan
+
+Diputuskan pemilik project (2026-12-27): tanpa sistem tiruan baru; Karyawan dulu, lalu Absensi; API key dan data per halaman masuk; OAuth 2.0, angka desimal, dan cari makna ditunda. Lima hal di bawah disetujui pada hari yang sama.
+
+| # | Hal | Keputusan |
+|---|---|---|
+| 1 | R2c dan R2d sebagai dua tahap, masing-masing dengan PR sendiri | Ya. Karyawan selesai dan di-merge dulu, baru Absensi |
+| 2 | "Satu operasi REST menjadi satu alat", yang ada di rencana lama | Ditunda. Karyawan dan Absensi hanya butuh data mentah yang dihitung mesin query |
+| 3 | Batas laju ke sistem pelanggan | Ditinjau di R7. Data diambil sekali sehari per kumpulan data |
+| 4 | Menyalakan dan mematikan sumber yang berasal dari connector | Satu tempat untuk semua sumber: `sources` di `customer.json` |
+| 5 | Flag lama `useEmployees` (R2c) dan `useAttendance` (R2d) di API kirim pesan | Dihapus. UI memakai `source`, bukan flag ini, dan kalau dibiarkan nama sumber HR tetap ada di kode. Kalau ada pemakai API di luar UI, flag ini butuh masa peralihan |
+
+### 13. Pelaksanaan
+
+Diisi saat dikerjakan: hasil tiap langkah, perbedaan teks yang tidak bisa dihindari, dan angka quality test.

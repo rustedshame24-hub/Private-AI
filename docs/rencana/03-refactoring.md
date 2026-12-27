@@ -174,7 +174,7 @@ Gap analysis (2026-12-20) mencatat 12 gap produk; ringkasannya ada di [02-arah-p
 
 | Gap | Di rencana ini | Tahap |
 |---|---|---|
-| 1. Integration Engine | **Sebagian.** Connector MCP sudah ada. Ditambahkan: timeout, retry, circuit breaker, dan batas laju per connector; validasi keluaran alat terhadap skema; catatan eksekusi tanpa data sensitif. Connector REST generik dengan login API key dan OAuth 2.0 | R2a, R2c, R7 |
+| 1. Integration Engine | **Sebagian.** Connector MCP sudah ada. Ditambahkan: timeout, retry, circuit breaker, dan batas laju per connector; validasi keluaran alat terhadap skema; catatan eksekusi tanpa data sensitif. Connector REST generik dengan login API key (OAuth 2.0 ditunda sampai ada sistem yang membutuhkannya) | R2a, R2c, R7 |
 | 2. Tool Registry | **Ya.** Katalog alat dengan metadata per alat: baca atau ubah, izin yang dibutuhkan, tingkat risiko, perlu approval atau tidak, timeout, versi, aktif atau nonaktif; argumen divalidasi dengan skema | R2a |
 | 3. Login dan otorisasi terlalu akhir | **Ya, bentuknya dimajukan.** Pengguna aktif, kolom pemilik dan tenant, dan pemeriksaan izin di pipeline masuk R1c. Login OIDC, peran, dan izin per sumber tetap di R7 (keputusan 2026-12-25) | R1c, R7 |
 | 4. Isolasi tenant dan data | **Sebagian.** Kolom tenant sejak R1c, dibawa ke index di R3, dan ditegakkan dengan login di R7. Model deploy tetap keputusan produk | R1c, R3, R7 |
@@ -288,7 +288,8 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R1c | Bentuk identitas: pengguna aktif, pemilik, tenant, izin di pipeline | F2 (bentuknya) | ✅ Selesai 2026-12-26 | #11 |
 | R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O2, C3–C5, sebagian U2 | ✅ Selesai 2026-12-26 | #12 |
 | R2b | Pertanyaan lanjutan untuk semua sumber; pertanyaan bantuan; nama ke kode | O1, O5 | ✅ Selesai 2026-12-27 | #14 |
-| R2c | Connector REST generik | C1, C2 | ⬜ Belum | — |
+| R2c | Connector REST generik; Karyawan pindah dari kode ke konfigurasi | C1, C2 | 🔄 Dikerjakan | — |
+| R2d | Absensi pindah ke konfigurasi; kode khusus HR dihapus | C2 | ⬜ Belum | — |
 | R3 | Pipeline pencarian dokumen dan pemeriksa jawabannya | S1–S5, S7, S8, K3 | ⬜ Belum | — |
 | R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
 | R5 | Memori | L2 | ⬜ Belum | — |
@@ -357,16 +358,21 @@ Tiga PR. Gap analysis nomor 1, 2, dan 5. Semula dua; R2a dipecah 2026-12-26 supa
 - Dengan Absensi dimatikan, petunjuk alat Karyawan tidak lagi menyarankan bertanya absensi di pesan terpisah.
 - **Selesai kalau:** M19 dan M14 lolos; test pilihan chart 0 cek gagal di bagian alat, dan permintaan ke model untuk pertanyaan lain tidak berubah karena pengenal ini; quality test memenuhi aturan section 2.
 
-**R2c. Connector REST generik (C1, C2)**
+**R2c. Connector REST generik, dibuktikan dengan Karyawan (C1, C2)**
 
 - Jenis connector kedua di samping MCP, lewat katalog alat dan kebijakan yang sama.
-- File connector berisi endpoint, parameter, dan bentuk jawabannya. Setiap operasi menjadi satu alat.
-- Login ke sistem pelanggan: API key dan OAuth 2.0 client credentials. Cara lain ditambah saat dibutuhkan.
-- Paginasi, timeout, retry, dan batas laju.
-- Daftar field ditulis di konfigurasi, supaya saringan, hitungan, dan grafik dikerjakan mesin query di backend. Angka tetap tidak dihitung model, walaupun API pelanggan hanya memberi baris mentah.
-- Jenis field "teks bebas, cari makna" untuk kolom seperti deskripsi work order: kolom itu dicari dengan embedding, sedangkan saringan dan hitungan lain tetap dikerjakan mesin query. Baris data sendiri tidak disimpan sebagai embedding, karena pencarian embedding hanya mengembalikan beberapa yang paling mirip, bukan semua yang cocok.
-- Dibuktikan dengan sistem tiruan dari bisnis yang berbeda dari HR dan maintenance, yang hanya punya REST API.
-- **Selesai kalau:** sistem tiruan itu tersambung hanya dengan konfigurasi, termasuk hitungan dan grafiknya; tidak ada kode C# khusus sistem itu (`NoVendorCodeTests`); pertanyaan ujinya lolos; quality test memenuhi aturan section 2.
+- File connector berisi alamat data, daftar field, alat, dan teks untuk model. Saringan, hitungan, dan grafik dikerjakan mesin query di backend, jadi angka tetap tidak dihitung model.
+- Login ke sistem pelanggan dengan API key, dan data diambil per halaman. Timeout, coba ulang, dan jeda memakai kebijakan connector dari R2a.
+- **Buktinya Karyawan (keputusan 2026-12-27):** Karyawan dipindah dari kode ke file konfigurasi, lalu kode khususnya dihapus. Sistem tiruan dari bisnis lain tidak dibuat.
+- Ditunda sampai ada sistem yang membutuhkannya: OAuth 2.0, angka desimal, jenis field "teks bebas, cari makna", dan satu operasi REST sebagai satu alat. Batas laju ditinjau di R7.
+- Rancangannya ada di [Rancangan R2c](../arsitektur/03-hasil-ukur.md#rancangan-r2c-connector-rest-generik-dengan-karyawan-dari-konfigurasi).
+- **Selesai kalau:** Karyawan dijawab dari file konfigurasi dengan permintaan ke model yang sama persis dengan sebelumnya; kode C# khusus Karyawan sudah dihapus (`NoVendorCodeTests`); quality test memenuhi aturan section 2.
+
+**R2d. Absensi dari konfigurasi (C2)**
+
+- Absensi dipindah dengan cara yang sama, termasuk yang belum bisa ditulis di file setelah R2c: periode wajib, data per bulan, rekap untuk periode panjang, field hitungan (terlambat, tanpa absen pulang), dan gabungan dengan data karyawan.
+- Rancangannya ditulis setelah R2c selesai.
+- **Selesai kalau:** backend tidak lagi berisi kode khusus HR (`NoVendorCodeTests` tanpa pengecualian); quality test memenuhi aturan section 2.
 
 ### R3. Pipeline pencarian dokumen (S1–S5, S7, S8, K3)
 
@@ -476,7 +482,7 @@ Yang diputuskan di rancangan R7:
 - **Multi-tenant dalam satu instalasi.** Kolom tenant ada sejak R1c, tetapi model deploy-nya keputusan produk.
 - **Serving model yang diskalakan (misalnya vLLM), Vault, dan high availability.** Bahan server produksi ([01-rencana-poc.md](01-rencana-poc.md) section 10).
 - **OCR, tabel di PDF, dan penyimpanan file asli** (bagian dari S6). Dicatat, belum dijadwalkan.
-- **Memindahkan Absensi dan Karyawan ke connector, dan protokol selain MCP dan REST** (SOAP, SAP RFC/BAPI, OPC UA). Dikerjakan saat ada pelanggan yang membutuhkannya.
+- **Protokol selain MCP dan REST** (SOAP, SAP RFC/BAPI, OPC UA), **dan untuk connector REST: OAuth 2.0, angka desimal, jenis field "teks bebas, cari makna", dan satu operasi sebagai satu alat.** Dikerjakan saat ada pelanggan yang membutuhkannya. Memindahkan Karyawan dan Absensi ke connector sudah masuk R2c dan R2d (keputusan 2026-12-27).
 - **Aksi lewat chat,** misalnya mengajukan cuti setelah bertanya sisa cuti (permintaan pemilik project, 2026-12-26). Selama refactoring semua alat hanya membaca. Dikerjakan setelah R9, di fase E5, dengan contohnya di [02-arah-produk.md](02-arah-produk.md) section 11.5.
 - **Jaminan kode bahwa model tidak menuruti instruksi tersembunyi di teks jawabannya.** Tidak bisa dijamin kode; tetap diukur (section 3.5).
 
@@ -525,6 +531,11 @@ Yang diputuskan di rancangan R7:
 - **R2a dipecah menjadi dua PR.** R2a hanya mengubah struktur dan dibuktikan dengan permintaan ke model yang sama persis. R2b mengubah cara menjawab dan dinilai dengan quality test. Connector REST menjadi R2c.
 - **Untuk connector, model mengisi dengan kata pengguna dan kode menerjemahkannya** (ADR-0027, R2b). Kata yang tidak dikenal dijawab dengan pilihannya, tidak dicoret diam-diam. "Belum selesai", yang berarti beberapa status sekaligus, juga dijawab dengan pilihannya.
 
+**2026-12-27**
+
+- **Connector REST dibuktikan dengan Karyawan, lalu Absensi,** bukan dengan sistem tiruan baru. Keduanya dipindah dari kode ke file konfigurasi, sampai backend tidak berisi kode khusus HR (R2c dan R2d). Ini mengganti dua kalimat lama: "dibuktikan dengan bisnis yang berbeda dari HR dan maintenance", dan "Karyawan dan Absensi dipindah saat ada pelanggan yang membutuhkannya".
+- **API key dan data per halaman masuk R2c.** OAuth 2.0, angka desimal, dan jenis field "teks bebas, cari makna" ditunda sampai ada sistem yang membutuhkannya.
+
 ### 8.2 Masih terbuka
 
 Belum menghalangi R0–R6:
@@ -549,3 +560,4 @@ Keputusan produk (pelanggan pilot, model deploy, sistem bisnis sungguhan) dicata
 | 2026-12-26 | Persiapan | Kebutuhan akses per pengguna dan grup untuk tiap integrasi dicatat di R7, dengan sembilan hal yang harus ada di rancangannya dan lima pertanyaan yang masih terbuka. Aksi lewat chat (contoh: mengajukan cuti) dicatat untuk setelah refactoring, di fase E5 |
 | 2026-12-26 | R2a | Sumber jawaban menjadi modul dengan satu registry, semua alat lewat satu pelaksana, konfigurasi per pelanggan di satu folder, retry dan jeda per connector, dan perintah `check`, dalam delapan commit. Unit test 1235, integration 168, simulator 49 dan 68, frontend 159, semuanya lolos. Dokumen OpenAPI hanya bertambah `GET /api/sources`, dan 153 permintaan ke model sama persis dengan `main`. Quality test memenuhi aturan section 2 tanpa pengulangan. Rinciannya di [Rancangan R2a](../arsitektur/03-hasil-ukur.md#rancangan-r2a-sumber-jawaban-sebagai-modul-katalog-alat-dan-konfigurasi-per-pelanggan) section 14 |
 | 2026-12-27 | R2b | Untuk connector, model mengisi dengan kata pengguna dan kode menerjemahkannya; pertanyaan lanjutan bekerja untuk semua sumber, dengan penjaga dan satu permintaan ulang; pertanyaan bantuan dikenali kode. Tujuh commit. Unit test 1532, integration 169, simulator 49 dan 68, frontend 159, semuanya lolos. Quality test satu run penuh tanpa pengulangan: connector 24 dari 25 (R2a: 21), pertanyaan lanjutan absensi 1 cek gagal (R2a: 8), pilihan chart 0 (R2a: 7). Yang masih terbuka: batas panjang jawaban model, karena sesekali modelnya tidak berhenti menjawab |
+| 2026-12-27 | R2c | Arah diubah: connector REST dibuktikan dengan memindahkan Karyawan (R2c), lalu Absensi (R2d), dari kode ke konfigurasi, dan sistem tiruan baru tidak dibuat. API key dan data per halaman masuk; OAuth 2.0, angka desimal, dan cari makna ditunda. Rancangan R2c ditulis |

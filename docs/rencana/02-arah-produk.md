@@ -55,7 +55,7 @@ Rencana 2026-12-21 membagi produk menjadi fase E0–E6 yang dibangun dari awal. 
 | E0 – Keputusan produk | Scope, arsitektur, standar kode, threat model | Arsitektur dan struktur kode (R1, ADR-0022) | Pelanggan dan use case pertama; model deploy; sumber data pertama dan batas IT/OT; batas read-only dan write; metrik pilot; threat model |
 | E1 – Fondasi | Identitas, izin, tenant, audit, chat | R1 (struktur, bentuk identitas) dan R7 (login, izin, audit) | — |
 | E2 – Knowledge Engine | Dokumen, wiki, izin per sumber, sitasi | R3 (pencarian, metadata, tata kelola) dan R7 (izin) | Sinkronisasi wiki (BookStack, Notion, atau Confluence sesuai pelanggan); retensi dan penghapusan |
-| E3 – Katalog alat dan Integration Engine | Katalog alat, connector generik read-only | R2a (katalog alat, kebijakan per connector, konfigurasi per pelanggan) dan R2c (connector REST generik) | HR dipindah ke connector; protokol lain kalau dibutuhkan |
+| E3 – Katalog alat dan Integration Engine | Katalog alat, connector generik read-only | R2a (katalog alat, kebijakan per connector, konfigurasi per pelanggan) dan R2c–R2d (connector REST generik; Karyawan dan Absensi dipindah ke konfigurasi) | OAuth 2.0 dan protokol lain kalau dibutuhkan |
 | E4 – Pilot Automotive Maintenance | Satu lini produksi (11.6) | — | Seluruhnya |
 | E5 – Workflow approval | Alat write pertama (11.5) | Klasifikasi alat (R2a) | Seluruhnya |
 | E6 – Produksi dan skala | Server on-prem, uji beban, backup, update offline | R7 (observability) dan R9 (CI/CD, backup dan restore, TLS, runbook) | Uji beban dan konkurensi; monitoring dan alert; instalasi dan update offline; security review dan penetration test |
@@ -71,7 +71,7 @@ Rencana 2026-12-21 membagi produk menjadi fase E0–E6 yang dibangun dari awal. 
 5. Hasil masuk ke model sebagai data tidak tepercaya.
 6. Model menjelaskan hasilnya, dengan sumber dan waktu data.
 
-**Connector REST generik** (tahap R2c, keputusan 2026-12-25): endpoint, metode, header, query, serta skema request dan response dari konfigurasi; adapter autentikasi (API key, OAuth 2.0 client credentials; lainnya hanya saat dibutuhkan); paginasi, timeout, retry, rate limit, circuit breaker; log eksekusi tanpa kredensial atau payload sensitif. Protokol lain (SOAP, SAP RFC/BAPI, OPC UA) ditulis sekali sebagai jenis connector baru, lalu dipakai lewat konfigurasi.
+**Connector REST generik** (tahap R2c, keputusan 2026-12-25): endpoint, metode, header, query, serta skema request dan response dari konfigurasi; adapter autentikasi (API key, OAuth 2.0 client credentials; lainnya hanya saat dibutuhkan); paginasi, timeout, retry, rate limit, circuit breaker; log eksekusi tanpa kredensial atau payload sensitif. Protokol lain (SOAP, SAP RFC/BAPI, OPC UA) ditulis sekali sebagai jenis connector baru, lalu dipakai lewat konfigurasi. **Diubah 2026-12-27:** R2c dibuktikan dengan memindahkan Karyawan, lalu Absensi (R2d), dari kode ke konfigurasi, bukan dengan sistem tiruan baru. Yang dikerjakan: API key dan paginasi. OAuth 2.0, rate limit, angka desimal, dan field cari makna ditunda sampai ada sistem yang membutuhkannya ([03-refactoring.md](03-refactoring.md) section 5).
 
 **Riwayat urutan PoC** (langkah 1–9 di rencana lama): query absensi, persiapan struktur untuk CI/CD, dan connector MCP selesai 2026-12-24. Phase 4 dan sinkronisasi wiki dikeluarkan dari PoC. Hybrid search, frontend dinamis, CI/CD ke VPS, dan ringkasan hasil menjadi tahap R3, R6, dan R9.
 
