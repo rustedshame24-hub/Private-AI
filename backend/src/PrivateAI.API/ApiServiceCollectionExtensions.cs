@@ -14,7 +14,6 @@ using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
-using PrivateAI.Sources.Employees;
 
 namespace PrivateAI.API;
 
@@ -52,7 +51,7 @@ internal static class ApiServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the answer sources Absensi and Karyawan with their tools and settings (validated at startup). The HR
+    /// Registers the answer source Absensi with its tools and settings (validated at startup). The HR
     /// system itself is registered by AddHrAttendanceApi, the daily copies of its data by AddDailySnapshots.
     /// </summary>
     public static IServiceCollection AddAttendanceUseCases(
@@ -65,15 +64,9 @@ internal static class ApiServiceCollectionExtensions
             .ValidateOnStart();
 
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<AttendanceOptions>>().Value);
-        services.AddScoped<EmployeeService>();
         services.AddScoped<AttendanceService>();
         services.AddScoped<AttendanceToolbox>();
-        services.AddScoped(provider => new EmployeeToolbox(
-            provider.GetRequiredService<EmployeeService>(),
-            provider.GetRequiredService<AttendanceOptions>(),
-            attendanceIsOffered: !provider.GetRequiredService<AnswerSourceSettings>().TurnedOff.Contains(BuiltInSources.Attendance)));
         services.AddScoped<IAnswerSource, AttendanceSource>();
-        services.AddScoped<IAnswerSource, EmployeesSource>();
 
         return services;
     }

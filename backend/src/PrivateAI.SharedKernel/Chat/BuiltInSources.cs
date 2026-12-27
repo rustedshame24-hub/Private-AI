@@ -14,7 +14,4 @@ public static class BuiltInSources
 
     /// <summary>Attendance from the HR system, through the attendance tools.</summary>
     public static SourceId Attendance { get; } = new("attendance");
-
-    /// <summary>Employee data from the HR system, through the employee tools.</summary>
-    public static SourceId Employees { get; } = new("employees");
 }

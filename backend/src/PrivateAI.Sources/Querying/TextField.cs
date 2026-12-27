@@ -6,13 +6,13 @@ namespace PrivateAI.Sources.Querying;
 /// items without text.
 /// </summary>
 /// <param name="matches">
-/// How an item matches one asked value, instead of <see cref="QueryText.Holds"/>; for example an employee number
-/// matched exactly, a name in part.
+/// How an item matches one asked value, instead of <see cref="QueryText.Holds"/>; for example a code matched
+/// exactly, a name in part.
 /// </param>
 /// <param name="splitValues">True when one argument may hold several values ("Budi, Siti"); not for addresses, which hold commas.</param>
 /// <param name="ignores">True for a value that asks for nothing (see <see cref="Field{T}.Ignores"/>).</param>
 /// <param name="groupKey">
-/// What items are counted per, when they can be (the employee number of an attendance day: two employees may share a
+/// What items are counted per, when they can be (the number of the person a day is about: two people may share a
 /// name); null when free text makes no groups.
 /// </param>
 /// <param name="groupLabel">How a group is written: "Budi Santoso (K-001)".</param>

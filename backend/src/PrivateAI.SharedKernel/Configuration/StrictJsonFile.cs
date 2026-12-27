@@ -120,7 +120,7 @@ public sealed class StrictJsonFile<T>
     }
 
     /// <summary>The field's line; for one that is missing, the line of what it belongs in.</summary>
-    private int? LineOf(string field)
+    public int? LineOf(string field)
     {
         while (field.Length > 0)
         {

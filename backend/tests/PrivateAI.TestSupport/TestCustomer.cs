@@ -4,7 +4,7 @@ namespace PrivateAI.TestSupport;
 
 /// <summary>
 /// A customer folder for one test: the demo customer's settings and system prompt, without its connectors, which need a
-/// token tests do not have. Deleted afterwards.
+/// token (<see cref="WithDemoConnector"/> adds one). Deleted afterwards.
 /// </summary>
 public sealed partial class TestCustomer : IDisposable
 {
@@ -42,6 +42,18 @@ public sealed partial class TestCustomer : IDisposable
     {
         var folder = Directory.CreateDirectory(Path.Combine(Folder, "connectors"));
         File.WriteAllText(Path.Combine(folder.FullName, fileName), json);
+        return this;
+    }
+
+    /// <summary>One of the demo customer's own connectors, with its prompt files.</summary>
+    public TestCustomer WithDemoConnector(string id)
+    {
+        Copy(Path.Combine("connectors", $"{id}.json"));
+        foreach (var prompt in Directory.GetFiles(Path.Combine(RepositoryFolder.DemoCustomer, "prompts"), $"{id}-*.md"))
+        {
+            Copy(Path.Combine("prompts", Path.GetFileName(prompt)));
+        }
+
         return this;
     }
 

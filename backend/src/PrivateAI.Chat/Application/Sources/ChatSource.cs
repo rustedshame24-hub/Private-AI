@@ -13,7 +13,6 @@ public sealed class ChatSource : IAnswerSource
         Description: "everything else: greetings and thanks, writing help (emails, announcements, greetings, translations, summarising a text the user gives), calculations, general knowledge, and what the assistant can do.",
         Rules:
         [
-            new(40, "Writing a text (an email, an announcement, a greeting card) is biasa, even about employees. A summary, list, count or chart of employees or attendance is not writing: it is karyawan or absensi.", BuiltInSources.Attendance, BuiltInSources.Employees),
             new(60, "A short message that continues the previous question (\"bikin grafiknya\", \"kalau bulan lalu?\", \"yang SMA saja\") keeps the previous answer source. A message that clearly asks about something else takes its own source. Thanks and greetings are always biasa."),
         ],
         Examples:

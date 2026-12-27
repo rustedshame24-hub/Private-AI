@@ -94,7 +94,7 @@ public sealed class ToolCatalogTests
     private static IChatToolbox ToolboxOf(string source) => source switch
     {
         "attendance" => AttendanceTools.Empty(Clock),
-        "employees" => EmployeeTools.Create(new FakeEmployeeFeed(), Clock),
+        "employees" => EmployeesFile.Toolbox(hr: null, Clock),
         "rest" => new RestToolbox(
             WarehouseFile.Read(), new RestConnection(WarehouseFile.Read(), new FakeRowFeed(), TestConnectors.DailyCopies(Clock), Clock), [], Clock),
         _ => Connector(),

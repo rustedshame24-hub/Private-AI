@@ -18,6 +18,7 @@ public sealed class AttendanceSource(AttendanceToolbox toolbox) : IAnswerSource
         Description: "attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times, and counts, percentages and charts of attendance.",
         Rules:
         [
+            new(10, "Leave or absence of employees on dates is absensi; how many leave days the rules give is dokumen.", BuiltInSources.Documents),
             new(20, "Attendance is absensi even when the message says karyawan or pegawai: who was present, sick, on leave, absent or late, and lists, counts and charts of that."),
         ],
         Examples:

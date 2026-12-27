@@ -2,22 +2,22 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.Infrastructure;
 using PrivateAI.Infrastructure.Connectors;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
-using PrivateAI.Sources.Employees;
 
 namespace HrSimulator.Tests;
 
 /// <summary>
-/// Contract between the employees' connector file and this dummy: the same data comes through as through the HR adapter
-/// it will replace, whatever the size of the pages.
+/// Contract between the employees' connector file and this dummy: the same data comes through as through the HR adapter,
+/// which attendance still asks for the employees, whatever the size of the pages.
 /// </summary>
 public sealed class RestConnectorContractTests(SimulatorFactory factory) : IClassFixture<SimulatorFactory>
 {
     private const string FileName = "employees.json";
 
-    private static readonly string CustomerFolder = Path.Combine(RepositoryRoot(), "backend", "tests", "rest-customer");
+    private static readonly string CustomerFolder = Path.Combine(RepositoryRoot(), "customers", "demo");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -66,7 +66,7 @@ public sealed class RestConnectorContractTests(SimulatorFactory factory) : IClas
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddHrAttendanceApi(configuration);
-        services.AddConnectors([]);
+        services.AddConnectors([], new HashSet<SourceId>());
         services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(factory.Server.CreateHandler));
         services.AddHttpClient(RestRowFeed.HttpClientName).ConfigurePrimaryHttpMessageHandler(factory.Server.CreateHandler);
         return services.BuildServiceProvider();

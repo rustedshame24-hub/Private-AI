@@ -1,6 +1,5 @@
 using System.Globalization;
 using PrivateAI.SharedKernel.Tools;
-using PrivateAI.Sources.Employees;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Attendance;
@@ -67,9 +66,9 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         Filter(AttendanceFields.LateArgument, "ya for only the days clocked in late (terlambat), tidak for the days on time."),
         Filter(AttendanceFields.NoClockOutArgument, "ya for only the days without a clock-out (tanpa absen pulang)."),
         Filter(AttendanceFields.DayArgument, "Day(s) of the week (hari), as the user wrote them."),
-        Filter(EmployeeFields.EducationLevelArgument, "Education level(s) (pendidikan) of the employees, as the user wrote them."),
-        Filter(EmployeeFields.CityArgument, "City or cities the employees live in (kota), as the user wrote them."),
-        Filter(EmployeeFields.AgeArgument, "Age (umur) of the employees in whole years as the user compared it, with >, <, >=, <= or a range from-to."),
+        Filter(EmployeeParts.EducationLevelArgument, "Education level(s) (pendidikan) of the employees, as the user wrote them."),
+        Filter(EmployeeParts.CityArgument, "City or cities the employees live in (kota), as the user wrote them."),
+        Filter(EmployeeParts.AgeArgument, "Age (umur) of the employees in whole years as the user compared it, with >, <, >=, <= or a range from-to."),
     ];
 
     private static readonly IReadOnlyList<ChatTool> AttendanceTools =
@@ -394,7 +393,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         IReadOnlyDictionary<string, string> arguments, string name, DateOnly today, out (DateOnly First, DateOnly Last)? period, out string? error)
     {
         (period, error) = (null, null);
-        if (!arguments.TryGetValue(name, out var text) || text.Trim() is not { Length: > 0 } given || QueryText.IsPlaceholder(given, EmployeeFields.EveryEmployee))
+        if (!arguments.TryGetValue(name, out var text) || text.Trim() is not { Length: > 0 } given || QueryText.IsPlaceholder(given, EmployeeParts.EveryEmployee))
         {
             return true;
         }

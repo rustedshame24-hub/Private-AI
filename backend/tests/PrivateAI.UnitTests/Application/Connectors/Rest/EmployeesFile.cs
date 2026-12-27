@@ -1,68 +1,53 @@
-using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
-using PrivateAI.Sources.Querying;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Architecture;
 
 namespace PrivateAI.UnitTests.Application.Connectors.Rest;
 
-/// <summary>The employees' connector file, and what is answered with it.</summary>
+/// <summary>
+/// The employees of customers/demo: an answer source that is only a connector file. The tests of the chat use it as the
+/// second source besides attendance, over fictional employees.
+/// </summary>
 internal static class EmployeesFile
 {
+    public const string ListTool = "data_karyawan";
+    public const string CountTool = "jumlah_karyawan";
+    public const string HelpTool = "bantuan_karyawan";
+
     private const string Name = "employees.json";
 
     public static RestConnectorDefinition Definition { get; } =
-        RestConnectorReader.Read(Name, File.ReadAllText(Path.Combine(Repository.RestCustomer, "connectors", Name)), PromptFile);
+        RestConnectorReader.Read(Name, File.ReadAllText(Path.Combine(Repository.DemoCustomer, "connectors", Name)), PromptFile);
 
-    public static RestFieldCatalog Catalog { get; } = new(Definition.Catalog);
+    public static SourceId Id { get; } = Definition.SourceId;
 
-    /// <summary>
-    /// The tools the file describes, over the same employees as the code's tools; asking them does not count as asking
-    /// <paramref name="hr"/>. Keep it for a whole test, as it keeps the day's copy.
-    /// </summary>
-    public static RestToolbox Toolbox(FakeEmployeeFeed hr, TimeProvider clock, AttendanceOptions limits, bool attendanceIsOffered = true)
+    /// <summary>The answer source with these tools, as the API registers it.</summary>
+    public static ConnectorAnswerSource Source(IChatToolbox tools) =>
+        new(Definition.Source, (_, _) => Task.FromResult<IChatToolbox?>(tools));
+
+    /// <summary>The tools over a fake HR system, with the real daily cache and query engine. Keep them for a whole test, as they keep the day's copy.</summary>
+    /// <param name="hr">The HR system; <c>null</c> for one without employees.</param>
+    /// <param name="listed">The most employees the model is shown; <c>null</c> for what the file says.</param>
+    public static RestToolbox Toolbox(FakeEmployeeFeed? hr, TimeProvider clock, bool attendanceIsOffered = true, int? listed = null)
     {
-        var definition = Definition with
-        {
-            Catalog = Definition.Catalog with
-            {
-                Limits = Definition.Catalog.Limits with { Rows = limits.MaxEmployeesForModel, ChartCategories = limits.MaxChartCategories },
-            },
-        };
-        IReadOnlyList<SourceId> offered = attendanceIsOffered ? [BuiltInSources.Attendance, new(definition.Id)] : [new(definition.Id)];
-        return new RestToolbox(definition, new RestConnection(definition, new HrRows(hr), TestConnectors.DailyCopies(clock), clock), offered, clock);
+        var limits = Definition.Catalog.Limits;
+        var definition = Definition with { Catalog = Definition.Catalog with { Limits = limits with { Rows = listed ?? limits.Rows } } };
+        IReadOnlyList<SourceId> offered = attendanceIsOffered ? [BuiltInSources.Attendance, Id] : [Id];
+        return new RestToolbox(
+            definition,
+            new RestConnection(definition, new HrRows(hr ?? new FakeEmployeeFeed()), TestConnectors.DailyCopies(clock), clock),
+            offered,
+            clock);
     }
 
-    /// <summary>The answer to a tool call, as <see cref="Answer{T}"/> writes it, over the employees as the REST API gives them.</summary>
-    public static (string Text, MessageChart? Chart) Answer(
-        IReadOnlyDictionary<string, string> arguments, IEnumerable<Employee> employees, DateOnly today, AttendanceOptions limits) =>
-        Answer(Catalog, arguments, [.. employees.Select(Row)], today, limits);
+    private static string? PromptFile(string path) =>
+        Path.Combine(Repository.DemoCustomer, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null;
 
-    /// <summary>What was found or why it could not be looked up, and the chart.</summary>
-    public static (string Text, MessageChart? Chart) Answer<T>(
-        FieldCatalog<T> catalog, IReadOnlyDictionary<string, string> arguments, IReadOnlyList<T> items, DateOnly today, AttendanceOptions limits)
-    {
-        if (QuerySpecReader.TryRead(catalog, arguments, out var error) is not { } spec)
-        {
-            return (error!, null);
-        }
-
-        var context = new QueryContext(today);
-        var result = QueryEngine.Run(catalog, spec, items, context);
-        if (result.Error is not null)
-        {
-            return (result.Error, null);
-        }
-
-        var (chart, note) = QueryResultChart.Build(catalog, result, limits.MaxChartCategories);
-        var text = QueryResultWriter.Write(catalog, result, context, limits.MaxEmployeesForModel);
-        return (note is null ? text : $"{note}\n{text}", chart);
-    }
-
-    public static RestRow Row(Employee employee)
+    private static RestRow Row(Employee employee)
     {
         var texts = new Dictionary<string, string?>
         {
@@ -80,15 +65,19 @@ internal static class EmployeesFile
             dates.Where(date => date.Value is not null).ToDictionary(date => date.Key, date => date.Value!.Value));
     }
 
-    private static string? PromptFile(string path) =>
-        Path.Combine(Repository.RestCustomer, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null;
-
-    /// <summary>The employees of the code's feed as the REST API gives them; down when that feed is.</summary>
+    /// <summary>The employees attendance is asked with, as the REST API gives them; down when that feed is.</summary>
     private sealed class HrRows(FakeEmployeeFeed hr) : IRestRowFeed
     {
-        public Task<IReadOnlyList<RestRow>> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken) =>
-            hr.Failure is null
-                ? Task.FromResult<IReadOnlyList<RestRow>>([.. hr.Employees.Select(Row)])
-                : Task.FromException<IReadOnlyList<RestRow>>(new RemoteToolServerException(RemoteToolServerError.Unreachable, "Down, for the test."));
+        public async Task<IReadOnlyList<RestRow>> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return [.. (await hr.FetchAllAsync(cancellationToken)).Select(Row)];
+            }
+            catch (AttendanceSourceException exception)
+            {
+                throw new RemoteToolServerException(RemoteToolServerError.Unreachable, exception.Message);
+            }
+        }
     }
 }

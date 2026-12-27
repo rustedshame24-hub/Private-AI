@@ -1,5 +1,4 @@
 using System.Globalization;
-using PrivateAI.Sources.Employees;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Attendance;
@@ -23,7 +22,7 @@ internal sealed class AttendanceSummaryFields : FieldCatalog<AttendanceSummaryRo
 
     public override IReadOnlyList<Condition<AttendanceSummaryRow>> Conditions { get; }
 
-    public override IReadOnlyCollection<string> AsksForAll => EmployeeFields.EveryEmployee;
+    public override IReadOnlyCollection<string> AsksForAll => EmployeeParts.EveryEmployee;
 
     public override string Noun => "hari";
 

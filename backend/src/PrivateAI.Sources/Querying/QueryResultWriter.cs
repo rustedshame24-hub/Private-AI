@@ -12,7 +12,7 @@ internal static class QueryResultWriter
     /// <summary>How a list of items starts ("The HR system lists "); the answer round's instructions look for it.</summary>
     public static string ListHeading<T>(FieldCatalog<T> catalog) => $"{Capital(catalog.Source)} lists ";
 
-    /// <summary>How counts per group start ("Employees per "); the answer round's instructions look for it.</summary>
+    /// <summary>How counts per group start ("Items per "); the answer round's instructions look for it.</summary>
     public static string GroupHeading<T>(FieldCatalog<T> catalog) => $"{Capital(catalog.Items.Plural)} per ";
 
     /// <param name="maxItems">Most items written with their details or names; more are only counted.</param>
@@ -68,9 +68,9 @@ internal static class QueryResultWriter
 
         text.AppendLine(":");
 
-        // Measured with llama3.1:8b, and again with qwen3:8b (2 of 2): for "siapa karyawan yng kerja sudah lebih 2 tahun"
-        // it named only the 3 longest serving of the 6 listed, also with a rule to name every one. A fact naming them
-        // all, as the answer to the question, is copied.
+        // Measured with llama3.1:8b, and again with qwen3:8b (2 of 2): asked who had been there for more than 2 years, it
+        // named only the 3 longest of the 6 listed, also with a rule to name every one. A fact naming them all, as the
+        // answer to the question, is copied.
         if (catalog.NamesEveryMatch && (matching.Length > 0 || rows.Count < total) && rows.Count > 1 && rows.Count <= maxItems)
         {
             var who = string.Join(", ", rows.Select(catalog.Name));
@@ -94,9 +94,9 @@ internal static class QueryResultWriter
     }
 
     /// <summary>
-    /// How many different ones the rows are about, when a row is not one of them, such as days of employees. Measured with
-    /// llama3.1:8b on two late days of one employee: "2 orang" in 13 of 30 answers without it, 11 of 30 with "2 days of 1
-    /// karyawan", and 0 of 24 with the employees named first.
+    /// How many different ones the rows are about, when a row is not one of them, such as days of people. Measured with
+    /// llama3.1:8b on two late days of one person: "2 orang" in 13 of 30 answers without it, 11 of 30 with "2 days of 1
+    /// person", and 0 of 24 with the people named first.
     /// </summary>
     private static string Among<T>(FieldCatalog<T> catalog, IReadOnlyCollection<T> matches) =>
         catalog.Distinct is { } distinct
@@ -270,7 +270,7 @@ internal static class QueryResultWriter
         };
     }
 
-    /// <summary>"2 karyawan (Budi Santoso, NIK K-001; Siti Aminah, NIK K-002)", or "2 karyawan" without names.</summary>
+    /// <summary>"2 barang (Kardus, kode B-01; Lakban, kode B-02)", or "2 barang" without names.</summary>
     private static string Counted<T>(FieldCatalog<T> catalog, IReadOnlyList<T> items, bool withNames) =>
         withNames
             ? string.Create(CultureInfo.InvariantCulture, $"{catalog.Weigh(items)} {catalog.Noun} ({string.Join("; ", items.Select(catalog.Identify))})")

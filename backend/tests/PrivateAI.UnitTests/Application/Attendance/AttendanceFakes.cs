@@ -1,6 +1,5 @@
 using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Sources.Attendance;
-using PrivateAI.Sources.Employees;
 using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
@@ -66,17 +65,6 @@ internal sealed class FakeEmployeeFeed : IEmployeeFeed
             ? Task.FromException<IReadOnlyList<Employee>>(Failure)
             : Task.FromResult<IReadOnlyList<Employee>>([.. Employees]);
     }
-}
-
-/// <summary>The employee tools over a fake HR system, with the real daily cache and query engine.</summary>
-internal static class EmployeeTools
-{
-    public static EmployeeToolbox Create(
-        FakeEmployeeFeed feed, TimeProvider clock, AttendanceOptions? options = null, bool attendanceIsOffered = true) =>
-        new(
-            new EmployeeService(feed, new SnapshotCache(new InMemorySnapshotStore(), new SnapshotOptions(), clock), clock),
-            options ?? new AttendanceOptions(),
-            attendanceIsOffered);
 }
 
 /// <summary>The attendance tools over a fake HR system, with the real daily cache, attendance service and query engine.</summary>

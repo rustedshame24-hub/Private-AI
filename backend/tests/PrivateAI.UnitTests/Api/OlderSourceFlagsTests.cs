@@ -6,16 +6,15 @@ namespace PrivateAI.UnitTests.Api;
 public sealed class OlderSourceFlagsTests
 {
     [Theory]
-    [InlineData(null, false, false, false, null)]
-    [InlineData("auto", false, false, false, "auto")]
-    [InlineData("gudang", false, false, false, "gudang")]
-    [InlineData(null, true, false, false, "documents")]
-    [InlineData(null, false, true, false, "attendance")]
-    [InlineData(null, false, false, true, "employees")]
-    [InlineData("documents", true, false, false, "documents")]
-    public void A_flag_names_its_source(string? source, bool knowledge, bool attendance, bool employees, string? expected)
+    [InlineData(null, false, false, null)]
+    [InlineData("auto", false, false, "auto")]
+    [InlineData("gudang", false, false, "gudang")]
+    [InlineData(null, true, false, "documents")]
+    [InlineData(null, false, true, "attendance")]
+    [InlineData("documents", true, false, "documents")]
+    public void A_flag_names_its_source(string? source, bool knowledge, bool attendance, string? expected)
     {
-        var named = OlderSourceFlags.SourceOf(new SendMessageRequest(null, "halo", null, knowledge, attendance, employees, source));
+        var named = OlderSourceFlags.SourceOf(new SendMessageRequest(null, "halo", null, knowledge, attendance, source));
 
         Assert.Null(named.Invalid);
         Assert.Equal(expected, named.Value);
@@ -27,15 +26,12 @@ public sealed class OlderSourceFlagsTests
     public void A_flag_naming_another_source_than_source_is_refused(string source) =>
         Assert.Equal("source", OlderSourceFlags.SourceOf(new SendMessageRequest(null, "halo", null, UseKnowledge: true, Source: source)).Invalid?.Field);
 
-    [Theory]
-    [InlineData(true, true, false, "useAttendance")]
-    [InlineData(true, false, true, "useEmployees")]
-    [InlineData(false, true, true, "useEmployees")]
-    public void Two_flags_are_refused(bool knowledge, bool attendance, bool employees, string field)
+    [Fact]
+    public void Two_flags_are_refused()
     {
-        var refused = OlderSourceFlags.SourceOf(new SendMessageRequest(null, "halo", null, knowledge, attendance, employees)).Invalid;
+        var refused = OlderSourceFlags.SourceOf(new SendMessageRequest(null, "halo", null, UseKnowledge: true, UseAttendance: true)).Invalid;
 
-        Assert.Equal(field, refused?.Field);
+        Assert.Equal("useAttendance", refused?.Field);
         Assert.StartsWith("Choose one answer source", refused?.Error, StringComparison.Ordinal);
     }
 }

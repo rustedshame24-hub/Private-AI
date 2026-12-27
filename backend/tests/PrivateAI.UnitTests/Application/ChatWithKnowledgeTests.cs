@@ -8,6 +8,7 @@ using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.UnitTests.Application.Attendance;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Knowledge;
 
 namespace PrivateAI.UnitTests.Application;
@@ -243,7 +244,7 @@ public sealed class ChatWithKnowledgeTests
             new ChatActivity(),
             new KnowledgeSender(_documents, _embedder, _index, knowledgeOptions ?? new KnowledgeOptions()),
             AttendanceTools.Empty(),
-            EmployeeTools.Create(new FakeEmployeeFeed(), TimeProvider.System),
+            EmployeesFile.Toolbox(hr: null, TimeProvider.System),
             chatOptions ?? new ChatOptions
             {
                 DefaultModel = DefaultModel,

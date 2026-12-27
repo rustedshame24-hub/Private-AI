@@ -5,8 +5,8 @@ namespace PrivateAI.Sources.Querying;
 /// be in a closed list, so one name, date, status or other word is enough to make it a question about the data.
 /// </summary>
 /// <remarks>
-/// Measured with llama3.1:8b: after an answer about K-002, "ada pilihan chart apa aja?" was rewritten into a request for
-/// that employee's attendance, although the instructions forbid it, and the answer showed clock times nobody asked for.
+/// Measured with llama3.1:8b: after an answer about one person's days, "ada pilihan chart apa aja?" was rewritten into a
+/// request for those days, although the instructions forbid it, and the answer showed clock times nobody asked for.
 /// </remarks>
 internal static class HelpQuestion
 {

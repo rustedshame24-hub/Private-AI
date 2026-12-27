@@ -1,10 +1,8 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors.Rest;
-using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Connectors.Rest;
 using Staff = PrivateAI.UnitTests.Application.Attendance.Employees;
@@ -12,7 +10,7 @@ using Staff = PrivateAI.UnitTests.Application.Attendance.Employees;
 namespace PrivateAI.UnitTests.Application.Employees;
 
 /// <summary>
-/// The employee tools the model may call when the user picks the answer source "Karyawan", run over the six
+/// The employee tools of customers/demo/connectors/employees.json, run over the six
 /// fictional employees of the dummy HR system on Sunday 20 December 2026. The scenarios (A–I) are those of
 /// docs/arsitektur/03-hasil-ukur.md ("Query karyawan"): the code filters, sorts, counts and works out every age, year and
 /// percentage, so a small model only copies them.
@@ -23,19 +21,14 @@ public sealed partial class EmployeeToolboxTests
     private static readonly DateTimeOffset Sunday = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
 
     private readonly FakeEmployeeFeed _hr = new();
-    private readonly AttendanceOptions _options = new();
     private readonly FixedTimeProvider _clock = new(Sunday);
-    private EmployeeToolbox? _toolbox;
-    private RestToolbox? _fromFile;
+    private RestToolbox? _toolbox;
 
     public EmployeeToolboxTests() => _hr.Employees.AddRange(Staff.All);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private EmployeeToolbox Toolbox => _toolbox ??= EmployeeTools.Create(_hr, _clock, _options);
-
-    /// <summary>The same tools as the employees' connector file describes them.</summary>
-    private RestToolbox FromFile => _fromFile ??= EmployeesFile.Toolbox(_hr, _clock, _options);
+    private RestToolbox Toolbox => _toolbox ??= EmployeesFile.Toolbox(_hr, _clock);
 
     // --- What the model is offered ---
 
@@ -44,7 +37,7 @@ public sealed partial class EmployeeToolboxTests
     {
         var tools = Toolbox.Tools;
 
-        Assert.Equal([EmployeeToolbox.EmployeesToolName, EmployeeToolbox.CountToolName, EmployeeToolbox.HelpToolName], tools.Select(tool => tool.Name));
+        Assert.Equal([EmployeesFile.ListTool, EmployeesFile.CountTool, EmployeesFile.HelpTool], tools.Select(tool => tool.Name));
         string[] filters =
             ["karyawan", "dept", "kota", "pendidikan", "lulusan", "alamat", "umur", "masa_kerja", "tahun_lahir", "tahun_masuk", "ulang_tahun", "ulang_tahun_kerja"];
         Assert.Equal([.. filters, "urut", "teratas"], tools[0].Parameters.Select(parameter => parameter.Name));
@@ -62,10 +55,9 @@ public sealed partial class EmployeeToolboxTests
     [Fact]
     public void Room_is_kept_for_every_employee_the_model_may_be_shown()
     {
-        var fewer = Toolbox.ReservedTokens;
-        _options.MaxEmployeesForModel *= 2;
+        var more = EmployeesFile.Toolbox(_hr, _clock, listed: 2 * EmployeesFile.Definition.Catalog.Limits.Rows);
 
-        Assert.True(EmployeeTools.Create(_hr, _clock, _options).ReservedTokens > fewer);
+        Assert.True(more.ReservedTokens > Toolbox.ReservedTokens);
     }
 
     [Theory]
@@ -562,7 +554,7 @@ public sealed partial class EmployeeToolboxTests
         var result = await CountAsync(("per", "dept"));
 
         Assert.False(result.Succeeded);
-        Assert.Equal("The HR API is not reachable. Tell the user that the employee data is not available right now; do not guess.", result.Content);
+        Assert.Equal("The HR system could not be asked. Tell the user that the employee data is not available right now; do not guess.", result.Content);
     }
 
     [Fact]
@@ -612,7 +604,7 @@ public sealed partial class EmployeeToolboxTests
     [Fact]
     public async Task The_help_tool_lists_what_can_be_asked_without_asking_the_HR_system()
     {
-        var result = await RunAsync(EmployeeToolbox.HelpToolName, ("dept", "Gudang"));
+        var result = await RunAsync(EmployeesFile.HelpTool, ("dept", "Gudang"));
 
         Assert.True(result.Succeeded);
         Assert.Contains("How many employees per department", result.Content, StringComparison.Ordinal);
@@ -623,7 +615,7 @@ public sealed partial class EmployeeToolboxTests
     public async Task The_help_tool_says_attendance_is_asked_in_a_separate_message()
     {
         // The answer source dropdown is gone: the picker chooses Absensi for a message about attendance.
-        var result = await RunAsync(EmployeeToolbox.HelpToolName);
+        var result = await RunAsync(EmployeesFile.HelpTool);
 
         Assert.Contains("Attendance (clock-in and clock-out times, Hadir, Sakit, Cuti) is asked in a separate message", result.Content, StringComparison.Ordinal);
         Assert.DoesNotContain("answer source", result.Content, StringComparison.Ordinal);
@@ -697,8 +689,8 @@ public sealed partial class EmployeeToolboxTests
     [Fact]
     public async Task Nobody_is_sent_to_attendance_while_it_is_turned_off()
     {
-        var without = EmployeeTools.Create(_hr, _clock, _options, attendanceIsOffered: false);
-        var help = new ChatToolCall(EmployeeToolbox.HelpToolName, new Dictionary<string, string>());
+        var without = EmployeesFile.Toolbox(_hr, _clock, attendanceIsOffered: false);
+        var help = new ChatToolCall(EmployeesFile.HelpTool, new Dictionary<string, string>());
 
         var told = (await without.RunAsync(help, Question, Ct)).Content;
         Assert.DoesNotContain("attendance", told, StringComparison.OrdinalIgnoreCase);
@@ -748,36 +740,17 @@ public sealed partial class EmployeeToolboxTests
     public void A_rewrite_that_keeps_them_has_no_problems(string earlier, string message, string rewritten) =>
         Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20))));
 
-    private Task<ChatToolResult> ListAsync(params (string Name, string Value)[] arguments) => RunAsync(EmployeeToolbox.EmployeesToolName, arguments);
+    private Task<ChatToolResult> ListAsync(params (string Name, string Value)[] arguments) => RunAsync(EmployeesFile.ListTool, arguments);
 
-    private Task<ChatToolResult> CountAsync(params (string Name, string Value)[] arguments) => RunAsync(EmployeeToolbox.CountToolName, arguments);
-
-    private const string HrSystemIsDown =
-        "The HR system could not be asked. Tell the user that the employee data is not available right now; do not guess.";
+    private Task<ChatToolResult> CountAsync(params (string Name, string Value)[] arguments) => RunAsync(EmployeesFile.CountTool, arguments);
 
     // The HR tools read the user's own words from the arguments, so what was asked does not matter to them.
     private static readonly AskedQuestion Question = new("Not read by this tool.", new DateOnly(2026, 12, 20));
 
-    /// <summary>Calls a tool, and checks that the tools of the employees' connector file answer the same.</summary>
-    private async Task<ChatToolResult> RunAsync(string tool, params (string Name, string Value)[] arguments)
-    {
-        var call = new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
-        var result = await Toolbox.RunAsync(call, Question, Ct);
-        var today = DateOnly.FromDateTime(_clock.Now.UtcDateTime);
-        var fromFile = await FromFile.RunAsync(call, Question with { Today = today }, Ct);
-        Assert.Equal((result.Succeeded, result.RecordCount), (fromFile.Succeeded, fromFile.RecordCount));
-        if (_hr.Failure is not null && !result.Succeeded)
-        {
-            // The one text that differs: the code's says technical details of the HR API to the model.
-            Assert.Equal(HrSystemIsDown, fromFile.Content);
-            return result;
-        }
-
-        Assert.Equal(result.Content, fromFile.Content);
-        Assert.Equal(JsonSerializer.Serialize(result.Chart), JsonSerializer.Serialize(fromFile.Chart));
-        Assert.Equal(Toolbox.AnswerInstructions(today, [result]), FromFile.AnswerInstructions(today, [fromFile]));
-        return result;
-    }
+    private Task<ChatToolResult> RunAsync(string tool, params (string Name, string Value)[] arguments) => Toolbox.RunAsync(
+        new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value)),
+        Question with { Today = DateOnly.FromDateTime(_clock.Now.UtcDateTime) },
+        Ct);
 
     /// <summary>The names of the employees listed, in order: "- Budi Santoso (NIK K-001), ..." lines.</summary>
     private static List<string> Listed(ChatToolResult result) =>

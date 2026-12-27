@@ -58,7 +58,7 @@ internal static class QueryEngine
 
     /// <summary>
     /// The filter for one argument. A value the model put in the wrong field is read where it finds someone, and the
-    /// model is told: free text that finds nobody but is a value of a category ("Gudang" given as the employee), and a
+    /// model is told: free text that finds nobody but is a value of a category ("Gudang" given as the name), and a
     /// category value that does not exist but is in free text (kota = "Perum Griya Asri", measured with qwen3:8b,
     /// 2 of 2: it is an address).
     /// </summary>

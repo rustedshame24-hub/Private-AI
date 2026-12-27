@@ -2086,7 +2086,7 @@ Ronde tulis ulangnya saja, benar dari 10 percobaan:
 
 ### 4. Bentuk file connector REST
 
-Contoh yang dipendekkan, dengan nama kunci yang sudah final (langkah 2). File Karyawan yang lengkap ada di `backend/tests/rest-customer/connectors/employees.json`, dan pindah ke `customers/demo/connectors/` di langkah 6.
+Contoh yang dipendekkan, dengan nama kunci yang sudah final (langkah 2). File Karyawan yang lengkap ada di `customers/demo/connectors/employees.json`.
 
 ```jsonc
 {
@@ -2309,7 +2309,7 @@ Diputuskan pemilik project (2026-12-27): tanpa sistem tiruan baru; Karyawan dulu
 
 - **Pembacanya** ada di `PrivateAI.Sources/Connectors/Rest/` dan belum dipakai aplikasi. Pemeriksaan yang sama untuk kedua jenis connector (alamat, timeout, sumber, pertanyaan uji) dipindah dari pembaca MCP ke `ConnectorFileChecks`.
 - **Semua kesalahan disebut sekaligus,** masing-masing dengan nama file, baris, dan kuncinya. Yang ikut ditolak: kunci milik jenis field lain, satu kata untuk dua field, penanda yang tidak dikenal, data atau daftar kata yang tidak dipakai, dan file prompt yang tidak ada atau kosong.
-- **File Karyawan pertama** ada di `backend/tests/rest-customer/`. Empat test membandingkannya dengan kode: sumber, field dan sinonimnya, alat, serta instruksi, bantuan, aturan menjawab, dan contoh pertanyaan lanjutan. Semuanya sama persis.
+- **File Karyawan pertama** ada di folder test sampai langkah 6. Empat test membandingkannya dengan kode: sumber, field dan sinonimnya, alat, serta instruksi, bantuan, aturan menjawab, dan contoh pertanyaan lanjutan. Semuanya sama persis.
 - **Yang berubah dari draf awal di section 4:**
   - `fields` menjadi objek dengan nama argumen sebagai kuncinya, supaya setiap kesalahan menunjuk baris yang tepat;
   - `alsoNames` menjadi `onlyWith`, ditambah kebalikannya `onlyWithout`;
@@ -2344,4 +2344,16 @@ Diputuskan pemilik project (2026-12-27): tanpa sistem tiruan baru; Karyawan dulu
 - **Pengaman tambahan:** data dari sistem tidak bisa menutup blok datanya sendiri, seperti di connector MCP.
 - **Nama kelas:** `ConnectorDefinition` menjadi bagian yang sama untuk kedua jenis, dan yang khusus MCP bernama `McpConnectorDefinition` dan `McpConnectorReader`.
 
-Berikutnya diisi saat dikerjakan: hasil langkah 6–7, perbedaan teks yang tidak bisa dihindari, dan angka quality test.
+**Langkah 6 (2026-12-27): Karyawan sekarang dari file**
+
+- **File Karyawan pindah ke `customers/demo/`,** dan kode Karyawan dihapus: sumber, alat, layanan data, dan daftar field-nya. Yang masih dipakai Absensi (`Employee`, `IEmployeeFeed`, pencocokan NIK, jenjang pendidikan) pindah ke folder `Attendance` sampai R2d.
+- **Permintaan ke model sama persis dengan `main`:** 145 dari 145, termasuk prompt pemilih sumber. Daftar sumber di `GET /api/sources` juga sama, isi dan urutannya.
+- **Teksnya dikunci dengan sidik jari.** Sebelum kodenya dihapus, sidik jari (SHA-256) setiap teks untuk model direkam dari kode lama: alat, instruksi, aturan menjawab, bantuan, dan pertanyaan lanjutan. `EmployeesFileTests` gagal kalau file, prompt, atau kode penyusunnya mengubah satu huruf saja. `EmployeeToolboxTests` tetap ada dan sekarang menguji file. Test yang membandingkan file dengan kode dihapus, karena pembandingnya sudah tidak ada.
+- **`customer.json` membaca `sources` per id.** Connector menyala begitu filenya ada. Mematikannya cukup dengan `"<id>": { "enabled": false }`, dan `label` mengganti namanya. Id yang tidak dikenal ditolak dengan daftar id yang ada, supaya salah ketik tidak diam-diam membiarkan sumbernya menyala.
+- **Connector yang dimatikan tidak pernah dihubungi** dan tidak butuh token. Ia tidak muncul di `/health` atau `GET /api/connectors`, dan `check` menyebutnya dimatikan. Jawaban lama darinya tetap memakai namanya.
+- **Dua aturan pemilih** pindah ke pemiliknya dengan nomor urut yang sama: aturan cuti dari Dokumen ke Absensi, dan aturan menulis teks dari Biasa ke file Karyawan. Yang masih menyebut absensi di dua sumber itu menunggu R2d.
+- **API kirim pesan tidak lagi punya `useEmployees`.** Permintaan yang masih mengirimnya tidak ditolak: kolom itu diabaikan, dan model memilih sumbernya sendiri. Dokumen OpenAPI hanya berubah di kolom itu dan di tiga penjelasan yang terkait.
+- **`NoVendorCodeTests` sekarang juga mencari label, nama pemilih, dan nama alat** dari setiap file connector, di kode maupun komentar. `Attendance` dan `HrApi` dikecualikan sampai R2d.
+- **Setelah mengambil perubahan ini, jalankan `scripts/set-connector-secrets.ps1` sekali,** lalu restart API dan kedua simulator. API sekarang butuh `Connectors:employees:Token`.
+
+Berikutnya diisi saat dikerjakan: hasil langkah 7 dan angka quality test.

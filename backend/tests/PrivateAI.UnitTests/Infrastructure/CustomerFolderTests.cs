@@ -19,7 +19,7 @@ public sealed class CustomerFolderTests : IDisposable
           "sources": {
             "chat": { "label": "Obrolan" },
             "attendance": { "enabled": true, "label": "Kehadiran", "lateAfter": "07:30" },
-            "employees": { "enabled": false }
+            "gudang": { "enabled": false }
           },
           "models": {
             "default": "qwen3:8b",
@@ -34,11 +34,13 @@ public sealed class CustomerFolderTests : IDisposable
           "name": "Pabrik Uji",
           "version": "1",
           "sources": {
-            "attendance": { "enabled": false },
-            "employees": { "enabled": false }
+            "attendance": { "enabled": false }
           }
         }
         """;
+
+    // Whether gudang is on is not known while customer.json cannot be read, so its token is then asked for too.
+    private static readonly KeyValuePair<string, string?> TokenOfGudang = new("Connectors:gudang:Token", "a-token-for-tests-only");
 
     private readonly string _contentRoot = Directory.CreateTempSubdirectory("customer-folder-").FullName;
 
@@ -46,6 +48,7 @@ public sealed class CustomerFolderTests : IDisposable
     {
         Write("customer.json", Complete);
         Write("prompts/system.md", "Kamu asisten pabrik.\n");
+        Write("connectors/gudang.json", Connector("gudang"));
     }
 
     public void Dispose() => Directory.Delete(_contentRoot, recursive: true);
@@ -53,13 +56,11 @@ public sealed class CustomerFolderTests : IDisposable
     [Fact]
     public void A_complete_folder_is_read()
     {
-        Write("connectors/gudang.json", Connector("gudang"));
-
-        var customer = Load(new KeyValuePair<string, string?>("Connectors:gudang:Token", "a-token-for-tests-only"));
+        var customer = Load();
 
         Assert.Equal(("Pabrik Uji", "7", "Kamu asisten pabrik."), (customer.Name, customer.Version, customer.SystemPrompt));
         Assert.Equal(new TimeOnly(7, 30), customer.LateAfter);
-        Assert.Equal([BuiltInSources.Employees], customer.Sources.TurnedOff);
+        Assert.Equal([new SourceId("gudang")], customer.Sources.TurnedOff);
         Assert.Equal(("Obrolan", "Kehadiran"), (customer.Sources.Labels[BuiltInSources.Chat], customer.Sources.Labels[BuiltInSources.Attendance]));
         Assert.Equal("qwen3:8b", customer.Models!.Default);
         Assert.Equal(["qwen3:8b", "llama3.1:8b"], customer.Models.Allowed);
@@ -71,14 +72,50 @@ public sealed class CustomerFolderTests : IDisposable
     public void Names_models_the_late_time_and_connectors_may_be_left_out()
     {
         Write("customer.json", Minimal);
+        File.Delete(PathOf("connectors/gudang.json"));
 
         var customer = Load();
 
         Assert.Empty(customer.Sources.Labels);
-        Assert.Equal(2, customer.Sources.TurnedOff.Count);
+        Assert.Equal([BuiltInSources.Attendance], customer.Sources.TurnedOff);
         Assert.Null(customer.Models);
         Assert.Null(customer.LateAfter);
         Assert.Empty(customer.Connectors);
+    }
+
+    /// <summary>A connector file is enough to have the system; customer.json only says what is different about it.</summary>
+    [Fact]
+    public void A_connector_is_on_unless_the_customer_turns_it_off()
+    {
+        Write("customer.json", Complete.Replace("\"gudang\": { \"enabled\": false }", "\"gudang\": { \"label\": \"Logistik\" }", StringComparison.Ordinal));
+
+        var customer = Load(TokenOfGudang);
+
+        Assert.Empty(customer.Sources.TurnedOff);
+        Assert.Equal("Logistik", customer.Sources.Labels[new SourceId("gudang")]);
+    }
+
+    /// <summary>Nothing asks a system that is off, so its key may be missing; the system may be gone.</summary>
+    [Fact]
+    public void Only_a_connector_that_is_on_needs_its_token()
+    {
+        Assert.Single(Load().Connectors);
+
+        Write("customer.json", Complete.Replace("\"gudang\": { \"enabled\": false }", "\"gudang\": { \"enabled\": true }", StringComparison.Ordinal));
+
+        Assert.Contains("'Connectors:gudang:Token'", Assert.Single(Refused().Problems).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_source_that_is_not_there_is_refused_with_those_that_are()
+    {
+        Write("customer.json", Complete.Replace("\"gudang\": {", "\"gudnag\": {", StringComparison.Ordinal));
+
+        var refused = Assert.Single(Refused(TokenOfGudang).Problems);
+
+        Assert.Equal(("customer.json", 8), (refused.File, refused.Line));
+        Assert.Equal(
+            "'sources.gudnag' is not a source. There are: chat, documents, attendance, and the ids of the files in connectors: gudang.", refused.Message);
     }
 
     /// <summary>Git may check the file out with other line endings; the model must still get the same text.</summary>
@@ -96,7 +133,10 @@ public sealed class CustomerFolderTests : IDisposable
     [InlineData("\"version\": \"7\"", "\"version\": 7", 4, "'version' has the wrong kind of value")]
     [InlineData("\"version\": \"7\"", "\"version\": \"7\", \"version\": \"8\"", 4, "version")]
     [InlineData("\"label\": \"Obrolan\"", "\"label\": \"\"", 6, "'sources.chat.label' must not be empty")]
-    [InlineData("\"chat\": { \"label\"", "\"chat\": { \"enabled\": false, \"label\"", 6, "'sources.chat.enabled' is not a field of this file")]
+    [InlineData("\"chat\": { \"label\"", "\"chat\": { \"enabled\": false, \"label\"", 6, "'sources.chat.enabled' cannot be set")]
+    [InlineData("\"gudang\": { \"enabled\": false }", "\"gudang\": { \"enabled\": false, \"lateAfter\": \"08:00\" }", 8, "'sources.gudang.lateAfter' is only for 'attendance'")]
+    [InlineData("\"gudang\": { \"enabled\": false }", "\"gudang\": { \"enabled\": false, \"nyala\": true }", 8, "'sources.gudang.nyala' is not a field of this file")]
+    [InlineData("\"gudang\": {", "\"chat\": {", 8, "Duplicate properties")]
     [InlineData("\"enabled\": true, ", "", 7, "'sources.attendance.enabled' is required")]
     [InlineData("\"enabled\": true, ", "\"enabled\": \"ya\", ", 7, "'sources.attendance.enabled' has the wrong kind of value")]
     [InlineData("\"07:30\"", "\"7.30\"", 7, "'sources.attendance.lateAfter' must be a time")]
@@ -110,7 +150,7 @@ public sealed class CustomerFolderTests : IDisposable
         Assert.Contains(original, Complete, StringComparison.Ordinal);
         Write("customer.json", Complete.Replace(original, replacement, StringComparison.Ordinal));
 
-        var refused = Assert.Single(Refused().Problems);
+        var refused = Assert.Single(Refused(TokenOfGudang).Problems);
 
         Assert.Equal(("customer.json", line), (refused.File, refused.Line));
         Assert.Contains(problem, refused.Message, StringComparison.Ordinal);
@@ -121,13 +161,14 @@ public sealed class CustomerFolderTests : IDisposable
     {
         Write("customer.json", Complete.Replace("\"07:30\"", "\"pagi\"", StringComparison.Ordinal).Replace("\"Pabrik Uji\"", "\"\"", StringComparison.Ordinal));
         File.Delete(PathOf("prompts/system.md"));
-        Write("connectors/gudang.json", Connector("Gudang"));
+        File.Delete(PathOf("connectors/gudang.json"));
+        Write("connectors/kasir.json", Connector("Kasir"));
         Write("connectors/toko.json", Connector("toko"));
 
         var error = Refused(new KeyValuePair<string, string?>("Chat:SystemPrompt", "Kamu asisten."));
 
         Assert.Equal(
-            [null, "customer.json", "customer.json", "prompts/system.md", "connectors/gudang.json", null],
+            [null, "customer.json", "customer.json", "prompts/system.md", "connectors/kasir.json", null],
             error.Problems.Select(problem => problem.File));
         Assert.All(error.Problems, problem => Assert.Contains($"\n- {problem}", error.Message, StringComparison.Ordinal));
         Assert.Contains("- customer.json, line 7: 'sources.attendance.lateAfter' must be a time such as \"08:00\".", error.Message, StringComparison.Ordinal);
@@ -141,7 +182,7 @@ public sealed class CustomerFolderTests : IDisposable
     {
         File.Delete(PathOf(file));
 
-        Assert.Equal(new ConfigurationProblem(problem, file), Assert.Single(Refused().Problems));
+        Assert.Equal(new ConfigurationProblem(problem, file), Assert.Single(Refused(TokenOfGudang).Problems));
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Chat;
+
 namespace PrivateAI.Sources.Connectors;
 
 /// <summary>
@@ -10,6 +12,9 @@ namespace PrivateAI.Sources.Connectors;
 /// <param name="Source">The answer source the system is, for the picker and the UI.</param>
 public abstract record ConnectorDefinition(string Id, Uri Url, TimeSpan Timeout, ConnectorSource Source)
 {
+    /// <summary>The id of the answer source it is, which is its own.</summary>
+    public SourceId SourceId { get; } = new(Id);
+
     /// <summary>The protocol, as the file names it: "mcp" or "rest".</summary>
     public abstract string Type { get; }
 

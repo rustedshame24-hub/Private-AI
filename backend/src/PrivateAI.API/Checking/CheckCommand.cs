@@ -68,6 +68,12 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
 
         foreach (var connector in connectors)
         {
+            if (customer.Sources.TurnedOff.Contains(connector.SourceId))
+            {
+                ReportTurnedOff(connector);
+                continue;
+            }
+
             var isConnected = await CheckConnectorAsync(services, connector, cancellationToken);
             if (connectorId is not null && isConnected && connector.TestQuestions.Count > 0)
             {
@@ -91,6 +97,21 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
         {
             _report.Problem(exception.Message);
             return false;
+        }
+    }
+
+    /// <summary>Nothing reaches such a system. That is fine, unless it is the one that was to be checked.</summary>
+    private void ReportTurnedOff(ConnectorDefinition connector)
+    {
+        _report.Heading($"Connector {connector.Id} ({connector.Source.Label})");
+        const string TurnedOff = "turned off in customer.json, so it was not checked";
+        if (connectorId is null)
+        {
+            _report.Note(TurnedOff);
+        }
+        else
+        {
+            _report.Problem(TurnedOff);
         }
     }
 

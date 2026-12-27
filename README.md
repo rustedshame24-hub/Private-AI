@@ -257,7 +257,7 @@ powershell -ExecutionPolicy Bypass -File scripts\set-connector-secrets.ps1
 Script ini membuat dua nilai acak dan menyimpannya di user-secrets, tanpa menampilkannya:
 
 - token maintenance, di simulator maintenance (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`). **Tanpa token ini API menolak start**, karena ada file connector `maintenance.json`;
-- API key HR, di simulator HR (`Hr:ApiKey`) dan API (`HrApi:ApiKey`). Tanpa key ini simulator HR menolak start.
+- API key HR, di simulator HR (`Hr:ApiKey`) dan API, untuk Karyawan (`Connectors:employees:Token`) dan Absensi (`HrApi:ApiKey`). Tanpa key ini simulator HR dan API menolak start, karena ada file connector `employees.json`.
 
 ### 10. Jalankan aplikasi (empat terminal)
 

@@ -8,7 +8,7 @@ namespace PrivateAI.Chat.Domain;
 /// it may hold personal data, and the reply already says what mattered.
 /// </summary>
 /// <param name="Name">The tool, for example "cari_absensi".</param>
-/// <param name="Arguments">What the model asked for, as text (for example karyawan = "K-001").</param>
+/// <param name="Arguments">What the model asked for, as text (for example barang = "B-01").</param>
 /// <param name="Succeeded">False when the arguments were wrong or the data source failed.</param>
 /// <param name="RecordCount">How many records the tool found.</param>
 /// <param name="Chart">The chart the tool drew from its data (counts only), or <c>null</c> when it drew none.</param>

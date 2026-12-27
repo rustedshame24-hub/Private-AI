@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using PrivateAI.Infrastructure.Connectors;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Configuration;
+using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.Infrastructure.Customers;
 
@@ -49,7 +51,12 @@ public static class CustomerFolder
 
         var customer = Collect(problems, () => CustomerFileReader.Read(CustomerFileName, ReadText(folder, CustomerFileName)));
         var systemPrompt = Collect(problems, () => SystemPrompt(folder));
-        var connectors = Collect(problems, () => ConnectorFiles.Load(folder, configuration));
+        var connectors = Collect(problems, () => ConnectorFiles.Load(folder, configuration, customer?.Sources.TurnedOff));
+        if (customer is not null && connectors is not null)
+        {
+            problems.AddRange(UnknownSources(customer, connectors));
+        }
+
         return problems.Count == 0
             ? new CustomerSettings(
                 customer!.Name, customer.Version, systemPrompt!, customer.Sources, customer.LateAfter, customer.Models, connectors!)
@@ -69,6 +76,20 @@ public static class CustomerFolder
             problems.AddRange(exception.Problems);
             return null;
         }
+    }
+
+    /// <summary>The ids in customer.json that no source has. A misspelt one would otherwise leave its source on.</summary>
+    private static IEnumerable<ConfigurationProblem> UnknownSources(CustomerFile customer, IReadOnlyList<ConnectorDefinition> connectors)
+    {
+        SourceId[] builtIn = [BuiltInSources.Chat, BuiltInSources.Documents, BuiltInSources.Attendance];
+        var ids = connectors.Select(connector => connector.Id).ToList();
+        return customer.NamedSources
+            .Where(named => !ids.Contains(named.Key) && !builtIn.Any(source => source.Value == named.Key))
+            .Select(named => new ConfigurationProblem(
+                $"'sources.{named.Key}' is not a source. There are: {string.Join(", ", builtIn.Select(source => source.Value))}, and the " +
+                $"ids of the files in {ConnectorFiles.FolderName}: {(ids.Count > 0 ? string.Join(", ", ids) : "none")}.",
+                CustomerFileName,
+                named.Value));
     }
 
     private static string SystemPrompt(string folder)

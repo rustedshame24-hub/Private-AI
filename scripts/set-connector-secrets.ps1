@@ -2,7 +2,8 @@
 .SYNOPSIS
     Creates a random secret for each simulator and stores it in .NET user-secrets on both sides:
     - maintenance: the simulator (Maintenance:ApiToken) and the API (Connectors:maintenance:Token);
-    - HR: the simulator (Hr:ApiKey) and the API (HrApi:ApiKey).
+    - HR: the simulator (Hr:ApiKey) and the API, for attendance (HrApi:ApiKey) and for the employees' connector
+      (Connectors:employees:Token).
 .DESCRIPTION
     The secrets are never printed and never put on a command line (where other programs could see them): they are piped
     to "dotnet user-secrets set" through standard input as JSON. Other user-secrets are kept.
@@ -36,7 +37,11 @@ $hrKey = New-Secret
 $targets = @(
     @{ Project = $Maintenance; Secrets = @{ 'Maintenance:ApiToken' = $maintenanceToken } },
     @{ Project = $Hr;          Secrets = @{ 'Hr:ApiKey' = $hrKey } },
-    @{ Project = $Api;         Secrets = @{ 'Connectors:maintenance:Token' = $maintenanceToken; 'HrApi:ApiKey' = $hrKey } }
+    @{ Project = $Api;         Secrets = @{
+        'Connectors:maintenance:Token' = $maintenanceToken
+        'Connectors:employees:Token'   = $hrKey
+        'HrApi:ApiKey'                 = $hrKey
+    } }
 )
 foreach ($target in $targets) {
     ($target.Secrets | ConvertTo-Json -Compress) | & dotnet user-secrets set --project $target.Project | Out-Null
@@ -46,5 +51,5 @@ foreach ($target in $targets) {
 }
 
 Write-Host "Token maintenance disimpan di user-secrets simulator ('Maintenance:ApiToken') dan API ('Connectors:maintenance:Token')." -ForegroundColor Green
-Write-Host "API key HR disimpan di user-secrets simulator ('Hr:ApiKey') dan API ('HrApi:ApiKey')." -ForegroundColor Green
+Write-Host "API key HR disimpan di user-secrets simulator ('Hr:ApiKey') dan API ('HrApi:ApiKey' untuk absensi, 'Connectors:employees:Token' untuk karyawan)." -ForegroundColor Green
 Write-Host 'Nilainya tidak ditampilkan. Restart kedua simulator dan API supaya nilai baru terbaca.'

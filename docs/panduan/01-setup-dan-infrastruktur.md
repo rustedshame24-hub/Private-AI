@@ -69,10 +69,11 @@ Hanya nama dan tempatnya; nilainya tidak pernah ditulis di repo, log, atau dokum
 | `Qdrant:ApiKey` | user-secrets API | `Qdrant__ApiKey` | `scripts/set-api-secrets.ps1` (dari `.env`) | API |
 | `Connectors:maintenance:Token` | user-secrets API | `Connectors__maintenance__Token` | `scripts/set-connector-secrets.ps1` | API → MCP maintenance (`Authorization: Bearer`) |
 | `Maintenance:ApiToken` | user-secrets simulator maintenance | (hanya simulator, tidak dideploy) | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | Pintu `/mcp` simulator |
-| `HrApi:ApiKey` | user-secrets API | `HrApi__ApiKey` | `scripts/set-connector-secrets.ps1` | API → sistem HR (header `X-Api-Key`) |
+| `Connectors:employees:Token` | user-secrets API | `Connectors__employees__Token` | `scripts/set-connector-secrets.ps1` | API → sistem HR untuk Karyawan (header `X-Api-Key`) |
+| `HrApi:ApiKey` | user-secrets API | `HrApi__ApiKey` | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | API → sistem HR untuk Absensi (header `X-Api-Key`) |
 | `Hr:ApiKey` | user-secrets simulator HR | (hanya simulator, tidak dideploy) | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | Semua endpoint `/api` simulator HR |
 
-- Setiap connector baru butuh `Connectors:<id>:Token`. Tanpa itu, API menolak start.
+- Setiap connector butuh `Connectors:<id>:Token`. Tanpa itu, API menolak start, kecuali connector itu dimatikan di `customer.json`.
 - `Customer:Folder` (folder pelanggan) bukan secret. Di laptop sudah diisi `customers/demo`; di server wajib diisi, `Customer__Folder`, atau API menolak start.
 - `Connectors:<id>:Url` bukan secret, tetapi biasanya diisi di tempat yang sama untuk lingkungan lain.
 - user-secrets ada di `%APPDATA%\Microsoft\UserSecrets\<id>\secrets.json`, di luar repo. Isinya bisa dilihat dengan `dotnet user-secrets list --project <project>`, yang **menampilkan nilainya**; jangan jalankan di layar yang dibagikan.

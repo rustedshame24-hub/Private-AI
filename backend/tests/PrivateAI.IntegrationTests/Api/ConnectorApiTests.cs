@@ -9,6 +9,7 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Api;
@@ -201,11 +202,15 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
         Assert.Equal(HealthStatus.Healthy, (await ConnectorHealthAsync(api)).Status);
     }
 
-    /// <summary>What the UI needs to show a source; a connector is one more, without a change to the UI.</summary>
+    /// <summary>
+    /// What the UI needs to show a source; a connector is one more, without a change to the UI. The employees come before
+    /// it, as when they were code: their file says where they go.
+    /// </summary>
     [Fact]
-    public async Task The_sources_are_listed_for_the_ui_with_the_connector_last()
+    public async Task The_sources_are_listed_for_the_ui_in_the_order_they_ask_for()
     {
         postgres.SkipIfUnavailable();
+        _customer.WithDemoConnector("employees");
         await using var api = CreateApi(new ScriptedToolServer([StockTool], StockResult), ScriptedChatModel.Replying(Stats, "-"));
         using var client = api.CreateClient();
 
@@ -247,7 +252,14 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
         return new ApiTestHost(
             postgres.ConnectionString,
             model,
-            new Dictionary<string, string?> { ["Customer:Folder"] = _customer.Folder, ["Connectors:gudang:Token"] = TestToken },
-            configureServices: services => services.Replace(ServiceDescriptor.Singleton<IRemoteToolServerFactory>(server)));
+            new Dictionary<string, string?>
+            {
+                ["Customer:Folder"] = _customer.Folder,
+                ["Connectors:gudang:Token"] = TestToken,
+                ["Connectors:employees:Token"] = "an-employees-key-for-tests-only",
+            },
+            configureServices: services => services
+                .Replace(ServiceDescriptor.Singleton<IRemoteToolServerFactory>(server))
+                .Replace(ServiceDescriptor.Singleton<IRestRowFeed>(new FixedRowFeed())));
     }
 }

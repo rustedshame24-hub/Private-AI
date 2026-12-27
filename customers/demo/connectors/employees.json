@@ -1,6 +1,7 @@
 {
-  // The HR simulator (simulators/HrSimulator), reached over its REST API. The key is in Connectors:employees:Token
-  // (scripts/set-connector-secrets.ps1); Connectors:employees:Url overrides the address.
+  // The employees of the HR simulator (simulators/HrSimulator), reached over its REST API. The key is in
+  // Connectors:employees:Token (scripts/set-connector-secrets.ps1); Connectors:employees:Url overrides the address.
+  // The texts for the model are measured: change one, and run the quality tests before and after.
   "id": "employees",
   "type": "rest",
   "url": "http://localhost:5090/",
@@ -26,6 +27,11 @@
       {
         "order": 30,
         "text": "How many employees there are, by any property (department, city, education, age, years of service, or one the data may not have), is karyawan; how many were present, absent or late is absensi.",
+        "onlyWith": ["attendance"]
+      },
+      {
+        "order": 40,
+        "text": "Writing a text (an email, an announcement, a greeting card) is biasa, even about employees. A summary, list, count or chart of employees or attendance is not writing: it is karyawan or absensi.",
         "onlyWith": ["attendance"]
       },
       {

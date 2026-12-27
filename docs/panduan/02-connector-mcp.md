@@ -168,7 +168,7 @@ Prasyarat:
 powershell -ExecutionPolicy Bypass -File scripts\set-connector-secrets.ps1
 ```
 
-Script ini membuat satu token acak dan menyimpannya di **dua** user-secrets: simulator (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`). API key untuk simulator HR dibuat sekalian. Nilainya tidak ditampilkan. Tanpa langkah ini, simulator maupun API menolak start dengan pesan yang menyebut script ini.
+Script ini membuat satu token acak dan menyimpannya di **dua** user-secrets: simulator (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`). API key untuk sistem HR (simulator HR, serta Karyawan dan Absensi di API) dibuat sekalian. Nilainya tidak ditampilkan. Tanpa langkah ini, simulator maupun API menolak start dengan pesan yang menyebut script ini.
 
 ### 2. Jalankan simulator, lalu lihat datanya lewat REST
 

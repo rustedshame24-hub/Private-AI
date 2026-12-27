@@ -176,7 +176,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         await using var api = new ApiTestHost(
             postgres.ConnectionString,
             new RewriteRecorder(models.GetRequiredService<IChatModel>(), report),
-            QualityTestModel.Settings(),
+            hr.Settings(QualityTestModel.Settings()),
             configureServices: services =>
             {
                 services.RemoveAll<TimeProvider>();
@@ -690,7 +690,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         HttpClient client, List<string> failures, string question, StringBuilder report, Guid? conversationId = null, bool employees = false,
         string? pickerShouldChoose = null)
     {
-        var about = (employees ? BuiltInSources.Employees : BuiltInSources.Attendance).Value;
+        var about = (employees ? HrSystem.Employees : BuiltInSources.Attendance).Value;
         var timer = Stopwatch.StartNew();
         using var response = await client.PostAsJsonAsync(
             "/api/chat", new { conversationId, message = question, source = QualityTestModel.SourceFor(about) }, Ct);

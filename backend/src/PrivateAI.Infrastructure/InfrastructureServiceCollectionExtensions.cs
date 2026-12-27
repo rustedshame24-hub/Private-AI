@@ -14,7 +14,6 @@ using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
-using PrivateAI.Sources.Employees;
 using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.Infrastructure;
@@ -100,10 +99,16 @@ public static class InfrastructureServiceCollectionExtensions
     /// only reached later, so one that is down does not stop the start. Call with AddDailySnapshots, which keeps the rows
     /// of a REST API.
     /// </summary>
-    public static IServiceCollection AddConnectors(this IServiceCollection services, IReadOnlyList<ConnectorDefinition> definitions)
+    /// <param name="turnedOff">
+    /// Those the customer turned off: never reached. They are registered as answer sources all the same, so the answers
+    /// given from them before keep their name.
+    /// </param>
+    public static IServiceCollection AddConnectors(
+        this IServiceCollection services, IReadOnlyList<ConnectorDefinition> definitions, IReadOnlySet<SourceId> turnedOff)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(definitions);
+        ArgumentNullException.ThrowIfNull(turnedOff);
 
         services.AddHttpClient(McpToolServerFactory.HttpClientName);
         // Redirects would send the key, which is in a header of the system's own, to an address nobody configured.
@@ -113,7 +118,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IRemoteToolServerFactory, McpToolServerFactory>();
         services.AddSingleton<IRestRowFeed, RestRowFeed>();
         services.AddSingleton(provider => new ConnectorRegistry(
-            definitions,
+            [.. definitions.Where(definition => !turnedOff.Contains(definition.SourceId))],
             provider.GetRequiredService<IRemoteToolServerFactory>(),
             provider.GetRequiredService<IRestRowFeed>(),
             provider.GetRequiredService<SnapshotCache>(),

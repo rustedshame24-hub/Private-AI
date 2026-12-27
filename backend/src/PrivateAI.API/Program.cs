@@ -43,13 +43,13 @@ builder.Services.AddChatUiCors(builder.Configuration);
 builder.Services.AddOllamaChatModel(builder.Configuration);
 builder.Services.AddChatDatabase(builder.Configuration);
 
-// The answer sources Absensi and Karyawan: the tools the model may call, and the HR system they ask (HrApi:BaseUrl).
+// The answer source Absensi: the tools the model may call, and the HR system they ask (HrApi:BaseUrl).
 builder.Services.AddAttendanceUseCases(builder.Configuration, customer);
 builder.Services.AddHrAttendanceApi(builder.Configuration);
 
 // Connectors: the systems in the customer's folder (one JSON file each), reached over MCP or a REST API with the token
 // from Connectors:{id}:Token. A system that is down does not stop the start.
-builder.Services.AddConnectors(customer.Connectors);
+builder.Services.AddConnectors(customer.Connectors, customer.Sources.TurnedOff);
 builder.Services.AddConnectorStartup();
 
 // The day's copy of the rows the HR system and the REST APIs give.

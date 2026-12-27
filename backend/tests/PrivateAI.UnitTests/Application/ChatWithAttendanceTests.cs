@@ -7,8 +7,8 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
-using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Knowledge;
 using static PrivateAI.UnitTests.Application.Attendance.People;
 
@@ -63,7 +63,7 @@ public sealed class ChatWithAttendanceTests
         Assert.Contains("Today is 2026-12-18", system, StringComparison.Ordinal);
         Assert.Contains(AttendanceToolbox.DataToolName, system, StringComparison.Ordinal);
         Assert.Contains("Examples:", system, StringComparison.Ordinal);
-        Assert.DoesNotContain(EmployeeToolbox.EmployeesToolName, system, StringComparison.Ordinal);
+        Assert.DoesNotContain(EmployeesFile.ListTool, system, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -75,11 +75,11 @@ public sealed class ChatWithAttendanceTests
 
         var request = model.LastRequest!;
         Assert.Equal(
-            [EmployeeToolbox.EmployeesToolName, EmployeeToolbox.CountToolName, EmployeeToolbox.HelpToolName],
+            [EmployeesFile.ListTool, EmployeesFile.CountTool, EmployeesFile.HelpTool],
             request.Tools!.Select(tool => tool.Name));
         var system = request.Messages[0].Content;
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
-        Assert.Contains(EmployeeToolbox.EmployeesToolName, system, StringComparison.Ordinal);
+        Assert.Contains(EmployeesFile.ListTool, system, StringComparison.Ordinal);
         Assert.DoesNotContain(AttendanceToolbox.DataToolName, system, StringComparison.Ordinal);
     }
 
@@ -87,7 +87,7 @@ public sealed class ChatWithAttendanceTests
     public async Task An_employee_question_is_answered_from_employee_data()
     {
         _employees.Employees.AddRange([Attendance.Employees.Budi, Attendance.Employees.Siti]);
-        var call = new ChatToolCall(EmployeeToolbox.EmployeesToolName, new Dictionary<string, string> { ["karyawan"] = "K-002" });
+        var call = new ChatToolCall(EmployeesFile.ListTool, new Dictionary<string, string> { ["karyawan"] = "K-002" });
         var model = ScriptedChatModel.Rounds(
             [new ChatToolCallRequested(call), new ChatCompleted(RoundStats)],
             [new ChatTextDelta("Siti Aminah, Produksi."), new ChatCompleted(RoundStats)]);
@@ -101,7 +101,7 @@ public sealed class ChatWithAttendanceTests
         Assert.Contains("Siti Aminah (NIK K-002), Produksi", system, StringComparison.Ordinal);
         Assert.DoesNotContain("<attendance_data>", system, StringComparison.Ordinal);
         var used = Assert.IsType<ReplyToolCalled>(updates[1]).ToolCall;
-        Assert.Equal((EmployeeToolbox.EmployeesToolName, true, 1), (used.Name, used.Succeeded, used.RecordCount));
+        Assert.Equal((EmployeesFile.ListTool, true, 1), (used.Name, used.Succeeded, used.RecordCount));
     }
 
     [Fact]
@@ -293,7 +293,7 @@ public sealed class ChatWithAttendanceTests
         var conversation = Conversation.Start("bisa bikin summary jumlah karyawan bedasarkan masa kerja", Now);
         conversation.AddAssistantMessage(
             "Berikut adalah summary jumlah karyawan berdasarkan masa kerja di departemen Gudang: ...", DefaultModel, RoundStats, Now,
-            toolCalls: [ToolCall(EmployeeToolbox.CountToolName, ("per", "masa kerja"), ("dept", "Gudang"))]);
+            toolCalls: [ToolCall(EmployeesFile.CountTool, ("per", "masa kerja"), ("dept", "Gudang"))]);
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
 
@@ -379,7 +379,7 @@ public sealed class ChatWithAttendanceTests
         var updates = await CollectAsync(await StartAsync(model, message, useAttendance: false, useEmployees: true));
 
         Assert.Single(model.Requests);
-        Assert.Equal(EmployeeToolbox.HelpToolName, Assert.Single(updates.OfType<ReplyToolCalled>()).ToolCall.Name);
+        Assert.Equal(EmployeesFile.HelpTool, Assert.Single(updates.OfType<ReplyToolCalled>()).ToolCall.Name);
         Assert.Equal(0, _employees.Fetches);
     }
 
@@ -406,7 +406,7 @@ public sealed class ChatWithAttendanceTests
         var conversation = Conversation.Start("absensi gudang 7 Desember 2026", Now);
         conversation.AddAssistantMessage("Agus hadir.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(AttendanceToolbox.DataToolName, ("dept", "Gudang"))]);
         conversation.AddUserMessage("data karyawan K-001", Now);
-        conversation.AddAssistantMessage("Budi di Produksi.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(EmployeeToolbox.EmployeesToolName, ("karyawan", "K-001"))]);
+        conversation.AddAssistantMessage("Budi di Produksi.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(EmployeesFile.ListTool, ("karyawan", "K-001"))]);
         conversation.AddUserMessage("apa isi SOP Produksi?", Now);
         conversation.AddAssistantMessage("SOP Produksi mengatur ... [1]", DefaultModel, RoundStats, Now, sources: [new MessageSource(1, Guid.NewGuid(), "sop.md", null, 0, "SOP Produksi", 0.7)]);
         conversation.AddUserMessage("Halo", Now);
@@ -592,7 +592,7 @@ public sealed class ChatWithAttendanceTests
     {
         // Until R2b it got the attendance rules, with "tidak hadir, sakit, cuti, terlambat" and attendance examples.
         var conversation = Conversation.Start("siapa saja karyawan Gudang?", Now);
-        conversation.AddAssistantMessage("Agus dan Rina.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(EmployeeToolbox.EmployeesToolName, ("dept", "Gudang"))]);
+        conversation.AddAssistantMessage("Agus dan Rina.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(EmployeesFile.ListTool, ("dept", "Gudang"))]);
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Rounds(
             [new ChatTextDelta("siapa saja karyawan Gudang yang lulusan D3?"), new ChatCompleted(RoundStats)],
@@ -768,7 +768,7 @@ public sealed class ChatWithAttendanceTests
             new ChatActivity(),
             KnowledgeSender.Empty(),
             AttendanceTools.Create(_hr, _employees, _clock),
-            EmployeeTools.Create(_employees, _clock),
+            EmployeesFile.Toolbox(_employees, _clock),
             new ChatOptions
             {
                 DefaultModel = DefaultModel,

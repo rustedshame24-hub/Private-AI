@@ -176,7 +176,7 @@ internal static class QueryResultChart
     private static string TooManyBars(int bars, int most) => string.Create(CultureInfo.InvariantCulture,
         $"No chart was drawn: it would need {bars} bars, more than {most}; ask the user to narrow the question.");
 
-    /// <summary>The title, with what the data was narrowed to: "Jumlah karyawan per masa kerja (departemen Gudang)".</summary>
+    /// <summary>The title, with what the data was narrowed to: "Jumlah barang per umur (rak A)".</summary>
     private static string Titled<T>(string title, QueryResult<T> result) =>
         result.Filters.Count > 0 ? $"{title} ({string.Join(", ", result.Filters)})" : title;
 

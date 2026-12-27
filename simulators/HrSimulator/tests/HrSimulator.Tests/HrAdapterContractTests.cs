@@ -2,7 +2,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.Infrastructure;
 using PrivateAI.Sources.Attendance;
-using PrivateAI.Sources.Employees;
 
 namespace HrSimulator.Tests;
 

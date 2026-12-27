@@ -47,17 +47,17 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         new("S2", BuiltInSources.Chat, "buatkan email izin sakit yang sopan"),
         new("S3", BuiltInSources.Documents, AnnualLeave),
         new("S5", BuiltInSources.Attendance, "siapa yang cuti minggu lalu?"),
-        new("S6", BuiltInSources.Employees, "berapa karyawan di departemen Gudang?"),
+        new("S6", HrSystem.Employees, "berapa karyawan di departemen Gudang?"),
         new("S7", BuiltInSources.Attendance, "berapa orang yang tidak hadir di Gudang bulan ini?"),
         new("S8", BuiltInSources.Attendance, "bikin pie", BuiltInSources.Attendance),
-        new("S9", BuiltInSources.Employees, "kalau umurnya?", BuiltInSources.Employees),
+        new("S9", HrSystem.Employees, "kalau umurnya?", HrSystem.Employees),
         new("S10", BuiltInSources.Chat, "terima kasih", BuiltInSources.Attendance),
         new("S11", BuiltInSources.Documents, "berapa hari cuti tahunan?", BuiltInSources.Attendance),
-        new("S12", BuiltInSources.Employees, "siapa yang paling lama bekerja?", BuiltInSources.Attendance),
+        new("S12", HrSystem.Employees, "siapa yang paling lama bekerja?", BuiltInSources.Attendance),
         new("S13", BuiltInSources.Attendance, "ada pilihan chart apa aja?", BuiltInSources.Attendance),
         // Plain chat knows what else can be asked and that charts are pie or bar (ChatCapabilities).
         new("S14", BuiltInSources.Chat, "ada pilihan chart apa aja?", Says: ["absensi/attendance/kehadiran", "karyawan/employee/pegawai", "pie", "bar"], NeverSays: ["line chart", "histogram", "grafik garis", "diagram garis"]),
-        new("S15", BuiltInSources.Employees, "data karyawan K-002 dan absensinya"),
+        new("S15", HrSystem.Employees, "data karyawan K-002 dan absensinya"),
         new("S16", BuiltInSources.Documents, "Suhu barrel harus turun sampai berapa sebelum mold diganti?"),
     ];
 
@@ -77,8 +77,7 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         await using var api = new ApiTestHost(
             database,
             models.GetRequiredService<IChatModel>(),
-            new Dictionary<string, string?>(qdrant.Settings($"picker_{Guid.NewGuid():N}", new QdrantOptions().VectorSize)
-                .Concat(QualityTestModel.Settings())),
+            hr.Settings(qdrant.Settings($"picker_{Guid.NewGuid():N}", new QdrantOptions().VectorSize).Concat(QualityTestModel.Settings())),
             models.GetRequiredService<ITextEmbedder>(),
             services =>
             {

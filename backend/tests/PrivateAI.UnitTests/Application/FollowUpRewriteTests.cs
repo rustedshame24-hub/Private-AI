@@ -5,6 +5,7 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.UnitTests.Application.Attendance;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Knowledge;
 
 namespace PrivateAI.UnitTests.Application;
@@ -182,7 +183,7 @@ public sealed class FollowUpRewriteTests
             new ChatActivity(),
             KnowledgeSender.Empty(),
             AttendanceTools.Empty(),
-            EmployeeTools.Create(new FakeEmployeeFeed(), _clock),
+            EmployeesFile.Toolbox(hr: null, _clock),
             new ChatOptions { DefaultModel = Model, AllowedModels = [Model], SystemPrompt = "Kamu asisten." },
             _clock,
             new MadeUpSource("cuaca", toolbox: tools));

@@ -5,7 +5,6 @@ using Microsoft.Extensions.Options;
 using PrivateAI.Infrastructure;
 using PrivateAI.Infrastructure.HrApi;
 using PrivateAI.Sources.Attendance;
-using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.AI;
 
 namespace PrivateAI.UnitTests.Infrastructure;

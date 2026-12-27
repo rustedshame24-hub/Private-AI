@@ -5,8 +5,8 @@ using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
-using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Knowledge;
 
 namespace PrivateAI.UnitTests.Application;
@@ -33,7 +33,7 @@ public sealed class ListSourcesTests
     public async Task A_source_that_is_turned_off_is_not_listed_and_a_customers_own_name_is()
     {
         var settings = new AnswerSourceSettings(
-            new Dictionary<SourceId, string> { [BuiltInSources.Attendance] = "Kehadiran" }, new HashSet<SourceId> { BuiltInSources.Employees });
+            new Dictionary<SourceId, string> { [BuiltInSources.Attendance] = "Kehadiran" }, new HashSet<SourceId> { EmployeesFile.Id });
 
         var listed = await ListAsync(settings);
 
@@ -58,7 +58,7 @@ public sealed class ListSourcesTests
             [
                 new ConnectorAnswerSource(new("gudang", "Gudang", "Stock.", [], About: "Stok barang di gudang."), (_, _) => Task.FromResult<IChatToolbox?>(null)),
                 new AttendanceSource(AttendanceTools.Empty()),
-                new EmployeesSource(EmployeeTools.Create(new FakeEmployeeFeed(), TimeProvider.System)),
+                EmployeesFile.Source(EmployeesFile.Toolbox(hr: null, TimeProvider.System)),
                 new DocumentsSource(new FixedDocuments(ready: false, []), new ChatOptions()),
                 new ChatSource(),
             ],

@@ -13,15 +13,15 @@ internal abstract class FieldCatalog<T>
     public virtual IReadOnlyList<Condition<T>> Conditions => [];
 
     /// <summary>
-    /// What a filter may hold that asks for every item, as <see cref="QueryText.Words"/>: "semua karyawan". The words that
+    /// What a filter may hold that asks for every item, as <see cref="QueryText.Words"/>: "semua barang". The words that
     /// mean nothing for any data ("semua", "-") are in <see cref="QueryText.IsPlaceholder"/>.
     /// </summary>
     public virtual IReadOnlyCollection<string> AsksForAll => [];
 
-    /// <summary>The word counted in group lines, for example "karyawan".</summary>
+    /// <summary>The word counted in group lines, for example "barang".</summary>
     public abstract string Noun { get; }
 
-    /// <summary>One item and several, in the data's lines: "employee", "employees".</summary>
+    /// <summary>One item and several, in the data's lines: "item", "items".</summary>
     public abstract (string Singular, string Plural) Items { get; }
 
     /// <summary>Where the data is from, as the lines name it: "the HR system".</summary>
@@ -49,8 +49,8 @@ internal abstract class FieldCatalog<T>
     public virtual Field<T>? FieldOfSuperlative(string words) => null;
 
     /// <summary>
-    /// The field that names the items themselves (karyawan): only found by <see cref="Find"/> when no other field is,
-    /// as "umur karyawan tertua" is about umur.
+    /// The field that names the items themselves (barang): only found by <see cref="Find"/> when no other field is,
+    /// as "umur barang tertua" is about umur.
     /// </summary>
     public virtual Field<T>? ItemField => null;
 
@@ -61,7 +61,7 @@ internal abstract class FieldCatalog<T>
     public virtual int Weight(T item) => 1;
 
     /// <summary>
-    /// What "how many people" counts when items are not people (attendance days: the employees among them); null when
+    /// What "how many people" counts when items are not people (days: the people they are about); null when
     /// every item is one of what is counted.
     /// </summary>
     public virtual DistinctCount<T>? Distinct => null;
@@ -73,7 +73,7 @@ internal abstract class FieldCatalog<T>
     public virtual bool FoldsPieSlices => false;
 
     /// <summary>
-    /// True to name every match in one sentence before a list (employees: measured, small models otherwise leave some
+    /// True to name every match in one sentence before a list (people: measured, small models otherwise leave some
     /// out); false where each line already names its item and the sentence only takes room.
     /// </summary>
     public virtual bool NamesEveryMatch => true;
@@ -124,8 +124,8 @@ internal abstract class FieldCatalog<T>
 }
 
 /// <summary>Who is counted when "how many people" is asked about items that are not people.</summary>
-/// <param name="Noun">What is counted: "karyawan".</param>
-/// <param name="Key">Which one an item belongs to: the employee number.</param>
+/// <param name="Noun">What is counted: "orang".</param>
+/// <param name="Key">Which one an item belongs to: the number of the person.</param>
 /// <param name="Name">How one is named: "Budi Santoso (K-001)".</param>
-/// <param name="Words">What a question or a model calls the count: "jumlah karyawan", "berapa orang".</param>
+/// <param name="Words">What a question or a model calls the count: "jumlah orang", "berapa orang".</param>
 internal sealed record DistinctCount<T>(string Noun, Func<T, string> Key, Func<T, string> Name, IReadOnlyList<string> Words);

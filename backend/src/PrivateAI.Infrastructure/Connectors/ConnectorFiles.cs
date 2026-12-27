@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Configuration;
 using PrivateAI.Sources.Connectors;
 
@@ -22,10 +23,12 @@ public static class ConnectorFiles
     public static string UrlSetting(string connectorId) => $"Connectors:{connectorId}:Url";
 
     /// <summary>Every connector file of the folder, in file name order; none when the folder is missing.</summary>
+    /// <param name="turnedOff">The systems nothing will ask: they need no token.</param>
     /// <exception cref="InvalidConfigurationException">
     /// A file, an address or a token cannot be used, or two files share an id; every problem of every file is named.
     /// </exception>
-    public static IReadOnlyList<ConnectorDefinition> Load(string customerFolder, IConfiguration configuration)
+    public static IReadOnlyList<ConnectorDefinition> Load(
+        string customerFolder, IConfiguration configuration, IReadOnlySet<SourceId>? turnedOff = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
@@ -46,7 +49,7 @@ public static class ConnectorFiles
                 var definition = ConnectorFileReader.Read(name, File.ReadAllText(file), PromptFile);
                 if (files.TryAdd(definition.Id, name))
                 {
-                    definitions.Add(Configured(definition, configuration, problems));
+                    definitions.Add(Configured(definition, configuration, needsToken: IsOn(definition) && definition.NeedsToken, problems));
                 }
                 else
                 {
@@ -61,15 +64,17 @@ public static class ConnectorFiles
 
         return problems.Count == 0 ? definitions : throw new InvalidConfigurationException(problems);
 
+        bool IsOn(ConnectorDefinition definition) => turnedOff?.Contains(definition.SourceId) != true;
+
         string? PromptFile(string path) =>
             Path.Combine(customerFolder, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null;
     }
 
     /// <summary>The definition with the address of this environment; what the configuration lacks is added to the problems.</summary>
     private static ConnectorDefinition Configured(
-        ConnectorDefinition definition, IConfiguration configuration, List<ConfigurationProblem> problems)
+        ConnectorDefinition definition, IConfiguration configuration, bool needsToken, List<ConfigurationProblem> problems)
     {
-        if (definition.NeedsToken && string.IsNullOrWhiteSpace(configuration[TokenSetting(definition.Id)]))
+        if (needsToken && string.IsNullOrWhiteSpace(configuration[TokenSetting(definition.Id)]))
         {
             problems.Add(new(
                 $"Connector '{definition.Id}' has no token. Set '{TokenSetting(definition.Id)}' in user-secrets or as an " +

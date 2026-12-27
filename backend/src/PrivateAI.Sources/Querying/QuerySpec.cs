@@ -19,7 +19,7 @@ internal sealed record QuerySpec<T>(
     ChartKind? Chart,
     IReadOnlyList<string> Notes)
 {
-    /// <summary>Why the chart is not drawn quite as asked (a pie per status instead of per employee), said with the chart.</summary>
+    /// <summary>Why the chart is not drawn quite as asked (a pie per status instead of per person), said with the chart.</summary>
     public IReadOnlyList<string> ChartNotes { get; init; } = [];
 }
 
@@ -52,7 +52,7 @@ internal enum MeasureKind
     /// <summary>The share, in whole percents, of the items that meet a <see cref="Condition{T}"/> ("persen hadir").</summary>
     Percent,
 
-    /// <summary>How many different ones there are among the items (<see cref="FieldCatalog{T}.Distinct"/>: the employees among attendance days).</summary>
+    /// <summary>How many different ones there are among the items (<see cref="FieldCatalog{T}.Distinct"/>: the people among days).</summary>
     Distinct,
 }
 

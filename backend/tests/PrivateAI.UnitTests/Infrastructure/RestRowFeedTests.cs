@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PrivateAI.Infrastructure;
 using PrivateAI.Infrastructure.Connectors;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.UnitTests.AI;
@@ -250,7 +251,7 @@ public sealed class RestRowFeedTests
     public void Redirects_are_not_followed()
     {
         var services = new ServiceCollection().AddLogging();
-        services.AddConnectors([]);
+        services.AddConnectors([], new HashSet<SourceId>());
         using var provider = services.BuildServiceProvider();
 
         var handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(RestRowFeed.HttpClientName);

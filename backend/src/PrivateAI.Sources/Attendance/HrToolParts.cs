@@ -4,8 +4,8 @@ using PrivateAI.Sources.Querying;
 namespace PrivateAI.Sources.Attendance;
 
 /// <summary>
-/// What the HR tools share, the attendance tools (<see cref="AttendanceToolbox"/>) and the employee tools
-/// (<see cref="Employees.EmployeeToolbox"/>), besides what any data has (<see cref="QueryTools"/>).
+/// What the attendance tools (<see cref="AttendanceToolbox"/>) say about the HR system, besides what tools over any data
+/// have (<see cref="QueryTools"/>).
 /// </summary>
 internal static class HrToolParts
 {
