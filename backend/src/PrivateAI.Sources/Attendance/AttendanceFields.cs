@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using PrivateAI.Sources.Employees;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Attendance;
@@ -38,8 +37,8 @@ internal sealed partial class AttendanceFields : FieldCatalog<AttendanceRow>
     // The fields read from the employee's details, joined by NIK only when a question uses one of them.
     private static readonly HashSet<string> EmployeeDetailArguments = new(StringComparer.Ordinal)
     {
-        EmployeeFields.EducationLevelArgument, EmployeeFields.CityArgument, EmployeeFields.EducationArgument,
-        EmployeeFields.AgeArgument, EmployeeFields.ServiceArgument,
+        EmployeeParts.EducationLevelArgument, EmployeeParts.CityArgument, EmployeeParts.EducationArgument,
+        EmployeeParts.AgeArgument, EmployeeParts.ServiceArgument,
     };
 
     private readonly TimeOnly _lateAfter;
@@ -51,8 +50,8 @@ internal sealed partial class AttendanceFields : FieldCatalog<AttendanceRow>
 
         EmployeeField = new TextField<AttendanceRow>(EmployeeArgument, "karyawan", ["nik", "nama", "name", "nama karyawan", "employee", "pegawai"],
             row => row.Record.EmployeeName,
-            (row, asked) => EmployeeFields.IsEmployee(row.Record.EmployeeNumber, row.Record.EmployeeName, asked),
-            splitValues: true, ignores: EmployeeFields.IsRequest,
+            (row, asked) => EmployeeParts.IsEmployee(row.Record.EmployeeNumber, row.Record.EmployeeName, asked),
+            splitValues: true, ignores: EmployeeParts.IsRequest,
             groupKey: row => row.Record.EmployeeNumber, groupLabel: Who);
         DateField = new DateField<AttendanceRow>(DateArgument, "tanggal", ["tgl", "date", "harian", "per hari"], row => row.Record.Date, canGroup: true);
         StatusField = AttendanceCatalogParts.StatusField<AttendanceRow>(row => row.Record.Status);
@@ -76,19 +75,19 @@ internal sealed partial class AttendanceFields : FieldCatalog<AttendanceRow>
                 row => DayNames[(int)row.Record.Date.DayOfWeek], Weekdays),
             new CategoryField<AttendanceRow>(WeekArgument, "minggu", ["pekan", "week", "mingguan", "weekly"], row => Week(row.Record.Date)),
             AttendanceCatalogParts.MonthField<AttendanceRow>(row => row.Record.Date),
-            new CategoryField<AttendanceRow>(EmployeeFields.EducationLevelArgument, "pendidikan",
+            new CategoryField<AttendanceRow>(EmployeeParts.EducationLevelArgument, "pendidikan",
                 ["jenjang", "jenjang pendidikan", "tingkat pendidikan", "pendidikan terakhir", "education", "ijazah"],
-                row => row.Employee?.EducationLevel, EmployeeFields.EducationLadder),
-            new CategoryField<AttendanceRow>(EmployeeFields.CityArgument, "kota", ["city", "domisili", "tempat tinggal", "tinggal"],
-                row => row.Employee?.City, clean: EmployeeFields.CleanCity),
-            new TextField<AttendanceRow>(EmployeeFields.EducationArgument, "lulusan", ["almamater", "kampus", "universitas", "sekolah", "jurusan"],
+                row => row.Employee?.EducationLevel, EmployeeParts.EducationLadder),
+            new CategoryField<AttendanceRow>(EmployeeParts.CityArgument, "kota", ["city", "domisili", "tempat tinggal", "tinggal"],
+                row => row.Employee?.City, clean: EmployeeParts.CleanCity),
+            new TextField<AttendanceRow>(EmployeeParts.EducationArgument, "lulusan", ["almamater", "kampus", "universitas", "sekolah", "jurusan"],
                 row => row.Employee?.Education),
-            new NumberField<AttendanceRow>(EmployeeFields.AgeArgument, "umur", ["usia", "age", "kelompok umur", "kelompok usia"],
-                (row, context) => Years(row.Employee?.BirthDate, context), "tahun", EmployeeFields.AgeGroupYears,
+            new NumberField<AttendanceRow>(EmployeeParts.AgeArgument, "umur", ["usia", "age", "kelompok umur", "kelompok usia"],
+                (row, context) => Years(row.Employee?.BirthDate, context), "tahun", EmployeeParts.AgeGroupYears,
                 explain: context => string.Create(CultureInfo.InvariantCulture,
-                    $"whole years on {context.Today:yyyy-MM-dd}, in groups of {EmployeeFields.AgeGroupYears} years"),
+                    $"whole years on {context.Today:yyyy-MM-dd}, in groups of {EmployeeParts.AgeGroupYears} years"),
                 largerIsOlder: true),
-            new NumberField<AttendanceRow>(EmployeeFields.ServiceArgument, "masa kerja", ["lama kerja", "lama bekerja", "masa bakti", "service"],
+            new NumberField<AttendanceRow>(EmployeeParts.ServiceArgument, "masa kerja", ["lama kerja", "lama bekerja", "masa bakti", "service"],
                 (row, context) => Years(row.Employee?.JoinDate, context), "tahun", firstGroup: 0,
                 explain: context => string.Create(CultureInfo.InvariantCulture, $"whole years since the join date, on {context.Today:yyyy-MM-dd}"),
                 largerIsOlder: true),
@@ -107,6 +106,8 @@ internal sealed partial class AttendanceFields : FieldCatalog<AttendanceRow>
     public override IReadOnlyList<Field<AttendanceRow>> Fields { get; }
 
     public override IReadOnlyList<Condition<AttendanceRow>> Conditions { get; }
+
+    public override IReadOnlyCollection<string> AsksForAll => EmployeeParts.EveryEmployee;
 
     public override string Noun => "hari";
 
@@ -270,8 +271,7 @@ internal sealed partial class AttendanceFields : FieldCatalog<AttendanceRow>
         return string.Create(CultureInfo.InvariantCulture, $"{monday:yyyy-MM-dd} s/d {monday.AddDays(6):yyyy-MM-dd}");
     }
 
-    private static int? Years(DateOnly? start, QueryContext context) =>
-        start is { } date && date <= context.Today ? EmployeeYears.Between(date, context.Today) : null;
+    private static int? Years(DateOnly? start, QueryContext context) => WholeYears.Since(start, context.Today);
 
     [GeneratedRegex(@"(?<!\d)(?<h>[01]?\d|2[0-3])(?:[:.](?<m>[0-5]\d))?(?!\d)")]
     private static partial Regex ClockTime();

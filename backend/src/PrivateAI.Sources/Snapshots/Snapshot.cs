@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace PrivateAI.Sources.Snapshots;
 
-/// <summary>A whole data set as a source gave it at one moment, for example every employee in the HR system.</summary>
+/// <summary>A whole data set as a source gave it at one moment, for example every item in a warehouse.</summary>
 /// <param name="Items">The data, in the source's order.</param>
 /// <param name="FetchedAt">When the source gave it.</param>
 /// <param name="IsStale">

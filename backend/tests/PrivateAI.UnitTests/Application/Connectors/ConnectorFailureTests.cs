@@ -236,9 +236,8 @@ public sealed class ConnectorFailureTests
 
     private ConnectorRegistry Registry(FakeToolServerFactory servers, ConnectorFailurePolicy? policy = null)
     {
-        var definition = new ConnectorDefinition(
+        var definition = new McpConnectorDefinition(
             "gudang",
-            ConnectorDefinitionReader.McpType,
             new Uri("http://localhost:5096/mcp"),
             TimeSpan.FromSeconds(10),
             6000,
@@ -248,7 +247,7 @@ public sealed class ConnectorFailureTests
         {
             FailurePolicy = policy ?? ConnectorFailurePolicy.Default,
         };
-        return new ConnectorRegistry([definition], servers, _clock);
+        return TestConnectors.Registry([definition], servers, _clock);
     }
 
     /// <summary>Questions that each fail with a timeout, one after the other; the system connects again in between.</summary>

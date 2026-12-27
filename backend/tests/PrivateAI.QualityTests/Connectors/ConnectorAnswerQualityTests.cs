@@ -137,6 +137,7 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
             {
                 ["Customer:Folder"] = RepositoryFolder.DemoCustomer,
                 ["Connectors:maintenance:Token"] = Simulator.Token,
+                ["Connectors:employees:Token"] = "not-asked-here", // The picker may choose the employees; no question is about them.
             },
             configureServices: services =>
             {

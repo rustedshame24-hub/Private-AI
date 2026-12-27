@@ -22,6 +22,8 @@ internal sealed class AttendanceSummaryFields : FieldCatalog<AttendanceSummaryRo
 
     public override IReadOnlyList<Condition<AttendanceSummaryRow>> Conditions { get; }
 
+    public override IReadOnlyCollection<string> AsksForAll => EmployeeParts.EveryEmployee;
+
     public override string Noun => "hari";
 
     public override (string Singular, string Plural) Items => ("day", "days");

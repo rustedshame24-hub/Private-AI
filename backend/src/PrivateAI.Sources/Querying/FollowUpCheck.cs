@@ -33,6 +33,28 @@ internal static partial class FollowUpCheck
         "yang", "yng", "yg", "kalau", "kalo", "klo", "bagaimana dengan", "bagaimana kalau", "gimana dengan", "gimana kalau", "gimana kalo",
     };
 
+    // How a message starts that goes on with the earlier one, besides the continuations.
+    private static readonly HashSet<string> Linking = new(StringComparer.Ordinal) { "dan", "lalu", "terus", "trus", "and", "then" };
+
+    // They point at what an earlier question was about: "barang tersebut".
+    private static readonly HashSet<string> PointingBack = new(StringComparer.Ordinal)
+    {
+        "itu", "tersebut", "tsb", "tadi", "barusan", "mereka", "those", "them", "these",
+    };
+
+    private static readonly HashSet<string> GroupingWords = new(StringComparer.Ordinal)
+    {
+        "per", "tiap", "setiap", "berdasarkan", "bedasarkan", "berdasar", "menurut", "by",
+    };
+
+    // They say what the user wants to know of the items.
+    private static readonly HashSet<string> RequestWords = new(StringComparer.Ordinal)
+    {
+        "siapa", "siapakah", "berapa", "berapakah", "mana", "kapan", "apa", "jumlah", "total", "daftar", "data", "rata", "persen",
+        "persentase", "urutkan", "rangkum", "rangkuman", "ringkasan", "summary", "tampilkan", "who", "which", "when", "how", "count",
+        "list", "show", "number", "average", "percentage",
+    };
+
     /// <summary>The problems of a rewrite, each as a clause the model is told when it is asked once more; none when it kept everything.</summary>
     /// <param name="past">
     /// Whether a month without a year is the last one there was. Both texts are read the same way, so it only matters to the
@@ -61,6 +83,49 @@ internal static partial class FollowUpCheck
         return [.. problems.Distinct(StringComparer.Ordinal)];
     }
 
+    /// <summary>
+    /// What a rewrite adds to a new question. One that names the items it is about and what it wants of them is about all of
+    /// them, whatever was asked before. Measured with llama3.1:8b, 3 of 3: "pie chart barang per rak" after "barang apa saja
+    /// yang ada di rak A?" came back for rak A only.
+    /// </summary>
+    /// <param name="items">How a question names the items: "barang", "semua barang".</param>
+    public static IEnumerable<string> AddedToNewQuestion(FollowUpRewrite rewrite, IEnumerable<string> items)
+    {
+        ArgumentNullException.ThrowIfNull(rewrite);
+
+        if (!IsNewQuestion(rewrite.Message, items))
+        {
+            return [];
+        }
+
+        var written = new QuestionText(rewrite.Message).Words.ToHashSet(StringComparer.Ordinal);
+        var earlier = rewrite.Earlier.SelectMany(question => new QuestionText(question).Words).ToHashSet(StringComparer.Ordinal);
+        List<string> added =
+        [
+            .. new QuestionText(rewrite.Rewritten).Words
+                .Where(word => earlier.Contains(word) && !written.Contains(word) && !QuestionText.NamesNothing(word))
+                .Distinct(StringComparer.Ordinal),
+        ];
+        return added.Count == 0
+            ? []
+            : [$"it adds \"{string.Join(' ', added)}\" of an earlier message, but the last message is a new question: return it unchanged"];
+    }
+
+    /// <summary>
+    /// Only when the words leave no doubt: a chart must say what it is per, as "bikin grafik barang" may well ask for a chart of
+    /// what was just listed.
+    /// </summary>
+    private static bool IsNewQuestion(string message, IEnumerable<string> items)
+    {
+        var words = new QuestionText(message).Words.ToList();
+        return words.Count > 0
+            && !OnlyContinues(message)
+            && !Linking.Contains(words[0])
+            && !words.Any(PointingBack.Contains)
+            && (words.Any(GroupingWords.Contains) || (!QuerySpecReader.NamesChart(message) && words.Any(RequestWords.Contains)))
+            && items.Any(item => QueryText.HasPhrase(message, item));
+    }
+
     /// <summary>The clause for words of the last message that are not in the rewrite.</summary>
     public static string Lost(string words) => $"it lost \"{words}\" of the last message";
 
@@ -68,12 +133,14 @@ internal static partial class FollowUpCheck
     /// "Yang di M-02 saja", returned as it was. Whether another unchanged message is a new question the code cannot tell; one
     /// that starts like this is none. When it is after all, the message is used as written, as it would have been anyway.
     /// </summary>
-    private static bool IsUnfinished(FollowUpRewrite rewrite)
+    private static bool IsUnfinished(FollowUpRewrite rewrite) =>
+        OnlyContinues(rewrite.Message) && QueryText.Key(rewrite.Message) == QueryText.Key(rewrite.Rewritten);
+
+    /// <summary>Whether the message starts in a way that says nothing by itself: "kalau", "yang", "bagaimana dengan".</summary>
+    private static bool OnlyContinues(string message)
     {
-        var words = Tokens(rewrite.Message).Take(2).Select(word => word.ToLowerInvariant()).ToList();
-        return words.Count > 0
-            && (Continuations.Contains(words[0]) || Continuations.Contains(string.Join(' ', words)))
-            && QueryText.Key(rewrite.Message) == QueryText.Key(rewrite.Rewritten);
+        var words = Tokens(message).Take(2).Select(word => word.ToLowerInvariant()).ToList();
+        return words.Count > 0 && (Continuations.Contains(words[0]) || Continuations.Contains(string.Join(' ', words)));
     }
 
     /// <summary>A day, a year, an amount or a code: every run of digits must still be there, with its zeros.</summary>

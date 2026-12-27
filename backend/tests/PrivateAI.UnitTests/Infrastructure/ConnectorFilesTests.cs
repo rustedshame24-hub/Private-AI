@@ -1,18 +1,20 @@
 using Microsoft.Extensions.Configuration;
 using PrivateAI.Infrastructure.Connectors;
 using PrivateAI.SharedKernel.Configuration;
+using PrivateAI.Sources.Connectors.Rest;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 
 namespace PrivateAI.UnitTests.Infrastructure;
 
 /// <summary>
-/// The connector folder: one JSON file per system. The address may differ per environment, the token always comes
+/// The folder "connectors" of a customer: one JSON file per system. The address may differ per environment, the token always comes
 /// from the configuration, and a folder that cannot be used stops the start instead of failing in a chat.
 /// </summary>
 public sealed class ConnectorFilesTests : IDisposable
 {
     private const string TestToken = "a-token-for-tests-only";
 
-    private readonly string _folder = Directory.CreateTempSubdirectory("connectors-").FullName;
+    private readonly string _folder = Directory.CreateTempSubdirectory("customer-").FullName;
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
@@ -100,13 +102,62 @@ public sealed class ConnectorFilesTests : IDisposable
 
         var error = Assert.Throws<InvalidConfigurationException>(() => ConnectorFiles.Load(_folder, Configuration()));
 
-        Assert.Contains("gudang.json: 'type' must be 'mcp'.", error.Message, StringComparison.Ordinal);
+        Assert.Contains("gudang.json: 'type' must be 'mcp' or 'rest'.", error.Message, StringComparison.Ordinal);
         Assert.Contains("'Connectors:kasir:Token'", error.Message, StringComparison.Ordinal);
         Assert.Contains("toko.json, line 1: 'idd' is not a field of this file.", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>The model's texts are files of the customer's folder, next to the folder with the connectors.</summary>
+    [Fact]
+    public void A_system_with_a_REST_API_is_read_with_the_prompt_files_it_names()
+    {
+        Write("gudang.json", WarehouseFile.Complete);
+        Write("toko.json", File("toko", "http://localhost:5097/mcp"));
+        WritePrompts();
+        var settings = Tokens("gudang", "toko").Append(new("Connectors:gudang:Url", "http://gudang.internal:8080/"));
+
+        var definitions = ConnectorFiles.Load(_folder, Configuration(settings));
+
+        Assert.Equal([("gudang", "rest"), ("toko", "mcp")], definitions.Select(definition => (definition.Id, definition.Type)));
+        var warehouse = Assert.IsType<RestConnectorDefinition>(definitions[0]);
+        Assert.Equal(WarehouseFile.Help, warehouse.Tools.Help.Text);
+        Assert.Equal(new Uri("http://gudang.internal:8080/"), warehouse.Url);
+    }
+
+    [Fact]
+    public void A_missing_prompt_file_stops_the_start_with_the_line_that_names_it()
+    {
+        Write("gudang.json", WarehouseFile.Complete);
+
+        var error = Assert.Throws<InvalidConfigurationException>(() => ConnectorFiles.Load(_folder, Configuration(Tokens("gudang"))));
+
+        Assert.Contains(error.Problems, problem => problem.ToString().StartsWith("connectors/gudang.json, line ", StringComparison.Ordinal)
+            && problem.ToString().Contains("'prompts/gudang-help.md', which is missing or empty", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Only_a_system_that_asks_for_a_key_needs_one()
+    {
+        Write("gudang.json", WarehouseFile.Complete);
+        WritePrompts();
+
+        var error = Assert.Throws<InvalidConfigurationException>(() => ConnectorFiles.Load(_folder, Configuration()));
+        Assert.Contains("'Connectors:gudang:Token'", error.Message, StringComparison.Ordinal);
+
+        Write("gudang.json", WarehouseFile.With("\"auth\": { \"type\": \"apiKey\", \"header\": \"X-Api-Key\" },", string.Empty));
+
+        Assert.Single(ConnectorFiles.Load(_folder, Configuration()));
+    }
+
+    private void WritePrompts()
+    {
+        var prompts = Directory.CreateDirectory(Path.Combine(_folder, "prompts")).FullName;
+        System.IO.File.WriteAllText(Path.Combine(prompts, "gudang-instructions.md"), WarehouseFile.Instructions);
+        System.IO.File.WriteAllText(Path.Combine(prompts, "gudang-help.md"), WarehouseFile.Help);
+    }
+
     private void Write(string fileName, string content) =>
-        System.IO.File.WriteAllText(Path.Combine(_folder, fileName), content);
+        System.IO.File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_folder, "connectors")).FullName, fileName), content);
 
     private static string File(string id, string url) => $$"""
         {

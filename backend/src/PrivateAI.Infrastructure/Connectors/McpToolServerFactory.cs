@@ -14,7 +14,7 @@ public sealed class McpToolServerFactory(IHttpClientFactory clients, IConfigurat
 
     private const string BearerScheme = "Bearer";
 
-    public IRemoteToolServer Create(ConnectorDefinition definition)
+    public IRemoteToolServer Create(McpConnectorDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
 

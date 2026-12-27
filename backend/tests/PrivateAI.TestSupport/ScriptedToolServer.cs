@@ -40,7 +40,7 @@ public sealed class ScriptedToolServer : IRemoteToolServer, IRemoteToolServerFac
             }),
             OutputSchema: null);
 
-    public IRemoteToolServer Create(ConnectorDefinition definition) => this;
+    public IRemoteToolServer Create(McpConnectorDefinition definition) => this;
 
     public Task<IReadOnlyList<RemoteTool>> ListToolsAsync(CancellationToken cancellationToken) =>
         Failure is { } failure ? Task.FromException<IReadOnlyList<RemoteTool>>(Failed(failure)) : Task.FromResult(Tools);

@@ -22,7 +22,7 @@ public sealed record ActiveTool(RemoteTool Tool, IReadOnlyList<ConnectorParamete
 /// <see cref="ArgumentCheck"/> turns them into the system's values (ADR-0027).
 /// </remarks>
 public sealed class ConnectorToolbox(
-    ConnectorDefinition definition, IReadOnlyList<ActiveTool> tools, IRemoteToolCaller system) : IChatToolbox
+    McpConnectorDefinition definition, IReadOnlyList<ActiveTool> tools, IRemoteToolCaller system) : IChatToolbox
 {
     /// <summary>The argument with which the model asks for a chart; never sent to the remote system.</summary>
     public const string ChartArgument = "chart";

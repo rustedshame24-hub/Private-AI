@@ -4,6 +4,7 @@ using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.UnitTests.Application.Attendance;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Knowledge;
 
 namespace PrivateAI.UnitTests.Application;
@@ -268,7 +269,7 @@ public sealed class SendChatMessageHandlerTests
             _chatActivity,
             KnowledgeSender.Empty(),
             AttendanceTools.Empty(),
-            EmployeeTools.Create(new FakeEmployeeFeed(), _clock),
+            EmployeesFile.Toolbox(hr: null, _clock),
             new ChatOptions
             {
                 DefaultModel = DefaultModel,

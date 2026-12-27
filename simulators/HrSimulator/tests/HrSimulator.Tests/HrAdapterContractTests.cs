@@ -1,9 +1,7 @@
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.Infrastructure;
 using PrivateAI.Sources.Attendance;
-using PrivateAI.Sources.Employees;
 
 namespace HrSimulator.Tests;
 
@@ -12,7 +10,7 @@ namespace HrSimulator.Tests;
 /// registers it, and only its network is swapped for the in-memory dummy. A renamed field or a changed
 /// format on either side fails here instead of in a chat.
 /// </summary>
-public sealed class HrAdapterContractTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class HrAdapterContractTests(SimulatorFactory factory) : IClassFixture<SimulatorFactory>
 {
     private static readonly DateOnly December1 = new(2026, 12, 1);
     private static readonly DateOnly December18 = new(2026, 12, 18);
@@ -122,7 +120,9 @@ public sealed class HrAdapterContractTests(WebApplicationFactory<Program> factor
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddHrAttendanceApi(new ConfigurationBuilder().Build());
+        services.AddHrAttendanceApi(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["HrApi:ApiKey"] = SimulatorFactory.Key })
+            .Build());
         services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(factory.Server.CreateHandler));
         return services.BuildServiceProvider();
     }

@@ -27,6 +27,15 @@ internal static partial class QuerySpecReader
     // Other names models use for the limit.
     private static readonly HashSet<string> LimitAliases = new(StringComparer.Ordinal) { LimitArgument, "jumlah", "limit", "top" };
 
+    /// <summary>What a tool that lists can be asked besides its fields.</summary>
+    public static readonly IReadOnlyList<string> ListArguments = [SortArgument, LimitArgument];
+
+    /// <summary>What a tool that counts can be asked besides its fields.</summary>
+    public static readonly IReadOnlyList<string> CountArguments = [GroupArgument, MeasureArgument, SortArgument, LimitArgument, ChartArgument];
+
+    /// <summary>Every name an argument of the tools' own is read by, so none of them can be a field.</summary>
+    public static IReadOnlyCollection<string> OwnArguments { get; } = [.. CountArguments.Union(LimitAliases)];
+
     private static readonly Dictionary<string, int> NumberWords = new(StringComparer.Ordinal)
     {
         ["satu"] = 1, ["dua"] = 2, ["tiga"] = 3, ["empat"] = 4, ["lima"] = 5,
@@ -36,7 +45,7 @@ internal static partial class QuerySpecReader
     private static readonly string[] AverageWords = ["rata", "rata-rata", "rerata", "average", "avg", "mean"];
     // Percentages come with every count, so "persentase" is a count too (measured with qwen3:8b, 1 of 2).
     private static readonly string[] CountWords =
-        ["jumlah", "count", "banyak", "berapa", "total", "hitung", "jumlah karyawan", "persen", "persentase", "prosentase", "percent", "percentage", "%"];
+        ["jumlah", "count", "banyak", "berapa", "total", "hitung", "persen", "persentase", "prosentase", "percent", "percentage", "%"];
     // Words that ask for a share of a condition ("persen hadir") rather than how many ("jumlah hadir").
     private static readonly string[] PercentWords =
         ["persen", "persentase", "prosentase", "percent", "percentage", "%", "rasio", "ratio", "tingkat", "rate"];
@@ -70,11 +79,11 @@ internal static partial class QuerySpecReader
 
         foreach (var (name, raw) in arguments)
         {
-            var value = raw.Trim();
+            var value = QueryText.WithoutOnly(raw);
             var argument = QueryText.Words(name);
 
-            // "karyawan" fills a filter without asking for anyone, but per = "karyawan" counts per employee.
-            if (value.Length == 0 || (QueryText.IsPlaceholder(value) && !(argument == GroupArgument && catalog.ForArgument(value) is { CanGroup: true })))
+            // "barang" fills a filter without asking for one of them, but per = "barang" counts per item.
+            if (value.Length == 0 || (QueryText.IsPlaceholder(value, catalog.AsksForAll) && !(argument == GroupArgument && catalog.ForArgument(value) is { CanGroup: true })))
             {
                 continue;
             }
@@ -126,8 +135,8 @@ internal static partial class QuerySpecReader
             }
         }
 
-        // A chart needs groups. Without per, the data set's own default, or the field the data was narrowed by: "bikin
-        // chart karyawan yang umurnya di atas 30" (a follow-up as rewritten by qwen3:8b, 1 of 2) is a chart per umur.
+        // A chart needs groups. Without per, the data set's own default, or the field the data was narrowed by: a chart of
+        // those with "umurnya di atas 30" (a follow-up as rewritten by qwen3:8b, 1 of 2) is a chart per umur.
         if (chart is not null && groupBy.Count == 0 && catalog.DefaultChartGroup is { } byDefault)
         {
             groupBy = [byDefault];
@@ -154,8 +163,8 @@ internal static partial class QuerySpecReader
                 return null;
             }
 
-            // "masa kerja >2" in urut is a filter too (measured with qwen3:8b, 1 of 2: for "siapa karyawan yng
-            // kerja sudah lebih 2 tahun"). Only a number field: a date or a year may hold digits of its own.
+            // "masa kerja >2" in urut is a filter too (measured with qwen3:8b, 1 of 2, for who had been there for more
+            // than 2 years). Only a number field: a date or a year may hold digits of its own.
             if (sort?.Field is NumberField<T> numeric && NumberRange.Parse(sortText) is { } range && range.Min != range.Max)
             {
                 filters.Add(new FilterText<T>(numeric, sortText));
@@ -184,7 +193,7 @@ internal static partial class QuerySpecReader
     /// A value that names a field rather than a value of it: dept = "departemen", dept = "per departemen" (measured
     /// with the attendance tools: a model sends the split as a filter too), and tahun_masuk = "tanggal masuk" for
     /// "... beserta lulusan, tanggal masuk dan alamatnya" (measured with qwen3:8b, 1 of 2: the tool failed and the
-    /// model then made up employees).
+    /// model then made up the data).
     /// </summary>
     private static bool NamesAField<T>(FieldCatalog<T> catalog, Field<T> field, string value)
     {
@@ -207,7 +216,7 @@ internal static partial class QuerySpecReader
     }
 
     /// <summary>
-    /// A model sometimes repeats a value in a free-text field (karyawan = dept = "Gudang"), which finds nobody: the
+    /// A model sometimes repeats a value in a free-text field (barang = rak = "A"), which finds nothing: the
     /// free-text copy is dropped.
     /// </summary>
     private static List<FilterText<T>> WithoutRepeats<T>(List<FilterText<T>> filters)

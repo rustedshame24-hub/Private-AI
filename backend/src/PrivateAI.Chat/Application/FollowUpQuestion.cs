@@ -75,8 +75,8 @@ internal static class FollowUpQuestion
     /// <summary>
     /// The conversation without the exchanges of another answer source: a reply that used the knowledge base, or tools
     /// of which none is in <paramref name="toolNames"/>, is left out with its question. Measured with qwen3:8b (2 of 2):
-    /// "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan) after "siapa aja yng tidak hadir bagian
-    /// gudang bulan desember ?" (Absensi) was rewritten for Gudang, so only Gudang's employees were counted.
+    /// a summary of everyone per year of service, asked of one source after "siapa aja yng tidak hadir bagian gudang bulan
+    /// desember ?" of another, was rewritten for Gudang, so only the people of Gudang were counted.
     /// Plain replies stay (a greeting, a question back), as does a question the model did not answer.
     /// </summary>
     /// <param name="toolNames">The tools of the answer source the new message is sent with.</param>

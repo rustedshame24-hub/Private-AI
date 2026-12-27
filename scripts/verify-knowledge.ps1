@@ -326,7 +326,7 @@ try {
             $state.AttendanceConversation = $reply.ConversationId
             if ($reply.ToolCalls.Count -eq 0) { throw "model tidak memanggil alat: $(Format-Snippet $reply.Reply 120)" }
             $failed = @($reply.ToolCalls | Where-Object { -not $_.succeeded })
-            if ($failed.Count -gt 0) { throw 'HR API gagal dipanggil. Jalankan: dotnet run --project simulators/HrSimulator/src/HrSimulator' }
+            if ($failed.Count -gt 0) { throw 'HR API gagal dipanggil. Jalankan: dotnet run --project simulators/HrSimulator/src/HrSimulator. Kalau sudah jalan, samakan API key-nya: scripts\set-connector-secrets.ps1' }
             $found = @($reply.ToolCalls | Where-Object { $_.recordCount -gt 0 })
             if ($found.Count -eq 0) { throw "tidak ada catatan: $(($reply.ToolCalls | ForEach-Object { Format-ToolCall $_ }) -join '; ')" }
             if ($reply.Reply -notmatch $AttendanceFact) { throw "jawaban tidak memuat jam masuk 08:25: $(Format-Snippet $reply.Reply 120)" }
@@ -346,7 +346,7 @@ try {
             $reply = Send-ChatMessage $NoEmployeeQuestion @{ useAttendance = $true }
             if ($reply.ToolCalls.Count -eq 0) { throw "model tidak memanggil alat: $(Format-Snippet $reply.Reply 120)" }
             # "Not available" after a failed call would also match the pattern; only an answered lookup proves it.
-            if (@($reply.ToolCalls | Where-Object { -not $_.succeeded }).Count -gt 0) { throw 'HR API gagal dipanggil. Jalankan: dotnet run --project simulators/HrSimulator/src/HrSimulator' }
+            if (@($reply.ToolCalls | Where-Object { -not $_.succeeded }).Count -gt 0) { throw 'HR API gagal dipanggil. Jalankan: dotnet run --project simulators/HrSimulator/src/HrSimulator. Kalau sudah jalan, samakan API key-nya: scripts\set-connector-secrets.ps1' }
             $withRecords = @($reply.ToolCalls | Where-Object { $_.recordCount -gt 0 })
             if ($withRecords.Count -gt 0) { throw "HR mengembalikan catatan: $(Format-ToolCall $withRecords[0])" }
             if ($reply.Reply -notmatch $NoRecordsPattern) { throw "tidak bilang datanya tidak ada: $(Format-Snippet $reply.Reply 120)" }

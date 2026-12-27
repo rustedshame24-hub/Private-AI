@@ -220,6 +220,9 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Masalah | Penyebab dan solusi |
 |---|---|
 | "address already in use" di port 5090 | HR API masih jalan di terminal lain. Tutup terminalnya (Ctrl+C), atau ubah port di `simulators/HrSimulator/src/HrSimulator/Properties/launchSettings.json` |
+| Simulator HR berhenti saat start: "Hr:ApiKey is missing" | API key belum dibuat di komputer ini. Jalankan `scripts/set-connector-secrets.ps1`, lalu jalankan lagi simulator dan API |
+| 401 saat dibuka di browser atau dengan `curl` | Setiap permintaan butuh header `X-Api-Key`. Caranya ada di [Daftar secret](01-setup-dan-infrastruktur.md#daftar-secret) |
+| Log simulator HR: `GET /api/… -> 401` saat chat | API key di API dan simulator berbeda. Jalankan `scripts/set-connector-secrets.ps1` lagi, lalu restart keduanya |
 | 400 di parameter tanggal | Tulis `yyyy-MM-dd`, misalnya `2026-12-01`, bukan `01/12/2026` |
 | Hasil kosong | Data hanya ada untuk 1–18 Desember 2026 (hari kerja), NIK `K-001` sampai `K-006`. `nik` harus persis; untuk sebagian nama pakai `nama` |
 | Koneksi ditolak lewat IP / nama komputer | HR API hanya mendengarkan `localhost`. Sengaja begitu untuk laptop dev; lihat Eksperimen 4 |
@@ -230,7 +233,7 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 
 | Masalah | Penyebab dan solusi |
 |---|---|
-| `toolCall` dengan `succeeded: false`, jawaban "data tidak tersedia" | HR API tiruan tidak jalan, atau `HrApi:BaseUrl` salah. Jalankan `dotnet run --project simulators/HrSimulator/src/HrSimulator` |
+| `toolCall` dengan `succeeded: false`, jawaban "data tidak tersedia" | HR API tiruan tidak jalan, `HrApi:BaseUrl` salah, atau API key-nya berbeda (log simulator menulis 401). Jalankan `dotnet run --project simulators/HrSimulator/src/HrSimulator` |
 | 400 `useAttendance` | `useKnowledge` dan `useAttendance` dinyalakan bersamaan. Pilih salah satu |
 | `recordCount: 0` padahal yakin ada | Data tiruan hanya ada untuk 1–18 Desember 2026 (hari kerja), NIK `K-001` sampai `K-006`. Periksa juga argumen di event `toolCall`: tanggal apa yang dipilih model? |
 | Tidak ada `toolCall`, model menjawab sendiri | Toggle tidak terkirim (`useAttendance: true`), atau pertanyaannya tidak jelas soal absensi. Sebut NIK, nama, atau departemen dan tanggalnya |

@@ -43,7 +43,8 @@ internal static class QueryEngine
         var result = new QueryResult<T>
         {
             Spec = spec,
-            Filters = [.. filters.Select(filter => filter.Description)],
+            // Once each: two arguments can come down to the same filter (kota and dept both "Gudang").
+            Filters = [.. filters.Select(filter => filter.Description).Distinct(StringComparer.Ordinal)],
             Notes = notes,
             Annotations = [.. filters.Select(filter => filter.Annotate).OfType<Func<T, string?>>()],
             Matches = matches,
@@ -58,22 +59,28 @@ internal static class QueryEngine
 
     /// <summary>
     /// The filter for one argument. A value the model put in the wrong field is read where it finds someone, and the
-    /// model is told: free text that finds nobody but is a value of a category ("Gudang" given as the employee), and a
-    /// category value that does not exist but is in free text (kota = "Perum Griya Asri", measured with qwen3:8b,
-    /// 2 of 2: it is an address).
+    /// model is told: free text that finds nobody but is a value of a category ("Gudang" given as the name), and a
+    /// category value that does not exist but is one of another category (kota = "Gudang", measured with llama3.1:8b,
+    /// 4 of 6: "kalau Gudang saja?" after a question about a city) or is in free text (kota = "Perum Griya Asri",
+    /// measured with qwen3:8b, 2 of 2: it is an address).
     /// </summary>
     private static FieldFilter<T> Read<T>(FieldCatalog<T> catalog, FilterText<T> asked, IReadOnlyList<T> items, QueryContext context, List<string> notes)
     {
         var filter = asked.Field.Filter(asked.Text, items, context);
-        if (filter.Error is not null || items.Any(filter.Matches))
+        var matchesSome = items.Any(filter.Matches);
+        if (filter.Error is not null || (matchesSome && !filter.FoundNothingAsked))
         {
             return filter;
         }
 
+        var categories = catalog.Fields.OfType<CategoryField<T>>().Where(field => field != asked.Field);
         IEnumerable<Field<T>> elsewhere = asked.Field switch
         {
-            TextField<T> => catalog.Fields.OfType<CategoryField<T>>(),
-            CategoryField<T> when filter.FoundNothingAsked => catalog.Fields.OfType<TextField<T>>().OrderBy(field => field == catalog.ItemField),
+            TextField<T> => categories,
+            // "bukan Gudang" as the city matches every item; in free text it would do so too, whatever the value is.
+            CategoryField<T> when matchesSome => categories,
+            CategoryField<T> when filter.FoundNothingAsked =>
+                [.. categories, .. catalog.Fields.OfType<TextField<T>>().OrderBy(field => field == catalog.ItemField)],
             _ => [],
         };
         foreach (var field in elsewhere)

@@ -59,5 +59,5 @@ public interface IRemoteToolServer : IRemoteToolCaller, IAsyncDisposable
 /// <summary>Opens a connection to the system a connector file describes.</summary>
 public interface IRemoteToolServerFactory
 {
-    IRemoteToolServer Create(ConnectorDefinition definition);
+    IRemoteToolServer Create(McpConnectorDefinition definition);
 }

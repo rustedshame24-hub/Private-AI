@@ -1,0 +1,308 @@
+{
+  // The employees of the HR simulator (simulators/HrSimulator), reached over its REST API. The key is in
+  // Connectors:employees:Token (scripts/set-connector-secrets.ps1); Connectors:employees:Url overrides the address.
+  // The texts for the model are measured: change one, and run the quality tests before and after.
+  "id": "employees",
+  "type": "rest",
+  "url": "http://localhost:5090/",
+  "timeoutSeconds": 10,
+  "auth": { "type": "apiKey", "header": "X-Api-Key" },
+  "source": {
+    "label": "Karyawan",
+    "system": "sistem HR",
+    // For the user, on the start page; everything below it is for the model that chooses the answer source.
+    "about": "Model mengambil data karyawan dari sistem HR (diperbarui sekali sehari): NIK, departemen, pendidikan, lulusan, kota, umur, masa kerja, alamat, ulang tahun. Bisa jumlah, persen, dan rata-rata per departemen, kota, pendidikan, umur, atau masa kerja, juga sebagai grafik pie atau batang.",
+    "name": "karyawan",
+    "order": 20,
+    "description": "the employees in the HR system: name, employee number (NIK), department, education (pendidikan, lulusan), city, address, age, birthday, join date and years of service; and lists, summaries, counts, averages and charts of employees.",
+    "examples": [
+      "berapa orang lulusan SMK di bagian QC?",
+      "daftar karyawan yang tinggal di Bandung",
+      "siapa yang berulang tahun bulan ini?",
+      "rekap karyawan per kota dalam bentuk grafik"
+    ],
+    "exampleLines": [{ "order": 60, "text": "previous answer source karyawan, \"yang di QC saja\" -> karyawan" }],
+    // A line that names another source is only said while that source is on.
+    "rules": [
+      {
+        "order": 30,
+        "text": "How many employees there are, by any property (department, city, education, age, years of service, or one the data may not have), is karyawan; how many were present, absent or late is absensi.",
+        "onlyWith": ["attendance"]
+      },
+      {
+        "order": 40,
+        "text": "Writing a text (an email, an announcement, a greeting card) is biasa, even about employees. A summary, list, count or chart of employees or attendance is not writing: it is karyawan or absensi.",
+        "onlyWith": ["attendance"]
+      },
+      {
+        "order": 50,
+        "text": "\"masuk\" with a year, or \"terakhir masuk\" and \"pertama masuk\", is the day an employee joined: karyawan. \"masuk\" on a day or date is attendance: absensi.",
+        "onlyWith": ["attendance"]
+      }
+    ],
+    "capability": {
+      "order": 30,
+      "text": "Employees (karyawan): employee number (NIK), department, education, city, age, birthday, join date and years of service, and counts and averages.",
+      "charts": "employees"
+    }
+  },
+  // Fetched once a day; the answers come from that copy.
+  "data": {
+    "employees": {
+      "path": "api/employees",
+      "paging": { "pageParameter": "page", "sizeParameter": "pageSize", "rowsPerPage": 100 },
+      "columns": {
+        "nik": "text",
+        "nama": "text",
+        "dept": "text",
+        "lulusan": "text",
+        "tglMasuk": "date",
+        "alamat": "text",
+        "tglLahir": "date",
+        "kota": "text",
+        "pendidikan": "text"
+      },
+      "required": ["nik", "nama", "dept"]
+    }
+  },
+  "catalog": {
+    "data": "employees",
+    "noun": "karyawan",
+    "item": "employee",
+    "items": "employees",
+    "system": "the HR system",
+    // Measured: without it, NIK was read as the national ID number, which the data does not have.
+    "listNote": "(NIK is the company's employee number)",
+    "name": "{nama}",
+    "identify": "{nama}, NIK {nik}",
+    "order": ["nik"],
+    "missing": "tidak tercatat",
+    // The years that are worked out come first, before the dates.
+    "line": [
+      { "text": "{nama} (NIK {nik}), {dept}" },
+      { "text": "masa kerja {masa_kerja} tahun (masuk kerja {tglMasuk})", "else": "masuk kerja {tglMasuk}" },
+      { "text": "umur {umur} tahun (lahir {tglLahir})", "else": "lahir {tglLahir}" },
+      { "text": "pendidikan {pendidikan}" },
+      { "text": "lulusan {lulusan}" },
+      { "text": "kota {kota}" },
+      { "text": "alamat {alamat}" }
+    ],
+    "limits": { "rows": 20, "chartCategories": 40, "tokensPerRow": 75 },
+    // Words that are never a value. Measured: "saya mau data employeenya nik,nama" was sent as a name, and nobody was
+    // found; "data karyawan K-002 dan absensinya" was sent as an address.
+    "wordLists": {
+      "request": [
+        "nik", "nama", "name", "data", "karyawan", "karyawannya", "pegawai", "employee", "employees", "employeenya",
+        "dept", "departemen", "department", "semua", "all", "daftar", "list"
+      ],
+      "attendance": ["absensi", "absensinya", "absen", "kehadiran", "kehadirannya", "attendance", "presensi"]
+    },
+    "asksForAll": ["semua karyawan", "seluruh karyawan", "karyawan", "pegawai", "employee", "employees"],
+    "itemField": "karyawan",
+    // No sample values in the descriptions: a small model copies them into questions about everyone (measured).
+    "fields": {
+      "karyawan": {
+        "kind": "text",
+        "label": "karyawan",
+        "column": "nama",
+        "codeColumn": "nik",
+        "words": ["nik", "nama", "name", "nama karyawan", "employee", "pegawai"],
+        "several": true,
+        "ignoresAny": ["request"],
+        "description": "Employee number (NIK) or name, exactly as the user wrote it, keeping leading zeros."
+      },
+      "dept": {
+        "kind": "category",
+        "label": "departemen",
+        "column": "dept",
+        "words": ["departemen", "department", "departement", "divisi", "bagian", "unit"],
+        "description": "Department(s) as the user wrote them; \"bukan ...\" for every other department."
+      },
+      "kota": {
+        "kind": "category",
+        "label": "kota",
+        "column": "kota",
+        "words": ["city", "domisili", "tempat tinggal", "tinggal"],
+        "dropsPrefix": "kota",
+        "description": "City or cities the employees live in (kota), as the user wrote them."
+      },
+      "pendidikan": {
+        "kind": "category",
+        "label": "pendidikan",
+        "column": "pendidikan",
+        "words": ["jenjang", "jenjang pendidikan", "tingkat pendidikan", "pendidikan terakhir", "education", "ijazah"],
+        "ladder": ["SD", "SMP", "SMA", "SMK", "MA", "D1", "D2", "D3", "D4", "S1", "S2", "S3"],
+        "description": "Education level(s) (pendidikan), as the user wrote them."
+      },
+      "lulusan": {
+        "kind": "text",
+        "label": "lulusan",
+        "column": "lulusan",
+        "words": ["almamater", "kampus", "universitas", "sekolah", "jurusan", "graduate"],
+        "ignoresOnly": ["request", "attendance"],
+        "description": "Where they studied (lulusan): part of the school, university or major."
+      },
+      "alamat": {
+        "kind": "text",
+        "label": "alamat",
+        "column": "alamat",
+        "words": ["address", "jalan", "rumah"],
+        "ignoresOnly": ["request", "attendance"],
+        "description": "Part of the address (alamat)."
+      },
+      "umur": {
+        "kind": "yearsSince",
+        "label": "umur",
+        "column": "tglLahir",
+        "words": ["usia", "age", "kelompok umur", "kelompok usia", "umurnya", "usianya"],
+        "unit": "tahun",
+        // Per single year, most bars of a chart would hold one person or none.
+        "groupSize": 10,
+        "explain": "whole years on {today}, in groups of 10 years",
+        "superlatives": ["tertua", "termuda", "paling tua", "paling muda", "oldest", "youngest"],
+        "description": "Age (umur) in whole years as the user compared it, with >, <, >=, <= or a range from-to."
+      },
+      "masa_kerja": {
+        "kind": "yearsSince",
+        "label": "masa kerja",
+        "column": "tglMasuk",
+        "words": [
+          "lama kerja", "lama bekerja", "masa bakti", "masa dinas", "service", "years of service", "pengalaman kerja", "masa kerjanya"
+        ],
+        "unit": "tahun",
+        "firstGroup": 0,
+        "explain": "whole years since the join date, on {today}",
+        "superlatives": ["terlama", "terbaru", "paling lama", "paling baru", "senior", "junior", "longest", "newest", "terakhir"],
+        "description": "Length of service (masa kerja) in whole years as the user compared it, with >, <, >=, <= or a range from-to."
+      },
+      "tahun_lahir": {
+        "kind": "yearOf",
+        "label": "tahun lahir",
+        "column": "tglLahir",
+        "words": ["kelahiran", "birth year", "lahir tahun"],
+        "description": "Birth year (tahun lahir): a year, a comparison or a range."
+      },
+      "tahun_masuk": {
+        "kind": "yearOf",
+        "label": "tahun masuk",
+        "column": "tglMasuk",
+        "words": ["tahun bergabung", "angkatan", "join year", "masuk tahun"],
+        "description": "Join year (tahun masuk): a year, a comparison or a range."
+      },
+      // Without a description a field is understood, for example to sort by, but not offered as an argument.
+      "tanggal_lahir": {
+        "kind": "date",
+        "label": "tanggal lahir",
+        "column": "tglLahir",
+        "words": ["tgl lahir", "birth date", "lahir"]
+      },
+      "tanggal_masuk": {
+        "kind": "date",
+        "label": "tanggal masuk",
+        "column": "tglMasuk",
+        "words": ["tgl masuk", "masuk kerja", "join date", "tanggal bergabung", "masuk"]
+      },
+      "ulang_tahun": {
+        "kind": "anniversary",
+        "label": "ulang tahun",
+        "column": "tglLahir",
+        "words": ["ultah", "birthday", "ulangtahun", "hari lahir"],
+        "turns": "ke-{years}",
+        "description": "Period of the birthday (ulang tahun), in the user's words."
+      },
+      "ulang_tahun_kerja": {
+        "kind": "anniversary",
+        "label": "ulang tahun kerja",
+        "column": "tglMasuk",
+        "words": ["anniversary", "work anniversary", "ulang tahun masuk", "hari jadi kerja"],
+        "turns": "genap {years} tahun bekerja",
+        "description": "Period of the work anniversary (ulang tahun kerja), in the user's words, with which one when said."
+      }
+    }
+  },
+  "tools": {
+    "list": {
+      "name": "data_karyawan",
+      "description": "List employees from the HR system with every detail (NIK, name, department, education, where they studied, city, birth date and age, join date and length of service, address), filtered and sorted as asked. Needs no dates.",
+      "arguments": {
+        "urut": "What to sort by and which way, in the user's words; only when the user asks for an order, the oldest, the newest and the like.",
+        "teratas": "How many to list, only when the user asks for a number of them."
+      }
+    },
+    "count": {
+      "name": "jumlah_karyawan",
+      "description": "Count employees from the HR system per group, with percentages and names, or work out averages and the oldest or longest serving; use it for how many, per, average, percent, and for every chart of employees. Needs no dates.",
+      "arguments": {
+        "per": "What to count by: one or two of dept, kota, pendidikan, umur, masa kerja, tahun lahir, tahun masuk.",
+        "hitung": "What to work out instead of a count: jumlah, rata-rata <field>, tertua, termuda, terlama, terbaru.",
+        "jenis": "Chart type, only when the user asks for a chart, graph or diagram: pie, bar."
+      }
+    },
+    "help": {
+      "name": "bantuan_karyawan",
+      "description": "List what can be asked about employees. Use it when the user asks what you can do or what is possible.",
+      "text": "prompts/employees-help.md",
+      "lines": [
+        {
+          "text": "- Attendance (clock-in and clock-out times, Hadir, Sakit, Cuti) is asked in a separate message.",
+          "onlyWith": ["attendance"]
+        }
+      ]
+    }
+  },
+  "texts": {
+    "instructions": "prompts/employees-instructions.md",
+    "answer": {
+      "asked": "The company's HR system was asked for employee data to answer the user's question",
+      "tag": "employee_data",
+      // The rule for a chart is the same for every system; this is what its numbers can be. Attendance shares the text.
+      "chartCounts": "days or employees",
+      "rules": [
+        { "text": "Answer only from this data, in the user's language. Copy names, employee numbers (NIK), dates, ages, years, numbers and addresses exactly; do not add employees or details that are not in it, and do not work out ages or years yourself." },
+        { "text": "If the data says nothing was found or that the HR system could not be asked, tell the user so; do not guess. If it says a value does not exist, say so and name the values the data lists instead." },
+        {
+          "text": "If the user also asked about attendance (absensi, kehadiran), say that attendance can be asked in a separate message.",
+          "onlyWith": ["attendance"]
+        },
+        {
+          "text": "If the user also asked about attendance (absensi, kehadiran), say that this data is not available.",
+          "onlyWithout": ["attendance"]
+        },
+        { "text": "If the user asked for a table, write a markdown table from the data." },
+        // Measured with llama3.1:8b: without these, an employee got only a name and department, and 3 of the 6 listed were named.
+        {
+          "text": "The HR system and the code already chose the employees that match the question: name every employee listed in the data, and do not leave any out or choose again yourself.",
+          "when": "list"
+        },
+        {
+          "text": "For each employee listed in the data, give every detail the data lists for them (NIK, department, masa kerja and masuk kerja, umur and lahir, pendidikan, lulusan, kota, alamat), unless the user asked for only some of them.",
+          "when": "list"
+        },
+        // Measured: without it, the groups without anyone and the last group were left out, or made up.
+        {
+          "text": "For a count of employees per group, give every group listed in the data with its count and percentage, including the last one; a group the user names that is not listed has 0 karyawan. Do not add other groups, and do not calculate other numbers or percentages.",
+          "when": "count"
+        }
+      ]
+    },
+    // The examples use values that are not in the data (Keuangan, Garut, K-123): a small model copies examples, and a
+    // copied value then shows. What the user asks for now, a chart or a table, comes first in the rewritten question.
+    "followUp": {
+      "about": "the company's employees",
+      "topic": "employees",
+      "examples": [
+        "\"siapa saja karyawan Keuangan?\" / \"yang tinggal di Garut saja\" -> \"siapa saja karyawan Keuangan yang tinggal di Garut?\"",
+        "\"jumlah karyawan Keuangan per pendidikan\" / \"kalau Pemasaran?\" -> \"jumlah karyawan Pemasaran per pendidikan\"",
+        "\"tolong rangkum karyawan yang masa kerjanya di atas 15 tahun\" / \"bikin grafiknya per kota\" -> \"bikin grafik per kota karyawan yang masa kerjanya di atas 15 tahun\"",
+        "\"tolong rangkum karyawan yang masa kerjanya di atas 15 tahun\" / \"jadikan tabel\" -> \"tabel karyawan yang masa kerjanya di atas 15 tahun\"",
+        "\"siapa saja karyawan Keuangan?\" / \"siapa yang ulang tahun bulan depan?\" -> \"siapa yang ulang tahun bulan depan?\"",
+        "\"data karyawan K-123\" / \"oke makasih\" -> \"oke makasih\"",
+        "\"data karyawan K-123\" / \"bisa tanya apa saja?\" -> \"bisa tanya apa saja?\""
+      ]
+    }
+  },
+  "testQuestions": [
+    { "question": "data karyawan K-002", "tool": "data_karyawan", "arguments": { "karyawan": "K-002" } },
+    { "question": "berapa karyawan per departemen?", "tool": "jumlah_karyawan", "arguments": { "per": "dept" } }
+  ]
+}

@@ -1,6 +1,5 @@
 using System.Globalization;
 using PrivateAI.SharedKernel.Tools;
-using PrivateAI.Sources.Employees;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Attendance;
@@ -67,9 +66,9 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         Filter(AttendanceFields.LateArgument, "ya for only the days clocked in late (terlambat), tidak for the days on time."),
         Filter(AttendanceFields.NoClockOutArgument, "ya for only the days without a clock-out (tanpa absen pulang)."),
         Filter(AttendanceFields.DayArgument, "Day(s) of the week (hari), as the user wrote them."),
-        Filter(EmployeeFields.EducationLevelArgument, "Education level(s) (pendidikan) of the employees, as the user wrote them."),
-        Filter(EmployeeFields.CityArgument, "City or cities the employees live in (kota), as the user wrote them."),
-        Filter(EmployeeFields.AgeArgument, "Age (umur) of the employees in whole years as the user compared it, with >, <, >=, <= or a range from-to."),
+        Filter(EmployeeParts.EducationLevelArgument, "Education level(s) (pendidikan) of the employees, as the user wrote them."),
+        Filter(EmployeeParts.CityArgument, "City or cities the employees live in (kota), as the user wrote them."),
+        Filter(EmployeeParts.AgeArgument, "Age (umur) of the employees in whole years as the user compared it, with >, <, >=, <= or a range from-to."),
     ];
 
     private static readonly IReadOnlyList<ChatTool> AttendanceTools =
@@ -104,7 +103,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
             []),
     ];
 
-    private static readonly IReadOnlyList<CatalogTool> Known = HrToolParts.Catalog(AttendanceTools);
+    private static readonly IReadOnlyList<CatalogTool> Known = QueryTools.Catalog(AttendanceTools);
 
     private readonly AttendanceFields _catalog = new(options);
 
@@ -112,17 +111,17 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
 
     public IReadOnlyList<CatalogTool> Catalog => Known;
 
-    public ChatToolCall? HelpCall(string message) => HrToolParts.HelpCall(HelpToolName, message);
+    public ChatToolCall? HelpCall(string message) => QueryTools.HelpCall(HelpToolName, message);
 
     public FollowUpGuide FollowUp => AttendanceFollowUp.Guide;
 
     public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) => AttendanceFollowUp.Problems(rewrite);
 
     public int ReservedTokens =>
-        HrToolParts.DefinitionTokens(AttendanceTools)
+        QueryTools.DefinitionTokens(AttendanceTools)
         + Math.Max(options.MaxRecordsForModel, options.MaxChartCategories) * TokensPerLine
         + TokensForNotes
-        + HrToolParts.ResultFrameTokens;
+        + QueryTools.ResultFrameTokens;
 
     /// <summary>
     /// The rules, plus examples whose dates are worked out from today: a small model copies examples far more
@@ -226,6 +225,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
     public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
+        ArgumentNullException.ThrowIfNull(question);
 
         switch (toolCall.Name)
         {
@@ -236,15 +236,16 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
             case DataToolName or CountToolName:
                 try
                 {
-                    return await AnswerAsync(toolCall.Arguments, cancellationToken);
+                    var asked = AskedArguments.Of(toolCall.Arguments, question.Text);
+                    return asked.ToldIn(await AnswerAsync(asked.Values, cancellationToken));
                 }
                 catch (AttendanceSourceException exception)
                 {
-                    return HrToolParts.Failed($"{exception.Message} Tell the user that the attendance data is not available right now; do not guess.");
+                    return QueryTools.Failed($"{exception.Message} Tell the user that the attendance data is not available right now; do not guess.");
                 }
 
             default:
-                return HrToolParts.Failed($"There is no tool named '{toolCall.Name}'. Use {DataToolName}, {CountToolName} or {HelpToolName}.");
+                return QueryTools.Failed($"There is no tool named '{toolCall.Name}'. Use {DataToolName}, {CountToolName} or {HelpToolName}.");
         }
     }
 
@@ -253,7 +254,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         var today = attendance.Today;
         if (ReadPeriod(arguments, today, out var error) is not { } period)
         {
-            return HrToolParts.Failed(error!);
+            return QueryTools.Failed(error!);
         }
 
         var (first, last) = period;
@@ -261,14 +262,14 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         var kind = attendance.Kind(first, last);
         if (kind == AttendancePeriodKind.TooLong)
         {
-            return HrToolParts.Failed(string.Create(CultureInfo.InvariantCulture,
+            return QueryTools.Failed(string.Create(CultureInfo.InvariantCulture,
                 $"From {first:yyyy-MM-dd} to {last:yyyy-MM-dd} is {Months(first, last)} months; ask for at most {options.MaxRangeMonths} months. " +
                 $"Tell the user so and ask them to {NarrowThePeriod}."));
         }
 
         if (QuerySpecReader.TryRead(_catalog, asked, out error) is not { } spec)
         {
-            return HrToolParts.Failed(error!);
+            return QueryTools.Failed(error!);
         }
 
         var context = new QueryContext(today);
@@ -285,7 +286,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         var result = QueryEngine.Run(_catalog, spec with { Filters = [.. spec.Filters, _catalog.Period(first, last)] }, days.Rows, context);
         if (result.Error is { } error)
         {
-            return HrToolParts.Failed(error);
+            return QueryTools.Failed(error);
         }
 
         var notes = new List<string>();
@@ -322,7 +323,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
     {
         if (Unanswerable(spec) is { Count: > 0 } needsDays)
         {
-            return HrToolParts.Failed(string.Create(CultureInfo.InvariantCulture,
+            return QueryTools.Failed(string.Create(CultureInfo.InvariantCulture,
                 $"From {first:yyyy-MM-dd} to {last:yyyy-MM-dd} is {Months(first, last)} months. For {options.SummaryFromMonths} months or more the HR system only counts " +
                 $"the days per bulan, departemen and status, so {QueryText.Either(needsDays)} needs a period of at most {options.SummaryFromMonths - 1} months. " +
                 $"Tell the user so and ask them to {NarrowThePeriod}; do not guess."));
@@ -330,14 +331,14 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
 
         if (QuerySpecReader.TryRead(SummaryCatalog, asked, out var error) is not { } summarySpec)
         {
-            return HrToolParts.Failed(error!);
+            return QueryTools.Failed(error!);
         }
 
         var summary = await attendance.SummaryAsync(first, last, cancellationToken);
         var result = QueryEngine.Run(SummaryCatalog, summarySpec, summary.Rows, context);
         if (result.Error is { } failed)
         {
-            return HrToolParts.Failed(failed);
+            return QueryTools.Failed(failed);
         }
 
         var notes = new List<string>
@@ -394,7 +395,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         IReadOnlyDictionary<string, string> arguments, string name, DateOnly today, out (DateOnly First, DateOnly Last)? period, out string? error)
     {
         (period, error) = (null, null);
-        if (!arguments.TryGetValue(name, out var text) || text.Trim() is not { Length: > 0 } given || QueryText.IsPlaceholder(given))
+        if (!arguments.TryGetValue(name, out var text) || text.Trim() is not { Length: > 0 } given || QueryText.IsPlaceholder(given, EmployeeParts.EveryEmployee))
         {
             return true;
         }

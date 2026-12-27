@@ -6,10 +6,10 @@ namespace PrivateAI.Infrastructure.Customers;
 /// <summary>What differs per customer, read from one folder (<see cref="CustomerFolder"/>). It holds no secret.</summary>
 /// <param name="Version">The version the customer's folder gives itself, for the log.</param>
 /// <param name="SystemPrompt">The instructions every conversation starts with.</param>
-/// <param name="Sources">The names of the built-in answer sources, and which are turned off.</param>
+/// <param name="Sources">The customer's names for the answer sources, and which are turned off.</param>
 /// <param name="LateAfter">Clocking in after this time counts as late; <c>null</c> when attendance is turned off.</param>
 /// <param name="Models">Replaces the environment's chat models; <c>null</c> keeps them.</param>
-/// <param name="Connectors">The systems reached over MCP.</param>
+/// <param name="Connectors">The systems the connector files describe, also those that are turned off.</param>
 public sealed record CustomerSettings(
     string Name,
     string Version,

@@ -33,7 +33,6 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
         Description: "the company's documents: rules, policies, SOPs and procedures, such as leave entitlement, overtime rules, allowances (meals, transport, business trips), safety, machines and materials, and how to use the company's own systems and accounts.",
         Rules:
         [
-            new(10, "Leave or absence of employees on dates is absensi; how many leave days the rules give is dokumen.", BuiltInSources.Attendance),
             new(11, "What this company gives, allows or requires, and how things are done here, is dokumen; the same question about the world in general is biasa."),
             new(12, $"\"{ClosestDocumentLabel}\", when given, is the passage of the company's documents most similar to the message, found by a search. When that passage is about what the message asks, the answer is dokumen, even for a topic not listed above. A similar passage alone does not make attendance or employee data dokumen."),
         ],

@@ -68,6 +68,12 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
 
         foreach (var connector in connectors)
         {
+            if (customer.Sources.TurnedOff.Contains(connector.SourceId))
+            {
+                ReportTurnedOff(connector);
+                continue;
+            }
+
             var isConnected = await CheckConnectorAsync(services, connector, cancellationToken);
             if (connectorId is not null && isConnected && connector.TestQuestions.Count > 0)
             {
@@ -94,6 +100,21 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
         }
     }
 
+    /// <summary>Nothing reaches such a system. That is fine, unless it is the one that was to be checked.</summary>
+    private void ReportTurnedOff(ConnectorDefinition connector)
+    {
+        _report.Heading($"Connector {connector.Id} ({connector.Source.Label})");
+        const string TurnedOff = "turned off in customer.json, so it was not checked";
+        if (connectorId is null)
+        {
+            _report.Note(TurnedOff);
+        }
+        else
+        {
+            _report.Problem(TurnedOff);
+        }
+    }
+
     /// <returns>Whether the system can be asked.</returns>
     private async Task<bool> CheckConnectorAsync(IServiceProvider services, ConnectorDefinition connector, CancellationToken cancellationToken)
     {
@@ -101,7 +122,7 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
         var address = connector.Url.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
         _report.Heading($"Connector {connector.Id} ({connector.Source.Label}) at {address}");
 
-        await services.GetRequiredService<ConnectorRegistry>().ToolboxAsync(connector.Id, cancellationToken);
+        await services.GetRequiredService<ConnectorRegistry>().ConnectAsync(connector.Id, cancellationToken);
         var status = StatusOf(services, connector);
         if (status.Connected)
         {
@@ -141,7 +162,7 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
         }
 
         var line = $"tool {tool.Name}: {tool.Reason}{(tool.Sha256 is { } sha256 ? $" sha256: {sha256}" : string.Empty)}";
-        if (connector.Tools.ContainsKey(tool.Name))
+        if (connector.AsksFor(tool.Name))
         {
             _report.Problem(line);
         }

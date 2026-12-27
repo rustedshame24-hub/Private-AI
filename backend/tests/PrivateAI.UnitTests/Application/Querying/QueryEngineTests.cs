@@ -53,6 +53,23 @@ public sealed class QueryEngineTests
     public void Free_text_is_found_in_part_or_by_initials(string asked, string[] titles) =>
         Assert.Equal(titles, Run(("judul", asked)).Rows.Select(book => book.Title));
 
+    /// <summary>"kalau Novel saja?": the model copies the word that narrows along with the value (measured with llama3.1:8b).</summary>
+    [Theory]
+    [InlineData("genre", "Novel saja", new[] { "Cahaya Timur", "Debu Kota" })]
+    [InlineData("genre", "novel aja", new[] { "Cahaya Timur", "Debu Kota" })]
+    [InlineData("genre", "bukan Novel saja", new[] { "Atlas Dunia", "Bintang Kecil", "Embun Pagi" })]
+    [InlineData("genre", "fiksi saja", new[] { "Cahaya Timur", "Debu Kota" })]
+    [InlineData("genre", "semua saja", new[] { "Atlas Dunia", "Bintang Kecil", "Cahaya Timur", "Debu Kota", "Embun Pagi" })]
+    [InlineData("judul", "Debu saja", new[] { "Debu Kota" })]
+    [InlineData("tahun_terbit", "2021 saja", new[] { "Cahaya Timur", "Debu Kota" })]
+    public void The_word_that_narrows_a_value_is_no_part_of_it(string argument, string asked, string[] titles)
+    {
+        var result = Run((argument, asked));
+
+        Assert.Equal(titles, result.Rows.Select(book => book.Title));
+        Assert.Empty(result.Notes);
+    }
+
     [Fact]
     public void Free_text_that_is_a_category_value_is_read_as_that_category_and_the_model_is_told()
     {
@@ -412,6 +429,32 @@ public sealed class QueryEngineTests
         Assert.Equal(["Anak", "Novel", "Sains"], chart!.Categories);
         Assert.Equal(["2019", "2021", "2024"], chart.Series.Select(series => series.Name));
         Assert.Equal([0, 2, 0], chart.Series.Single(series => series.Name == "2021").Values);
+    }
+
+    /// <summary>Embun Pagi has no genre and no date; drawing it used to end the answer with an error.</summary>
+    [Theory]
+    [InlineData("genre", "jumlah", "pie")]
+    [InlineData("tahun terbit", "jumlah", "bar")]
+    [InlineData("genre, tahun terbit", "jumlah", "bar")]
+    [InlineData("halaman, genre", "jumlah", "bar")]
+    [InlineData("halaman", "tahun terbit terbaru", "bar")]
+    public void A_chart_of_what_no_item_has_is_not_drawn_and_the_model_is_told(string per, string measure, string kind)
+    {
+        var (chart, note) = QueryResultChart.Build(
+            BookFields.Instance, Run(("judul", "Embun Pagi"), ("per", per), ("hitung", measure), ("jenis", kind)), maxCategories: 40);
+
+        Assert.Null(chart);
+        Assert.Equal("No chart was drawn: what it should show is not recorded for any of these books. Tell the user so.", note);
+    }
+
+    [Fact]
+    public void A_pie_of_a_condition_that_nothing_meets_is_not_drawn_and_the_model_is_told()
+    {
+        var (chart, note) = QueryResultChart.Build(
+            BookFields.Instance, Run(("genre", "Anak"), ("per", "genre"), ("hitung", "jumlah bestseller"), ("jenis", "pie")), maxCategories: 40);
+
+        Assert.Null(chart);
+        Assert.Equal("No chart was drawn: every slice would be 0. Tell the user so.", note);
     }
 
     [Fact]

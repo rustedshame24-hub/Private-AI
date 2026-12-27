@@ -32,5 +32,5 @@ internal sealed record AttendanceRecord(Employee Employee, DateOnly Tgl, TimeOnl
 
 internal sealed record AttendanceRecordJson(string Nik, string Nama, string Dept, string Tgl, string? In, string? Out, string Status);
 
-/// <summary>Body of GET /api/attendance.</summary>
+/// <summary>Body of GET /api/attendance: how many records match, and those of the page asked for.</summary>
 internal sealed record AttendanceListJson(int Total, IReadOnlyList<AttendanceRecordJson> Records);

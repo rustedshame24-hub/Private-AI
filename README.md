@@ -11,14 +11,15 @@ Yang sudah bisa dilakukan:
 - **Grafik absensi dan karyawan.** Minta misalnya "pie chart status absensi Desember 2026", "bar chart absensi per karyawan", atau "pie karyawan per kota". Grafiknya muncul di bawah pertanyaan, dengan angka yang dihitung oleh kode, bukan oleh AI, dan bisa diunduh sebagai PNG atau CSV.
 - **Tanya sistem vendor lewat MCP (connector).** Sistem yang punya server MCP didaftarkan dengan satu file JSON dan satu token, tanpa kode baru. Contohnya aplikasi maintenance tiruan: "work order mana yang masih terbuka?", "perawatan mana yang sudah terlambat?", "berapa downtime per mesin bulan ini? buatkan bar chart".
 - **Sumber jawaban dipilih otomatis.** Pengguna cukup bertanya; setiap jawaban menyebut "Dijawab dari: …".
-- **Disesuaikan per pelanggan lewat satu folder,** contohnya `customers/demo`: nama sumber, prompt, connector, dan apakah Absensi atau Karyawan dipakai. Isinya diperiksa dengan perintah `check`.
+- **Tanya sistem yang hanya punya REST API,** juga dengan satu file JSON dan satu token. Data karyawan di atas sudah berjalan dengan cara ini.
+- **Disesuaikan per pelanggan lewat satu folder,** contohnya `customers/demo`: nama sumber, prompt, connector, dan sumber mana yang dimatikan. Isinya diperiksa dengan perintah `check`.
 
 Dokumen penting:
 
 - **Peta semua dokumen: [docs/README.md](docs/README.md)** ← mulai dari sini
 - Rencana: [rencana PoC](docs/rencana/01-rencana-poc.md), [arah produk](docs/rencana/02-arah-produk.md), dan **[rencana refactoring](docs/rencana/03-refactoring.md)**
 - Arsitektur: [cara kerja sistem](docs/arsitektur/01-cara-kerja.md), [catatan keputusan (ADR)](docs/arsitektur/02-keputusan.md), dan [rancangan fitur beserta hasil ukurnya](docs/arsitektur/03-hasil-ukur.md)
-- Panduan: [setup dan infrastruktur](docs/panduan/01-setup-dan-infrastruktur.md), [connector MCP](docs/panduan/02-connector-mcp.md), dan [troubleshooting](docs/panduan/03-troubleshooting.md)
+- Panduan: [setup dan infrastruktur](docs/panduan/01-setup-dan-infrastruktur.md), [connector MCP dan REST](docs/panduan/02-connector-mcp.md), dan [troubleshooting](docs/panduan/03-troubleshooting.md)
 
 ## Status
 
@@ -74,12 +75,12 @@ Satu project per modul (modular monolith, [ADR-0022](docs/arsitektur/02-keputusa
 ```mermaid
 flowchart TD
     API["PrivateAI.API<br/>endpoint, pipeline, SSE, Swagger, CORS/CSRF, background worker"]
-    Infra["PrivateAI.Infrastructure<br/>EF Core + PostgreSQL, adapter HR API, client MCP"]
+    Infra["PrivateAI.Infrastructure<br/>EF Core + PostgreSQL, adapter HR API, client MCP dan REST"]
     AI["PrivateAI.AI<br/>adapter Ollama: chat, tool calling, embedding"]
     RAG["PrivateAI.RAG<br/>baca PDF/DOCX/TXT/MD, chunking, adapter Qdrant"]
     Chat["PrivateAI.Chat<br/>percakapan dan jawaban (Domain + Application)"]
     Knowledge["PrivateAI.Knowledge<br/>dokumen perusahaan (Domain + Application)"]
-    Sources["PrivateAI.Sources<br/>absensi, karyawan, connector, mesin query"]
+    Sources["PrivateAI.Sources<br/>absensi, connector, mesin query"]
     Contracts["PrivateAI.Knowledge.Contracts<br/>query yang boleh dipakai modul lain"]
     Kernel["PrivateAI.SharedKernel<br/>tipe yang dipakai semua modul: alat, chart, kontrak sumber jawaban"]
 
@@ -106,7 +107,7 @@ flowchart TD
 2. **Dari dokumen (RAG):**
    - *Saat unggah:* teks diekstrak dan disimpan di PostgreSQL, lalu background worker memotongnya (±375 token per potongan), mengubah tiap potongan menjadi vector dengan `bge-m3`, dan menyimpannya di Qdrant.
    - *Saat bertanya:* pertanyaan diubah menjadi vector → Qdrant mencari potongan paling mirip (skor ≥ 0,5) → potongan diberi nomor dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
-3. **Dari data absensi atau karyawan (*tool calling*):** putaran 1, model memilih alat (`data_absensi`, `jumlah_absensi`, `data_karyawan`, atau `jumlah_karyawan`) beserta argumennya → kode mengambil data HR (sekali sehari: karyawan semuanya, absensi per bulan) lalu menyaring, menghitung, dan menggambar grafik dengan satu mesin query generik → putaran 2, model menjawab dari hasil yang dimasukkan ke prompt. Alasannya ada di [ADR-0012](docs/arsitektur/02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), [ADR-0018](docs/arsitektur/02-keputusan.md#adr-0018--data-karyawan-dari-cache-harian-dijawab-oleh-satu-mesin-query-generik), dan [ADR-0019](docs/arsitektur/02-keputusan.md#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan).
+3. **Dari data absensi atau karyawan (*tool calling*):** putaran 1, model memilih alat (`data_absensi`, `jumlah_absensi`, `data_karyawan`, atau `jumlah_karyawan`) beserta argumennya → kode mengambil data HR (sekali sehari: karyawan semuanya, absensi per bulan) lalu menyaring, menghitung, dan menggambar grafik dengan satu mesin query generik → putaran 2, model menjawab dari hasil yang dimasukkan ke prompt. Alasannya ada di [ADR-0012](docs/arsitektur/02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), [ADR-0018](docs/arsitektur/02-keputusan.md#adr-0018--data-karyawan-dari-cache-harian-dijawab-oleh-satu-mesin-query-generik), dan [ADR-0019](docs/arsitektur/02-keputusan.md#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan). Karyawan tidak punya kode sendiri: alat, field, dan teksnya dari file connector ([ADR-0028](docs/arsitektur/02-keputusan.md#adr-0028--sistem-dengan-rest-api-dijawab-dari-file-connector)).
 
 4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `connectors/*.json` di folder pelanggan, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
@@ -248,13 +249,16 @@ powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
 
 Script ini mengambil connection string PostgreSQL dan API key Qdrant dari `.env`, lalu menyimpannya di **user-secrets** .NET (di luar repo). Cukup dijalankan sekali per komputer.
 
-Lalu buat token untuk connector maintenance:
+Lalu buat token dan API key untuk kedua sistem tiruan:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\set-connector-secrets.ps1
 ```
 
-Script ini membuat satu token acak dan menyimpannya di user-secrets simulator maintenance (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`), tanpa menampilkannya. **Tanpa token ini API menolak start**, karena ada file connector `maintenance.json`.
+Script ini membuat dua nilai acak dan menyimpannya di user-secrets, tanpa menampilkannya:
+
+- token maintenance, di simulator maintenance (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`). **Tanpa token ini API menolak start**, karena ada file connector `maintenance.json`;
+- API key HR, di simulator HR (`Hr:ApiKey`) dan API, untuk Karyawan (`Connectors:employees:Token`) dan Absensi (`HrApi:ApiKey`). Tanpa key ini simulator HR dan API menolak start, karena ada file connector `employees.json`.
 
 ### 10. Jalankan aplikasi (empat terminal)
 
@@ -374,15 +378,15 @@ Private-AI/
 │   ├── certs/                      sertifikat CA kantor (opsional, tidak di-commit)
 │   └── postgres/init/              script pembuat database + user aplikasi (hak terbatas)
 ├── customers/
-│   └── demo/                       yang berbeda per pelanggan: customer.json, prompts/system.md, connectors/*.json (tanpa token)
+│   └── demo/                       yang berbeda per pelanggan: customer.json, prompts/*.md, connectors/*.json (tanpa token)
 ├── backend/                        Private AI (.NET 10)
 │   ├── src/
 │   │   ├── PrivateAI.SharedKernel/     tipe yang dipakai semua modul: alat untuk model, chart, sumber jawaban
 │   │   ├── PrivateAI.Chat/             modul chat: Conversation, Message (Domain); kirim pesan, pemilih sumber (Application)
 │   │   ├── PrivateAI.Knowledge/        modul dokumen: KnowledgeDocument (Domain); unggah, proses, cari, hapus (Application)
 │   │   ├── PrivateAI.Knowledge.Contracts/  query dan exception dokumen yang boleh dipakai modul lain
-│   │   ├── PrivateAI.Sources/          modul sumber data: Attendance, Employees, Connectors, Querying, Snapshots
-│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work), adapter HR API, client MCP, pembaca folder pelanggan
+│   │   ├── PrivateAI.Sources/          modul sumber data: Attendance, Connectors (MCP dan REST), Querying, Snapshots
+│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work), adapter HR API, client MCP dan REST, pembaca folder pelanggan
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
 │   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen; Pipeline/ untuk semua use case; Checking/ untuk perintah check
@@ -412,7 +416,7 @@ Private-AI/
 ├── docs/                           semua dokumen; petanya di docs/README.md
 │   ├── rencana/                    rencana PoC, arah produk, rencana refactoring
 │   ├── arsitektur/                 cara kerja sistem, catatan keputusan (ADR), rancangan fitur dan hasil ukur
-│   └── panduan/                    setup dan infrastruktur, connector MCP, troubleshooting
+│   └── panduan/                    setup dan infrastruktur, connector MCP dan REST, troubleshooting
 ├── .config/dotnet-tools.json       tool .NET lokal (dotnet-ef)
 ├── Directory.Build.props           setelan build bersama (.NET 10, nullable, warning = error, analyzer)
 ├── Directory.Packages.props        versi paket NuGet terpusat
@@ -450,9 +454,9 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 | Unduh model atau `npm ci` gagal dengan error TLS/sertifikat | Jaringan kantor menyadap HTTPS. Jalankan langkah 4. Untuk npm, set juga `$env:NODE_EXTRA_CA_CERTS = "<path file .pem di infrastructure\certs>"`. |
 | API `/health` menjawab 503 | Ada service yang mati. Cek dengan `cd infrastructure; docker compose ps`. |
 | API langsung berhenti saat start karena connection string `ChatDb` kosong | Langkah 9 belum dijalankan di komputer ini. |
-| API atau simulator maintenance berhenti saat start: "Connector 'maintenance' has no token" atau "Maintenance:ApiToken is missing" | `scripts\set-connector-secrets.ps1` (langkah 9) belum dijalankan di komputer ini. |
+| API atau simulator berhenti saat start: "Connector 'maintenance' has no token" (atau 'employees'), "Maintenance:ApiToken is missing", atau "Hr:ApiKey is missing" | `scripts\set-connector-secrets.ps1` (langkah 9) belum dijalankan di komputer ini. |
 | API berhenti saat start: "The configuration cannot be used" | Isi folder pelanggan salah, atau setelan lama belum dipindah. Pesannya menyebut file dan barisnya; lihat [troubleshooting](docs/panduan/03-troubleshooting.md#folder-pelanggan-api-tidak-mau-start). |
-| `/health` menjawab `Degraded` | Ada connector yang belum tersambung, biasanya simulator maintenance belum jalan (terminal 3). Chat lain tetap jalan. |
+| `/health` menjawab `Degraded` | Ada connector yang belum tersambung, biasanya simulator HR atau maintenance belum jalan (terminal 2 dan 3). Chat lain tetap jalan. |
 | UI menampilkan "API tidak bisa dihubungi" | Jalankan API (Terminal 1) di port 5080. |
 
 Troubleshooting lengkap ada di [docs/panduan/03-troubleshooting.md](docs/panduan/03-troubleshooting.md).

@@ -4,7 +4,7 @@ namespace PrivateAI.Sources.Querying;
 internal sealed record QueryContext(DateOnly Today);
 
 /// <summary>
-/// One thing that can be asked about the items of a data set (employees: dept, umur, ulang tahun …): how a filter on it
+/// One thing that can be asked about the items of a data set (people: dept, umur, ulang tahun …): how a filter on it
 /// is read, how items are ordered by it and, for some kinds, grouped by it. The query engine knows only fields, never
 /// the data set, so a new question about a new field is one entry in a <see cref="FieldCatalog{T}"/>.
 /// </summary>

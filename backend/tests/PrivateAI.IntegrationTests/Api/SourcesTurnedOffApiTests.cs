@@ -1,23 +1,33 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
+using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Api;
 
 /// <summary>
-/// A customer that turned Absensi and Karyawan off in customer.json, over HTTP: as if both did not exist, except for the
-/// names of answers given before.
+/// A customer that turned Absensi, which is code, and Karyawan, which is a connector file, off in customer.json, over
+/// HTTP: as if both did not exist, except for the names of answers given before.
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
 public sealed class SourcesTurnedOffApiTests(PostgresFixture postgres) : IDisposable
 {
     private static readonly GenerationStats Stats = new(promptTokens: 400, completionTokens: 10, duration: TimeSpan.FromSeconds(1));
 
-    private readonly TestCustomer _customer = new TestCustomer().With("\"enabled\": true", "\"enabled\": false");
+    // Without a token for the connector: one that is off needs none.
+    private readonly TestCustomer _customer = new TestCustomer()
+        .WithDemoConnector("employees")
+        .With("\"attendance\": {", "\"employees\": { \"enabled\": false }, \"attendance\": {")
+        .With("\"enabled\": true", "\"enabled\": false");
+
+    private readonly FixedRowFeed _system = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -59,7 +69,6 @@ public sealed class SourcesTurnedOffApiTests(PostgresFixture postgres) : IDispos
     [InlineData("""{"message":"siapa yang cuti?","source":"attendance"}""")]
     [InlineData("""{"message":"siapa yang cuti?","useAttendance":true}""")]
     [InlineData("""{"message":"daftar karyawan","source":"employees"}""")]
-    [InlineData("""{"message":"daftar karyawan","useEmployees":true}""")]
     public async Task Naming_one_in_a_request_is_refused(string body)
     {
         postgres.SkipIfUnavailable();
@@ -74,19 +83,38 @@ public sealed class SourcesTurnedOffApiTests(PostgresFixture postgres) : IDispos
         Assert.Equal("Source must be one of: auto, documents, chat.", problem.GetProperty("errors").GetProperty("source")[0].GetString());
     }
 
-    /// <summary>
-    /// The answer given while Absensi was on keeps its name. When the picker's next reply cannot be read, the conversation
-    /// goes on in plain chat, as with a connector that was removed.
-    /// </summary>
+    /// <summary>Not at the start either, and it is no system that is missing.</summary>
     [Fact]
-    public async Task A_conversation_from_before_keeps_its_names_and_goes_on_in_plain_chat()
+    public async Task A_connector_that_is_off_is_never_asked_nor_reported()
+    {
+        postgres.SkipIfUnavailable();
+        await using var api = Api(ScriptedChatModel.Replying(Stats, "-"));
+        using var client = api.CreateClient();
+
+        var connectors = await client.GetFromJsonAsync<JsonElement>("/api/connectors", Ct);
+        var health = await api.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync(registration => registration.Name == "connectors", Ct);
+
+        Assert.Equal(0, connectors.GetArrayLength());
+        Assert.Equal(HealthStatus.Healthy, health.Status);
+        Assert.Equal(0, _system.Asked);
+    }
+
+    /// <summary>
+    /// The answer given while the source was on keeps its name. When the picker's next reply cannot be read, the
+    /// conversation goes on in plain chat, as with a connector that was removed.
+    /// </summary>
+    [Theory]
+    [InlineData("attendance", "Absensi")]
+    [InlineData("employees", "Karyawan")]
+    public async Task A_conversation_from_before_keeps_its_names_and_goes_on_in_plain_chat(string id, string label)
     {
         postgres.SkipIfUnavailable();
         Guid conversation;
-        await using (var before = new ApiTestHost(postgres.ConnectionString, ScriptedChatModel.Replying(Stats, "Siti cuti.")))
+        using var on = new TestCustomer().WithDemoConnector("employees");
+        await using (var before = Api(ScriptedChatModel.Replying(Stats, "Siti."), customer: on))
         {
             using var client = before.CreateClient();
-            using var response = await client.PostAsJsonAsync("/api/chat", new { message = "siapa yang cuti?", source = "attendance" }, Ct);
+            using var response = await client.PostAsJsonAsync("/api/chat", new { message = "siapa?", source = id }, Ct);
             conversation = Sse.Parse(await response.Content.ReadAsStringAsync(Ct))[0].Data.GetProperty("conversationId").GetGuid();
         }
 
@@ -97,7 +125,7 @@ public sealed class SourcesTurnedOffApiTests(PostgresFixture postgres) : IDispos
         var messages = (await after.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversation}", Ct)).GetProperty("messages");
 
         Assert.Equal(("chat", "fallback"), (source.GetProperty("source").GetString(), source.GetProperty("chosenBy").GetString()));
-        Assert.Equal(("attendance", "Absensi"), (messages[1].GetProperty("answerSource").GetString(), messages[1].GetProperty("answerSourceLabel").GetString()));
+        Assert.Equal((id, label), (messages[1].GetProperty("answerSource").GetString(), messages[1].GetProperty("answerSourceLabel").GetString()));
     }
 
     /// <summary>Only the name the user reads; the id in the API and in the database stays.</summary>
@@ -117,6 +145,14 @@ public sealed class SourcesTurnedOffApiTests(PostgresFixture postgres) : IDispos
 
     private static IReadOnlyList<ChatStreamUpdate> Says(string text) => [new ChatTextDelta(text), new ChatCompleted(Stats)];
 
-    private ApiTestHost Api(ScriptedChatModel model, string? database = null) =>
-        new(database ?? postgres.ConnectionString, model, new Dictionary<string, string?> { ["Customer:Folder"] = _customer.Folder });
+    /// <param name="customer">Another customer than the one with both turned off; its connector then has its token.</param>
+    private ApiTestHost Api(ScriptedChatModel model, string? database = null, TestCustomer? customer = null) => new(
+        database ?? postgres.ConnectionString,
+        model,
+        new Dictionary<string, string?>
+        {
+            ["Customer:Folder"] = (customer ?? _customer).Folder,
+            ["Connectors:employees:Token"] = customer is null ? null : "an-employees-key-for-tests-only",
+        },
+        configureServices: services => services.Replace(ServiceDescriptor.Singleton<IRestRowFeed>(_system)));
 }

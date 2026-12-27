@@ -33,7 +33,7 @@ internal sealed record ConversationResponse(
 /// null when no tools were offered (and always for user messages).
 /// </param>
 /// <param name="AnswerSource">
-/// Where a reply's answer came from: chat, documents, attendance, employees, or the id of a system registered by a
+/// Where a reply's answer came from: chat, documents, attendance, or the id of a system registered by a
 /// connector file; null for user messages and replies saved before it was kept.
 /// </param>
 /// <param name="AnswerSourceLabel">
@@ -76,9 +76,9 @@ internal sealed record MessageResponse(
 /// A tool the model ran, for example an attendance lookup. Also the data of the "toolCall" event.
 /// The tool's records are not included: they may hold personal data, and the reply says what mattered.
 /// </summary>
-/// <param name="Arguments">What the model asked for, as text, for example karyawan = "K-001".</param>
+/// <param name="Arguments">What the model asked for, as text, for example barang = "kardus".</param>
 /// <param name="Succeeded">False when the arguments were wrong or the data source failed.</param>
-/// <param name="Chart">The chart the tool drew (jumlah_absensi or jumlah_karyawan with jenis), counts only; null otherwise or when nothing was found.</param>
+/// <param name="Chart">The chart the tool drew (one that counts, such as jumlah_absensi, asked with jenis), counts only; null otherwise or when nothing was found.</param>
 internal sealed record MessageToolCallResponse(
     string Name, IReadOnlyDictionary<string, string> Arguments, bool Succeeded, int RecordCount, MessageChartResponse? Chart)
 {

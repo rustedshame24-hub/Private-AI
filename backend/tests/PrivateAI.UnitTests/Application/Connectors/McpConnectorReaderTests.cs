@@ -4,7 +4,7 @@ using PrivateAI.Sources.Connectors;
 namespace PrivateAI.UnitTests.Application.Connectors;
 
 /// <summary>A connector file is read strictly: a mistake stops the start with a message that says where.</summary>
-public sealed class ConnectorDefinitionReaderTests
+public sealed class McpConnectorReaderTests
 {
     private const string FileName = "gudang.json";
     private const string PinnedHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -42,7 +42,7 @@ public sealed class ConnectorDefinitionReaderTests
     [Fact]
     public void A_complete_file_is_read()
     {
-        var definition = ConnectorDefinitionReader.Read(FileName, Complete);
+        var definition = McpConnectorReader.Read(FileName, Complete);
 
         Assert.Equal("gudang", definition.Id);
         Assert.Equal("mcp", definition.Type);
@@ -61,7 +61,7 @@ public sealed class ConnectorDefinitionReaderTests
     [Fact]
     public void The_tools_are_read_with_their_fingerprint_and_chart()
     {
-        var tools = ConnectorDefinitionReader.Read(FileName, Complete).Tools;
+        var tools = McpConnectorReader.Read(FileName, Complete).Tools;
 
         Assert.Equal(["barang_masuk", "cek_stok", "ringkasan_stok"], tools.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(new ConnectorToolSettings(PinnedHash, Chart: null), tools["cek_stok"]);
@@ -72,7 +72,7 @@ public sealed class ConnectorDefinitionReaderTests
     [Fact]
     public void Timeout_failure_policy_result_size_instructions_and_examples_have_defaults()
     {
-        var definition = ConnectorDefinitionReader.Read(FileName, """
+        var definition = McpConnectorReader.Read(FileName, """
             {
               "id": "gudang", "type": "mcp", "url": "https://gudang.example/mcp",
               "source": { "label": "Gudang", "description": "Stock." },
@@ -92,7 +92,7 @@ public sealed class ConnectorDefinitionReaderTests
     [Fact]
     public void The_test_questions_are_read_with_the_call_they_expect()
     {
-        var questions = ConnectorDefinitionReader.Read(FileName, Complete).TestQuestions;
+        var questions = McpConnectorReader.Read(FileName, Complete).TestQuestions;
 
         Assert.Equal([("sisa kardus?", "cek_stok"), ("barang masuk apa saja?", "barang_masuk")], questions.Select(question => (question.Question, question.Tool)));
         Assert.Equal(new Dictionary<string, string> { ["barang"] = "kardus" }, questions[0].Arguments);
@@ -225,5 +225,5 @@ public sealed class ConnectorDefinitionReaderTests
     }
 
     private static InvalidConfigurationException Refused(string json) =>
-        Assert.Throws<InvalidConfigurationException>(() => ConnectorDefinitionReader.Read(FileName, json));
+        Assert.Throws<InvalidConfigurationException>(() => McpConnectorReader.Read(FileName, json));
 }

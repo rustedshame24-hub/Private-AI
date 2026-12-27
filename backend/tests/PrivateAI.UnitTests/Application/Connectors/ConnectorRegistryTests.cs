@@ -1,6 +1,8 @@
 using System.Text.Json;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Connectors.Rest;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 
 namespace PrivateAI.UnitTests.Application.Connectors;
 
@@ -272,6 +274,26 @@ public sealed class ConnectorRegistryTests
         Assert.False(registry.Statuses[0].Connected);
     }
 
+    /// <summary>Each system is reached in its own way; nothing outside the registry knows which.</summary>
+    [Fact]
+    public async Task Systems_that_speak_MCP_and_systems_with_a_REST_API_are_registered_together()
+    {
+        var rest = WarehouseFile.Read() with { Id = "gudang-rest" };
+        var rows = new FakeRowFeed(WarehouseFile.Item("B-01", "Kardus", "A"));
+        var servers = new FakeToolServerFactory(Server(Pinned));
+        await using var registry = new ConnectorRegistry([Definition(), rest], servers, rows, TestConnectors.DailyCopies(_clock), _clock);
+
+        await registry.ConnectAsync("gudang-rest", Ct);
+        Assert.Equal([("gudang", "mcp", false), ("gudang-rest", "rest", true)], registry.Statuses.Select(status => (status.Id, status.Type, status.Connected)));
+        Assert.Empty(servers.Created);
+
+        await registry.ConnectAllAsync(Ct);
+        Assert.All(registry.Statuses, status => Assert.True(status.Connected));
+        Assert.IsType<ConnectorToolbox>(await registry.ToolboxAsync("gudang", Ct));
+        Assert.IsType<RestToolbox>(await registry.ToolboxAsync("gudang-rest", Ct));
+        Assert.Single(rows.Asked);
+    }
+
     private static readonly ConnectorWordList Prices = new("harga", [new KnownValue("mahal", ["premium"])]);
 
     private static readonly RemoteTool Orders = Tool("pesanan", "Orders.", """
@@ -283,7 +305,10 @@ public sealed class ConnectorRegistryTests
     private ConnectorRegistry Registry(FakeToolServerFactory servers, params (string Name, string Sha256, ConnectorChartMapping? Chart)[] extraTools) =>
         RegistryWith(servers, [.. extraTools.Select(tool => (tool.Name, new ConnectorToolSettings(tool.Sha256, tool.Chart)))]);
 
-    private ConnectorRegistry RegistryWith(FakeToolServerFactory servers, params (string Name, ConnectorToolSettings Settings)[] extraTools)
+    private ConnectorRegistry RegistryWith(FakeToolServerFactory servers, params (string Name, ConnectorToolSettings Settings)[] extraTools) =>
+        TestConnectors.Registry([Definition(extraTools)], servers, _clock);
+
+    private static McpConnectorDefinition Definition(params (string Name, ConnectorToolSettings Settings)[] extraTools)
     {
         var tools = new Dictionary<string, ConnectorToolSettings>
         {
@@ -297,16 +322,14 @@ public sealed class ConnectorRegistryTests
             tools[name] = settings;
         }
 
-        var definition = new ConnectorDefinition(
+        return new McpConnectorDefinition(
             "gudang",
-            ConnectorDefinitionReader.McpType,
             new Uri("http://localhost:5096/mcp"),
             TimeSpan.FromSeconds(10),
             6000,
             new ConnectorSource("gudang", "Gudang", "Stock of goods in the warehouse.", []),
             Instructions: string.Empty,
             tools);
-        return new ConnectorRegistry([definition], servers, _clock);
     }
 
     private static FakeToolServer Server(params RemoteTool[] tools) => new() { Tools = [.. tools] };

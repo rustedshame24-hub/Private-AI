@@ -8,8 +8,8 @@ using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
-using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Knowledge;
 
 namespace PrivateAI.UnitTests.Application;
@@ -91,7 +91,7 @@ public sealed class AnswerSourcePickerTests
         // Measured: without it, short follow-ups such as "kalau umurnya?" fell to plain chat (A3, 67%).
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "karyawan"}""");
 
-        await Picker(model).PickAsync("yang di QC saja", BuiltInSources.Employees, documentsReady: true, Model, Ct);
+        await Picker(model).PickAsync("yang di QC saja", EmployeesFile.Id, documentsReady: true, Model, Ct);
 
         Assert.Equal("Previous answer source: karyawan\nMessage: yang di QC saja", Assert.Single(model.Requests).Messages[^1].Content);
     }
@@ -200,9 +200,9 @@ public sealed class AnswerSourcePickerTests
     {
         var model = ScriptedChatModel.Replying(Stats, reply);
 
-        var pick = await Picker(model).PickAsync("lanjut", BuiltInSources.Employees, documentsReady: true, Model, Ct);
+        var pick = await Picker(model).PickAsync("lanjut", EmployeesFile.Id, documentsReady: true, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(BuiltInSources.Employees, AnswerSourceChosenBy.Fallback, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(EmployeesFile.Id, AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     [Fact]
@@ -239,10 +239,10 @@ public sealed class AnswerSourcePickerTests
     [Theory]
     [InlineData(true, "997ea8564f61cfef5df3d4e2b90743734fa760712dd31fe4989456934f686302")]
     [InlineData(false, "0e0e0e9567e4a7856530c1153b7dba610d4d6f1f684232497b920510f4bcec92")]
-    public async Task Without_connectors_the_measured_instructions_are_unchanged(bool documentsReady, string sha256)
+    public async Task The_measured_instructions_are_unchanged(bool documentsReady, string sha256)
     {
-        // The picker's accuracy was measured with exactly these instructions (98% on 228 questions). Adding connectors
-        // must not change a single character of them when no connector is registered.
+        // The picker's accuracy was measured with exactly these instructions (98% on 228 questions), when the employees
+        // were still code. Coming from a connector file must not change a single character of them.
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "biasa"}""");
 
         await Picker(model).PickAsync("halo", previous: null, documentsReady, Model, Ct);
@@ -352,8 +352,8 @@ public sealed class AnswerSourcePickerTests
             var documents = new DocumentsSource(new FixedDocuments(documentsReady, closestPassages ?? []), options);
             var sources = new AnswerSources(
             [
-                new ChatSource(), documents, new AttendanceSource(AttendanceTools.Empty()), new EmployeesSource(EmployeeTools.Create(new FakeEmployeeFeed(), clock)),
-                .. connectors.Select(connector => new ConnectorAnswerSource(connector, _ => Task.FromResult<IChatToolbox?>(null))),
+                new ChatSource(), documents, new AttendanceSource(AttendanceTools.Empty()), EmployeesFile.Source(EmployeesFile.Toolbox(hr: null, clock)),
+                .. connectors.Select(connector => new ConnectorAnswerSource(connector, (_, _) => Task.FromResult<IChatToolbox?>(null))),
             ],
                 AnswerSourceSettings.Standard);
             var hint = closestPassages is null ? null : await documents.FindHintAsync(message, cancellationToken);

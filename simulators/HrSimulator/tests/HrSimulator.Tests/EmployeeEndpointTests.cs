@@ -1,11 +1,10 @@
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace HrSimulator.Tests;
 
 /// <summary>GET /api/employees of the dummy HR system: who works where (fictional people).</summary>
-public sealed class EmployeeEndpointTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class EmployeeEndpointTests(SimulatorFactory factory) : IClassFixture<SimulatorFactory>
 {
     [Fact]
     public async Task Lists_every_employee_with_their_department()

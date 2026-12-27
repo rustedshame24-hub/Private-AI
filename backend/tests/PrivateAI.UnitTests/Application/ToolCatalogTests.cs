@@ -2,11 +2,13 @@ using System.Text.Json;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Attendance;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 
 namespace PrivateAI.UnitTests.Application;
 
-/// <summary>What holds for every tool of every kind of source: the two HR toolboxes and a connector's.</summary>
+/// <summary>What holds for every tool of every kind of source: the two HR toolboxes and those of a connector, over MCP and over a REST API.</summary>
 public sealed class ToolCatalogTests
 {
     private const string NotAnArgument = "bukan_argumen";
@@ -18,7 +20,7 @@ public sealed class ToolCatalogTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static TheoryData<string> Sources => ["attendance", "employees", "gudang"];
+    public static TheoryData<string> Sources => ["attendance", "employees", "mcp", "rest"];
 
     [Theory]
     [MemberData(nameof(Sources))]
@@ -92,13 +94,15 @@ public sealed class ToolCatalogTests
     private static IChatToolbox ToolboxOf(string source) => source switch
     {
         "attendance" => AttendanceTools.Empty(Clock),
-        "employees" => EmployeeTools.Create(new FakeEmployeeFeed(), Clock),
+        "employees" => EmployeesFile.Toolbox(hr: null, Clock),
+        "rest" => new RestToolbox(
+            WarehouseFile.Read(), new RestConnection(WarehouseFile.Read(), new FakeRowFeed(), TestConnectors.DailyCopies(Clock), Clock), [], Clock),
         _ => Connector(),
     };
 
     private static ConnectorToolbox Connector()
     {
-        var definition = ConnectorDefinitionReader.Read("gudang.json", """
+        var definition = McpConnectorReader.Read("gudang.json", """
             {
               "id": "gudang",
               "type": "mcp",

@@ -8,7 +8,8 @@ using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Attendance;
-using PrivateAI.Sources.Employees;
+using PrivateAI.Sources.Connectors.Rest;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application;
@@ -23,7 +24,7 @@ internal sealed class ChatTurns(
     ChatActivity chatActivity,
     ISender knowledge,
     AttendanceToolbox attendanceTools,
-    EmployeeToolbox employeeTools,
+    RestToolbox employeeTools,
     ChatOptions options,
     TimeProvider timeProvider,
     params IAnswerSource[] connectors)
@@ -33,7 +34,7 @@ internal sealed class ChatTurns(
     // One per turn, like the request scope of the API.
     private readonly AnswerSources _sources = new(
     [
-        new ChatSource(), new DocumentsSource(knowledge, options), new AttendanceSource(attendanceTools), new EmployeesSource(employeeTools),
+        new ChatSource(), new DocumentsSource(knowledge, options), new AttendanceSource(attendanceTools), EmployeesFile.Source(employeeTools),
         .. connectors,
     ],
         AnswerSourceSettings.Standard);

@@ -15,12 +15,13 @@
 - *Tool calling* read-only ke HR API tiruan: absensi, karyawan, dan grafik. Angkanya dihitung kode, bukan model.
 - Pemilih sumber jawaban otomatis (ADR-0020).
 - Connector MCP generik, dibuktikan dengan aplikasi maintenance tiruan yang diperlakukan sebagai sistem vendor (ADR-0021).
+- Connector REST generik, dibuktikan dengan memindahkan Karyawan dari kode ke file konfigurasi (ADR-0028, ditambahkan saat refactoring).
 
 **Sedang berjalan:** kode ini dirombak ke skala enterprise dalam tahap R0–R9, yang berakhir dengan pemasangan ke VPS. Status tiap tahap ada di [03-refactoring.md](03-refactoring.md#5-tahap-refactoring).
 
 > **Keputusan 2026-12-25:** kode hasil refactoring menjadi dasar produk. Rencana 2026-12-21, yang menyatakan kode PoC dibuang dan produk dibangun ulang dari awal, tidak berlaku lagi.
 
-**Belum ada:** login dan aturan izinnya, connector REST generik, dan audit (semuanya dikerjakan di refactoring); approval dan pilot di pelanggan (fase produk, [02-arah-produk.md](02-arah-produk.md) section 11.4).
+**Belum ada:** login dan aturan izinnya, dan audit (keduanya dikerjakan di refactoring); approval dan pilot di pelanggan (fase produk, [02-arah-produk.md](02-arah-produk.md) section 11.4).
 
 ### Tahapan menuju tujuan akhir
 

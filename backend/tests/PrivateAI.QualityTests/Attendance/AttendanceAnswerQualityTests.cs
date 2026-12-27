@@ -18,15 +18,14 @@ namespace PrivateAI.QualityTests.Attendance;
 
 /// <summary>
 /// How well the chat model uses the attendance tools and, with the answer source Karyawan, the employee tools, end to end: the API with its real settings and PostgreSQL
-/// (throwaway container), the real HR adapter asking the dummy HR API (simulators/HrSimulator/src/HrSimulator, fictional data) and
-/// the model in Ollama. "Today" is fixed: Saturday 19 December 2026 for attendance, the day after the dummy data
+/// (throwaway container), the real HR adapter asking the dummy HR system (simulators/HrSimulator/src/HrSimulator, fictional data,
+/// in memory: no process needs to be started) and the model in Ollama. "Today" is fixed: Saturday 19 December 2026 for attendance, the day after the dummy data
 /// (a day's attendance counts from the next day), and Friday 18 December 2026 for employees.
 /// Each question checks which tool the model called with which arguments, and what it answered: the facts
 /// from the HR system, "not found" for an employee number that does not exist, no tool for small talk, a chart
 /// (jumlah_absensi or jumlah_karyawan with jenis) when one is asked for and none otherwise.
 /// The questions are worded differently from the examples in the prompt, so copying an example is not enough.
-/// Explicit because it needs the dummy HR API running and loads the 8B model. Run it with:
-/// dotnet run --project simulators/HrSimulator/src/HrSimulator   (in another terminal)
+/// Explicit because it loads the 8B model. Run it with:
 /// dotnet build backend/tests/PrivateAI.QualityTests
 /// backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe -class "PrivateAI.QualityTests.Attendance.AttendanceAnswerQualityTests" -explicit only -showLiveOutput
 /// </summary>
@@ -34,7 +33,6 @@ namespace PrivateAI.QualityTests.Attendance;
 public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgres)
 {
     private const int Rounds = 2;
-    private const string HrApiUrl = "http://localhost:5090/";
     private const string AttendanceCountTool = "jumlah_absensi";
     private const string HelpTool = "bantuan_absensi";
     private const string EmployeesTool = "data_karyawan";
@@ -173,16 +171,17 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         var report = new StringBuilder()
             .AppendLine(CultureInfo.InvariantCulture, $"Model: {QualityTestModel.Name} ({QualityTestModel.Setup})");
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
-        await SkipUnlessHrApiRunsAsync();
+        await using var hr = new HrSystem();
         using var models = BuildRealChatModel();
         await using var api = new ApiTestHost(
             postgres.ConnectionString,
             new RewriteRecorder(models.GetRequiredService<IChatModel>(), report),
-            QualityTestModel.Settings(),
+            hr.Settings(QualityTestModel.Settings()),
             configureServices: services =>
             {
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(new FixedClock(today));
+                hr.Connect(services);
             });
         using var client = api.CreateClient();
         client.Timeout = TimeSpan.FromMinutes(5);
@@ -691,7 +690,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         HttpClient client, List<string> failures, string question, StringBuilder report, Guid? conversationId = null, bool employees = false,
         string? pickerShouldChoose = null)
     {
-        var about = (employees ? BuiltInSources.Employees : BuiltInSources.Attendance).Value;
+        var about = (employees ? HrSystem.Employees : BuiltInSources.Attendance).Value;
         var timer = Stopwatch.StartNew();
         using var response = await client.PostAsJsonAsync(
             "/api/chat", new { conversationId, message = question, source = QualityTestModel.SourceFor(about) }, Ct);
@@ -778,19 +777,6 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         if (!passed)
         {
             failures.Add($"- {question}: {problem}");
-        }
-    }
-
-    internal static async Task SkipUnlessHrApiRunsAsync()
-    {
-        using var client = new HttpClient { BaseAddress = new Uri(HrApiUrl), Timeout = TimeSpan.FromSeconds(2) };
-        try
-        {
-            using var response = await client.GetAsync("api/employees", Ct);
-        }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
-        {
-            Assert.Skip("The dummy HR API is not running. Start it with: dotnet run --project simulators/HrSimulator/src/HrSimulator");
         }
     }
 

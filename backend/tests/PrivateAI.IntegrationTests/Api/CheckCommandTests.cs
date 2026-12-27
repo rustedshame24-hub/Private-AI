@@ -240,6 +240,24 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
         Assert.Equal(1, exitCode);
     }
 
+    /// <summary>Nothing reaches a system that is off, so that nothing was checked is said; asked for by id, it is a problem.</summary>
+    [Theory]
+    [InlineData(null, "note    ", 0)]
+    [InlineData("gudang", "PROBLEM ", 1)]
+    public async Task A_connector_that_is_turned_off_is_not_reached(string? id, string kind, int expected)
+    {
+        postgres.SkipIfUnavailable();
+        _customer.With("\"attendance\": {", "\"gudang\": { \"enabled\": false }, \"attendance\": {");
+        var (server, model) = (new ScriptedToolServer([StockTool], Found), ScriptedChatModel.Rounds(Says("-")));
+
+        var exitCode = await CheckAsync(server, model, id);
+
+        Assert.Contains($"\nConnector gudang (Gudang)\n  {kind} turned off in customer.json, so it was not checked\n", Report, StringComparison.Ordinal);
+        Assert.DoesNotContain("connected", Report, StringComparison.Ordinal);
+        Assert.Empty(model.Requests);
+        Assert.Equal(expected, exitCode);
+    }
+
     /// <summary>Also when no tool is called: then the reply runs to its end, where it would be saved.</summary>
     [Theory]
     [InlineData(true)]

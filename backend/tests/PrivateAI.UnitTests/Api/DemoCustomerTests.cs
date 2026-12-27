@@ -35,7 +35,7 @@ public sealed class DemoCustomerTests
         Assert.Null(customer.Models);
         Assert.Empty(customer.Sources.TurnedOff);
         Assert.Equal(
-            [("attendance", "Absensi"), ("chat", "Biasa"), ("documents", "Dokumen"), ("employees", "Karyawan")],
+            [("attendance", "Absensi"), ("chat", "Biasa"), ("documents", "Dokumen")],
             customer.Sources.Labels.Select(label => (label.Key.Value, label.Value)).Order());
         Assert.Equal(ConnectorFileNames, customer.Connectors.Select(connector => connector.Id));
     }

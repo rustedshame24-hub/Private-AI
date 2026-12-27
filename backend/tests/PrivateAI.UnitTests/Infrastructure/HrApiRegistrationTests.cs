@@ -36,6 +36,42 @@ public sealed class HrApiRegistrationTests
     }
 
     [Fact]
+    public async Task The_api_key_is_sent_with_every_request()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, "[]");
+        using var provider = BuildProvider(handler, ("HrApi:ApiKey", "the-key-of-the-hr-system"));
+
+        await provider.GetRequiredService<IEmployeeFeed>().FetchAllAsync(Ct);
+
+        Assert.Equal("the-key-of-the-hr-system", Assert.Single(Assert.Single(handler.Requests).Headers["X-Api-Key"]));
+    }
+
+    [Fact]
+    public async Task Without_an_api_key_none_is_sent()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, "[]");
+        using var provider = BuildProvider(handler);
+
+        await provider.GetRequiredService<IEmployeeFeed>().FetchAllAsync(Ct);
+
+        Assert.DoesNotContain("X-Api-Key", Assert.Single(handler.Requests).Headers.Keys);
+    }
+
+    [Fact]
+    public async Task A_refused_api_key_says_which_setting_to_check_and_not_the_key()
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.Unauthorized, string.Empty);
+        using var provider = BuildProvider(handler, ("HrApi:ApiKey", "the-key-of-the-hr-system"));
+
+        var error = await Assert.ThrowsAsync<AttendanceSourceException>(
+            () => provider.GetRequiredService<IEmployeeFeed>().FetchAllAsync(Ct));
+
+        Assert.Equal(AttendanceSourceError.Failed, error.Error);
+        Assert.Contains("HrApi:ApiKey", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("the-key-of-the-hr-system", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_timeout_outside_the_allowed_range_is_rejected()
     {
         var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, """{"records":[]}""");

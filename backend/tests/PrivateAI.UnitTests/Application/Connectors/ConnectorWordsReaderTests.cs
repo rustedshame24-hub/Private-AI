@@ -140,7 +140,7 @@ public sealed class ConnectorWordsReaderTests
     private static string WithNotAvailable(string words) =>
         Complete.Replace("\"description\": \"Stock.\" },", $"\"description\": \"Stock.\" }},\n  \"notAvailable\": [{words}],", StringComparison.Ordinal);
 
-    private static ConnectorDefinition Read(string json) => ConnectorDefinitionReader.Read(FileName, json);
+    private static McpConnectorDefinition Read(string json) => McpConnectorReader.Read(FileName, json);
 
     private static InvalidConfigurationException Refused(string json) =>
         Assert.Throws<InvalidConfigurationException>(() => Read(json));

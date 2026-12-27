@@ -1,5 +1,4 @@
 using System.Globalization;
-using PrivateAI.Sources.Employees;
 using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.Sources.Attendance;
@@ -23,6 +22,9 @@ public sealed class AttendanceService(
 
     /// <summary>The start of the keys of the months of the HR system's counts in the cache.</summary>
     public const string SummaryKeyPrefix = "attendance-summary:";
+
+    /// <summary>The key of the employees in the cache.</summary>
+    public const string EmployeesKey = "attendance-employees";
 
     private const string MonthFormat = "yyyy-MM";
 
@@ -49,7 +51,7 @@ public sealed class AttendanceService(
         var snapshots = await Task.WhenAll(begun.Select(month => cache.GetAsync(
             Key(RowsKeyPrefix, month), token => feed.FetchAsync(month, LastDay(month), token), cancellationToken)));
 
-        var details = withEmployees ? await cache.GetAsync(EmployeeService.SnapshotKey, employees.FetchAllAsync, cancellationToken) : null;
+        var details = withEmployees ? await cache.GetAsync(EmployeesKey, employees.FetchAllAsync, cancellationToken) : null;
         var byNumber = details?.Items.GroupBy(employee => employee.EmployeeNumber, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 

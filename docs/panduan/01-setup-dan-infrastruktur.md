@@ -18,7 +18,7 @@ Di luar Docker, dijalankan dengan `dotnet run` / `npm run dev`:
 |---|---|---|
 | API Private AI (`backend/src/PrivateAI.API`) | `localhost:5080` | Chat, knowledge, `GET /api/connectors`, `/health` |
 | UI (`frontend/private-ai-web`) | `localhost:3000` | Chat di browser |
-| HR API tiruan (`simulators/HrSimulator`) | `localhost:5090` | Data absensi dan karyawan fiktif |
+| HR API tiruan (`simulators/HrSimulator`) | `localhost:5090` | Data absensi dan karyawan fiktif. Semua endpoint `/api` butuh API key |
 | Maintenance tiruan (`simulators/MaintenanceSimulator`) | `localhost:5095` | Sistem vendor: server MCP bertoken di `/mcp`, REST baca tanpa token di `/api` |
 
 ## Model AI
@@ -52,7 +52,7 @@ Jalankan dari folder `D:\Development\Private-AI\infrastructure`, supaya `.env` t
 | `scripts/pull-models.ps1` | Mengunduh model yang tercantum di `.env` |
 | `scripts/verify-infra.ps1` | Mengecek seluruh infrastruktur (12 pemeriksaan) |
 | `scripts/set-api-secrets.ps1` | Menyimpan connection string PostgreSQL dan API key Qdrant dari `.env` ke user-secrets API |
-| `scripts/set-connector-secrets.ps1` | Membuat satu token acak untuk connector maintenance dan menyimpannya di user-secrets simulator dan API, tanpa menampilkannya. Aman dijalankan ulang; restart simulator dan API sesudahnya |
+| `scripts/set-connector-secrets.ps1` | Membuat token acak untuk maintenance dan API key acak untuk HR, lalu menyimpannya di user-secrets kedua simulator dan API, tanpa menampilkannya. Aman dijalankan ulang; restart kedua simulator dan API sesudahnya |
 | `scripts/export-corporate-ca.ps1` | Hanya untuk jaringan kantor yang menyadap HTTPS (misalnya Cloudflare WARP): mengekspor sertifikat publik kantor ke `infrastructure/certs/` supaya Ollama bisa mengunduh model |
 
 Jalankan dengan: `powershell -ExecutionPolicy Bypass -File scripts\<nama>.ps1`
@@ -69,11 +69,24 @@ Hanya nama dan tempatnya; nilainya tidak pernah ditulis di repo, log, atau dokum
 | `Qdrant:ApiKey` | user-secrets API | `Qdrant__ApiKey` | `scripts/set-api-secrets.ps1` (dari `.env`) | API |
 | `Connectors:maintenance:Token` | user-secrets API | `Connectors__maintenance__Token` | `scripts/set-connector-secrets.ps1` | API → MCP maintenance (`Authorization: Bearer`) |
 | `Maintenance:ApiToken` | user-secrets simulator maintenance | (hanya simulator, tidak dideploy) | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | Pintu `/mcp` simulator |
+| `Connectors:employees:Token` | user-secrets API | `Connectors__employees__Token` | `scripts/set-connector-secrets.ps1` | API → sistem HR untuk Karyawan (header `X-Api-Key`) |
+| `HrApi:ApiKey` | user-secrets API | `HrApi__ApiKey` | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | API → sistem HR untuk Absensi (header `X-Api-Key`) |
+| `Hr:ApiKey` | user-secrets simulator HR | (hanya simulator, tidak dideploy) | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | Semua endpoint `/api` simulator HR |
 
-- Setiap connector baru butuh `Connectors:<id>:Token`. Tanpa itu, API menolak start.
+- Setiap connector butuh `Connectors:<id>:Token`. Tanpa itu, API menolak start, kecuali connector itu dimatikan di `customer.json`.
 - `Customer:Folder` (folder pelanggan) bukan secret. Di laptop sudah diisi `customers/demo`; di server wajib diisi, `Customer__Folder`, atau API menolak start.
 - `Connectors:<id>:Url` bukan secret, tetapi biasanya diisi di tempat yang sama untuk lingkungan lain.
 - user-secrets ada di `%APPDATA%\Microsoft\UserSecrets\<id>\secrets.json`, di luar repo. Isinya bisa dilihat dengan `dotnet user-secrets list --project <project>`, yang **menampilkan nilainya**; jangan jalankan di layar yang dibagikan.
+
+**Melihat data HR tiruan dengan tangan.** Karena butuh API key, alamatnya tidak bisa dibuka langsung di browser. Ambil key-nya ke environment variable (nilainya tidak tampil), lalu kirim di header:
+
+```powershell
+$env:HR_API_KEY = (dotnet user-secrets list --project simulators/HrSimulator/src/HrSimulator |
+  Select-String '^Hr:ApiKey = ').Line -replace '^Hr:ApiKey = ', ''
+Invoke-RestMethod http://localhost:5090/api/employees -Headers @{ 'X-Api-Key' = $env:HR_API_KEY } | Format-Table
+```
+
+Dengan variabel yang sama, `simulators/HrSimulator/src/HrSimulator/HrSimulator.http` bisa dijalankan dari VS Code atau Rider; isi variabelnya sebelum editor dibuka.
 
 ## Lokasi data
 

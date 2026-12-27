@@ -9,6 +9,7 @@ using PrivateAI.AI;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.QualityTests.Attendance;
 using PrivateAI.QualityTests.Knowledge;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
@@ -16,7 +17,6 @@ using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
-using PrivateAI.Sources.Employees;
 using PrivateAI.TestSupport;
 using static PrivateAI.QualityTests.Chat.AnswerSourcePickerDataset;
 using static PrivateAI.TestSupport.KnowledgeApiCalls;
@@ -45,7 +45,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         [ChatLabel] = BuiltInSources.Chat,
         [DocumentsLabel] = BuiltInSources.Documents,
         [AttendanceLabel] = BuiltInSources.Attendance,
-        [EmployeesLabel] = BuiltInSources.Employees,
+        [EmployeesLabel] = HrSystem.Employees,
         [MaintenanceLabel] = new(MaintenanceLabel),
     };
 
@@ -98,7 +98,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
     /// </summary>
     [Fact(Explicit = true)]
     public Task The_picker_still_chooses_well_without_attendance_and_employees() => WithPickerAsync(
-        AnswerSourceSettings.Standard with { TurnedOff = new HashSet<SourceId> { BuiltInSources.Attendance, BuiltInSources.Employees } },
+        AnswerSourceSettings.Standard with { TurnedOff = new HashSet<SourceId> { BuiltInSources.Attendance, HrSystem.Employees } },
         async pick =>
         {
             var report = Header("AnswerSourcePicker tanpa Absensi dan Karyawan");
@@ -118,13 +118,14 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         postgres.SkipIfUnavailable();
         qdrant.SkipIfUnavailable();
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
+        await using var hr = new HrSystem();
         using var models = RagAnswerQualityTests.BuildRealModels();
         await using var api = new ApiTestHost(
             (await postgres.CreateIsolatedDatabaseAsync(Ct))!,
             models.GetRequiredService<IChatModel>(),
-            new Dictionary<string, string?>(qdrant.Settings($"picker_{Guid.NewGuid():N}", new QdrantOptions().VectorSize)
-                .Concat(QualityTestModel.Settings())),
-            models.GetRequiredService<ITextEmbedder>());
+            hr.Settings(qdrant.Settings($"picker_{Guid.NewGuid():N}", new QdrantOptions().VectorSize).Concat(QualityTestModel.Settings())),
+            models.GetRequiredService<ITextEmbedder>(),
+            hr.Connect);
         using var client = api.CreateClient();
         client.Timeout = TimeSpan.FromMinutes(5);
         await RagAnswerQualityTests.UploadHandbookAsync(client);
@@ -179,10 +180,13 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         var report = Header("Cara B: semua alat dalam satu menu (pembanding)");
         using var models = BuildRealChatModel();
         var chatModel = models.GetRequiredService<IChatModel>();
-        await using var api = new ApiTestHost(postgres.ConnectionString, chatModel, QualityTestModel.Settings());
+        await using var hr = new HrSystem();
+        await using var api = new ApiTestHost(
+            postgres.ConnectionString, chatModel, hr.Settings(QualityTestModel.Settings()), configureServices: hr.Connect);
         using var scope = api.Services.CreateScope();
         var attendance = scope.ServiceProvider.GetRequiredService<AttendanceToolbox>();
-        var employees = scope.ServiceProvider.GetRequiredService<EmployeeToolbox>();
+        var employees = (await scope.ServiceProvider.GetRequiredService<ConnectorRegistry>()
+            .ToolboxAsync(HrSystem.Employees.Value, [BuiltInSources.Attendance, HrSystem.Employees], Ct))!;
         var basePrompt = scope.ServiceProvider.GetRequiredService<ChatOptions>().SystemPrompt;
 
         var search = new ChatTool(SearchToolName, "Search the company's documents (rules, policies, SOPs, procedures) for the user's question.",
@@ -251,7 +255,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
     private static ConnectorAnswerSource MaintenanceConnector()
     {
         var file = Path.Combine(RepositoryFolder.DemoCustomer, "connectors", $"{MaintenanceLabel}.json");
-        return new(ConnectorDefinitionReader.Read(Path.GetFileName(file), File.ReadAllText(file)).Source, _ => Task.FromResult<IChatToolbox?>(null));
+        return new(McpConnectorReader.Read(Path.GetFileName(file), File.ReadAllText(file)).Source, (_, _) => Task.FromResult<IChatToolbox?>(null));
     }
 
     /// <summary>

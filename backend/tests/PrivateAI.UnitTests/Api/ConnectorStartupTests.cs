@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using PrivateAI.API.Sources;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 
 namespace PrivateAI.UnitTests.Api;
 
@@ -49,7 +50,7 @@ public sealed class ConnectorStartupTests
     [Fact]
     public async Task Without_connectors_nothing_is_logged()
     {
-        await using var registry = new ConnectorRegistry([], new FakeToolServerFactory(new FakeToolServer()), TimeProvider.System);
+        await using var registry = TestConnectors.Registry([], new FakeRowFeed(), TimeProvider.System);
         var logger = new RecordingLogger();
 
         await RunAsync(registry, logger);
@@ -60,7 +61,7 @@ public sealed class ConnectorStartupTests
     [Fact]
     public async Task Health_is_healthy_without_connectors()
     {
-        await using var registry = new ConnectorRegistry([], new FakeToolServerFactory(new FakeToolServer()), TimeProvider.System);
+        await using var registry = TestConnectors.Registry([], new FakeRowFeed(), TimeProvider.System);
 
         var result = await new ConnectorsHealthCheck(registry).CheckHealthAsync(new HealthCheckContext(), Ct);
 
@@ -97,10 +98,10 @@ public sealed class ConnectorStartupTests
     }
 
     private static ConnectorRegistry Registry(FakeToolServer server) =>
-        new([Definition()], new FakeToolServerFactory(server), TimeProvider.System);
+        TestConnectors.Registry([Definition()], new FakeToolServerFactory(server), TimeProvider.System);
 
-    private static ConnectorDefinition Definition() =>
-        ConnectorDefinitionReader.Read("gudang.json", $$"""
+    private static McpConnectorDefinition Definition() =>
+        McpConnectorReader.Read("gudang.json", $$"""
             {
               "id": "gudang",
               "type": "mcp",
