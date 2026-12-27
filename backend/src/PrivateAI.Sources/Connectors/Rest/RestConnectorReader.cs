@@ -195,7 +195,7 @@ public static partial class RestConnectorReader
 
         if (paging.RowsPerPage is null or < 1 or > MaxRowsPerPage)
         {
-            refuse($"{field}.rowsPerPage", $"must be 1 to {MaxRowsPerPage}, and not more than the system allows.");
+            refuse($"{field}.rowsPerPage", $"must be 1 to {MaxRowsPerPage}: how many rows to ask for at a time.");
         }
     }
 

@@ -13,6 +13,7 @@ using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.Sources.Employees;
 using PrivateAI.Sources.Snapshots;
 
@@ -86,8 +87,12 @@ public static class InfrastructureServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(definitions);
 
         services.AddHttpClient(McpToolServerFactory.HttpClientName);
+        // Redirects would send the key, which is in a header of the system's own, to an address nobody configured.
+        services.AddHttpClient(RestRowFeed.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IRemoteToolServerFactory, McpToolServerFactory>();
+        services.AddSingleton<IRestRowFeed, RestRowFeed>();
         services.AddSingleton(provider => new ConnectorRegistry(
             definitions, provider.GetRequiredService<IRemoteToolServerFactory>(), provider.GetRequiredService<TimeProvider>()));
         foreach (var definition in definitions)

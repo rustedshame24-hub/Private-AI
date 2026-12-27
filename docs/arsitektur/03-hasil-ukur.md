@@ -2201,7 +2201,7 @@ Yang juga pindah ke `catalog`: kata permintaan yang bukan nama ("nik, nama", "da
 ### 6. Data: login, halaman, dan salinan harian
 
 - **API key.** Nama header-nya di file, nilainya di `Connectors:{id}:Token`. Nilainya tidak pernah ditulis ke file, log, atau prompt.
-- **Halaman.** Satu gaya dulu: nomor halaman dan ukuran halaman, berhenti saat sebuah halaman berisi lebih sedikit dari ukurannya. Gaya lain ditambah saat ada sistem yang membutuhkannya.
+- **Halaman.** Satu gaya dulu: nomor halaman dan ukuran halaman, berhenti saat sebuah halaman kosong. Gaya lain ditambah saat ada sistem yang membutuhkannya.
 - **Salinan harian.** Memakai `SnapshotCache` yang sekarang. Saat sistemnya mati, salinan terakhir dipakai dan jawabannya menyebut tanggal datanya (ADR-0018).
 - **Gagal.** Coba ulang dan jeda memakai kebijakan connector dari R2a. Statusnya terlihat di `/health` dan di perintah `check`.
 - **HR tiruan** mendapat API key yang wajib dan halaman yang opsional: tanpa parameter halaman, semua baris dikirim seperti sekarang. Pengambil data lama dikirimi key yang sama, dan ikut terhapus di R2d. Key-nya dibuat dan disimpan oleh `scripts/set-connector-secrets.ps1`, seperti token Maintenance.
@@ -2317,4 +2317,13 @@ Diputuskan pemilik project (2026-12-27): tanpa sistem tiruan baru; Karyawan dulu
   - `refresh` dihapus, karena datanya selalu diambil sekali sehari.
 - **Belum diputuskan:** aturan grafik di kode menyebut "days or employees". Kalimat itu tidak boleh ada di kode umum, tetapi teksnya juga tidak boleh berubah. Diputuskan di langkah 5.
 
-Berikutnya diisi saat dikerjakan: hasil langkah 3–7, perbedaan teks yang tidak bisa dihindari, dan angka quality test.
+**Langkah 3 (2026-12-27): pengambil data**
+
+- **`RestRowFeed`** (Infrastructure) mengambil baris lewat HTTP: alamat, header berisi key, halaman, dan kolom menurut file. **`RestConnection`** (Sources) menyimpannya sekali sehari lewat `SnapshotCache`, mencoba ulang, dan membiarkan sistemnya sebentar kalau terus gagal. Keduanya belum dipakai aplikasi.
+- **Datanya sama dengan pengambil data lama.** Test kontrak membaca file Karyawan, mengambil data dari HR tiruan dengan halaman berisi 1, 4, 6, dan 100 baris, lalu membandingkan setiap karyawan dengan hasil `HrApiEmployeeFeed`.
+- **Penyimpangan dari rancangan: berhenti di halaman kosong,** bukan di halaman yang isinya kurang dari yang diminta. Kalau sebuah sistem diam-diam mengecilkan ukuran halamannya, cara lama menghilangkan sisa datanya tanpa tanda. Biayanya satu permintaan tambahan per hari.
+- **Data yang tidak utuh ditolak semuanya:** satu halaman gagal, satu baris tanpa kolom wajib, tanggal yang bukan `yyyy-MM-dd`, atau halaman yang sama muncul dua kali. Daftar yang kurang satu baris akan dihitung seolah lengkap.
+- **Kolom yang tidak pernah terisi** di semua baris dicatat sebagai peringatan di log, karena biasanya nama kolomnya salah ketik.
+- **Keamanan:** redirect tidak diikuti, karena key ada di header milik sistem itu sendiri dan akan ikut terkirim ke alamat lain. Key, isi baris, dan password di dalam alamat tidak pernah masuk ke pesan galat atau log.
+
+Berikutnya diisi saat dikerjakan: hasil langkah 4–7, perbedaan teks yang tidak bisa dihindari, dan angka quality test.

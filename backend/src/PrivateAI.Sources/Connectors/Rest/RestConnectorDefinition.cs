@@ -29,7 +29,7 @@ public sealed record RestConnectorDefinition(
 /// <param name="Paging">How to ask for one page; <c>null</c> when the whole list comes at once.</param>
 public sealed record RestData(string Path, string? Rows, RestPaging? Paging, IReadOnlyList<RestColumn> Columns);
 
-/// <summary>Pages are asked for by number, the first being 1. One with fewer rows than asked for is the last.</summary>
+/// <summary>Pages are asked for by number, the first being 1, until one is empty.</summary>
 public sealed record RestPaging(string PageParameter, string SizeParameter, int RowsPerPage);
 
 /// <summary>One value of a row.</summary>

@@ -20,7 +20,7 @@ internal sealed record Page(int Number, int Size)
             return WholeList;
         }
 
-        // A size that is too large is refused, not lowered: a caller takes a page with fewer rows than it asked for as the last one.
+        // A size that is too large is refused, not lowered: a caller may take a page with fewer rows than it asked for as the last one.
         return new Page(
             ParseNumber(nameof(page), page, 1, int.MaxValue, errors),
             ParseNumber(nameof(pageSize), pageSize, DefaultSize, MaxSize, errors));
