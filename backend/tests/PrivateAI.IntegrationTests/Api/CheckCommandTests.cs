@@ -67,7 +67,7 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
 
         Assert.Equal(
             """
-            Customer Demo, configuration version 1
+            Customer Demo, configuration version {version}
               ok       customer folder
 
             Connector gudang (Gudang) at http://gudang.test/mcp
@@ -80,7 +80,8 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
 
             No problems found.
 
-            """.ReplaceLineEndings("\n").Replace("{sha256}", ToolDefinitionHash.Compute(GoodsInTool), StringComparison.Ordinal),
+            """.ReplaceLineEndings("\n").Replace("{sha256}", ToolDefinitionHash.Compute(GoodsInTool), StringComparison.Ordinal)
+                .Replace("{version}", TestCustomer.Version, StringComparison.Ordinal),
             Report);
         Assert.Equal(0, exitCode);
         Assert.Equal("kardus", Assert.Single(server.Calls).Arguments["barang"]);
@@ -126,6 +127,27 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
         Assert.Equal(0, exitCode);
     }
 
+    /// <summary>With the names an administrator sees which arguments the model likes to make up; the call is right without them.</summary>
+    [Fact]
+    public async Task What_the_code_left_out_is_a_note()
+    {
+        postgres.SkipIfUnavailable();
+        var call = new ChatToolCall("cek_stok", new Dictionary<string, string> { ["barang"] = "kardus", ["rak"] = "R1" });
+
+        var exitCode = await CheckAsync(
+            new ScriptedToolServer([StockToolWithRack], Found),
+            ScriptedChatModel.Rounds(Picks("gudang"), [new ChatToolCallRequested(call), new ChatCompleted(Stats)], Says("Ada.")),
+            "gudang",
+            StockToolWithRack,
+            words: """, "words": { "rak": "rack" }""");
+
+        Assert.Contains(
+            $"  ok       \"{Question}\" -> cek_stok (barang: kardus), 1 record(s)\n  note     left out, as the question does not mention it: rak\n",
+            Report,
+            StringComparison.Ordinal);
+        Assert.Equal(0, exitCode);
+    }
+
     [Fact]
     public async Task A_call_the_system_refuses_is_a_problem_and_its_words_are_not_shown()
     {
@@ -134,7 +156,7 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
 
         var exitCode = await CheckAsync(server, ScriptedChatModel.Rounds(Picks("gudang"), Calls("cek_stok", "kardus"), Says("Maaf.")), "gudang");
 
-        Assert.Contains($"  PROBLEM  \"{Question}\": the call of cek_stok failed. The system refused it.\n", Report, StringComparison.Ordinal);
+        Assert.Contains($"  PROBLEM  \"{Question}\": the call of cek_stok failed. The system refused it, or no word list knows a word of the question.\n", Report, StringComparison.Ordinal);
         Assert.DoesNotContain(Data, Report, StringComparison.Ordinal);
         Assert.Equal(1, exitCode);
     }
@@ -267,12 +289,14 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
     /// <param name="id">The connector to check with its test questions; all without them when <c>null</c>.</param>
     /// <param name="pinned">The tool whose fingerprint the connector file has; <see cref="StockTool"/> when <c>null</c>.</param>
     /// <param name="isPinned">Whether the connector file has a fingerprint at all.</param>
+    /// <param name="words">What the tool's settings say after its fingerprint; there is a list "rack" for it.</param>
     private async Task<int> CheckAsync(
         ScriptedToolServer server,
         ScriptedChatModel model,
         string? id,
         RemoteTool? pinned = null,
-        bool isPinned = true)
+        bool isPinned = true,
+        string words = "")
     {
         _customer.WithConnector("gudang.json", $$"""
             {
@@ -280,7 +304,8 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
               "type": "mcp",
               "url": "http://gudang.test/mcp",
               "source": { "label": "Gudang", "description": "Stock of goods in the warehouse." },
-              "tools": { "cek_stok": {{(isPinned ? $$"""{ "sha256": "{{ToolDefinitionHash.Compute(pinned ?? StockTool)}}" }""" : "{}")}} },
+              "words": { "rack": { "label": "rak", "values": { "R1": ["rak depan"] } } },
+              "tools": { "cek_stok": {{(isPinned ? $$"""{ "sha256": "{{ToolDefinitionHash.Compute(pinned ?? StockTool)}}"{{words}} }""" : "{}")}} },
               "testQuestions": [ { "question": "{{Question}}", "tool": "cek_stok", "arguments": { "barang": "kardus" } } ]
             }
             """);

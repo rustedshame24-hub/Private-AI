@@ -43,7 +43,7 @@ public sealed class ToolCatalogTests
         foreach (var tool in toolbox.Tools.Where(tool => tool.Parameters.Count > 0))
         {
             var arguments = tool.Parameters.Where(parameter => parameter.Required).ToDictionary(parameter => parameter.Name, _ => ADay);
-            var result = await toolbox.RunAsync(new ChatToolCall(tool.Name, new Dictionary<string, string>(arguments) { [NotAnArgument] = "x" }), Ct);
+            var result = await toolbox.RunAsync(new ChatToolCall(tool.Name, new Dictionary<string, string>(arguments) { [NotAnArgument] = "x" }), Question, Ct);
 
             Assert.Contains(NotAnArgument, result.Content, StringComparison.Ordinal);
         }
@@ -55,7 +55,7 @@ public sealed class ToolCatalogTests
     {
         var toolbox = ToolboxOf(source);
 
-        var result = await toolbox.RunAsync(new ChatToolCall("hapus_semua", new Dictionary<string, string>()), Ct);
+        var result = await toolbox.RunAsync(new ChatToolCall("hapus_semua", new Dictionary<string, string>()), Question, Ct);
 
         Assert.False(result.Succeeded);
         Assert.All(toolbox.Tools, tool => Assert.Contains(tool.Name, result.Content, StringComparison.Ordinal));
@@ -87,6 +87,8 @@ public sealed class ToolCatalogTests
         Assert.Equal(versions[0], ToolDefinitionHash.Compute(tool with { }));
     }
 
+    private static readonly AskedQuestion Question = new("sisa kardus?", new DateOnly(2026, 12, 24));
+
     private static IChatToolbox ToolboxOf(string source) => source switch
     {
         "attendance" => AttendanceTools.Empty(Clock),
@@ -107,6 +109,6 @@ public sealed class ToolCatalogTests
             """);
         var schema = JsonDocument.Parse("""{"type":"object","properties":{"barang":{"type":"string"}}}""").RootElement.Clone();
         var tool = new RemoteTool("cek_stok", "Lists stock.", schema, OutputSchema: null);
-        return new ConnectorToolbox(definition, [new ActiveTool(tool, ToolParameters.Read(schema).Parameters!, Chart: null)], new FakeToolServer());
+        return new ConnectorToolbox(definition, [new ActiveTool(tool, ToolParameters.Read(schema).Parameters!, definition.Tools["cek_stok"])], new FakeToolServer());
     }
 }

@@ -24,6 +24,12 @@ public sealed record ConnectorDefinition(
 
     /// <summary>What the model is asked when the connector is checked.</summary>
     public IReadOnlyList<ConnectorTestQuestion> TestQuestions { get; init; } = [];
+
+    /// <summary>
+    /// What the system does not keep, in the users' words, such as "harga". A question that names one is not looked up,
+    /// whatever tool the model picks: the numbers of another tool would be taken for it.
+    /// </summary>
+    public IReadOnlyList<string> NotAvailable { get; init; } = [];
 }
 
 /// <summary>What the connector file says about one tool.</summary>
@@ -32,7 +38,16 @@ public sealed record ConnectorDefinition(
 /// yet, and then the tool is not offered.
 /// </param>
 /// <param name="Chart">How its structured rows become a chart; <c>null</c> when it draws none.</param>
-public sealed record ConnectorToolSettings(string? Sha256, ConnectorChartMapping? Chart);
+public sealed record ConnectorToolSettings(string? Sha256, ConnectorChartMapping? Chart)
+{
+    public static readonly IReadOnlyDictionary<string, ConnectorWordList> NoWords = new Dictionary<string, ConnectorWordList>();
+
+    /// <summary>By argument, what the users call its values; an argument that is not here is passed on as the model wrote it.</summary>
+    public IReadOnlyDictionary<string, ConnectorWordList> Words { get; init; } = NoWords;
+
+    /// <summary>The arguments that are the days of a period; <c>null</c> when the tool takes none.</summary>
+    public ConnectorPeriod? Period { get; init; }
+}
 
 /// <summary>How a tool's structured rows become a chart: which column names the bars or slices and which holds their value.</summary>
 /// <param name="Title">The chart's title; the value column's name when <c>null</c>.</param>

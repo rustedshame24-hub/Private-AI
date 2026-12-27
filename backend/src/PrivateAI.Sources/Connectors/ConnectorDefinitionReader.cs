@@ -44,7 +44,11 @@ public static partial class ConnectorDefinitionReader
                 tool => tool.Key,
                 tool => new ConnectorToolSettings(
                     tool.Value?.Sha256,
-                    tool.Value?.Chart is { } chart ? new ConnectorChartMapping(chart.Label!, chart.Value!, chart.Title) : null),
+                    tool.Value?.Chart is { } chart ? new ConnectorChartMapping(chart.Label!, chart.Value!, chart.Title) : null)
+                {
+                    Words = ConnectorWordsReader.Words(tool.Value?.Words, file.Words),
+                    Period = ConnectorWordsReader.Period(tool.Value?.Period),
+                },
                 StringComparer.Ordinal))
         {
             FailurePolicy = new ConnectorFailurePolicy(
@@ -58,6 +62,7 @@ public static partial class ConnectorDefinitionReader
                     test.Tool!,
                     (test.Arguments ?? []).ToDictionary(argument => argument.Key, argument => argument.Value!, StringComparer.Ordinal))),
             ],
+            NotAvailable = ConnectorWordsReader.NotAvailable(file.NotAvailable),
         };
     }
 
@@ -123,6 +128,8 @@ public static partial class ConnectorDefinitionReader
             read.Refuse("source.examples", "must not hold an empty example.");
         }
 
+        ConnectorWordsReader.CheckLists(file.Words, read);
+        ConnectorWordsReader.CheckNotAvailable(file.NotAvailable, file.Words, read);
         if (file.Tools is not { Count: > 0 })
         {
             read.Refuse("tools", "must name at least one tool that may be used.");
@@ -132,6 +139,7 @@ public static partial class ConnectorDefinitionReader
         foreach (var (name, tool) in file.Tools)
         {
             CheckTool(name, tool, read);
+            ConnectorWordsReader.CheckTool(name, tool?.Words, tool?.Period, file.Words, read);
         }
 
         foreach (var test in file.TestQuestions ?? [])
@@ -202,12 +210,14 @@ public static partial class ConnectorDefinitionReader
         int? MaxResultCharacters,
         SourceContent? Source,
         string? Instructions,
+        List<string?>? NotAvailable,
+        Dictionary<string, WordListContent?>? Words,
         Dictionary<string, ToolContent?>? Tools,
         List<TestQuestionContent?>? TestQuestions);
 
     private sealed record SourceContent(string? Label, string? About, string? Description, List<string>? Examples);
 
-    private sealed record ToolContent(string? Sha256, ChartContent? Chart);
+    private sealed record ToolContent(string? Sha256, ChartContent? Chart, Dictionary<string, string?>? Words, PeriodContent? Period);
 
     private sealed record ChartContent(string? Label, string? Value, string? Title);
 

@@ -106,6 +106,65 @@ public sealed class ConnectorRegistryTests
         Assert.Contains("ringkasan", toolbox!.Tools.Select(tool => tool.Name));
     }
 
+    /// <summary>
+    /// The arguments a connector file translates must be the tool's own; otherwise the user's filter would go nowhere.
+    /// </summary>
+    [Theory]
+    [InlineData("states", null, "'states'")]
+    [InlineData("jumlah", null, "'jumlah'")]
+    [InlineData("jenis", null, "'mahal'")]
+    [InlineData("habis", null, "'mahal'")]
+    [InlineData(null, "since", "'since'")]
+    [InlineData(null, "jumlah", "'jumlah'")]
+    public async Task A_tool_the_words_or_the_period_do_not_fit_is_not_offered(string? words, string? from, string named)
+    {
+        var settings = new ConnectorToolSettings(Hash(Orders), Chart: null)
+        {
+            Words = words is null ? ConnectorToolSettings.NoWords : new Dictionary<string, ConnectorWordList> { [words] = Prices },
+            Period = from is null ? null : new ConnectorPeriod(from, "to", MonthWithoutYear.Last),
+        };
+        var registry = RegistryWith(new FakeToolServerFactory(Server(Pinned, Orders)), ("pesanan", settings));
+
+        await registry.ToolboxAsync("gudang", Ct);
+
+        var tool = registry.Statuses[0].Tools.Single(tool => tool.Name == "pesanan");
+        Assert.False(tool.Active);
+        Assert.Contains(named, tool.Reason, StringComparison.Ordinal);
+        Assert.Contains("connector file", tool.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_vendor_parameter_named_period_keeps_a_tool_with_a_period_from_being_offered()
+    {
+        var clash = Tool("pesanan", "Orders.", """{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"period":{"type":"string"}}}""");
+        var settings = new ConnectorToolSettings(Hash(clash), Chart: null) { Period = new ConnectorPeriod("from", "to", MonthWithoutYear.Last) };
+        var registry = RegistryWith(new FakeToolServerFactory(Server(Pinned, clash)), ("pesanan", settings));
+
+        await registry.ToolboxAsync("gudang", Ct);
+
+        Assert.Contains("'period'", registry.Statuses[0].Tools.Single(tool => tool.Name == "pesanan").Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_tool_its_words_and_period_fit_is_offered()
+    {
+        var settings = new ConnectorToolSettings(Hash(Orders), Chart: null)
+        {
+            Words = new Dictionary<string, ConnectorWordList>
+            {
+                ["pemasok"] = Prices,
+                ["habis"] = new("barang habis", [new KnownValue("true", ["habis"])]),
+                ["jenis"] = new("jenis pesanan", [new KnownValue("masuk", ["pembelian"])]),
+            },
+            Period = new ConnectorPeriod("from", "to", MonthWithoutYear.Last),
+        };
+        var registry = RegistryWith(new FakeToolServerFactory(Server(Pinned, Orders)), ("pesanan", settings));
+
+        await registry.ToolboxAsync("gudang", Ct);
+
+        Assert.True(registry.Statuses[0].Tools.Single(tool => tool.Name == "pesanan").Active);
+    }
+
     [Fact]
     public async Task A_system_that_is_down_gives_no_toolbox_and_does_not_throw()
     {
@@ -159,7 +218,7 @@ public sealed class ConnectorRegistryTests
         var toolbox = await registry.ToolboxAsync("gudang", Ct);
         first.Failure = new RemoteToolServerException(RemoteToolServerError.TimedOut, "No answer.");
 
-        await toolbox!.RunAsync(new("cek_stok", new Dictionary<string, string>()), Ct);
+        await toolbox!.RunAsync(new("cek_stok", new Dictionary<string, string>()), new AskedQuestion("sisa kardus?", new DateOnly(2026, 12, 24)), Ct);
         Assert.False(registry.Statuses[0].Connected);
 
         Assert.NotNull(await registry.ToolboxAsync("gudang", Ct));
@@ -213,7 +272,18 @@ public sealed class ConnectorRegistryTests
         Assert.False(registry.Statuses[0].Connected);
     }
 
-    private ConnectorRegistry Registry(FakeToolServerFactory servers, params (string Name, string Sha256, ConnectorChartMapping? Chart)[] extraTools)
+    private static readonly ConnectorWordList Prices = new("harga", [new KnownValue("mahal", ["premium"])]);
+
+    private static readonly RemoteTool Orders = Tool("pesanan", "Orders.", """
+        {"type":"object","properties":{
+          "pemasok":{"type":"string"},"jenis":{"type":"string","enum":["masuk","keluar"]},"habis":{"type":"boolean"},
+          "jumlah":{"type":"integer"},"from":{"type":"string"},"to":{"type":"string"}}}
+        """);
+
+    private ConnectorRegistry Registry(FakeToolServerFactory servers, params (string Name, string Sha256, ConnectorChartMapping? Chart)[] extraTools) =>
+        RegistryWith(servers, [.. extraTools.Select(tool => (tool.Name, new ConnectorToolSettings(tool.Sha256, tool.Chart)))]);
+
+    private ConnectorRegistry RegistryWith(FakeToolServerFactory servers, params (string Name, ConnectorToolSettings Settings)[] extraTools)
     {
         var tools = new Dictionary<string, ConnectorToolSettings>
         {
@@ -222,9 +292,9 @@ public sealed class ConnectorRegistryTests
             ["barang_keluar"] = new(Sha256: null, Chart: null),
             ["stok_opname"] = new(Hash(Pinned), Chart: null), // the system does not offer it
         };
-        foreach (var (name, sha256, chart) in extraTools)
+        foreach (var (name, settings) in extraTools)
         {
-            tools[name] = new(sha256, chart);
+            tools[name] = settings;
         }
 
         var definition = new ConnectorDefinition(

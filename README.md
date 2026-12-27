@@ -110,7 +110,7 @@ flowchart TD
 
 4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `connectors/*.json` di folder pelanggan, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0026).
+Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0027).
 
 ---
 

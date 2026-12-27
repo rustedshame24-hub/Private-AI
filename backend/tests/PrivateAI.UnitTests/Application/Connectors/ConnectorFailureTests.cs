@@ -271,7 +271,7 @@ public sealed class ConnectorFailureTests
     }
 
     private static Task<ChatToolResult> AskAsync(IChatToolbox toolbox) =>
-        toolbox.RunAsync(new ChatToolCall(Stock.Name, new Dictionary<string, string>()), Ct);
+        toolbox.RunAsync(new ChatToolCall(Stock.Name, new Dictionary<string, string>()), new AskedQuestion("sisa kardus?", new DateOnly(2026, 12, 24)), Ct);
 
     private static FakeToolServer Up() => new() { Tools = [Stock], Result = new RemoteToolResult(Reached, null, IsError: false) };
 

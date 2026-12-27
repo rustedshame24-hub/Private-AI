@@ -71,8 +71,12 @@ internal sealed class FakeEmployeeFeed : IEmployeeFeed
 /// <summary>The employee tools over a fake HR system, with the real daily cache and query engine.</summary>
 internal static class EmployeeTools
 {
-    public static EmployeeToolbox Create(FakeEmployeeFeed feed, TimeProvider clock, AttendanceOptions? options = null) =>
-        new(new EmployeeService(feed, new SnapshotCache(new InMemorySnapshotStore(), new SnapshotOptions(), clock), clock), options ?? new AttendanceOptions());
+    public static EmployeeToolbox Create(
+        FakeEmployeeFeed feed, TimeProvider clock, AttendanceOptions? options = null, bool attendanceIsOffered = true) =>
+        new(
+            new EmployeeService(feed, new SnapshotCache(new InMemorySnapshotStore(), new SnapshotOptions(), clock), clock),
+            options ?? new AttendanceOptions(),
+            attendanceIsOffered);
 }
 
 /// <summary>The attendance tools over a fake HR system, with the real daily cache, attendance service and query engine.</summary>

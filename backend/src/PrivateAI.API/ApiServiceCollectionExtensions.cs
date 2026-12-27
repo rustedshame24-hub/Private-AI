@@ -77,7 +77,10 @@ internal static class ApiServiceCollectionExtensions
         services.AddScoped<EmployeeService>();
         services.AddScoped<AttendanceService>();
         services.AddScoped<AttendanceToolbox>();
-        services.AddScoped<EmployeeToolbox>();
+        services.AddScoped(provider => new EmployeeToolbox(
+            provider.GetRequiredService<EmployeeService>(),
+            provider.GetRequiredService<AttendanceOptions>(),
+            attendanceIsOffered: !provider.GetRequiredService<AnswerSourceSettings>().TurnedOff.Contains(BuiltInSources.Attendance)));
         services.AddScoped<IAnswerSource, AttendanceSource>();
         services.AddScoped<IAnswerSource, EmployeesSource>();
 

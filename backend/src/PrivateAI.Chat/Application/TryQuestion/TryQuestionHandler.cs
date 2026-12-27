@@ -23,6 +23,7 @@ public sealed class TryQuestionHandler(ISender sender, ICurrentUser user, ChatOp
 
         ReplySourceChosen? chosen = null;
         var toolCalls = new List<MessageToolCall>();
+        var leftOut = new List<string>();
         await foreach (var update in sender.CreateStream(new WriteReplyCommand(reply), cancellationToken))
         {
             if (update is ReplySourceChosen source)
@@ -32,6 +33,7 @@ public sealed class TryQuestionHandler(ISender sender, ICurrentUser user, ChatOp
             else if (update is ReplyToolCalled called)
             {
                 toolCalls.Add(called.ToolCall);
+                leftOut.AddRange(called.LeftOut);
             }
             else if (update is ReplyText && toolCalls.Count > 0)
             {
@@ -39,6 +41,6 @@ public sealed class TryQuestionHandler(ISender sender, ICurrentUser user, ChatOp
             }
         }
 
-        return new TriedQuestion(chosen!.Source, chosen.Label, toolCalls, chosen.HintFailure);
+        return new TriedQuestion(chosen!.Source, chosen.Label, toolCalls, [.. leftOut.Distinct()], chosen.HintFailure);
     }
 }

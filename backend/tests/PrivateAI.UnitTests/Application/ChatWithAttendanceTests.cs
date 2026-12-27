@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.WriteReply;
@@ -347,24 +349,38 @@ public sealed class ChatWithAttendanceTests
     }
 
     [Fact]
-    public async Task A_question_about_what_can_be_asked_is_kept_by_the_rewrite_and_answered_from_the_help_alone()
+    public async Task A_question_about_what_can_be_asked_is_answered_from_the_help_without_a_rewrite_or_a_choice_of_tools()
     {
         // Measured: "ada pilihan chart apa aja?" after "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember
         // 2026" was rewritten into a request for K-002's attendance (3 of 3), and with the help text framed as
-        // attendance data the answer began with attendance the model made up.
+        // attendance data the answer began with attendance the model made up. Since R2b the code recognises the question.
         var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
-        var help = new ChatToolCall(AttendanceToolbox.HelpToolName, new Dictionary<string, string>());
-        var model = ScriptedChatModel.Rounds(
-            [new ChatTextDelta("ada pilihan chart apa aja?"), new ChatCompleted(RoundStats)],
-            [new ChatToolCallRequested(help), new ChatCompleted(RoundStats)],
-            [new ChatTextDelta("Pie dan bar."), new ChatCompleted(RoundStats)]);
+        var model = ScriptedChatModel.Replying(RoundStats, "Pie dan bar.");
 
-        await CollectAsync(await StartAsync(model, "ada pilihan chart apa aja?", conversationId: conversation.Id));
+        var updates = await CollectAsync(await StartAsync(model, "ada pilihan chart apa aja?", conversationId: conversation.Id));
 
-        Assert.Contains("which charts or options there are", model.Requests[0].Messages[0].Content, StringComparison.Ordinal);
-        var answering = model.Requests[2].Messages[0].Content;
-        Assert.Contains("There is no attendance data in it", answering, StringComparison.Ordinal);
-        Assert.DoesNotContain("<attendance_data>", answering, StringComparison.Ordinal);
+        var answering = Assert.Single(model.Requests);
+        Assert.Null(answering.Tools);
+        Assert.Contains("There is no attendance data in it", answering.Messages[0].Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("<attendance_data>", answering.Messages[0].Content, StringComparison.Ordinal);
+        Assert.Equal(new ChatTurn(ChatRole.User, "ada pilihan chart apa aja?"), Assert.Single(answering.Messages.Skip(1)));
+        Assert.Equal(AttendanceToolbox.HelpToolName, Assert.Single(updates.OfType<ReplyToolCalled>()).ToolCall.Name);
+        Assert.Equal(AttendanceToolbox.HelpToolName, Assert.Single(conversation.Messages[^1].ToolCalls!).Name);
+        Assert.Empty(_hr.Fetches);
+    }
+
+    [Theory]
+    [InlineData("kamu bisa apa?")]
+    [InlineData("grafik apa saja yang bisa dibuat?")]
+    public async Task An_employee_help_question_is_answered_from_the_employee_help(string message)
+    {
+        var model = ScriptedChatModel.Replying(RoundStats, "Data karyawan.");
+
+        var updates = await CollectAsync(await StartAsync(model, message, useAttendance: false, useEmployees: true));
+
+        Assert.Single(model.Requests);
+        Assert.Equal(EmployeeToolbox.HelpToolName, Assert.Single(updates.OfType<ReplyToolCalled>()).ToolCall.Name);
+        Assert.Equal(0, _employees.Fetches);
     }
 
     [Fact]
@@ -481,13 +497,117 @@ public sealed class ChatWithAttendanceTests
     {
         // Measured once: the dates of the earlier question replaced the ones the user had just written.
         var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
+        var model = RefusedTwice(rewrite);
+
+        await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
+
+        Assert.Equal(message, model.Requests[2].Messages[^1].Content);
+    }
+
+    [Theory]
+    [InlineData("bikin pie untuk november 2026", "absensi K-002 bulan November 2026")]
+    [InlineData("diagram lingkaran dong", "absensi K-002 tanggal 1 sampai 5 Desember 2026")]
+    [InlineData("jadikan grafik", "absensi K-002 tanggal 1 sampai 5 Desember 2026")]
+    public async Task A_rewrite_that_drops_the_chart_of_the_message_is_not_used(string message, string rewrite)
+    {
+        // Measured in R2a: "bikin pie untuk november 2026" came back without "pie", and the answer was a list.
+        var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
+        var model = RefusedTwice(rewrite);
+
+        await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
+
+        Assert.Equal(message, model.Requests[2].Messages[^1].Content);
+    }
+
+    [Theory]
+    [InlineData("bikin pie", "bikin pie absensi K-002 Desember 2026")]
+    [InlineData("bikin pie", "bikin pie absensi K-002 bulan ini")]
+    [InlineData("kalau Budi?", "absensi Budi tanggal 1 sampai 15 Desember 2026")]
+    public async Task A_rewrite_with_another_period_than_the_earlier_question_is_not_used_when_the_message_names_none(string message, string rewrite)
+    {
+        // Measured in R2a: "bikin pie" after 1 to 5 December drew the whole month.
+        var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
+        var model = RefusedTwice(rewrite);
+
+        await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
+
+        Assert.Equal(message, model.Requests[2].Messages[^1].Content);
+    }
+
+    [Theory]
+    [InlineData("bikin pie", "bikin pie absensi K-002 tanggal 1 sampai 5 Desember 2026")]
+    [InlineData("bikin pie", "bikin pie absensi K-002 dari 2026-12-01 sampai 2026-12-05")]
+    [InlineData("kalau tanggal 8?", "absensi K-002 tanggal 8 Desember 2026")]
+    [InlineData("kalau minggu lalu?", "absensi K-002 minggu lalu")]
+    [InlineData("kalau besoknya?", "absensi K-002 tanggal 6 Desember 2026")]
+    public async Task A_rewrite_with_the_period_of_the_earlier_question_or_of_the_message_is_used(string message, string rewrite)
+    {
+        var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
         var model = ScriptedChatModel.Rounds(
             [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
             [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
 
         await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
 
-        Assert.Equal(message, model.Requests[1].Messages[^1].Content);
+        Assert.Equal(rewrite, model.Requests[1].Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task A_refused_rewrite_is_asked_for_again_and_the_model_is_told_what_it_lost()
+    {
+        var conversation = SeedConversation("kalau per department bulan des 2026 pie ?", "Grafik di atas menunjukkan ...");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("pie absensi per departemen Desember 2026"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("pie absensi per departemen yang sakit Desember 2026"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "yang sakit saja", conversationId: conversation.Id));
+
+        var again = model.Requests[1];
+        Assert.Null(again.Tools);
+        Assert.Contains("understood without the conversation", again.Messages[0].Content, StringComparison.Ordinal);
+        Assert.Contains("it lost \"sakit\" of the last message", again.Messages[^1].Content, StringComparison.Ordinal);
+        Assert.Equal("pie absensi per departemen yang sakit Desember 2026", model.Requests[2].Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task The_rewrite_instructions_for_attendance_are_the_text_that_was_measured()
+    {
+        // Put together from the chat's frame and the toolbox's part since R2b; every quality run before that measured this text.
+        var conversation = SeedConversation("absensi K-002 Desember 2026", "Siti hadir.");
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("oke"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "oke", conversationId: conversation.Id));
+
+        var actual = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(model.Requests[0].Messages[0].Content)));
+        Assert.True(
+            actual == "6c326f26270cd0ac244aaee7df7f234d4c09dc9e06e0d9ed72a1d28f098074e2",
+            $"The instructions that rewrite an attendance follow-up changed: their SHA-256 is now {actual}.");
+    }
+
+    [Fact]
+    public async Task An_employee_follow_up_is_rewritten_with_rules_and_examples_about_employees()
+    {
+        // Until R2b it got the attendance rules, with "tidak hadir, sakit, cuti, terlambat" and attendance examples.
+        var conversation = Conversation.Start("siapa saja karyawan Gudang?", Now);
+        conversation.AddAssistantMessage("Agus dan Rina.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(EmployeeToolbox.EmployeesToolName, ("dept", "Gudang"))]);
+        _conversations.Seed(conversation);
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("siapa saja karyawan Gudang yang lulusan D3?"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+
+        await CollectAsync(await StartAsync(model, "yang lulusan D3 saja", useAttendance: false, useEmployees: true, conversationId: conversation.Id));
+
+        var instructions = model.Requests[0].Messages[0].Content;
+        Assert.StartsWith("You rewrite the user's last message in a chat about the company's employees so that", instructions, StringComparison.Ordinal);
+        Assert.Contains("\n- If it is not about employees, for example thanks or a greeting, return it unchanged.\n", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("attendance", instructions, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("absensi", instructions, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("terlambat", instructions, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("karyawan", instructions[instructions.IndexOf("Examples (", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.Equal("siapa saja karyawan Gudang yang lulusan D3?", model.Requests[1].Messages[^1].Content);
     }
 
     [Theory]
@@ -499,13 +619,11 @@ public sealed class ChatWithAttendanceTests
     {
         // Measured with the user's own words: "yng tidak hadir" was dropped, and the chart tool got status="kehadiran".
         var conversation = SeedConversation("kalau per department bulan des 2026 pie ?", "Grafik di atas menunjukkan ...");
-        var model = ScriptedChatModel.Rounds(
-            [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
-            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+        var model = RefusedTwice(rewrite);
 
         await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
 
-        Assert.Equal(message, model.Requests[1].Messages[^1].Content);
+        Assert.Equal(message, model.Requests[2].Messages[^1].Content);
     }
 
     [Theory]
@@ -516,13 +634,11 @@ public sealed class ChatWithAttendanceTests
     {
         // Measured with qwen3:8b (2 of 2): K-002 was added to "siapa yang cuti ...", so Dewi, who was on leave, was missed.
         var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
-        var model = ScriptedChatModel.Rounds(
-            [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
-            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+        var model = RefusedTwice(rewrite);
 
         await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
 
-        Assert.Equal(message, model.Requests[1].Messages[^1].Content);
+        Assert.Equal(message, model.Requests[2].Messages[^1].Content);
     }
 
     [Fact]
@@ -610,6 +726,13 @@ public sealed class ChatWithAttendanceTests
 
         Assert.Equal("bikin pie absensi K-002", model.Requests[1].Messages[^1].Content);
     }
+
+    /// <summary>The model writes the same rewrite when it is asked once more, and then gets the question as the user wrote it.</summary>
+    private static ScriptedChatModel RefusedTwice(string rewrite) =>
+        ScriptedChatModel.Rounds(
+            [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
 
     private Conversation SeedConversation(string question, string answer)
     {

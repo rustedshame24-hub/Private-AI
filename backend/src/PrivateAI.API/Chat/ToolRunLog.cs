@@ -21,8 +21,16 @@ internal sealed partial class ToolRunLog(ILogger<ToolRunLog> logger) : IToolRunL
             run.Tool?.Version[..VersionCharacters] ?? "-",
             run.Outcome,
             (long)run.Duration.TotalMilliseconds);
+        if (run.LeftOut.Count > 0)
+        {
+            LogLeftOut(run.Source.Value, run.Tool?.Tool.Name ?? UnknownTool, string.Join(", ", run.LeftOut));
+        }
     }
 
     [LoggerMessage(EventId = 1, Message = "Tool {Source}/{Tool} (version {Version}): {Outcome} in {ElapsedMs} ms")]
     private partial void LogRun(LogLevel level, string source, string tool, string version, ToolRunOutcome outcome, long elapsedMs);
+
+    // The names only: what the model filled in may be personal data.
+    [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "Tool {Source}/{Tool} ran without what the question does not mention: {Arguments}")]
+    private partial void LogLeftOut(string source, string tool, string arguments);
 }

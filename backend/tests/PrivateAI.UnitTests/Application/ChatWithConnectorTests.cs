@@ -128,6 +128,36 @@ public sealed class ChatWithConnectorTests
     private static IReadOnlyList<ChatStreamUpdate> Picked(string label) =>
         [new ChatTextDelta($$"""{"sumber": "{{label}}"}"""), new ChatCompleted(PickStats)];
 
+    /// <summary>A follow-up is checked against what it was rewritten into: "yang di rak 1" alone does not name the item.</summary>
+    [Fact]
+    public async Task A_tool_gets_the_question_as_the_model_got_it()
+    {
+        var earlier = Conversation.Start("stok kardus?", T0.AddMinutes(-2));
+        earlier.AddAssistantMessage("Kardus tinggal 40.", DefaultModel, ReplyStats, T0.AddMinutes(-1), answerSource: Gudang);
+        _conversations.Add(earlier);
+        await _conversations.SaveChangesAsync(Ct);
+        var model = ScriptedChatModel.Rounds([new ChatTextDelta("stok lakban berapa?"), new ChatCompleted(PickStats)], CallsTool(), Reply("Lakban tinggal 12."));
+
+        await CollectAsync(await StartAsync(model, Connector(), "kalau lakban?", source: "gudang", conversationId: earlier.Id));
+
+        Assert.Equal(new AskedQuestion("stok lakban berapa?", new DateOnly(2026, 12, 24)), Assert.Single(_tools.Questions));
+    }
+
+    [Fact]
+    public async Task What_the_tool_really_ran_with_is_shown_and_saved()
+    {
+        var ranWith = new Dictionary<string, string> { ["barang"] = "BX-1" };
+        var tools = new StubToolbox(ToolName, "kardus: 40") { RanWith = ranWith, LeavesOut = ["rak"] };
+        var connector = new ConnectorAnswerSource(Warehouse, _ => Task.FromResult<IChatToolbox?>(tools));
+
+        var updates = await CollectAsync(await StartAsync(ScriptedChatModel.Rounds(CallsTool(), Reply("40.")), connector, "stok kardus?", source: "gudang"));
+
+        var called = Assert.Single(updates.OfType<ReplyToolCalled>());
+        Assert.Equal(ranWith, called.ToolCall.Arguments);
+        Assert.Equal(["rak"], called.LeftOut);
+        Assert.Equal(ranWith, Assert.Single(SavedReply().ToolCalls!).Arguments);
+    }
+
     private static IReadOnlyList<ChatStreamUpdate> CallsTool() =>
         [new ChatToolCallRequested(new ChatToolCall(ToolName, new Dictionary<string, string> { ["barang"] = "kardus" })), new ChatCompleted(ReplyStats)];
 

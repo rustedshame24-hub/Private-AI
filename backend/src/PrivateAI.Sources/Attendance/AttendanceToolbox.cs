@@ -112,6 +112,12 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
 
     public IReadOnlyList<CatalogTool> Catalog => Known;
 
+    public ChatToolCall? HelpCall(string message) => HrToolParts.HelpCall(HelpToolName, message);
+
+    public FollowUpGuide FollowUp => AttendanceFollowUp.Guide;
+
+    public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) => AttendanceFollowUp.Problems(rewrite);
+
     public int ReservedTokens =>
         HrToolParts.DefinitionTokens(AttendanceTools)
         + Math.Max(options.MaxRecordsForModel, options.MaxChartCategories) * TokensPerLine
@@ -217,7 +223,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
             """);
     }
 
-    public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, CancellationToken cancellationToken)
+    public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
 

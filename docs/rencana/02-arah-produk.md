@@ -103,6 +103,20 @@ PendingApproval --> Approved --> Executing --> Succeeded
 
 Nanti workflow yang sama bisa dipakai untuk eskalasi maintenance, penyiapan work order, laporan, dan tugas terjadwal.
 
+**Contoh pertama dari pemilik project: mengajukan cuti lewat chat** (dicatat 2026-12-26, dikerjakan setelah refactoring R0–R9 selesai, di fase E5). Sekarang pengguna hanya bertanya dan diberi informasi. Nantinya pengguna juga bisa meminta aksi di percakapan yang sama:
+
+1. "Cuti saya sisa berapa?" Ini alat baca.
+2. "Saya mau mengajukan cuti tanggal 12 Januari 2027 dan 21–22 Januari 2027." Ini alat write: sistem menampilkan pengajuan yang persis akan dikirim (tanggal, jumlah hari, dan sisa cuti sesudahnya), lalu mengirimnya ke sistem HR.
+
+Yang dibutuhkan lebih dulu:
+
+- **Login dan batas baris data (R7).** "Cuti saya" hanya bisa dijawab kalau sistem tahu siapa yang bertanya, dan pengguna hanya boleh mengajukan cuti untuk dirinya sendiri.
+- **Data cuti tersambung** sebagai sumber atau connector, dengan alat baca dan alat write-nya.
+- **Isian yang belum lengkap ditanyakan,** bukan ditebak, dan tanggalnya dihitung kode seperti periode di R2b.
+- **Model tidak pernah menyebut pengajuan berhasil sebelum backend mengonfirmasinya.**
+
+Yang diputuskan di rancangannya: apakah konfirmasi dari pengguna sendiri sudah cukup untuk aksi atas nama dirinya, atau pengajuan boleh langsung dikirim tanpa konfirmasi. Aturan di atas sekarang meminta persetujuan untuk setiap aksi write. Persetujuan atasan tetap urusan sistem HR.
+
 ### 11.6 Pilot pertama: Automotive Maintenance, tetap kecil
 
 **Pengguna:** teknisi maintenance, supervisor maintenance, supervisor produksi, reliability engineer, plant manager, admin IT/OT.

@@ -1,11 +1,16 @@
+using System.Text.RegularExpressions;
+
 namespace PrivateAI.TestSupport;
 
 /// <summary>
 /// A customer folder for one test: the demo customer's settings and system prompt, without its connectors, which need a
 /// token tests do not have. Deleted afterwards.
 /// </summary>
-public sealed class TestCustomer : IDisposable
+public sealed partial class TestCustomer : IDisposable
 {
+    /// <summary>Its version, not the demo customer's: that one goes up with every change of the folder.</summary>
+    public const string Version = "test";
+
     private const string CustomerFile = "customer.json";
     private const string SystemPromptFile = "system.md";
 
@@ -13,6 +18,8 @@ public sealed class TestCustomer : IDisposable
     {
         Copy(CustomerFile);
         Copy(Path.Combine("prompts", SystemPromptFile));
+        var path = Path.Combine(Folder, CustomerFile);
+        File.WriteAllText(path, VersionField().Replace(File.ReadAllText(path), $"\"version\": \"{Version}\""));
     }
 
     public string Folder { get; } = Directory.CreateTempSubdirectory("customer-").FullName;
@@ -53,4 +60,7 @@ public sealed class TestCustomer : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.Copy(Path.Combine(RepositoryFolder.DemoCustomer, file), target);
     }
+
+    [GeneratedRegex("\"version\": \"[^\"]*\"", RegexOptions.CultureInvariant)]
+    private static partial Regex VersionField();
 }

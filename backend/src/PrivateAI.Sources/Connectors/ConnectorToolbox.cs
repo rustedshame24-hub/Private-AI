@@ -2,11 +2,12 @@ using System.Globalization;
 using System.Text.Json;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Connectors;
 
-/// <summary>A remote tool that passed every check, how the model fills it in, and how its rows become a chart.</summary>
-public sealed record ActiveTool(RemoteTool Tool, IReadOnlyList<ConnectorParameter> Parameters, ConnectorChartMapping? Chart);
+/// <summary>A remote tool that passed every check, how the model fills it in, and what the connector file says about it.</summary>
+public sealed record ActiveTool(RemoteTool Tool, IReadOnlyList<ConnectorParameter> Parameters, ConnectorToolSettings Settings);
 
 /// <summary>
 /// The tools of one connector, offered to the model as the remote system defines them. Nothing here knows which
@@ -17,6 +18,8 @@ public sealed record ActiveTool(RemoteTool Tool, IReadOnlyList<ConnectorParamete
 /// <c>&lt;external_data&gt;</c> block the system cannot close, and tells the model it is data, not instructions.
 /// A tool the connector file maps to a chart gets one more argument, <see cref="ChartArgument"/>: the model only asks
 /// for a chart, and code draws it from the system's rows (<see cref="ConnectorChart"/>).
+/// An argument the file has words for, or that is a date of a period, is filled in with the user's own words, and
+/// <see cref="ArgumentCheck"/> turns them into the system's values (ADR-0027).
 /// </remarks>
 public sealed class ConnectorToolbox(
     ConnectorDefinition definition, IReadOnlyList<ActiveTool> tools, IRemoteToolCaller system) : IChatToolbox
@@ -24,11 +27,20 @@ public sealed class ConnectorToolbox(
     /// <summary>The argument with which the model asks for a chart; never sent to the remote system.</summary>
     public const string ChartArgument = "chart";
 
+    /// <summary>The argument with which the model names a period, in the user's words; the remote system gets its two dates.</summary>
+    public const string PeriodArgument = "period";
+
     private const string DataTag = "external_data";
     private const string RowsProperty = "rows";
 
     private static readonly ChatToolParameter ChartParameter = new(
         ChartArgument, "Only when the user asks for a chart (grafik, diagram): pie or bar. Leave it out otherwise.", Required: false);
+
+    private readonly IReadOnlyList<(string Word, QuestionText Words)> _notAvailable =
+        [.. definition.NotAvailable.Select(word => (word, new QuestionText(word)))];
+
+    // A list several tools use is one list.
+    private readonly IReadOnlyList<ConnectorWordList> _wordLists = [.. tools.SelectMany(tool => tool.Settings.Words.Values).Distinct()];
 
     public IReadOnlyList<ChatTool> Tools { get; } = [.. tools.Select(Offered)];
 
@@ -44,13 +56,24 @@ public sealed class ConnectorToolbox(
 
     public string Instructions(DateOnly today)
     {
+        var translates = tools.Any(tool => tool.Settings.Words.Count > 0 || tool.Settings.Period is not null);
         List<string> lines =
         [
             $"The user's message is about {definition.Source.Label}: {definition.Source.Description}",
             "- Answer it by calling one of the tools. Do not answer from memory, and do not make up data.",
-            $"- Today is {Day(today)} ({today.DayOfWeek}). Write dates as yyyy-MM-dd. {Periods(today)}",
-            "- Fill in only the arguments the message asks for, with the values the tool's description allows. Leave every other " +
-            "argument out: never write null, None, all, false or a guessed value for it, and give no dates when the message names no period.",
+            .. translates
+                ?
+                [
+                    $"- Today is {Day(today)} ({today.DayOfWeek}). Copy a period exactly as the user wrote it: the application works out its dates.",
+                    "- Fill in only the arguments the message asks for, each with the words the user wrote for it: the application translates " +
+                    "them. Leave every other argument out: never write null, None, all, false or a guessed value for it.",
+                ]
+                : (string[])
+                [
+                    $"- Today is {Day(today)} ({today.DayOfWeek}). Write dates as yyyy-MM-dd. {Periods(today)}",
+                    "- Fill in only the arguments the message asks for, with the values the tool's description allows. Leave every other " +
+                    "argument out: never write null, None, all, false or a guessed value for it, and give no dates when the message names no period.",
+                ],
             $"- Fill in {ChartArgument} only when the message asks for a chart, graph or diagram (grafik, diagram, pie, bar).",
             "- If no tool can answer the message, call none: say that this data is not available.",
         ];
@@ -83,15 +106,97 @@ public sealed class ConnectorToolbox(
             """;
     }
 
-    public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, CancellationToken cancellationToken)
+    /// <summary>A connected system has no tool that says what can be asked; the model answers from the tools' descriptions.</summary>
+    public ChatToolCall? HelpCall(string message) => null;
+
+    /// <summary>
+    /// What the file says the system knows tells the model what the chat is about. The rules and examples are the chat's
+    /// own, for any data: a connector file has none.
+    /// </summary>
+    public FollowUpGuide FollowUp { get; } = new(
+        $"{definition.Source.Label} ({definition.Source.Description.Trim().TrimEnd('.')})", definition.Source.Label);
+
+    /// <summary>
+    /// What any rewrite must keep, and the values of the file's word lists the user named: "yang prioritas tinggi aja" keeps
+    /// its priority, and "yang belum selesai" stays denied.
+    /// </summary>
+    public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite)
+    {
+        ArgumentNullException.ThrowIfNull(rewrite);
+
+        var message = new QuestionText(rewrite.Message);
+        var rewritten = new QuestionText(rewrite.Rewritten);
+        return
+        [
+            .. FollowUpCheck.Problems(rewrite, past: true)
+                .Concat(_wordLists.Select(list => LostValue(list, message, rewritten)).OfType<string>())
+                .Distinct(StringComparer.Ordinal),
+        ];
+    }
+
+    public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
+        ArgumentNullException.ThrowIfNull(question);
+
+        // Before anything else: the model picks some tool for it, and takes what that tool returns for the answer.
+        if (NotAvailableIn(question.Text) is { Count: > 0 } missing)
+        {
+            return Failed(
+                toolCall,
+                $"The {definition.Source.Label} system has no data about {string.Join(", ", missing.Select(word => $"'{word}'"))}. " +
+                "Nothing was looked up. Tell the user this in the language of their message; do not guess.");
+        }
 
         if (tools.FirstOrDefault(candidate => candidate.Tool.Name == toolCall.Name) is not { } tool)
         {
             return Failed(toolCall, $"There is no tool '{toolCall.Name}'. The tools are: {string.Join(", ", Tools.Select(offered => offered.Name))}.");
         }
 
+        var check = ArgumentCheck.Check(tool, toolCall.Arguments, question);
+        if (check.Refusal is { } refusal)
+        {
+            return Failed(toolCall, refusal);
+        }
+
+        var asked = toolCall with { Arguments = check.Arguments };
+        var result = await AskAsync(tool, asked, cancellationToken);
+        return result with { Arguments = asked.Arguments, LeftOut = check.LeftOut };
+    }
+
+    /// <summary>The words of the message one list explains, when the rewrite no longer names or denies the same values.</summary>
+    private static string? LostValue(ConnectorWordList list, QuestionText message, QuestionText rewritten)
+    {
+        var said = WordMentions.Find(list, message);
+        if (said.Values.Count == 0)
+        {
+            return null;
+        }
+
+        var kept = WordMentions.Find(list, rewritten);
+        return said.Values.All(kept.Values.Contains) && said.Denied.All(kept.Denied.Contains)
+            ? null
+            : FollowUpCheck.Lost(string.Join(' ', said.Covered.Order().Select(index => message[index])));
+    }
+
+    /// <summary>
+    /// What the question names that the system does not keep, as whole words: "biasa" is one letter from "biaya", so a
+    /// typing mistake is not read as one of them.
+    /// </summary>
+    private List<string> NotAvailableIn(string question)
+    {
+        if (_notAvailable.Count == 0)
+        {
+            return [];
+        }
+
+        var text = new QuestionText(question);
+        return [.. _notAvailable.Where(entry => text.Holds(entry.Words)).Select(entry => entry.Word)];
+    }
+
+    /// <summary>Asks the remote system, with the arguments as it knows them.</summary>
+    private async Task<ChatToolResult> AskAsync(ActiveTool tool, ChatToolCall toolCall, CancellationToken cancellationToken)
+    {
         var (given, chartKind) = SplitChart(tool, toolCall.Arguments);
         var (arguments, problem) = ToolParameters.Convert(tool.Parameters, given);
         if (arguments is null)
@@ -115,7 +220,7 @@ public sealed class ConnectorToolbox(
             return Failed(toolCall, Cut(result.Text));
         }
 
-        var (chart, chartNote) = chartKind is null ? (null, null) : ConnectorChart.Build(tool.Chart!, chartKind, result.Structured);
+        var (chart, chartNote) = chartKind is null ? (null, null) : ConnectorChart.Build(tool.Settings.Chart!, chartKind, result.Structured);
         var content = $"{Call(toolCall)} returned:\n{Cut(result.Text)}";
         return new ChatToolResult(
             chartNote is null ? content : $"{content}\n{chartNote}", Succeeded: true, RecordCount(result.Structured), chart);
@@ -125,15 +230,35 @@ public sealed class ConnectorToolbox(
         new(
             tool.Tool.Name,
             tool.Tool.Description,
-            tool.Chart is null
-                ? [.. tool.Parameters.Select(ToolParameters.ToChatParameter)]
-                : [.. tool.Parameters.Select(ToolParameters.ToChatParameter), ChartParameter]);
+            [.. tool.Parameters.Select(parameter => OfferedParameter(tool, parameter)).OfType<ChatToolParameter>(), .. tool.Settings.Chart is null ? [] : (ChatToolParameter[])[ChartParameter]]);
+
+    /// <summary>
+    /// The parameter as the model fills it in. The vendor's own description is not used for one that is translated: it names
+    /// the vendor's values, and the model then writes one of those instead of what the user said.
+    /// </summary>
+    private static ChatToolParameter? OfferedParameter(ActiveTool tool, ConnectorParameter parameter)
+    {
+        if (tool.Settings.Words.TryGetValue(parameter.Name, out var list))
+        {
+            return new ChatToolParameter(parameter.Name, InTheUsersWords($"The {list.Label}", parameter.Required), parameter.Required);
+        }
+
+        return tool.Settings.Period switch
+        {
+            { } period when parameter.Name == period.From => new ChatToolParameter(PeriodArgument, InTheUsersWords("The period", parameter.Required), parameter.Required),
+            { } period when parameter.Name == period.To => null, // One period stands for both dates.
+            _ => ToolParameters.ToChatParameter(parameter),
+        };
+    }
+
+    private static string InTheUsersWords(string what, bool required) =>
+        $"{what}, copied from the message in the user's own words.{(required ? string.Empty : " Leave it out when the message does not say it.")}";
 
     /// <summary>The arguments for the remote system, and the chart the model asked for (null when none).</summary>
     private static (IReadOnlyDictionary<string, string> Given, string? ChartKind) SplitChart(
         ActiveTool tool, IReadOnlyDictionary<string, string> arguments)
     {
-        if (tool.Chart is null || !arguments.TryGetValue(ChartArgument, out var kind))
+        if (tool.Settings.Chart is null || !arguments.TryGetValue(ChartArgument, out var kind))
         {
             return (arguments, null);
         }

@@ -28,7 +28,7 @@ docs/
 │   └── 03-refactoring.md              daftar gap dan tahap R0–R9
 ├── arsitektur/
 │   ├── 01-cara-kerja.md               cara kerja sistem (bagian A–D)
-│   ├── 02-keputusan.md                ADR-0001 sampai ADR-0026
+│   ├── 02-keputusan.md                ADR-0001 sampai ADR-0027
 │   └── 03-hasil-ukur.md               laporan phase, rancangan fitur, hasil ukur, kerangka evaluasi
 └── panduan/
     ├── 01-setup-dan-infrastruktur.md

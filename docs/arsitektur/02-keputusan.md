@@ -27,6 +27,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0024 – Pemilik, tenant, dan izin sebelum login](#adr-0024--pemilik-tenant-dan-izin-sebelum-login)
 - [ADR-0025 – Sumber jawaban sebagai modul, dan satu pelaksana alat](#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat)
 - [ADR-0026 – Satu folder konfigurasi per pelanggan](#adr-0026--satu-folder-konfigurasi-per-pelanggan)
+- [ADR-0027 – Connector diisi dengan kata pengguna, dan diterjemahkan kode](#adr-0027--connector-diisi-dengan-kata-pengguna-dan-diterjemahkan-kode)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -845,6 +846,13 @@ Di percakapan yang sama, satu jawaban yang salah juga menular: jawaban "… masa
 
 Keputusan untuk sumber jawaban: `FollowUpQuestion.SameSource` membuang tanya-jawab yang jawabannya memakai dokumen, atau yang memanggil alat dan tak satu pun alatnya ada di menu sekarang, beserta pertanyaannya. Jawaban tanpa alat dan tanpa dokumen (salam, pertanyaan balik), serta pertanyaan yang belum terjawab, tetap dipakai, karena sumbernya tidak bisa dibedakan dan isinya jarang membawa *siapa*. Kalau tidak tersisa pesan sebelumnya, tulis-ulang dilewati, sehingga satu ronde model juga dihemat.
 
+### Tambahan 2026-12-26 (R2b): untuk semua sumber, dan ditulis ulang sekali lagi kalau ditolak
+
+- **Setiap sumber membawa bagiannya sendiri.** Sampai R2a, Karyawan dan connector ditulis ulang dengan aturan dan contoh absensi. Terukur dengan llama3.1:8b: "yang prioritas tinggi aja" setelah "work order mana yang masih terbuka?" benar 1 dari 10, dan sekali-sekali contoh "absensi K-123" ikut tersalin ke pertanyaan maintenance. Sekarang toolbox sumbernya membawa topik, aturan, dan contohnya (`FollowUpGuide`). Yang tidak membawa aturan memakai aturan umum. Teks untuk Absensi tidak berubah; sebuah test menyimpan sidik jarinya.
+- **Yang menolak hasilnya adalah toolbox** (`RewriteProblems`), karena hanya sumbernya yang tahu kata mana yang berarti di datanya.
+- **Hasil yang ditolak diminta sekali lagi,** dengan menyebut apa yang salah. Dulu pesan asli langsung dipakai, dan isi pertanyaan sebelumnya hilang semua. Kalau yang kedua juga ditolak, pesan asli tetap dipakai.
+- Rancangan dan hasil ukurnya: "Rancangan R2b" section 7 dan 12 di [hasil ukur](03-hasil-ukur.md).
+
 ## ADR-0018 – Data karyawan dari cache harian, dijawab oleh satu mesin query generik
 
 *Judul asli: ADR-0018: Data karyawan dari cache harian, dijawab oleh satu mesin query generik*
@@ -1290,3 +1298,38 @@ Satu codebase dan satu build dipakai semua pelanggan. Yang berbeda antar pelangg
 - (+) Pelanggan baru berarti folder baru dan tokennya, tanpa build baru.
 - (−) Deploy harus membawa folder itu dan mengisi setelannya (R9).
 - (−) Setelan yang dipindah menghentikan start sampai dipindahkan juga di komputer lain.
+
+## ADR-0027 – Connector diisi dengan kata pengguna, dan diterjemahkan kode
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-26
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R2b")](03-hasil-ukur.md#rancangan-r2b-ai-mengisi-dengan-kata-pengguna-kode-menerjemahkan-dan-memeriksa)
+- **Terkait:** ADR-0016 (pertanyaan lanjutan ditulis ulang), ADR-0021 (connector MCP), ADR-0026 (folder pelanggan)
+
+### Konteks
+
+Untuk connector, model memilih alat dan menulis nilai vendor sendiri (`open`, `M-07`, `2026-12-28`). Model 8B menambah isian yang tidak diminta, salah menghitung tanggal, atau menyalin kata pengguna yang lalu ditolak vendor. Larangannya sudah ada di prompt dan tetap dilanggar. Kode tidak bisa memeriksanya, karena tidak tahu apakah `open` berasal dari kalimat pengguna atau karangan model.
+
+### Keputusan
+
+1. **Model mengisi argumen dengan kata pengguna, dan kode menerjemahkannya** dengan daftar istilah per parameter di file connector. Periode dihitung kode dari satu argumen `period`.
+2. **Isian yang tidak didukung pertanyaan dicoret.** Yang diperiksa adalah pertanyaan setelah ditulis ulang, bukan pesan terakhir.
+3. **Kata pengguna yang tidak dikenal tidak dicoret diam-diam:** alatnya tidak dipanggil, dan pengguna diberi tahu pilihannya. Hal yang sama berlaku kalau katanya cocok dengan beberapa nilai atau didahului kata penyangkal.
+4. **Yang disimpan dan ditampilkan adalah argumen setelah diperiksa.** Log hanya menyebut nama argumen yang dicoret, tanpa nilainya.
+5. **Isian yang dilewatkan model diisi kode,** kalau pertanyaannya menyebut tepat satu nilai dari daftarnya secara utuh dan tidak menyangkalnya. Sebagian nama, salah ketik, dan dua nilai sekaligus tetap urusan model. Ditambahkan 2026-12-26 setelah pengukuran: sejak model menulis kata pengguna, jenis work order di "breakdown apa saja yang pernah terjadi di M-06?" dilewatkan di 3 dari 3 run, dan petunjuk di prompt tidak mengubahnya.
+6. **Hal yang tidak dimiliki sistem ditulis di file connector (`notAvailable`), dan pertanyaan yang menyebutnya tidak dicari,** apa pun alat yang dipilih model. Pengguna diberi tahu bahwa datanya tidak ada. Ditambahkan 2026-12-26 setelah pengukuran: untuk "berapa biaya perbaikan bulan ini?" model mengambil data downtime dan menyebut menitnya sebagai biaya di 11 dari 20 percobaan; dengan kalimat petunjuk saja masih 3 dari 20, dan dengan daftar ini 0 dari 20.
+
+### Alternatif yang dipertimbangkan
+
+- **Prompt saja.** Sudah dicoba dua ronde (ADR-0021) dan tetap dilanggar.
+- **Kode menentukan semuanya.** Kalimat dengan susunan baru tidak terjawab.
+- **Model menulis nilai vendor, lalu kode memeriksanya.** Untuk kata yang belum ada di daftar, kode tidak bisa membedakan karangan dari terjemahan yang benar, sehingga saringannya hilang tanpa ketahuan.
+- **Embedding untuk mencocokkan nama.** Selalu memberi yang paling mirip walaupun salah, padahal M-07 dan M-08 adalah dua mesin yang berbeda.
+- **Argumen dari panggilan sebelumnya dibawa kode.** Sudah ditolak di ADR-0016.
+
+### Konsekuensi
+
+- (+) Isian connector bisa diperiksa tanpa panggilan model tambahan.
+- (+) Pelanggan memakai istilahnya sendiri tanpa kode baru.
+- (−) Connector butuh daftar istilah supaya tepat. Tanpa daftar, connector tetap jalan seperti sebelumnya.
+- (−) Kalau model menerjemahkan sendiri kata yang tidak ada di daftar, kode mencoretnya dan jawabannya melebar. Ini diukur di R2b.

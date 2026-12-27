@@ -74,13 +74,51 @@ Folder pelanggan dipilih dengan `Customer:Folder` (di laptop: `customers/demo`).
 | `source.label` | Nama yang dilihat pengguna: "Dijawab dari: …" | ya |
 | `source.about` | Teks di halaman awal UI. Tanpa ini, sistemnya tidak ditampilkan di sana | — |
 | `source.description`, `source.examples` | Untuk pemilih sumber: apa yang diketahui sistemnya, dan contoh pertanyaan | deskripsi ya |
-| `instructions` | Petunjuk tambahan untuk model, misalnya padanan istilah dan kode mesin | — |
-| `tools` | Alat yang boleh dipakai, dengan `sha256` dan pemetaan `chart` | minimal satu |
+| `instructions` | Petunjuk tambahan untuk model: kapan memakai alat yang mana. Padanan istilah ditulis di `words` | — |
+| `words` | Daftar istilah: nilai milik vendor dan sebutan pengguna untuknya. Lihat [Istilah, periode, dan data yang tidak ada](#istilah-periode-dan-data-yang-tidak-ada) | — |
+| `notAvailable` | Kata untuk hal yang tidak dimiliki sistemnya, misalnya "biaya" | — |
+| `tools` | Alat yang boleh dipakai, dengan `sha256`, pemetaan `chart`, daftar istilah per parameter (`words`), dan periodenya (`period`) | minimal satu |
 | `timeoutSeconds` | Batas satu panggilan, 1–120 | bawaan 10 |
 | `retries` | Berapa kali panggilan diulang kalau sambungannya gagal, 0–3. Timeout, token ditolak, dan penolakan dari vendor tidak diulang | bawaan 1 |
 | `failuresBeforePause`, `pauseSeconds` | Setelan jeda: setelah sekian panggilan gagal berturut-turut (1–20), sistemnya dibiarkan sekian detik (1–3600) | bawaan 3 dan 30 |
 | `maxResultCharacters` | Hasil terpanjang yang diberikan ke model, 500–20.000 | bawaan 6000 |
 | `testQuestions` | Pertanyaan uji: `question`, `tool`, dan `arguments` (semuanya teks) | — |
+
+### Istilah, periode, dan data yang tidak ada
+
+Model mengisi alat dengan kata pengguna, lalu kode menerjemahkannya ([ADR-0027](../arsitektur/02-keputusan.md#adr-0027--connector-diisi-dengan-kata-pengguna-dan-diterjemahkan-kode)). Tanpa daftar ini connector tetap jalan, tetapi model harus menebak nilai vendor sendiri.
+
+```json
+"notAvailable": ["biaya", "biayanya", "harga"],
+"words": {
+  "workOrderStatus": {
+    "label": "status work order",
+    "values": { "open": ["terbuka", "belum dikerjakan"], "done": ["selesai"] }
+  }
+},
+"tools": {
+  "list_work_orders": {
+    "sha256": "…",
+    "words": { "status": "workOrderStatus" },
+    "period": { "from": "from", "to": "to", "month": "last" }
+  }
+}
+```
+
+| Bagian | Yang terjadi |
+|---|---|
+| `words` di tingkat atas | Setiap daftar punya nama, `label` (dipakai di kalimat pilihan), dan `values`: nilai vendor dengan sebutan penggunanya. Sebutan pertama yang ditampilkan sebagai pilihan. Nilai vendornya sendiri, misalnya `M-07`, selalu dikenali |
+| `words` di dalam alat | Parameter mana memakai daftar yang mana. Satu daftar boleh dipakai beberapa alat |
+| `period` | Dua parameter tanggal yang bagi pengguna satu periode. `month` menentukan arti bulan tanpa tahun: `last` untuk yang sudah lewat, `next` untuk yang akan datang |
+| `notAvailable` | Pertanyaan yang memuat salah satu katanya tidak dicari di alat mana pun, dan pengguna diberi tahu bahwa datanya tidak ada |
+
+Tips mengisinya:
+
+- **Tulis bentuk berimbuhannya sendiri-sendiri** di `notAvailable` ("biaya" dan "biayanya"), karena yang dicocokkan kata utuh.
+- **Hindari kata sehari-hari di `words`.** Kode mengisi saringan yang disebut utuh oleh pengguna, jadi "sedang" saja akan ikut terpicu oleh "sedang dikerjakan".
+- **Sebut nama alat yang persis di `instructions`** ("use `work_order_summary`"). Dengan sebutan samar, model kadang mengarang nama alat.
+- Kata yang tidak dikenal, cocok dengan dua nilai, atau disangkal ("yang belum selesai") dijawab dengan pilihannya, bukan ditebak.
+- Daftar yang salah (nama daftar tidak ada, satu kata untuk dua nilai) ditolak saat start atau membuat alatnya tidak aktif, dengan alasannya. Istilah yang belum terdaftar terlihat dari `check`, yang menyebut isian yang dicoret.
 
 ## Memeriksa dengan perintah `check`
 
@@ -266,6 +304,8 @@ dotnet build --artifacts-path .cache/artifacts
   -class "PrivateAI.QualityTests.Connectors.ConnectorAnswerQualityTests" -explicit only -showLiveOutput
 ```
 
+Pertanyaan N1–N8 (kata yang tidak dikenal vendor, dan pertanyaan lanjutan) ikut jalan di kelas yang sama. Untuk mengulang satu pertanyaan saja, isi `PRIVATEAI_TEST_QUESTIONS` (misalnya `M19`) dan `PRIVATEAI_TEST_ROUNDS` (misalnya `20`).
+
 **Pemilih sumber dengan 5 sumber** (274 pertanyaan, ±6 menit):
 
 ```powershell
@@ -318,6 +358,6 @@ Yang masih salah:
 | Alat tidak aktif: "Its definition changed since it was pinned" | Deskripsi atau parameter alat vendor berubah | Baca definisi barunya di `GET /api/connectors`. Kalau aman, salin `sha256` barunya ke file dan jalankan ulang quality test |
 | Alat tidak aktif: "Not pinned yet" | `sha256` belum diisi | Langkah 5 |
 | "Dijawab dari" bukan Maintenance | Pemilih salah memilih | Tulis ulang pertanyaannya. Kalau satu pola terus salah, tambah contoh di `source.examples` dan ukur ulang pemilih |
-| Argumen salah (periode, kode mesin) | Model 8B salah membaca deskripsi vendor | Tambah petunjuk di `instructions` di file connector, lalu ukur ulang dengan `ConnectorAnswerQualityTests` |
+| Argumen salah (periode, kode mesin) | Istilahnya belum ada di daftar, atau model salah memilih alat | Tambah sebutannya di `words`, atau petunjuk memilih alat di `instructions`, lalu ukur ulang dengan `ConnectorAnswerQualityTests` |
 | Grafik tidak muncul padahal diminta | `chart` tidak diisi model, atau hasilnya kosong / lebih dari 40 batang | Baris "Data dari Maintenance": ada `chart pie/bar`? Jawaban model menyebut alasannya |
 | API gagal start setelah eksperimen | Dua file dengan `id` sama, atau token `maintenance-b` belum ada | Pesan error menyebut file dan setelannya |

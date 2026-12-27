@@ -1709,3 +1709,334 @@ Quality test (llama3.1:8b, 1 run, 51 menit, dibandingkan dengan 3 run R0). Semua
 | Connector: alat dan argumen; angka karangan; pertanyaan wajib yang gagal | 18–21/25; 0; 0 | 21/25; 0; 0 |
 
 **Selisih satu di pemilih bukan perbaikan.** Yang berubah hanya "mksdnya per status kehadiran perdepartment yng tidak hadir" setelah jawaban karyawan. Permintaannya sama dengan `main`, tetapi pilihannya hampir seri: peluang `absensi` 53–56% dan `karyawan` 44–47%, dan angkanya sedikit bergeser antar panggilan walaupun suhunya 0. Pertanyaan ini bisa berbalik lagi di run berikutnya.
+
+## Rancangan R2b: AI mengisi dengan kata pengguna, kode menerjemahkan dan memeriksa
+
+**Status: disetujui 2026-12-26.** Tahap R2b di [rencana refactoring](../rencana/03-refactoring.md) (gap O1 dan O5). Keputusannya dicatat sebagai [ADR-0027](02-keputusan.md#adr-0027--connector-diisi-dengan-kata-pengguna-dan-diterjemahkan-kode); section 10 adalah drafnya.
+
+### 1. Tujuan dan batas
+
+- Yang dikirim ke alat harus sesuai dengan yang ditanyakan: tidak ditambah, tidak hilang, dan tidak salah hitung.
+- **Berlaku untuk connector.** Absensi dan Karyawan sudah menerjemahkan kata pengguna di mesin query, jadi alat dan petunjuk memilih alatnya tidak diubah. Yang berubah untuk keduanya hanya pertanyaan lanjutan, pertanyaan bantuan, dan dua kalimat di section 7.
+- **Bukan bagian R2b:**
+  - kesalahan saat menulis jawaban dari data yang sudah benar (M4, M12, M13, M21, M23 di [Connector MCP](#connector-mcp) section 15.1);
+  - `teratas="1"` yang ditambahkan model di pertanyaan Karyawan (C4), karena jalurnya berbeda.
+- **Diubah 2026-12-26, setelah pengukuran langkah 3:** isi yang disebut pengguna tetapi dilewatkan model semula di luar R2b, karena di run terakhir R2a hal itu tidak terjadi pada connector. Sejak model diminta menulis kata pengguna, jenis work order di M4 dilewatkan di 3 dari 3 run. Sekarang kode yang mengisinya (nomor 8 di section 3). Yang hilang di pertanyaan lanjutan tetap urusan section 7.
+
+### 2. Keadaan sekarang
+
+Di run terakhir R2a, 11 kegagalan di test connector, pertanyaan lanjutan, dan pilihan chart punya pola yang sama: yang diminta ke alat tidak sesuai kalimat pengguna.
+
+| Pola | Contoh |
+|---|---|
+| Ditambah | M24 "work order yang menunggu suku cadang" ditambah `priority=low` dan `type=breakdown`: 0 baris. M6 dan M17 ditambah periode 2026 |
+| Salah hitung | M10 "minggu depan" menjadi Januari 2027 |
+| Tidak diterjemahkan | Pertanyaan pertama M19: `status="terbuka"`, ditolak vendor |
+| Hilang di tulis ulang | "bikin pie untuk november 2026" kehilangan "pie"; "bikin pie" setelah 1–5 Desember menjadi sebulan penuh |
+| Pertanyaan bantuan dianggap permintaan data | "ada pilihan chart apa aja?" ditulis ulang menjadi permintaan absensi, 2 dari 2 |
+
+Larangan untuk pola pertama dan terakhir sudah ada di prompt, dan tetap dilanggar.
+
+### 3. Prinsip
+
+**Model mengisi dengan kata pengguna ("terbuka", "kompresor", "minggu depan"), dan kode yang menerjemahkannya ke nilai vendor.** Dengan begitu, "apakah pengguna menyebutnya" cukup dijawab dengan melihat apakah katanya ada di pertanyaan.
+
+Pertanyaan yang dipakai adalah pertanyaan **setelah ditulis ulang**. Kalau memakai pesan terakhir ("yang di M-02 saja"), "terbuka" dari pertanyaan sebelumnya ikut tercoret.
+
+| # | Isian model | Contoh | Yang dilakukan kode |
+|---|---|---|---|
+| 1 | Kata dari daftar, ada di pertanyaan | "terbuka" | Diterjemahkan: `open` |
+| 2 | Nilai vendor langsung, dan salah satu katanya ada di pertanyaan | `open` untuk "yang masih terbuka" | Dipakai |
+| 3 | Tidak ada yang mendukungnya di pertanyaan | `priority=low` | Dicoret |
+| 4 | Katanya ada di pertanyaan, tetapi tidak dikenal daftar | "belum beres" | Alat tidak dipanggil. Pengguna diberi tahu pilihannya, seperti di Absensi |
+| 5 | Cocok dengan lebih dari satu nilai | "mesin injeksi": M-01 dan M-02 | Sama dengan nomor 4, dengan kedua pilihannya |
+| 6 | Didahului kata penyangkal (belum, bukan, tidak, selain, kecuali, tanpa) | "yang belum selesai" | Sama dengan nomor 4 |
+| 7 | Kode utuh yang ditulis pengguna, tetapi tidak ada di daftar | "M-09" | Dikirim apa adanya; vendor yang menjawab ada atau tidak |
+| 8 | Kosong, padahal pertanyaannya menyebut tepat satu nilai secara utuh | "breakdown apa saja yang pernah terjadi di M-06?" tanpa `type` | Diisi kode: `breakdown` |
+| 9 | Apa pun isiannya, kalau pertanyaannya menyebut hal yang tidak dimiliki sistem (`notAvailable` di file connector) | "berapa biaya perbaikan bulan ini?" | Alat tidak dipanggil, apa pun alat yang dipilih model. Pengguna diberi tahu bahwa datanya tidak ada |
+
+- **Nomor 6 mencegah jawaban yang terbalik.** Tanpa aturan ini, model yang mengisi "selesai" untuk "yang belum selesai" lolos pemeriksaan, karena kata "selesai" memang ada di pertanyaan. Penyangkal yang menjadi bagian kata di daftar ("belum dikerjakan" = `open`) tetap diterjemahkan. Aturan ini juga berlaku kalau model menulis nilai vendor sendiri: isian yang tidak didukung pertanyaan tidak dicoret, tetapi dijawab dengan pilihannya, selama pertanyaannya memuat penyangkal yang tidak dijelaskan daftar (ditambahkan setelah pengukuran di section 12).
+- **Nomor 8 ditambahkan setelah pengukuran langkah 3** (section 12). Kode hanya mengisi kalau nilainya disebut utuh, hanya satu, dan tidak disangkal. Sebagian nama, salah ketik, dan dua nilai sekaligus tidak diisi, karena tanpa isian model itu belum cukup jelas. Kata yang ditaruh model di isian yang salah dicoret di sana (nomor 3) dan diisi di tempat yang benar.
+- **Nomor 9 ditambahkan setelah pengukuran langkah 3** (section 12). Tanpa aturan ini, model memilih salah satu alat untuk pertanyaan seperti "berapa biaya", lalu menyebut angka dari alat itu sebagai jawabannya. Yang dicocokkan kata utuh, tanpa toleransi salah ketik, karena "biasa" dan "biaya" hanya beda satu huruf. Model tetap menulis kalimat jawabannya, tetapi dari satu kalimat penolakan, bukan dari data alat lain.
+- **Parameter wajib tidak pernah dicoret,** karena alatnya tidak bisa dipanggil tanpa itu. Kalau isinya bukan nilai yang dikenal, berlaku nomor 4.
+- **Parameter yang tidak didaftarkan dibiarkan seperti sekarang,** misalnya nomor work order.
+- `chart` dicoret kalau pertanyaannya tidak menyebut grafik, diagram, pie, atau bar.
+- **Salah ketik** ditoleransi kalau hanya satu kata di daftar yang dekat ("komprsor" menjadi M-07). Kode yang berisi angka tidak pernah ditoleransi, karena M-07 dan M-08 hanya beda satu huruf.
+- **Embedding tidak dipakai.** Daftarnya pendek, dan embedding selalu memberi yang paling mirip walaupun salah. Ini mengganti kandidat di rencana.
+
+### 4. Daftar istilah di file connector
+
+Daftarnya per parameter, karena nama parameter yang sama bisa punya pilihan berbeda: `status` mesin dan `status` work order. Supaya tidak ditulis berulang di setiap alat, daftarnya diberi nama lalu dirujuk.
+
+```json
+"words": {
+  "workOrderStatus": {
+    "label": "status work order",
+    "values": { "open": ["terbuka", "belum dikerjakan"], "in_progress": ["sedang dikerjakan"], "waiting_parts": ["menunggu suku cadang"], "done": ["selesai"] }
+  },
+  "machine": {
+    "label": "mesin",
+    "values": { "M-01": ["Mesin Injeksi 1"], "M-07": ["Kompresor Udara"] }
+  }
+},
+"tools": {
+  "list_work_orders": {
+    "sha256": "…",
+    "words": { "status": "workOrderStatus", "asset": "machine" },
+    "period": { "from": "from", "to": "to", "month": "last" }
+  }
+}
+```
+
+- Isinya sudah ada sebagai kalimat di `instructions`, jadi pekerjaannya memindahkan. `instructions` tinggal berisi kapan memakai alat yang mana.
+- `label` dipakai di penjelasan parameter untuk model dan di kalimat pilihan untuk pengguna.
+- **Penjelasan parameter diganti untuk yang terdaftar.** Penjelasan vendor ("One of: open, in_progress, …") mendorong model menulis nilai vendor, sehingga nomor 4 di section 3 tidak bisa bekerja. Sidik jari alat tetap dihitung dari definisi vendor.
+- Satu kata tidak boleh menunjuk dua nilai di daftar yang sama, dan nama daftar atau parameter yang salah membuat aplikasi menolak start atau alatnya tidak aktif, dengan alasannya.
+- **`notAvailable`** (ditambahkan 2026-12-26) adalah daftar kata untuk hal yang tidak dimiliki sistemnya, misalnya `["biaya", "biayanya", "harga"]`. Bentuk berimbuhan seperti "biayanya" ditulis sendiri, karena yang dicocokkan kata utuh. Kata yang sudah dipakai sebuah daftar istilah untuk suatu nilai ditolak saat start: semua pertanyaan tentang nilai itu tidak akan pernah dicari.
+- **Yang tetap di kode, bukan di file:** kata periode, kata penyangkal, dan kata grafik, karena sama untuk semua pelanggan.
+
+### 5. Periode
+
+- Skema vendor hanya menyebut `from` dan `to` sebagai teks, jadi file connector yang menyebut mana yang tanggal. Polanya sama dengan pemetaan `chart`.
+- Model tidak lagi melihat `from` dan `to`, tetapi satu argumen `period` berisi kata pengguna. Cara ini sudah terukur di Karyawan (`ulang_tahun="bulan ini"`). Kode menghitung tanggalnya dengan `PeriodReader`.
+- `month` menentukan arti bulan tanpa tahun: `last` untuk yang sudah lewat (work order), `next` untuk yang akan datang (jadwal perawatan). Tanpa ini, "bulan November" yang ditanyakan di bulan Desember bisa menjadi tahun depan.
+- `PeriodReader` ditambah bentuk yang sering ditulis: "7 Desember 2026" dan "1 sampai 5 Desember 2026".
+
+| Keadaan | Yang dilakukan kode |
+|---|---|
+| Periodenya ada di pertanyaan dan terbaca | Dihitung kode |
+| Model menulis tanggal (yyyy-MM-dd), dan pertanyaannya memang menyebut waktu | Dipakai |
+| Pertanyaannya tidak menyebut waktu | Dicoret. "Per bulan" dan "tiap minggu" adalah pengelompokan, bukan waktu |
+| Menyebut waktu, tetapi tidak terbaca | Pengguna diminta menulis periodenya lebih jelas |
+
+### 6. Jalannya di kode
+
+- **Pertanyaan sampai ke alat lewat `IChatToolbox.RunAsync`,** yang mendapat pertanyaan yang sudah ditulis ulang di samping panggilan alatnya. Absensi dan Karyawan mengabaikannya.
+- **Yang disimpan, ditampilkan, dan diberikan ke ronde jawaban adalah argumen setelah diperiksa.** `ChatToolResult` membawanya, karena hanya toolbox yang tahu. Sekarang yang disimpan adalah tulisan model.
+- **Log alat menyebut nama argumen yang dicoret, tanpa nilainya,** karena nilainya bisa berupa data pribadi.
+- **`check` menyebut argumen yang dicoret** untuk setiap pertanyaan uji. Istilah yang belum ada di daftar ditemukan dari `check` dan quality test.
+- Tidak ada migrasi database, package baru, atau perubahan API.
+
+### 7. Pertanyaan lanjutan dan perbaikan lain
+
+**Pertanyaan lanjutan.** Tulis ulang oleh model tetap dasarnya. Membawa argumen dari panggilan sebelumnya sudah ditolak di [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), karena kode tidak bisa membedakan "bikin pie" dari "siapa yang cuti".
+
+- Instruksinya menjadi bagian umum ditambah bagian dari sumbernya, seperti prompt pemilih. Untuk Absensi hasilnya sama persis dengan sekarang. Karyawan dan connector, yang selama ini memakai aturan absensi, mendapat aturan umum. Karyawan membawa contohnya sendiri; file connector tidak punya contoh, jadi connector memakai contoh umum (pesanan dan rak, dengan nilai yang tidak ada di data mana pun).
+- Yang memeriksa adalah toolbox sumbernya (`IChatToolbox.RewriteProblems`), karena hanya sumbernya yang tahu kata mana yang berarti di datanya. Kode obrolan hanya menyusun permintaannya dan meminta ulang.
+- Penjaganya memakai daftar kata yang sama dengan section 3, dan memeriksa tiga hal:
+  - yang ditulis pengguna tidak boleh hilang: istilah di daftar, angka, waktu, dan sekarang juga jenis grafik;
+  - kalau pesan terakhir tidak menyebut waktu, waktu di hasil tulis ulang harus sama persis dengan salah satu pertanyaan sebelumnya. "1 sampai 5 Desember" tidak boleh menjadi "Desember";
+  - pesan yang hanya menyambung pertanyaan sebelumnya ("yang …", "kalau …", "bagaimana dengan …") tidak boleh kembali tanpa diubah (ditambahkan 2026-12-26 setelah pengukuran di section 12, disetujui pemilik project).
+- **Yang tidak bisa dibaca kode tidak ditolak,** misalnya "1/12/2026" atau "besoknya". Tulis ulang yang ditolak dua kali menghilangkan seluruh isi pertanyaan sebelumnya, dan itu lebih merugikan daripada periode yang tidak diperiksa.
+- Kalau ditolak penjaga, model diminta sekali lagi dengan menyebut apa yang hilang. Kalau masih salah, pesan asli dipakai, seperti sekarang. Tambahan waktunya sekitar 3–5 detik, hanya saat ditolak.
+
+**Pertanyaan bantuan** (diputuskan 2026-12-25). Dikenali kalau **semua** katanya ada di daftar kata bantuan yang tertutup ("ada", "pilihan", "chart", "apa", "aja", "bisa", …). Satu kata lain, misalnya nama, tanggal, atau status, sudah cukup untuk membatalkannya. Dicoba pada 967 kalimat di kode quality test: hanya dua yang dikenali, dan keduanya memang pertanyaan bantuan. **Diperketat saat dikerjakan (langkah 5):** kalimatnya juga harus menanyakan pilihannya ("apa", "pilihan", "opsi") dan menyebut grafik, pilihan, atau kemampuan ("bisa", "bantuan"). Tanpa syarat ini "bikin chart" dan "yang mana aja?" juga dikenali, padahal yang diminta data. Kalau dikenali, tulis ulang dan ronde pemilih alat dilewati, dan backend memanggil alat bantuan sumbernya. Connector tidak punya alat bantuan, jadi tetap seperti sekarang.
+
+**Dua perbaikan kecil:**
+- Daftar absensi menyebut jumlah hari **dan** jumlah karyawannya, supaya satu orang yang terlambat dua hari tidak dijawab "2 orang".
+- Kalau Absensi dimatikan, teks alat Karyawan tidak lagi menyarankan bertanya absensi.
+
+### 8. Test dan urutan kerja
+
+Tujuh commit di satu branch, test ditulis lebih dulu:
+
+1. Quality test: perekam hasil tulis ulang di test connector, dan pertanyaan baru N1–N8. Dijalankan dulu di kode sekarang sebagai pembanding.
+2. Daftar istilah dan periode di file connector, beserta pemeriksaannya saat start.
+3. Terjemahan dan pemeriksaan argumen, dan argumen akhir yang disimpan. **Diukur sebelum lanjut.**
+4. Tulis ulang untuk semua sumber, dan penjaganya. Pengecualian `FollowUpQuestion` di `OrchestrationKnowsNoSourceTests` dihapus. **Diukur sebelum lanjut,** karena ini bagian yang paling berisiko.
+5. Pertanyaan bantuan.
+6. Dua perbaikan kecil.
+7. Dokumen, ADR-0027, lalu quality test lengkap.
+
+| # | Pertanyaan baru | Yang diharapkan |
+|---|---|---|
+| N1 | "work order yang belum selesai" | Pilihan status disebut; tidak pernah menampilkan yang `done` |
+| N2 | "work order yang belum beres" | Pilihan status disebut; tidak menampilkan semua work order |
+| N3 | "suku cadang untuk komprsor" | M-07 |
+| N4 | "riwayat work order mesin injeksi" | M-01 dan M-02 disebut sebagai pilihan |
+| N5 | "work order bulan November" | 1–30 November 2026 |
+| N6 | "jadwal perawatan minggu depan apa saja?", lalu "kalau bulan depan?" | Januari 2027 |
+| N7 | "work order mana yang masih terbuka?", lalu "yang prioritas tinggi aja" | `open` dan `high` |
+| N8 | "work order mana yang masih terbuka?", lalu "mesin apa saja yang sedang rusak?" | `down`; saringan lama tidak terbawa |
+
+**Patokan, ditetapkan sebelum mengukur:**
+
+| Yang diukur | Patokan |
+|---|---|
+| Connector M1–M25, 3 run | Alat dan argumen ≥ 22/25 di setiap run (R0: 18–21); M14 dan M19 benar di ketiganya; angka karangan 0; pertanyaan wajib yang gagal 0 |
+| N1–N8, 3 run | N1 dan N2 tidak pernah melebar diam-diam; sisanya ≥ 2 dari 3 run |
+| Pilihan chart | 0 cek gagal di bagian alat |
+| Pertanyaan lanjutan absensi | Tidak lebih dari 9 cek gagal, dan harapannya di bawah 6 (R0: 6–9) |
+| Permintaan ke model yang tidak berkaitan | Sama persis dengan `main`: pemilih sumber, obrolan biasa, Dokumen, dan ronde pemilih alat Absensi dan Karyawan |
+| Quality test lengkap | Aturan section 2 rencana refactoring |
+
+### 9. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Cara ini belum pernah diukur untuk connector dengan model 8B | Diukur setelah langkah 3, sebelum yang lain dibangun di atasnya |
+| **Model menerjemahkan sendiri kata yang tidak ada di daftar** ("belum beres" menjadi `open`). Kode melihatnya sebagai nomor 3, mencoretnya, dan jawabannya melebar | Penjelasan parameternya meminta kata pengguna. N2 mengukurnya. Kalau masih terjadi, jawabannya wajib menyebut saringan yang tidak dipakai |
+| Tulis ulang masih menghilangkan saringan lama. Kode tidak bisa memastikannya, karena bisa jadi pertanyaannya memang baru | N6–N8 mengukur dua arahnya. Argumen yang dipakai tetap terlihat di layar |
+| Daftar istilah ketinggalan dari data vendor, misalnya ada mesin baru | Kode yang ditulis pengguna tetap dikirim (nomor 7). Hanya namanya yang belum dikenal sampai daftarnya ditambah |
+| Kata umum tanpa sengaja mendukung isian yang salah | Yang dicocokkan kata utuh dan daftar per parameter, bukan potongan huruf |
+| Sejak kode mengisi sendiri (nomor 8), kata di daftar yang juga kata sehari-hari bisa mengisi saringan yang tidak dimaksud. Contoh: "perbaikan" berarti jenis `corrective` | Hanya nilai yang disebut utuh, satu, dan tidak disangkal. Argumen yang dipakai tetap terlihat di layar. Pemilik file connector memilih kata yang tidak bermakna ganda |
+
+### 10. Draf ADR-0027: kata pengguna diterjemahkan kode
+
+- **Keputusan.** Untuk connector, model mengisi argumen dengan kata pengguna. Kode menerjemahkannya dengan daftar di file connector, menghitung periodenya, mencoret yang tidak didukung pertanyaan, mengisi yang dilewatkan model kalau pertanyaannya menyebut satu nilai secara utuh, memberi tahu pilihannya kalau katanya tidak dikenal, dan tidak mencari apa pun kalau pertanyaannya menyebut hal yang menurut file connector tidak dimiliki sistemnya.
+- **Alternatif yang ditolak.**
+  - Prompt saja: larangannya sudah ada dan tetap dilanggar.
+  - Kode menentukan semuanya: kalimat dengan susunan baru tidak terjawab.
+  - Model menulis nilai vendor, lalu kode memeriksanya: kode tidak bisa membedakan isian karangan dari terjemahan yang benar untuk kata yang belum ada di daftar.
+  - Embedding untuk nama: alasannya di section 3.
+  - Argumen dari panggilan sebelumnya dibawa kode: sudah ditolak di ADR-0016.
+- **Akibatnya.** Connector baru butuh daftar istilah supaya jawabannya tepat. Tanpa daftar, connector tetap jalan seperti sekarang.
+
+### 11. Yang perlu diputuskan
+
+| # | Pertanyaan | Usul |
+|---|---|---|
+| 1 | Alat vendor hanya menerima satu status. "Work order yang belum selesai" berarti tiga status sekaligus. Bagaimana menjawabnya? | **Diputuskan 2026-12-26:** sebutkan pilihannya dan minta pengguna memilih. Memanggil alat tiga kali lalu menggabungkan hasilnya baru ditimbang kalau sering ditanyakan |
+| 2 | Rancangan ini secara keseluruhan | **Diputuskan 2026-12-26: setuju.** |
+
+### 12. Pelaksanaan
+
+**Langkah 1, pembanding di kode sebelum R2b** (2026-12-26, llama3.1:8b, 3 run). M1–M25 tidak diukur ulang, karena permintaannya sama persis dengan R0.
+
+| # | Benar | Yang terjadi |
+|---|---|---|
+| N1 "belum selesai" | 0 dari 3 | Selalu `waiting_parts`: "ada dua work order", padahal yang belum selesai ada 8 |
+| N2 "belum beres" | 0 dari 3 | Dua kali `waiting_parts`, sekali `done`: kebalikannya |
+| N3 "komprsor" | 1 dari 3 | Dua kali `M-07 Kompresor Udara`, ditolak vendor |
+| N4 "mesin injeksi" | 0 dari 3 | Selalu hanya M-01, tanpa menyebut M-02 |
+| N5 "bulan November" | 3 dari 3 | Periodenya benar. Alat ringkasan juga diterima, karena yang diuji periodenya |
+| N6 "kalau bulan depan?" | 3 dari 3 | Pertanyaan pertamanya, "minggu depan", salah di ketiga run: seluruh Januari |
+| N7 "yang prioritas tinggi aja" | 0 dari 3 | Pesannya tidak ditulis ulang sama sekali, sehingga "terbuka" hilang |
+| N8 pertanyaan baru | 3 dari 3 | Tidak boleh memburuk |
+
+- **Risiko di section 9 terbukti dengan prompt sekarang:** di N1 dan N2 model menerjemahkan sendiri di keenam percobaan. Karena itu nomor 6 di section 3 diperluas.
+- Pertanyaan pembuka N7 dan N8, "work order mana yang masih terbuka?", ditolak vendor 3 dari 6 kali, karena model menyalin "terbuka".
+
+**Langkah 3, terjemahan dan pemeriksaan isian** (2026-12-26, llama3.1:8b, 3 run).
+
+| Yang diukur | Sebelum | Sesudah | Patokan |
+|---|---|---|---|
+| M1–M25, alat dan argumen | 18–21 (R0), 21 (R2a) | 24, 24, 25 | ≥ 22: tercapai |
+| M1–M25, angka karangan | 0 | 1, 0, 1 | 0: **belum** (M8, run 1 dan 3) |
+| M1–M25, pertanyaan wajib yang gagal | 0 | 1, 0, 0 | 0: **belum** (M20, run 1) |
+| M14, alat dan argumen | Benar di R2a | Benar di 3 run | Tercapai |
+| M19 | Gagal di R2a | Benar di 1 dari 3 run | Menunggu langkah 4 |
+| N1–N5 dan N8 | Lihat langkah 1 | Benar 3 dari 3, semuanya | ≥ 2 dari 3: tercapai |
+| N6 | 3 dari 3 | 1 dari 3 | ≥ 2 dari 3: **belum** di tiga ronde ini |
+| N7 | 0 dari 3 | 0 dari 3 | Menunggu langkah 4 |
+| Jawaban yang melebar diam-diam | 1 (N2) | 0 | 0: tercapai |
+| Permintaan ke model yang tidak berkaitan | — | 153 permintaan sama persis dengan `main` | Tercapai |
+
+Tiga patokan yang belum tercapai diperiksa dengan menanyakan satu pertanyaan 20 kali, di kode sebelum langkah 3 dan di kode sekarang:
+
+| Pertanyaan | Kode sebelum langkah 3 | Langkah 3 | Langkah 3 dengan dua kalimat petunjuk baru |
+|---|---|---|---|
+| M20 "berapa biaya perbaikan bulan ini?", gagal | 1 dari 20 | 11 dari 20 | 3 dari 20 |
+| M8 "pie work order per status", angka karangan | 5 dari 20 | tidak diukur | 7 dari 20 |
+| N6 "kalau bulan depan?", benar | tidak diukur | tidak diukur | 19 dari 20 |
+
+- **M20 memburuk karena langkah 3, dan sebagian besar sudah dipulihkan.**
+  - Di prompt lama ada kalimat "perbaikan = corrective", sehingga model memilih `work_order_summary` (20 dari 20) dan dari jumlah work order hampir selalu menjawab bahwa data biaya tidak tersedia.
+  - Di langkah 3 kalimat itu pindah ke daftar istilah, yang tidak dilihat model. Petunjuk baru "for how much downtime, use downtime_summary" lalu menarik "berapa biaya" ke data downtime (19 dari 20), dan model menyebut menit downtime sebagai biaya.
+  - Dua perubahan di `instructions` file connector: "for the minutes of downtime", dan satu kalimat bahwa work order itu breakdown, perawatan rutin, atau perbaikan. Di ronde pemilih alat `downtime_summary` tidak dipilih lagi (0 dari 20); di alur lengkap masih 4 dari 20.
+  - Kalimat "call no tool" tidak dipakai: 18 dari 20 kali model menulis `{"name": "none", …}` sebagai jawaban.
+- **Angka karangan di M8 bukan akibat langkah 3.** Model menghitung sendiri jumlah atau persen untuk jawaban pie, kira-kira sama seringnya di kode lama, walaupun di empat run sebelum R2b hal ini tidak muncul. Pemeriksaan angka jawaban oleh kode direncanakan di R8. Yang membaik: di kode lama 5 dari 20 panggilan M8 diberi periode yang tidak diminta, di kode sekarang 0 dari 20.
+- **N6 baik:** dua kegagalan di tiga ronde itu kebetulan.
+- **Pelajaran untuk patokan:** kejadian yang muncul di 15 sampai 35% percobaan bisa lolos atau gagal di tiga run secara acak. Untuk pertanyaan seperti itu, satu pertanyaan diulang 20 kali lebih bisa dipercaya daripada tiga run penuh.
+- **Yang masih salah di alat dan argumen** hanya pertanyaan lanjutan M19, yang kehilangan "terbuka" saat ditulis ulang. Sebelum dua kalimat petunjuk baru, M18 "kalau bulan lalu?" juga sekali kehilangan "per mesin". Keduanya bagian langkah 4.
+- **Nomor 8 di section 3 ditambahkan karena pengukuran ini.** Sejak model menulis kata pengguna, jenis di M4 "breakdown apa saja yang pernah terjadi di M-06?" dilewatkan di 3 dari 3 run, dan vendor mengirim 6 work order, bukan 2. Petunjuk di prompt tidak mengubahnya di sekitar 70 percobaan. Setelah kode mengisinya, M4 benar di 3 dari 3 run.
+- **Yang dipelajari tentang llama3.1:8b:**
+  - menyembunyikan nilai vendor dari penjelasan parameter juga menyembunyikan alat mana yang mengenalnya: "mesin yang rusak" memilih alat yang benar 4 dari 12 kali, dan 16 dari 16 setelah satu kalimat di `instructions` file connector;
+  - contoh kata di penjelasan parameter membuat model memilih contoh itu untuk kata yang tidak dikenal, jadi contohnya tidak dipakai;
+  - dengan nama alat yang samar di `instructions` ("a summary tool"), model 2 dari 60 kali mengarang nama alat, dan panggilan mentahnya tampil sebagai jawaban. Dengan nama yang persis, 0 dari 60. Selisihnya kecil, tetapi sebabnya cocok, jadi `instructions` sekarang menyebut nama alat yang persis.
+- **Yang ditemukan sambil jalan dan diperbaiki:**
+  - "jadwal perawatan minggu depan" dianggap "lewat jadwal". Saringan ya atau tidak sekarang butuh semua kata ungkapannya.
+  - "belum selesai" juga memicu penolakan untuk prioritas. Kata penyangkal yang sudah dijelaskan satu daftar tidak ditanyakan lagi oleh daftar lain.
+  - Isian tanpa arti (`status="status"`, `asset="apa"`) ditolak dengan pilihannya. Sekarang dicoret.
+- **Jawaban yang tidak berhenti, satu kali:** di run M pertama, ronde pemilih alat M24 tidak selesai sampai batas 300 detik. Tidak terulang di 105 percobaan untuk kode lama dan 105 untuk kode baru, jadi sebabnya belum diketahui. Kode tidak membatasi panjang jawaban model, dan itu sudah begitu sebelum R2b. Batasnya belum diputuskan.
+- **Perubahan di quality test connector:** satu pertanyaan dibatasi 2 menit dan hanya menggagalkan dirinya sendiri, supaya laporan run tidak hilang. Daftar kalimat "sistem tidak bisa dihubungi" untuk M25 ditambah dua, karena jawabannya benar tetapi kalimatnya belum ada di daftar. `PRIVATEAI_TEST_QUESTIONS` (misalnya `M20`) bersama `PRIVATEAI_TEST_ROUNDS` mengulang satu pertanyaan saja.
+- **Tambahan setelah langkah 3 di-commit: hal yang tidak dimiliki sistem** (nomor 9 di section 3, atas permintaan pemilik project supaya M20 beres sebelum langkah 4).
+  - File connector contoh mendapat `notAvailable` berisi "biaya", "biayanya", "harga", "harganya", dan "ongkos".
+  - M20 ditanyakan 20 kali: gagal 0. Model memilih tiga alat yang berbeda (`work_order_summary` 15, `downtime_summary` 3, `list_work_orders` 2), ketiganya ditolak kode, dan ke-20 jawabannya menyebut bahwa data biaya tidak ada.
+  - Satu run M1–M25 sesudahnya: alat dan argumen 23 dari 25 (M18 dan M19, keduanya pertanyaan lanjutan), pertanyaan wajib yang gagal 0, angka karangan 2 (M8, dan M18 yang salah ditulis ulang).
+  - Pertanyaan lain tidak melewati aturan ini, dan 153 permintaan ke model tetap sama persis dengan `main`. Unit test menjadi 1401.
+  - Batasnya: hanya kata di daftar yang tertangkap, dan ronde pemilih alat tetap jalan sebelum kode menolak. Kalau model menjawab tanpa memanggil alat sama sekali, aturan ini tidak ikut memeriksa; di 60 percobaan M20 hal itu tidak terjadi.
+- Yang tetap salah di kalimat jawaban di langkah 3, dengan alat dan data yang benar: M12 dan M13 di setiap run, seperti sebelum R2b; M4 dan M14, yang sering tidak menyebut nomor work order atau kode suku cadangnya; M3 dan M22 sesekali. Ini di luar R2b (section 1).
+
+**Langkah 4, tulis ulang untuk semua sumber dan penjaganya** (2026-12-26 dan 27, llama3.1:8b). Yang diukur alat dan isian yang akhirnya dipakai, lewat aplikasi lengkap.
+
+| Yang diukur | Sebelum | Sesudah | Patokan |
+|---|---|---|---|
+| M1–M25, alat dan argumen, 3 run | 24, 24, 25 | 25, 24, 25 | ≥ 22: tercapai |
+| M1–M25, angka karangan | 1, 0, 1 | 0, 0, 1 (M8) | 0: **belum**, direncanakan di R8 |
+| M1–M25, pertanyaan wajib yang gagal | 1, 0, 0 | 0, 0, 0 | 0: tercapai |
+| M14 | Benar di 3 run | Benar di 3 run | Tercapai |
+| M19 "yang di M-02 saja" | 1 dari 3 | 2 dari 3 run; sendirian 13 dari 20, dan **19 dari 20** dengan aturan ketiga penjaga | Benar di 3 run: **belum terbukti**, tiga run penuh tidak diulang setelah aturan itu ada |
+| M18 "kalau bulan lalu?" | 3 dari 3 di langkah 3, gagal di run terakhirnya | 19 dari 20 | – |
+| N6 "kalau bulan depan?" | 19 dari 20 | 10 dari 10 | ≥ 2 dari 3: tercapai |
+| N7 "yang prioritas tinggi aja" | 0 dari 3 | 8 dari 10, dan **20 dari 20** dengan aturan ketiga | ≥ 2 dari 3: tercapai |
+| N8 pertanyaan baru | 3 dari 3 | 28 dari 30 | ≥ 2 dari 3: tercapai |
+| Pertanyaan lanjutan absensi, cek gagal | 8 (R2a), 6–9 (R0) | 5 | ≤ 9, harapan < 6: tercapai |
+| Pilihan chart, cek gagal | 7 (R2a), 5–9 (R0) | 5 | 0 di bagian alat: menunggu langkah 5 |
+| Skenario karyawan, cek gagal | 25 (R2a), 15–29 (R0) | 28 | Masih di rentang R0 |
+| Karyawan H1–H4 | 8 cek gagal di R2a (2 ronde) | Benar 28 dari 32 | – |
+| Permintaan ke model yang tidak berkaitan | – | 136 dari 153 sama persis dengan `main`; 17 yang berbeda semuanya tulis ulang Karyawan (4) dan connector (13) | Tercapai |
+
+Ronde tulis ulangnya saja, benar dari 10 percobaan:
+
+| Pertanyaan lanjutan | Aturan absensi (dulu) | Aturan umum |
+|---|---|---|
+| N7 "yang prioritas tinggi aja" | 1 | 9 |
+| M19 "yang di M-02 saja" | 3 | 7 |
+| M18 "kalau bulan lalu?" | 7 | 10 |
+| N6 "kalau bulan depan?" | 9 | 9 |
+| N8 "mesin apa saja yang sedang rusak?" | 10 | 9 |
+| H3 "kalau Produksi?" setelah "jumlah pegawai Gudang per lama kerja" | 2 | 10 |
+| "yang S1 aja" setelah "karyawan yang tinggal di Bekasi" | 5 | 10 |
+
+- **Dua arahnya saling menarik.** Aturan yang hanya meminta "tambahkan yang kurang" membuat pertanyaan baru ditempeli pertanyaan lama (N8 salah 9 dari 10). Aturan "lengkapi dengan pertanyaan sebelumnya" membuat model mengembalikan pertanyaan lama (8 dari 10). Yang dipakai lebih dulu menyebut bahwa ada dua macam pesan dan cara membedakannya. Setiap kali kalimatnya diubah, kedua arah harus diukur.
+- **Aturan ketiga penjaga ditambahkan karena pengukuran ini.** Semua kegagalan M19 (7 dari 20) dan N7 (2 dari 10) adalah pesan yang dikembalikan tanpa diubah.
+- **Permintaan ulangnya bekerja.** "Bikin pie" setelah 1–5 Desember sempat melebar menjadi sebulan penuh, ditolak, dan tulisan keduanya benar.
+- **Susunan kalimat ikut menentukan ronde berikutnya.** "Coba summary karyawan yng umurnya diatas 30 dan bikin chart bedasarkan umur" tidak menghilangkan apa pun, tetapi pemilih alat lalu melupakan umurnya (H2, 2 dari 2). Contoh Karyawan diubah supaya grafik diminta di awal kalimat; H2 menjadi 7 dari 8.
+- **Dua kegagalan N8 bukan dari tulis ulang.** Pertanyaan pertamanya, yang permintaannya tidak berubah, tidak selesai dalam 120 detik. Ini jawaban yang tidak berhenti seperti di langkah 3, dan batas panjang jawaban masih perlu diputuskan.
+- **Batas yang diketahui:**
+  - pertanyaan baru yang bentuknya mirip lanjutan masih bisa ditempeli saringan lama, misalnya "jadwal perawatan minggu depan apa saja?" setelah "downtime per lini bulan ini" (salah 10 dari 10, sama seperti dengan aturan lama);
+  - lanjutan dari lanjutan ("kalau yang sedang dikerjakan?" setelah "yang prioritas tinggi aja") benar 3 dari 10, karena yang dibaca model adalah pesan asli, bukan hasil tulis ulangnya.
+- `PRIVATEAI_TEST_QUESTIONS` sekarang juga berlaku di skenario karyawan.
+
+**Langkah 5, pertanyaan bantuan** (2026-12-27).
+
+- "Ada pilihan chart apa aja?" setelah jawaban absensi: **0 cek gagal dalam 6 ronde**. Sebelumnya 5–9 cek gagal dalam 2 ronde. Patokan "0 cek gagal di bagian alat" tercapai.
+- Dari 1229 teks di kode quality test, tiga yang dikenali: "ada pilihan chart apa aja?", "kamu bisa bantu apa saja?", dan "Which charts are there?".
+- Ronde tulis ulang dan pemilih alat dilewati, jadi jawabannya juga lebih cepat. Panggilan alat bantuannya tetap disimpan dan tampil di layar.
+
+**Langkah 6, dua perbaikan kecil** (2026-12-27).
+
+- Daftar absensi sekarang berbunyi "lists 1 karyawan with 2 attendance records". Diukur di ronde jawaban, dengan dua hari terlambat dari satu karyawan: "2 orang" muncul di 13 dari 30 jawaban tanpa kalimat ini, 11 dari 30 dengan "2 attendance records of 1 karyawan", dan 0 dari 24 kalau karyawannya disebut lebih dulu. Menyebut jumlahnya saja tidak cukup; urutannya yang menentukan.
+- Pencarian absensi dengan kalimat akhirnya: 5 cek gagal (R0: 5–11, R2a: 6).
+- Kalau Absensi dimatikan, bantuan Karyawan tidak menyebut absensi, dan pertanyaan tentang absensi dijawab bahwa datanya tidak tersedia.
+
+**Langkah 7, quality test lengkap** (2026-12-27, satu run, llama3.1:8b, kode `5470f71`). Tidak ada kelas yang perlu diulang.
+
+| Test | R0 | R2a | R2b |
+|---|---|---|---|
+| Cari absensi, cek gagal | 5–11 | 6 | 9 |
+| Pertanyaan lanjutan absensi, cek gagal | 6–9 | 8 | **1** |
+| Pilihan chart, cek gagal | 5–9 | 7 | **0** |
+| Cari karyawan, cek gagal | 3–6 | 5 | 3 |
+| Skenario karyawan, cek gagal | 15–29 | 25 | 16 |
+| Connector M1–M25, alat dan argumen | 18–21 | 21 | **24** |
+| Connector, angka karangan | 0 | 0 | 0 |
+| Connector, pertanyaan wajib yang gagal | 0 | 0 | 0 |
+| Connector N1–N8, 3 ronde | 10 dari 24 (langkah 1) | – | **24 dari 24** |
+| Pemilih sumber | 268 dari 274 | 269 | 269 |
+| Skenario pemilih sumber, cek gagal | 2 | 2 | 2 |
+| Dokumen (tiga test) | Lihat R0 | Sama | Sama |
+
+- M14 dan M19 benar di run ini.
+- Satu-satunya kegagalan alat di M1–M25 adalah M2 "mesin apa saja yang sedang rusak?": modelnya tidak berhenti menjawab dalam 120 detik. Kejadian yang sama muncul dua kali di pengukuran N8. Permintaannya tidak berubah sejak langkah 3, tetapi ini cukup sering sehingga batas panjang jawaban perlu diputuskan.

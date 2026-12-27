@@ -3,7 +3,7 @@
   // environment. Every mistake in this folder stops the API at the start, with the file and the line.
   "name": "Demo",
   // Written to the log at the start. Raise it with every change.
-  "version": "1",
+  "version": "2",
   "sources": {
     "chat": { "label": "Biasa" },
     "documents": { "label": "Dokumen" },

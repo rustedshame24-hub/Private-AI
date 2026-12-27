@@ -5,8 +5,8 @@ namespace PrivateAI.Sources.Querying;
 
 /// <summary>
 /// A period as the user wrote it, worked out from today by the code: "hari ini", "minggu depan", "bulan ini",
-/// "Desember", "Januari 2027", "tahun depan", "2027", "2026-12-18", or "2026-12-01 sampai 2026-12-31". The model passes
-/// the words on; measured, small models get relative dates wrong more often than they copy words.
+/// "Desember", "Januari 2027", "7 Desember 2026", "1 sampai 5 Desember 2026", "tahun depan", "2027", "2026-12-18", or
+/// "2026-12-01 sampai 2026-12-31". The model passes the words on; measured, small models get relative dates wrong more often than they copy words.
 /// </summary>
 internal static partial class PeriodReader
 {
@@ -25,6 +25,15 @@ internal static partial class PeriodReader
         ["november"] = 11, ["nov"] = 11, ["nopember"] = 11,
         ["desember"] = 12, ["des"] = 12, ["december"] = 12, ["dec"] = 12,
     };
+
+    /// <summary>Whether the word is the name of a month, also a short one ("des").</summary>
+    public static bool IsMonth(string word) => Months.ContainsKey(word);
+
+    /// <summary>Which month the word names, 1 to 12; null when it names none.</summary>
+    public static int? MonthOf(string word) => Months.TryGetValue(word, out var month) ? month : null;
+
+    /// <summary>Whether the word is a date written as yyyy-MM-dd.</summary>
+    public static bool IsDate(string word) => WholeIsoDate().IsMatch(word);
 
     /// <summary>The first and last day of the period, or null when the text names none.</summary>
     /// <param name="past">
@@ -78,14 +87,17 @@ internal static partial class PeriodReader
             return first <= last ? (first, last) : (last, first);
         }
 
-        if (MonthAndYear().Match(words) is { Success: true } named && Months.TryGetValue(named.Groups["month"].Value, out var month))
+        if (MonthAndYear().Match(words) is { Success: true } named && FirstOfMonth(named, today, past) is { } firstOfNamed)
         {
-            // Without a year, the month's next occurrence ("Januari" asked in December is next January), or its last.
-            var year = named.Groups["year"].Success ? int.Parse(named.Groups["year"].Value, CultureInfo.InvariantCulture)
-                : past ? (month <= today.Month ? today.Year : today.Year - 1)
-                : month >= today.Month ? today.Year : today.Year + 1;
-            var first = new DateOnly(year, month, 1);
-            return (first, first.AddMonths(1).AddDays(-1));
+            return (firstOfNamed, firstOfNamed.AddMonths(1).AddDays(-1));
+        }
+
+        if (DaysOfMonth().Match(words) is { Success: true } days && FirstOfMonth(days, today, past) is { } monthOfDays)
+        {
+            var from = Number(days.Groups["from"]);
+            var to = days.Groups["to"].Success ? Number(days.Groups["to"]) : from;
+            var last = DateTime.DaysInMonth(monthOfDays.Year, monthOfDays.Month);
+            return from >= 1 && from <= to && to <= last ? (monthOfDays.AddDays(from - 1), monthOfDays.AddDays(to - 1)) : null;
         }
 
         if (YearOnly().Match(words) is { Success: true } wholeYear)
@@ -97,12 +109,38 @@ internal static partial class PeriodReader
         return null;
     }
 
+    /// <summary>
+    /// The first day of the month a match names. Without a year, the month's next occurrence ("Januari" asked in December is
+    /// next January), or its last.
+    /// </summary>
+    private static DateOnly? FirstOfMonth(Match match, DateOnly today, bool past)
+    {
+        if (!Months.TryGetValue(match.Groups["month"].Value, out var month))
+        {
+            return null;
+        }
+
+        var year = match.Groups["year"].Success ? Number(match.Groups["year"])
+            : past ? (month <= today.Month ? today.Year : today.Year - 1)
+            : month >= today.Month ? today.Year : today.Year + 1;
+        return new DateOnly(year, month, 1);
+    }
+
+    private static int Number(Group digits) => int.Parse(digits.Value, CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$")]
+    private static partial Regex WholeIsoDate();
+
+    // "7 desember 2026", "tanggal 1 sampai 5 desember".
+    [GeneratedRegex(@"^(?:dari\s+)?(?:tanggal\s+|tgl\s+)?(?<from>\d{1,2})(?:\s*(?:sampai(?:\s+dengan)?|hingga|s/d|-|to)\s*(?:tanggal\s+|tgl\s+)?(?<to>\d{1,2}))?\s+(?<month>[a-z]+)(?:\s+(?<year>(?:19|20)\d{2}))?$")]
+    private static partial Regex DaysOfMonth();
+
     [GeneratedRegex(@"\d{4}-\d{2}-\d{2}")]
     private static partial Regex IsoDate();
 
-    [GeneratedRegex(@"^(?:bulan\s+)?(?<month>[a-z]+)(?:\s+(?<year>\d{4}))?$")]
+    [GeneratedRegex(@"^(?:bulan\s+)?(?<month>[a-z]+)(?:\s+(?<year>(?:19|20)\d{2}))?$")]
     private static partial Regex MonthAndYear();
 
-    [GeneratedRegex(@"^(?:tahun\s+)?(?<year>\d{4})$")]
+    [GeneratedRegex(@"^(?:tahun\s+)?(?<year>(?:19|20)\d{2})$")]
     private static partial Regex YearOnly();
 }

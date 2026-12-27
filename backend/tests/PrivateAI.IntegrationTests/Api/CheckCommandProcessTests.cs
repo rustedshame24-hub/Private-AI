@@ -21,14 +21,14 @@ public sealed class CheckCommandProcessTests : IDisposable
         var (exitCode, output) = await CheckAsync();
 
         Assert.Equal(
-            "Customer Demo, configuration version 1\n  ok       customer folder\n  note     no connectors\n\nNo problems found.\n", output);
+            $"Customer Demo, configuration version {TestCustomer.Version}\n  ok       customer folder\n  note     no connectors\n\nNo problems found.\n", output);
         Assert.Equal(0, exitCode);
     }
 
     [Fact]
     public async Task Mistakes_in_the_folder_are_listed_with_their_file_and_line()
     {
-        _customer.With("\"version\": \"1\"", "\"version\": \" \"").WithConnector("gudang.json", "{ \"id\": \"Gudang\" }");
+        _customer.With($"\"version\": \"{TestCustomer.Version}\"", "\"version\": \" \"").WithConnector("gudang.json", "{ \"id\": \"Gudang\" }");
 
         var (exitCode, output) = await CheckAsync();
 

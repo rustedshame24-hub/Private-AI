@@ -28,7 +28,9 @@ public sealed record ReplySourcesFound(IReadOnlyList<MessageSource> Sources) : R
 public sealed record ReplyText(string Text) : ReplyUpdate;
 
 /// <summary>A tool was run for the reply (for example the HR system was asked); the answer follows.</summary>
-public sealed record ReplyToolCalled(MessageToolCall ToolCall) : ReplyUpdate;
+/// <param name="ToolCall">With the arguments it really ran with.</param>
+/// <param name="LeftOut">The arguments the model filled in although the question does not mention them, by name.</param>
+public sealed record ReplyToolCalled(MessageToolCall ToolCall, IReadOnlyList<string> LeftOut) : ReplyUpdate;
 
 /// <summary>The reply is complete and saved; always the last update.</summary>
 /// <param name="Label">The name to show for where the answer came from.</param>
