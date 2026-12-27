@@ -1,7 +1,5 @@
-using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
-using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.UnitTests.Application.Connectors.Rest;
 
@@ -11,7 +9,7 @@ public sealed class RestConnectionTests
     private const string Items = "barang";
 
     private readonly FixedTimeProvider _clock = new(new(2026, 12, 26, 9, 0, 0, TimeSpan.Zero));
-    private readonly FakeRowFeed _system = new();
+    private readonly FakeRowFeed _system = new(WarehouseFile.Item("B-01", "Kardus", "A", new DateOnly(2019, 3, 1)));
     private RestConnection? _connection;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -20,7 +18,7 @@ public sealed class RestConnectionTests
     private RestConnection Connection => _connection ??= new RestConnection(
         WarehouseFile.Read() with { FailurePolicy = new ConnectorFailurePolicy(Retries: 2, FailuresBeforePause: 2, Pause: TimeSpan.FromMinutes(1)) },
         _system,
-        new SnapshotCache(new InMemorySnapshotStore(), new SnapshotOptions(), _clock),
+        TestConnectors.DailyCopies(_clock),
         _clock);
 
     [Fact]
@@ -41,12 +39,12 @@ public sealed class RestConnectionTests
     [Fact]
     public async Task It_is_connected_once_it_gave_its_rows()
     {
-        Assert.False(Connection.IsConnected);
+        Assert.False(Connection.Status.Connected);
 
         await Connection.RowsAsync(Items, Ct);
 
-        Assert.True(Connection.IsConnected);
-        Assert.Null(Connection.Failure);
+        Assert.True(Connection.Status.Connected);
+        Assert.Null(Connection.Status.Failure);
     }
 
     [Theory]
@@ -60,7 +58,7 @@ public sealed class RestConnectionTests
 
         Assert.Single(rows.Items);
         Assert.Equal(3, _system.Asked.Count);
-        Assert.True(Connection.IsConnected);
+        Assert.True(Connection.Status.Connected);
     }
 
     [Theory]
@@ -74,8 +72,8 @@ public sealed class RestConnectionTests
 
         Assert.Equal(error, failure.Error);
         Assert.Single(_system.Asked);
-        Assert.Same(failure, Connection.Failure);
-        Assert.False(Connection.IsConnected);
+        Assert.Same(failure, Connection.Status.Failure);
+        Assert.False(Connection.Status.Connected);
     }
 
     [Fact]
@@ -90,8 +88,8 @@ public sealed class RestConnectionTests
 
         Assert.True(rows.IsStale);
         Assert.Equal((fetchedAt, 1), (rows.FetchedAt, rows.Items.Count));
-        Assert.False(Connection.IsConnected);
-        Assert.Equal(RemoteToolServerError.Unreachable, Connection.Failure?.Error);
+        Assert.False(Connection.Status.Connected);
+        Assert.Equal(RemoteToolServerError.Unreachable, Connection.Status.Failure?.Error);
     }
 
     [Fact]
@@ -110,7 +108,7 @@ public sealed class RestConnectionTests
         _system.Recover();
 
         Assert.Single((await Connection.RowsAsync(Items, Ct)).Items);
-        Assert.True(Connection.IsConnected);
+        Assert.True(Connection.Status.Connected);
     }
 
     [Fact]
@@ -128,6 +126,32 @@ public sealed class RestConnectionTests
     }
 
     [Fact]
+    public async Task Its_state_names_the_tools_of_the_file_which_are_offered_whether_or_not_it_answers()
+    {
+        _system.Fail(RemoteToolServerError.Unauthorized);
+
+        await Connection.ConnectAsync(Ct);
+
+        var status = Connection.Status;
+        Assert.Equal(("gudang", "Gudang", "rest", false), (status.Id, status.Label, status.Type, status.Connected));
+        Assert.Equal(RemoteToolServerError.Unauthorized, status.Failure?.Error);
+        Assert.Equal(["daftar_barang", "jumlah_barang", "bantuan_barang"], status.Tools.Select(tool => tool.Name));
+        Assert.All(status.Tools, tool => Assert.True(tool is { Active: true, Reason: null, Sha256: null, PinnedSha256: null, Description: not null }));
+        Assert.Equal(["per", "hitung", "jenis", "barang", "rak", "umur"], status.Tools[1].Parameters!.Select(parameter => parameter.Name));
+        Assert.NotNull(await Connection.ToolboxAsync([], Ct));
+    }
+
+    [Fact]
+    public async Task Connecting_fetches_the_rows_so_the_first_question_finds_them()
+    {
+        await Connection.ConnectAsync(Ct);
+        await Connection.RowsAsync(Items, Ct);
+
+        Assert.Single(_system.Asked);
+        Assert.True(Connection.Status.Connected);
+    }
+
+    [Fact]
     public async Task A_question_that_is_cancelled_is_not_counted_as_a_failure()
     {
         using var cancelled = new CancellationTokenSource();
@@ -135,31 +159,9 @@ public sealed class RestConnectionTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Connection.RowsAsync(Items, cancelled.Token));
 
-        Assert.Null(Connection.Failure);
+        Assert.Null(Connection.Status.Failure);
     }
 
     private Task<RemoteToolServerException> FailedAsync() =>
         Assert.ThrowsAsync<RemoteToolServerException>(() => Connection.RowsAsync(Items, Ct));
-
-    private sealed class FakeRowFeed : IRestRowFeed
-    {
-        private RemoteToolServerError _error;
-        private int _failuresLeft;
-
-        /// <summary>The path of every list asked for.</summary>
-        public List<string> Asked { get; } = [];
-
-        public void Fail(RemoteToolServerError error, int times = int.MaxValue) => (_error, _failuresLeft) = (error, times);
-
-        public void Recover() => _failuresLeft = 0;
-
-        public Task<IReadOnlyList<RestRow>> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            Asked.Add(data.Path);
-            return _failuresLeft-- > 0
-                ? Task.FromException<IReadOnlyList<RestRow>>(new RemoteToolServerException(_error, "for the test"))
-                : Task.FromResult<IReadOnlyList<RestRow>>([new RestRow(new Dictionary<string, string> { ["kode"] = "B-01" }, new Dictionary<string, DateOnly>())]);
-        }
-    }
 }

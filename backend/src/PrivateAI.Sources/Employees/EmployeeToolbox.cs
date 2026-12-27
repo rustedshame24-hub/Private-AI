@@ -84,7 +84,7 @@ public sealed class EmployeeToolbox(EmployeeService employees, AttendanceOptions
             []),
     ];
 
-    private static readonly IReadOnlyList<CatalogTool> Known = HrToolParts.Catalog(EmployeeTools);
+    private static readonly IReadOnlyList<CatalogTool> Known = QueryTools.Catalog(EmployeeTools);
 
     // The rules are the chat's own, for any data. The examples use values that are not in the data (Keuangan, Garut, K-123):
     // a small model copies examples, and a copied value then shows. The chart and the table are asked for first: measured with
@@ -108,7 +108,7 @@ public sealed class EmployeeToolbox(EmployeeService employees, AttendanceOptions
 
     public IReadOnlyList<CatalogTool> Catalog => Known;
 
-    public ChatToolCall? HelpCall(string message) => HrToolParts.HelpCall(HelpToolName, message);
+    public ChatToolCall? HelpCall(string message) => QueryTools.HelpCall(HelpToolName, message);
 
     public FollowUpGuide FollowUp => Guide;
 
@@ -116,10 +116,10 @@ public sealed class EmployeeToolbox(EmployeeService employees, AttendanceOptions
     public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) => FollowUpCheck.Problems(rewrite, past: false);
 
     public int ReservedTokens =>
-        HrToolParts.DefinitionTokens(EmployeeTools)
+        QueryTools.DefinitionTokens(EmployeeTools)
         + options.MaxEmployeesForModel * TokensPerEmployeeLine
         + TokensForNotes
-        + HrToolParts.ResultFrameTokens;
+        + QueryTools.ResultFrameTokens;
 
     /// <summary>The rules, plus examples: a small model copies examples far more reliably than it follows abstract rules (measured).</summary>
     public string Instructions(DateOnly today) =>
@@ -213,13 +213,13 @@ public sealed class EmployeeToolbox(EmployeeService employees, AttendanceOptions
             case EmployeesToolName or CountToolName:
                 if (QuerySpecReader.TryRead(EmployeeFields.Instance, toolCall.Arguments, out var error) is not { } spec)
                 {
-                    return HrToolParts.Failed(error!);
+                    return QueryTools.Failed(error!);
                 }
 
                 return await AnswerAsync(spec, cancellationToken);
 
             default:
-                return HrToolParts.Failed($"There is no tool named '{toolCall.Name}'. Use {EmployeesToolName}, {CountToolName} or {HelpToolName}.");
+                return QueryTools.Failed($"There is no tool named '{toolCall.Name}'. Use {EmployeesToolName}, {CountToolName} or {HelpToolName}.");
         }
     }
 
@@ -232,13 +232,13 @@ public sealed class EmployeeToolbox(EmployeeService employees, AttendanceOptions
         }
         catch (AttendanceSourceException exception)
         {
-            return HrToolParts.Failed($"{exception.Message} Tell the user that the employee data is not available right now; do not guess.");
+            return QueryTools.Failed($"{exception.Message} Tell the user that the employee data is not available right now; do not guess.");
         }
 
         var (result, context) = (answer.Result, answer.Context);
         if (result.Error is { } error)
         {
-            return HrToolParts.Failed(error);
+            return QueryTools.Failed(error);
         }
 
         var catalog = EmployeeFields.Instance;

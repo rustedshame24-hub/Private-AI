@@ -96,7 +96,7 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
     private ApiTestHost CreateApi(ScriptedChatModel model) =>
         new(postgres.ConnectionString, model, configureServices: services =>
         {
-            services.AddSingleton<IAnswerSource>(new ConnectorAnswerSource(Warehouse, _ => Task.FromResult<IChatToolbox?>(new OneTool())));
+            services.AddSingleton<IAnswerSource>(new ConnectorAnswerSource(Warehouse, (_, _) => Task.FromResult<IChatToolbox?>(new OneTool())));
         });
 
     private sealed class OneTool : IChatToolbox

@@ -99,6 +99,7 @@ internal static class WarehouseFile
             "answer": {
               "asked": "The warehouse system was asked for its goods to answer the user's question",
               "tag": "goods_data",
+              "chartCounts": "goods or orders",
               "rules": [
                 { "text": "Answer only from this data." },
                 { "text": "Say that orders can be asked in a separate message.", "onlyWith": ["pesanan"] },
@@ -126,6 +127,18 @@ internal static class WarehouseFile
         "prompts/gudang-kosong.md" => " \n",
         _ => null,
     };
+
+    /// <summary>A row as the system gives it.</summary>
+    public static RestRow Item(string code, string name, string shelf, DateOnly? bought = null, string? note = null)
+    {
+        var texts = new Dictionary<string, string> { ["kode"] = code, ["nama"] = name, ["rak"] = shelf };
+        if (note is not null)
+        {
+            texts.Add("catatan", note);
+        }
+
+        return new RestRow(texts, bought is { } day ? new Dictionary<string, DateOnly> { ["tglBeli"] = day } : new Dictionary<string, DateOnly>());
+    }
 
     public static RestConnectorDefinition Read(string json = Complete) => RestConnectorReader.Read(Name, json, Text);
 

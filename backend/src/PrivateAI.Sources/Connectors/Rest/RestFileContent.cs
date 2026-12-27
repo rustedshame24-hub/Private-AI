@@ -91,7 +91,7 @@ internal sealed record HelpToolContent(string? Name, string? Description, string
 
 internal sealed record TextsContent(string? Instructions, AnswerContent? Answer, FollowUpContent? FollowUp);
 
-internal sealed record AnswerContent(string? Asked, string? Tag, List<LineContent?>? Rules);
+internal sealed record AnswerContent(string? Asked, string? Tag, string? ChartCounts, List<LineContent?>? Rules);
 
 internal sealed record FollowUpContent(string? About, string? Topic, List<string?>? Rules, List<string?>? Examples);
 

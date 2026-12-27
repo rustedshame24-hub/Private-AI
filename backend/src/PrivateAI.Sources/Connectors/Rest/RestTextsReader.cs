@@ -12,7 +12,7 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
     private const string CountCondition = "count";
 
     /// <summary>What the instructions may name.</summary>
-    private static readonly string[] Dates = ["today", "weekday"];
+    private static readonly string[] Dates = [RestTexts.Today, RestTexts.Weekday];
 
     /// <summary>The names of the tools, for the test questions; those that are missing are refused with the tools.</summary>
     public static IReadOnlyCollection<string> ToolNames(ToolsContent? tools) =>
@@ -53,7 +53,7 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
 
     public RestTexts Texts(TextsContent texts) => new(
         Template(Prompt(texts.Instructions)),
-        new RestAnswer(texts.Answer!.Asked!.Trim(), texts.Answer.Tag!, Lines(texts.Answer.Rules)),
+        new RestAnswer(texts.Answer!.Asked!.Trim(), texts.Answer.Tag!, Lines(texts.Answer.Rules), texts.Answer.ChartCounts?.Trim()),
         new RestFollowUp(
             texts.FollowUp!.About!.Trim(),
             texts.FollowUp.Topic!.Trim(),
@@ -120,6 +120,11 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
         if (answer?.Tag is null || !ToolName().IsMatch(answer.Tag))
         {
             refuse("texts.answer.tag", "must be one word of lowercase letters, digits and '_': the tag the data is wrapped in.");
+        }
+
+        if (answer?.ChartCounts is { } counts && string.IsNullOrWhiteSpace(counts))
+        {
+            refuse("texts.answer.chartCounts", "must not be empty. Leave it out to say 'items' of the catalog.");
         }
 
         CheckLines("texts.answer.rules", answer?.Rules, mayDepend: true);

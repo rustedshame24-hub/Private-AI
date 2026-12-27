@@ -1,4 +1,5 @@
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Connectors.Rest;
 
 namespace PrivateAI.Sources.Connectors;
 
@@ -24,7 +25,7 @@ internal static class ConnectorFileChecks
 
         if (file.Type != type)
         {
-            refuse("type", $"must be '{type}'.");
+            refuse("type", $"must be '{McpConnectorReader.McpType}' or '{RestConnectorReader.RestType}'.");
         }
 
         if (!Uri.TryCreate(file.Url, UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))

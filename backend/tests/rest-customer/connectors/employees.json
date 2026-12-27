@@ -249,6 +249,8 @@
     "answer": {
       "asked": "The company's HR system was asked for employee data to answer the user's question",
       "tag": "employee_data",
+      // The rule for a chart is the same for every system; this is what its numbers can be. Attendance shares the text.
+      "chartCounts": "days or employees",
       "rules": [
         { "text": "Answer only from this data, in the user's language. Copy names, employee numbers (NIK), dates, ages, years, numbers and addresses exactly; do not add employees or details that are not in it, and do not work out ages or years yourself." },
         { "text": "If the data says nothing was found or that the HR system could not be asked, tell the user so; do not guess. If it says a value does not exist, say so and name the values the data lists instead." },

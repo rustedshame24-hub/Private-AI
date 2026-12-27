@@ -5,23 +5,27 @@ namespace PrivateAI.Sources.Connectors.Rest;
 /// <summary>
 /// A system that only has a REST API, as its connector file describes it (ADR-0028): where its rows are, what can be asked
 /// about them, and what the model is told. The rows are filtered, counted and drawn here, so the model never does.
-/// The key is not part of it: it lives in secrets.
 /// </summary>
-/// <param name="Url">The system's address; the paths of <paramref name="Data"/> are below it.</param>
+/// <param name="Url">The paths of <paramref name="Data"/> are below it.</param>
 /// <param name="ApiKeyHeader">The request header that carries the key; <c>null</c> when the system asks for none.</param>
 /// <param name="Data">The lists the system gives, by the name the file uses for them.</param>
 public sealed record RestConnectorDefinition(
     string Id,
     Uri Url,
     TimeSpan Timeout,
-    ConnectorFailurePolicy FailurePolicy,
     string? ApiKeyHeader,
     ConnectorSource Source,
     IReadOnlyDictionary<string, RestData> Data,
     RestCatalog Catalog,
     RestTools Tools,
-    RestTexts Texts,
-    IReadOnlyList<ConnectorTestQuestion> TestQuestions);
+    RestTexts Texts) : ConnectorDefinition(Id, Url, Timeout, Source)
+{
+    public override string Type => RestConnectorReader.RestType;
+
+    public override bool NeedsToken => ApiKeyHeader is not null;
+
+    public override bool AsksFor(string tool) => Tools.Names.Contains(tool);
+}
 
 /// <summary>One list the system gives.</summary>
 /// <param name="Path">Below the system's address, such as "api/barang".</param>
@@ -85,7 +89,10 @@ public sealed record RestLinePart(TextTemplate Text, TextTemplate? Else);
 public sealed record RestLimits(int Rows, int ChartCategories, int TokensPerRow);
 
 /// <summary>The tools the model chooses from.</summary>
-public sealed record RestTools(RestTool List, RestTool Count, RestHelpTool Help);
+public sealed record RestTools(RestTool List, RestTool Count, RestHelpTool Help)
+{
+    public IReadOnlyList<string> Names => [List.Name, Count.Name, Help.Name];
+}
 
 /// <param name="Arguments">What the model is told about the arguments that are not fields, by name, in the file's order.</param>
 public sealed record RestTool(string Name, string Description, IReadOnlyDictionary<string, string> Arguments);
@@ -95,13 +102,21 @@ public sealed record RestTool(string Name, string Description, IReadOnlyDictiona
 public sealed record RestHelpTool(string Name, string Description, string Text, IReadOnlyList<RestLine> Lines);
 
 /// <summary>What the model is told around the tools.</summary>
-/// <param name="Instructions">For choosing a tool; may name {today} and {weekday}.</param>
-public sealed record RestTexts(TextTemplate Instructions, RestAnswer Answer, RestFollowUp FollowUp);
+/// <param name="Instructions">For choosing a tool; may name <see cref="Today"/> and <see cref="Weekday"/>.</param>
+public sealed record RestTexts(TextTemplate Instructions, RestAnswer Answer, RestFollowUp FollowUp)
+{
+    /// <summary>The user's date in a text, as in "Today is {today}".</summary>
+    public const string Today = "today";
+
+    /// <summary>The name of that day, in English.</summary>
+    public const string Weekday = "weekday";
+}
 
 /// <summary>What the model is told when it answers from the data.</summary>
 /// <param name="Asked">Who was asked for what: "The warehouse system was asked for its goods to answer the user's question".</param>
 /// <param name="Tag">The tag the data is wrapped in.</param>
-public sealed record RestAnswer(string Asked, string Tag, IReadOnlyList<RestLine> Rules);
+/// <param name="ChartCounts">What the numbers of a chart can be, in English: "goods"; <c>null</c> for the catalog's items.</param>
+public sealed record RestAnswer(string Asked, string Tag, IReadOnlyList<RestLine> Rules, string? ChartCounts);
 
 /// <summary>What a rewritten follow-up question is about; see <see cref="SharedKernel.Tools.FollowUpGuide"/>.</summary>
 public sealed record RestFollowUp(string About, string Topic, IReadOnlyList<string> Rules, IReadOnlyList<string> Examples);

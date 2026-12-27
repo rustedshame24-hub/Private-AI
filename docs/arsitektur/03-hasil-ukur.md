@@ -2315,7 +2315,7 @@ Diputuskan pemilik project (2026-12-27): tanpa sistem tiruan baru; Karyawan dulu
   - `alsoNames` menjadi `onlyWith`, ditambah kebalikannya `onlyWithout`;
   - aturan menjawab ditulis sebagai daftar di file, bukan file prompt, karena sebagian barisnya bersyarat;
   - `refresh` dihapus, karena datanya selalu diambil sekali sehari.
-- **Belum diputuskan:** aturan grafik di kode menyebut "days or employees". Kalimat itu tidak boleh ada di kode umum, tetapi teksnya juga tidak boleh berubah. Diputuskan di langkah 5.
+- **Belum diputuskan:** aturan grafik di kode menyebut "days or employees". Kalimat itu tidak boleh ada di kode umum, tetapi teksnya juga tidak boleh berubah. Diputuskan di langkah 5: kata-katanya pindah ke file (`chartCounts`).
 
 **Langkah 3 (2026-12-27): pengambil data**
 
@@ -2334,4 +2334,14 @@ Diputuskan pemilik project (2026-12-27): tanpa sistem tiruan baru; Karyawan dulu
 - **`name` dan `identify` hanya boleh menyebut kolom,** bukan hasil hitungan seperti umur, karena keduanya ditulis tanpa tanggal hari ini. Pembaca file menolaknya.
 - **Bug lama yang ditemukan dan diperbaiki:** grafik tanpa isi membuat jawaban gagal dengan error. Contohnya "grafik karyawan yang umurnya tidak tercatat", atau pie "terlambat per departemen" saat tidak ada yang terlambat. Sekarang model diberi tahu bahwa grafiknya tidak digambar dan alasannya.
 
-Berikutnya diisi saat dikerjakan: hasil langkah 5–7, perbedaan teks yang tidak bisa dihindari, dan angka quality test.
+**Langkah 5 (2026-12-27): alat dan sumber dari file**
+
+- **`RestToolbox`** membuat alat, instruksi, aturan menjawab, dan contoh pertanyaan lanjutan dari file. `ConnectorAnswerSource` sekarang memakai kunci sumber yang baru: nama sistem, nama untuk pemilih, urutan, aturan, dan kemampuan. Untuk connector MCP perilakunya tetap.
+- **Teksnya sama persis dengan kode Karyawan:** alat dan versinya, perkiraan token, instruksi, bantuan, aturan menjawab (daftar, hitungan, grafik, data hari sebelumnya, dengan dan tanpa Absensi), serta prompt pemilih sumber dan chat biasa di enam susunan sumber. Setiap kasus di `EmployeeToolboxTests` sekarang juga dijawab oleh alat dari file, lalu hasil dan aturan menjawabnya dibandingkan.
+- **File `type: "rest"` sudah bisa didaftarkan** di folder pelanggan. `ConnectorRegistry` memilih sambungannya menurut jenis file, dan `/health`, `GET /api/connectors`, serta `check` berlaku untuk keduanya. Karyawan sendiri tetap lewat kode sampai langkah 6.
+- **Aturan grafik.** "days or employees" ditulis di file sebagai `texts.answer.chartCounts`. Tanpa kunci itu dipakai kata `items` dari katalog.
+- **Satu teks yang berbeda: saat sistemnya mati dan belum ada salinan.** Kode lama memberi model pesan teknis berisi alamat API. Sekarang: "The HR system could not be asked. Tell the user that the employee data is not available right now; do not guess." Alasan teknisnya hanya ada di log dan `check`.
+- **Pengaman tambahan:** data dari sistem tidak bisa menutup blok datanya sendiri, seperti di connector MCP.
+- **Nama kelas:** `ConnectorDefinition` menjadi bagian yang sama untuk kedua jenis, dan yang khusus MCP bernama `McpConnectorDefinition` dan `McpConnectorReader`.
+
+Berikutnya diisi saat dikerjakan: hasil langkah 6–7, perbedaan teks yang tidak bisa dihindari, dan angka quality test.

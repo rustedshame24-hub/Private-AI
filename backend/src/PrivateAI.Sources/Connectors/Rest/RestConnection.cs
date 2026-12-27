@@ -1,24 +1,59 @@
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.Sources.Connectors.Rest;
 
 /// <summary>
-/// The rows of one system with a REST API, fetched at most once a day (<see cref="SnapshotCache"/>). A hiccup is hidden
-/// by asking again; when the system stays down the last rows are used, and without any it is left alone for a while
-/// (<see cref="ConnectorFailurePolicy"/>). Keep one instance per system for the application.
+/// The connection to one system with a REST API: its rows, fetched at most once a day (<see cref="SnapshotCache"/>). A
+/// hiccup is hidden by asking again; when the system stays down the last rows are used, and without any it is left alone
+/// for a while (<see cref="ConnectorFailurePolicy"/>). Keep one instance per system for the application.
 /// </summary>
 internal sealed class RestConnection(RestConnectorDefinition definition, IRestRowFeed feed, SnapshotCache cache, TimeProvider clock)
+    : IConnectorConnection
 {
     private readonly Lock _changing = new();
+
+    private readonly IReadOnlyList<ConnectorToolStatus> _tools =
+    [
+        .. RestToolbox.ToolsOf(definition).Select(tool => new ConnectorToolStatus(
+            tool.Name, tool.Description, tool.Parameters, Active: true, Reason: null, Sha256: null, PinnedSha256: null)),
+    ];
 
     // Replaced as a whole, so readers never see half of a change.
     private State _state = new(HasAnswered: false, FailedFetches: 0, PausedUntil: null, Failure: null);
 
-    /// <summary>Whether the system gave its rows the last time it was asked.</summary>
-    public bool IsConnected => Volatile.Read(ref _state).HasAnswered;
+    public string Id => definition.Id;
 
-    /// <summary>Why it did not; <c>null</c> when it did, or was not asked yet.</summary>
-    public RemoteToolServerException? Failure => Volatile.Read(ref _state).Failure;
+    /// <summary>
+    /// Connected when the system gave its rows the last time it was asked. Its tools are the file's, so they are always
+    /// offered.
+    /// </summary>
+    public ConnectorStatus Status
+    {
+        get
+        {
+            var state = Volatile.Read(ref _state);
+            return new ConnectorStatus(definition.Id, definition.Source.Label, definition.Type, state.HasAnswered, _tools, state.Failure);
+        }
+    }
+
+    /// <summary>Fetches the day's rows, so the first question finds them.</summary>
+    public async Task ConnectAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RowsAsync(definition.Catalog.Data, cancellationToken);
+        }
+        catch (RemoteToolServerException)
+        {
+            // Logged by the feed, and kept for the status.
+        }
+    }
+
+    /// <summary>The tools, also while the system is down: they then answer from the last rows, or say that there are none.</summary>
+    public Task<IChatToolbox?> ToolboxAsync(IReadOnlyCollection<SourceId> offered, CancellationToken cancellationToken) =>
+        Task.FromResult<IChatToolbox?>(new RestToolbox(definition, this, offered, clock));
 
     /// <summary>Today's rows of a list the file names, or the last ones the system gave.</summary>
     /// <exception cref="RemoteToolServerException">The system cannot be asked, and there are no earlier rows.</exception>

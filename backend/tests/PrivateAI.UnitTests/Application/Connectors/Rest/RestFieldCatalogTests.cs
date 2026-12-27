@@ -10,10 +10,10 @@ public sealed class RestFieldCatalogTests
 
     private static readonly RestRow[] Goods =
     [
-        Item("B-03", "Lakban", "B", bought: new DateOnly(2021, 12, 24)),
-        Item("B-01", "Kardus besar", "A", note: "jangan ditumpuk", bought: new DateOnly(2016, 3, 5)),
-        Item("B-12", "Palet kayu", "Gudang luar"),
-        Item("B-02", "Kardus kecil", "A", bought: new DateOnly(2027, 1, 2)),
+        WarehouseFile.Item("B-03", "Lakban", "B", bought: new DateOnly(2021, 12, 24)),
+        WarehouseFile.Item("B-01", "Kardus besar", "A", note: "jangan ditumpuk", bought: new DateOnly(2016, 3, 5)),
+        WarehouseFile.Item("B-12", "Palet kayu", "Gudang luar"),
+        WarehouseFile.Item("B-02", "Kardus kecil", "A", bought: new DateOnly(2027, 1, 2)),
     ];
 
     [Fact]
@@ -107,16 +107,5 @@ public sealed class RestFieldCatalogTests
         var spec = QuerySpecReader.TryRead(catalog, arguments.ToDictionary(argument => argument.Name, argument => argument.Value), out var error);
         Assert.Null(error);
         return QueryEngine.Run(catalog, spec!, Goods, Today);
-    }
-
-    private static RestRow Item(string code, string name, string shelf, string? note = null, DateOnly? bought = null)
-    {
-        var texts = new Dictionary<string, string> { ["kode"] = code, ["nama"] = name, ["rak"] = shelf };
-        if (note is not null)
-        {
-            texts.Add("catatan", note);
-        }
-
-        return new RestRow(texts, bought is { } date ? new Dictionary<string, DateOnly> { ["tglBeli"] = date } : new Dictionary<string, DateOnly>());
     }
 }

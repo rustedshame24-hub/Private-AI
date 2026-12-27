@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Connectors.Rest;
@@ -25,12 +26,16 @@ public sealed partial class EmployeeToolboxTests
     private readonly AttendanceOptions _options = new();
     private readonly FixedTimeProvider _clock = new(Sunday);
     private EmployeeToolbox? _toolbox;
+    private RestToolbox? _fromFile;
 
     public EmployeeToolboxTests() => _hr.Employees.AddRange(Staff.All);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private EmployeeToolbox Toolbox => _toolbox ??= EmployeeTools.Create(_hr, _clock, _options);
+
+    /// <summary>The same tools as the employees' connector file describes them.</summary>
+    private RestToolbox FromFile => _fromFile ??= EmployeesFile.Toolbox(_hr, _clock, _options);
 
     // --- What the model is offered ---
 
@@ -747,21 +752,30 @@ public sealed partial class EmployeeToolboxTests
 
     private Task<ChatToolResult> CountAsync(params (string Name, string Value)[] arguments) => RunAsync(EmployeeToolbox.CountToolName, arguments);
 
+    private const string HrSystemIsDown =
+        "The HR system could not be asked. Tell the user that the employee data is not available right now; do not guess.";
+
     // The HR tools read the user's own words from the arguments, so what was asked does not matter to them.
     private static readonly AskedQuestion Question = new("Not read by this tool.", new DateOnly(2026, 12, 20));
 
-    /// <summary>Calls a tool, and checks that the fields of the employees' connector file give the same answer.</summary>
+    /// <summary>Calls a tool, and checks that the tools of the employees' connector file answer the same.</summary>
     private async Task<ChatToolResult> RunAsync(string tool, params (string Name, string Value)[] arguments)
     {
         var call = new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
         var result = await Toolbox.RunAsync(call, Question, Ct);
-        if (tool is EmployeeToolbox.EmployeesToolName or EmployeeToolbox.CountToolName && _hr.Failure is null)
+        var today = DateOnly.FromDateTime(_clock.Now.UtcDateTime);
+        var fromFile = await FromFile.RunAsync(call, Question with { Today = today }, Ct);
+        Assert.Equal((result.Succeeded, result.RecordCount), (fromFile.Succeeded, fromFile.RecordCount));
+        if (_hr.Failure is not null && !result.Succeeded)
         {
-            var (text, chart) = EmployeesFile.Answer(call.Arguments, _hr.Employees, DateOnly.FromDateTime(_clock.Now.UtcDateTime), _options);
-            Assert.Equal(result.Content, text);
-            Assert.Equal(JsonSerializer.Serialize(result.Chart), JsonSerializer.Serialize(chart));
+            // The one text that differs: the code's says technical details of the HR API to the model.
+            Assert.Equal(HrSystemIsDown, fromFile.Content);
+            return result;
         }
 
+        Assert.Equal(result.Content, fromFile.Content);
+        Assert.Equal(JsonSerializer.Serialize(result.Chart), JsonSerializer.Serialize(fromFile.Chart));
+        Assert.Equal(Toolbox.AnswerInstructions(today, [result]), FromFile.AnswerInstructions(today, [fromFile]));
         return result;
     }
 

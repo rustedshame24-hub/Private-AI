@@ -47,10 +47,13 @@ builder.Services.AddChatDatabase(builder.Configuration);
 builder.Services.AddAttendanceUseCases(builder.Configuration, customer);
 builder.Services.AddHrAttendanceApi(builder.Configuration);
 
-// Connectors: the systems in the customer's folder (one JSON file each), reached over MCP with the token from
-// Connectors:{id}:Token. A system that is down does not stop the start.
+// Connectors: the systems in the customer's folder (one JSON file each), reached over MCP or a REST API with the token
+// from Connectors:{id}:Token. A system that is down does not stop the start.
 builder.Services.AddConnectors(customer.Connectors);
 builder.Services.AddConnectorStartup();
+
+// The day's copy of the rows the HR system and the REST APIs give.
+builder.Services.AddDailySnapshots(builder.Configuration);
 
 // Knowledge base: use cases + background worker, document reading, embeddings (Ollama) and the vector index (Qdrant).
 builder.Services.AddKnowledgeUseCases(builder.Configuration);

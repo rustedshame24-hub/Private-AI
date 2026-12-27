@@ -1,7 +1,10 @@
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
+using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Snapshots;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 
 namespace PrivateAI.UnitTests.Application;
 
@@ -208,10 +211,28 @@ internal sealed class FakeToolServerFactory(params FakeToolServer[] servers) : I
 
     public List<FakeToolServer> Created { get; } = [];
 
-    public IRemoteToolServer Create(ConnectorDefinition definition)
+    public IRemoteToolServer Create(McpConnectorDefinition definition)
     {
         var server = _servers.Count > 1 ? _servers.Dequeue() : _servers.Peek();
         Created.Add(server);
         return server;
     }
+}
+
+/// <summary>The connectors of a test, without a dependency injection container.</summary>
+internal static class TestConnectors
+{
+    /// <summary>Connectors of systems that speak MCP.</summary>
+    public static ConnectorRegistry Registry(IReadOnlyList<ConnectorDefinition> definitions, FakeToolServerFactory servers, TimeProvider clock) =>
+        new(definitions, servers, new FakeRowFeed(), DailyCopies(clock), clock);
+
+    /// <summary>Connectors of systems with a REST API.</summary>
+    public static ConnectorRegistry Registry(IReadOnlyList<ConnectorDefinition> definitions, FakeRowFeed rows, TimeProvider clock) =>
+        new(definitions, new FakeToolServerFactory(new FakeToolServer()), rows, DailyCopies(clock), clock);
+
+    public static SnapshotCache DailyCopies(TimeProvider clock) => new(new InMemorySnapshotStore(), new SnapshotOptions(), clock);
+
+    /// <summary>The tools while no other source can be asked, which only matters to what is said about the others.</summary>
+    public static Task<IChatToolbox?> ToolboxAsync(this ConnectorRegistry registry, string connectorId, CancellationToken cancellationToken) =>
+        registry.ToolboxAsync(connectorId, [], cancellationToken);
 }

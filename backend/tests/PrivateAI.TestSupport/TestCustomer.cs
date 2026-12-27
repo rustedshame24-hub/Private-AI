@@ -45,6 +45,13 @@ public sealed partial class TestCustomer : IDisposable
         return this;
     }
 
+    /// <summary>A text file of the customer, as a connector file names it: "prompts/{fileName}".</summary>
+    public TestCustomer WithPrompt(string fileName, string text)
+    {
+        File.WriteAllText(Path.Combine(Folder, "prompts", fileName), text);
+        return this;
+    }
+
     /// <remarks>May be called more than once: a test host disposes twice.</remarks>
     public void Dispose()
     {

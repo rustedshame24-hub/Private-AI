@@ -57,9 +57,8 @@ public static class InfrastructureServiceCollectionExtensions
 
     /// <summary>
     /// Registers <see cref="IAttendanceFeed"/> and <see cref="IEmployeeFeed"/> backed by
-    /// the HR system's API, configured from the "HrApi" section (address, key and timeout), and the in-memory
-    /// <see cref="ISnapshotStore"/> that keeps the daily copies of the employees and the attendance. Invalid settings stop
-    /// the application at startup.
+    /// the HR system's API, configured from the "HrApi" section (address, key and timeout). Invalid settings stop the
+    /// application at startup.
     /// </summary>
     public static IServiceCollection AddHrAttendanceApi(this IServiceCollection services, IConfiguration configuration)
     {
@@ -72,14 +71,34 @@ public static class InfrastructureServiceCollectionExtensions
             .ValidateOnStart();
         services.AddHttpClient<IAttendanceFeed, HrApiAttendanceFeed>(ConfigureHrClient);
         services.AddHttpClient<IEmployeeFeed, HrApiEmployeeFeed>(ConfigureHrClient);
-        services.AddSingleton<ISnapshotStore, InMemorySnapshotStore>();
 
         return services;
     }
 
     /// <summary>
-    /// Registers the customer's connectors as answer sources, reached over MCP. The systems themselves are only reached
-    /// later, so one that is down does not stop the start.
+    /// Registers the <see cref="SnapshotCache"/> that keeps a day's copy of the rows other systems give, in memory, with
+    /// its settings from the "Snapshots" section (validated at startup).
+    /// </summary>
+    public static IServiceCollection AddDailySnapshots(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddOptions<SnapshotOptions>()
+            .Bind(configuration.GetSection(SnapshotOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<SnapshotOptions>>().Value);
+        services.AddSingleton<ISnapshotStore, InMemorySnapshotStore>();
+        services.AddSingleton<SnapshotCache>(); // one for the application: it keeps which sources failed, and when
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the customer's connectors as answer sources, reached over MCP or a REST API. The systems themselves are
+    /// only reached later, so one that is down does not stop the start. Call with AddDailySnapshots, which keeps the rows
+    /// of a REST API.
     /// </summary>
     public static IServiceCollection AddConnectors(this IServiceCollection services, IReadOnlyList<ConnectorDefinition> definitions)
     {
@@ -94,12 +113,16 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IRemoteToolServerFactory, McpToolServerFactory>();
         services.AddSingleton<IRestRowFeed, RestRowFeed>();
         services.AddSingleton(provider => new ConnectorRegistry(
-            definitions, provider.GetRequiredService<IRemoteToolServerFactory>(), provider.GetRequiredService<TimeProvider>()));
+            definitions,
+            provider.GetRequiredService<IRemoteToolServerFactory>(),
+            provider.GetRequiredService<IRestRowFeed>(),
+            provider.GetRequiredService<SnapshotCache>(),
+            provider.GetRequiredService<TimeProvider>()));
         foreach (var definition in definitions)
         {
             services.AddSingleton<IAnswerSource>(provider => new ConnectorAnswerSource(
                 definition.Source,
-                cancellationToken => provider.GetRequiredService<ConnectorRegistry>().ToolboxAsync(definition.Id, cancellationToken)));
+                (offered, cancellationToken) => provider.GetRequiredService<ConnectorRegistry>().ToolboxAsync(definition.Id, offered, cancellationToken)));
         }
 
         return services;

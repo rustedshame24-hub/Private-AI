@@ -4,10 +4,10 @@ using PrivateAI.SharedKernel.Configuration;
 namespace PrivateAI.Sources.Connectors;
 
 /// <summary>
-/// Reads a connector file strictly: an unknown field, a missing value or a value out of range stops the start, and
+/// Reads the connector file of a system that speaks MCP strictly: an unknown field, a missing value or a value out of range stops the start, and
 /// every problem of the file is named at once. A connector that is wrong would otherwise fail later, in a chat.
 /// </summary>
-public static partial class ConnectorDefinitionReader
+public static partial class McpConnectorReader
 {
     public const string McpType = "mcp";
 
@@ -16,7 +16,7 @@ public static partial class ConnectorDefinitionReader
     private const int MaxResultCharacters = 20_000;
 
     /// <exception cref="InvalidConfigurationException">The file cannot be used; the message says why, and on which line.</exception>
-    public static ConnectorDefinition Read(string fileName, string json)
+    public static McpConnectorDefinition Read(string fileName, string json)
     {
         var read = StrictJsonFile.Read<FileContent>(fileName, json);
         var file = read.Content;
@@ -24,9 +24,8 @@ public static partial class ConnectorDefinitionReader
         read.ThrowIfRefused();
 
         var id = file.Id!;
-        return new ConnectorDefinition(
+        return new McpConnectorDefinition(
             id,
-            file.Type!,
             new Uri(file.Url!, UriKind.Absolute),
             ConnectorFileChecks.Timeout(file),
             file.MaxResultCharacters ?? DefaultMaxResultCharacters,

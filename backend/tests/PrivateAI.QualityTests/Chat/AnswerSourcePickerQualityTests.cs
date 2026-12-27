@@ -251,7 +251,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
     private static ConnectorAnswerSource MaintenanceConnector()
     {
         var file = Path.Combine(RepositoryFolder.DemoCustomer, "connectors", $"{MaintenanceLabel}.json");
-        return new(ConnectorDefinitionReader.Read(Path.GetFileName(file), File.ReadAllText(file)).Source, _ => Task.FromResult<IChatToolbox?>(null));
+        return new(McpConnectorReader.Read(Path.GetFileName(file), File.ReadAllText(file)).Source, (_, _) => Task.FromResult<IChatToolbox?>(null));
     }
 
     /// <summary>

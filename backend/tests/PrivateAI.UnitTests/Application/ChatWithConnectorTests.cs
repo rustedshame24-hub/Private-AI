@@ -85,7 +85,7 @@ public sealed class ChatWithConnectorTests
     public async Task When_the_connector_cannot_be_used_the_model_is_told_to_say_so()
     {
         var model = ScriptedChatModel.Rounds(Reply("Sistem Gudang sedang tidak bisa dihubungi."));
-        var down = new ConnectorAnswerSource(Warehouse, _ => Task.FromResult<IChatToolbox?>(null));
+        var down = new ConnectorAnswerSource(Warehouse, (_, _) => Task.FromResult<IChatToolbox?>(null));
 
         await CollectAsync(await StartAsync(model, down, "stok kardus?", source: "gudang"));
 
@@ -123,7 +123,7 @@ public sealed class ChatWithConnectorTests
             "\n- Gudang: Stock of goods in the warehouse, goods in and out.\n", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
     }
 
-    private ConnectorAnswerSource Connector() => new(Warehouse, _ => Task.FromResult<IChatToolbox?>(_tools));
+    private ConnectorAnswerSource Connector() => new(Warehouse, (_, _) => Task.FromResult<IChatToolbox?>(_tools));
 
     private static IReadOnlyList<ChatStreamUpdate> Picked(string label) =>
         [new ChatTextDelta($$"""{"sumber": "{{label}}"}"""), new ChatCompleted(PickStats)];
@@ -148,7 +148,7 @@ public sealed class ChatWithConnectorTests
     {
         var ranWith = new Dictionary<string, string> { ["barang"] = "BX-1" };
         var tools = new StubToolbox(ToolName, "kardus: 40") { RanWith = ranWith, LeavesOut = ["rak"] };
-        var connector = new ConnectorAnswerSource(Warehouse, _ => Task.FromResult<IChatToolbox?>(tools));
+        var connector = new ConnectorAnswerSource(Warehouse, (_, _) => Task.FromResult<IChatToolbox?>(tools));
 
         var updates = await CollectAsync(await StartAsync(ScriptedChatModel.Rounds(CallsTool(), Reply("40.")), connector, "stok kardus?", source: "gudang"));
 

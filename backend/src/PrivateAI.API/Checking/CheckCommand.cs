@@ -101,7 +101,7 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
         var address = connector.Url.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
         _report.Heading($"Connector {connector.Id} ({connector.Source.Label}) at {address}");
 
-        await services.GetRequiredService<ConnectorRegistry>().ToolboxAsync(connector.Id, cancellationToken);
+        await services.GetRequiredService<ConnectorRegistry>().ConnectAsync(connector.Id, cancellationToken);
         var status = StatusOf(services, connector);
         if (status.Connected)
         {
@@ -141,7 +141,7 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
         }
 
         var line = $"tool {tool.Name}: {tool.Reason}{(tool.Sha256 is { } sha256 ? $" sha256: {sha256}" : string.Empty)}";
-        if (connector.Tools.ContainsKey(tool.Name))
+        if (connector.AsksFor(tool.Name))
         {
             _report.Problem(line);
         }

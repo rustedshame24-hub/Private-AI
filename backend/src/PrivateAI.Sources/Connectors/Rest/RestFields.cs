@@ -26,7 +26,9 @@ internal static partial class RestFields
         _ => throw new InvalidOperationException($"The query engine has no field for {field.GetType().Name}."),
     };
 
-    public static string? Written(DateOnly? date) => date?.ToString(DateFormat, CultureInfo.InvariantCulture);
+    public static string? Written(DateOnly? date) => date is { } day ? Written(day) : null;
+
+    public static string Written(DateOnly day) => day.ToString(DateFormat, CultureInfo.InvariantCulture);
 
     /// <summary>How a row matches when a column has its code; <c>null</c> to only look in the text.</summary>
     private static Func<RestRow, string, bool>? Matching(RestTextField field) => field.CodeColumn is { } code
@@ -55,7 +57,7 @@ internal static partial class RestFields
     }
 
     private static Func<QueryContext, string>? Explaining(TextTemplate? template) =>
-        template is null ? null : context => template.Write(_ => Written(context.Today)!);
+        template is null ? null : context => template.Write(_ => Written(context.Today));
 
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex Word();

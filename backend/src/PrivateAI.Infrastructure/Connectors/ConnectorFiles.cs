@@ -5,11 +5,14 @@ using PrivateAI.Sources.Connectors;
 namespace PrivateAI.Infrastructure.Connectors;
 
 /// <summary>
-/// The connector folder: one JSON file per system, read once at the start. The token is never in a file: it comes from
+/// The folder 'connectors' of the customer's folder: one JSON file per system, read once at the start. The token is never in a file: it comes from
 /// the configuration (user-secrets or an environment variable), and so may the address, per environment.
 /// </summary>
 public static class ConnectorFiles
 {
+    /// <summary>The folder in the customer's folder.</summary>
+    public const string FolderName = "connectors";
+
     private const string FilePattern = "*.json";
 
     /// <summary>The configuration key of a connector's token.</summary>
@@ -22,10 +25,11 @@ public static class ConnectorFiles
     /// <exception cref="InvalidConfigurationException">
     /// A file, an address or a token cannot be used, or two files share an id; every problem of every file is named.
     /// </exception>
-    public static IReadOnlyList<ConnectorDefinition> Load(string folder, IConfiguration configuration)
+    public static IReadOnlyList<ConnectorDefinition> Load(string customerFolder, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
+        var folder = Path.Combine(customerFolder, FolderName);
         if (!Directory.Exists(folder))
         {
             return [];
@@ -36,10 +40,10 @@ public static class ConnectorFiles
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var file in Directory.GetFiles(folder, FilePattern).Order(StringComparer.Ordinal))
         {
-            var name = $"{Path.GetFileName(folder)}/{Path.GetFileName(file)}";
+            var name = $"{FolderName}/{Path.GetFileName(file)}";
             try
             {
-                var definition = ConnectorDefinitionReader.Read(name, File.ReadAllText(file));
+                var definition = ConnectorFileReader.Read(name, File.ReadAllText(file), PromptFile);
                 if (files.TryAdd(definition.Id, name))
                 {
                     definitions.Add(Configured(definition, configuration, problems));
@@ -56,13 +60,16 @@ public static class ConnectorFiles
         }
 
         return problems.Count == 0 ? definitions : throw new InvalidConfigurationException(problems);
+
+        string? PromptFile(string path) =>
+            Path.Combine(customerFolder, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null;
     }
 
     /// <summary>The definition with the address of this environment; what the configuration lacks is added to the problems.</summary>
     private static ConnectorDefinition Configured(
         ConnectorDefinition definition, IConfiguration configuration, List<ConfigurationProblem> problems)
     {
-        if (string.IsNullOrWhiteSpace(configuration[TokenSetting(definition.Id)]))
+        if (definition.NeedsToken && string.IsNullOrWhiteSpace(configuration[TokenSetting(definition.Id)]))
         {
             problems.Add(new(
                 $"Connector '{definition.Id}' has no token. Set '{TokenSetting(definition.Id)}' in user-secrets or as an " +

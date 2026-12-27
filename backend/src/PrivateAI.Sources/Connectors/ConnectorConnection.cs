@@ -1,14 +1,15 @@
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Sources.Connectors;
 
 /// <summary>
-/// The connection to one system: made on first use, made again after a failure, and left alone while the system keeps
+/// The connection to one system that speaks MCP: made on first use, made again after a failure, and left alone while the system keeps
 /// failing (<see cref="ConnectorFailurePolicy"/>). Every new connection lists the tools and reviews them again, so a
 /// definition that changed meanwhile is noticed.
 /// </summary>
-internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemoteToolServerFactory servers, TimeProvider clock)
-    : IRemoteToolCaller, IAsyncDisposable
+internal sealed class ConnectorConnection(McpConnectorDefinition definition, IRemoteToolServerFactory servers, TimeProvider clock)
+    : IConnectorConnection, IRemoteToolCaller, IAsyncDisposable
 {
     // One connection attempt at a time.
     private readonly SemaphoreSlim _connecting = new(1, 1);
@@ -18,9 +19,8 @@ internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemot
 
     private int _failedCalls;
 
-    public ConnectorDefinition Definition => definition;
+    public string Id => definition.Id;
 
-    /// <summary>The system as it is now; never the token.</summary>
     public ConnectorStatus Status
     {
         get
@@ -31,8 +31,11 @@ internal sealed class ConnectorConnection(ConnectorDefinition definition, IRemot
         }
     }
 
+    public async Task ConnectAsync(CancellationToken cancellationToken) =>
+        await ConnectedAsync(definition.FailurePolicy.Retries, cancellationToken);
+
     /// <summary>The system's tools; <c>null</c> when it cannot be used right now, or none of its tools is offered.</summary>
-    public async Task<IChatToolbox?> ToolboxAsync(CancellationToken cancellationToken) =>
+    public async Task<IChatToolbox?> ToolboxAsync(IReadOnlyCollection<SourceId> offered, CancellationToken cancellationToken) =>
         (await ConnectedAsync(definition.FailurePolicy.Retries, cancellationToken)).Toolbox;
 
     /// <remarks>A call may be repeated because only tools that read data are offered.</remarks>

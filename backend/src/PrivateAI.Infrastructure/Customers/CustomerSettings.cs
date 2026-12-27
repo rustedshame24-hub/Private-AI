@@ -9,7 +9,7 @@ namespace PrivateAI.Infrastructure.Customers;
 /// <param name="Sources">The names of the built-in answer sources, and which are turned off.</param>
 /// <param name="LateAfter">Clocking in after this time counts as late; <c>null</c> when attendance is turned off.</param>
 /// <param name="Models">Replaces the environment's chat models; <c>null</c> keeps them.</param>
-/// <param name="Connectors">The systems reached over MCP.</param>
+/// <param name="Connectors">The systems the connector files describe.</param>
 public sealed record CustomerSettings(
     string Name,
     string Version,

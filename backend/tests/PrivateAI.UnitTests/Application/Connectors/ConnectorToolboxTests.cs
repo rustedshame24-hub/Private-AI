@@ -482,9 +482,8 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         return new ConnectorToolbox(Definition(maxResultCharacters), tools, _server);
     }
 
-    private static ConnectorDefinition Definition(int maxResultCharacters) => new(
+    private static McpConnectorDefinition Definition(int maxResultCharacters) => new(
         "gudang",
-        ConnectorDefinitionReader.McpType,
         new Uri("http://localhost:5096/mcp"),
         TimeSpan.FromSeconds(10),
         maxResultCharacters,

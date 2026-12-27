@@ -353,7 +353,7 @@ public sealed class AnswerSourcePickerTests
             var sources = new AnswerSources(
             [
                 new ChatSource(), documents, new AttendanceSource(AttendanceTools.Empty()), new EmployeesSource(EmployeeTools.Create(new FakeEmployeeFeed(), clock)),
-                .. connectors.Select(connector => new ConnectorAnswerSource(connector, _ => Task.FromResult<IChatToolbox?>(null))),
+                .. connectors.Select(connector => new ConnectorAnswerSource(connector, (_, _) => Task.FromResult<IChatToolbox?>(null))),
             ],
                 AnswerSourceSettings.Standard);
             var hint = closestPassages is null ? null : await documents.FindHintAsync(message, cancellationToken);

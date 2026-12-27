@@ -290,6 +290,7 @@ public sealed class RestConnectorReaderTests
     [InlineData("prompts/gudang-instructions.md", "../secrets.md", "texts.instructions")]
     [InlineData("prompts/gudang-instructions.md", "customer.json", "texts.instructions")]
     [InlineData("\"tag\": \"goods_data\"", "\"tag\": \"goods data\"", "texts.answer.tag")]
+    [InlineData("\"chartCounts\": \"goods or orders\"", "\"chartCounts\": \" \"", "texts.answer.chartCounts")]
     [InlineData("\"asked\": \"The warehouse system was asked for its goods to answer the user's question\",", "", "texts.answer.asked")]
     [InlineData("\"when\": \"list\"", "\"when\": \"daftar\"", "texts.answer.rules")]
     [InlineData("{ \"text\": \"Answer only from this data.\" }", "{ \"text\": \"\" }", "texts.answer.rules")]

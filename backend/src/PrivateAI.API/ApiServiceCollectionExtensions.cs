@@ -15,7 +15,6 @@ using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Employees;
-using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.API;
 
@@ -53,9 +52,8 @@ internal static class ApiServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the answer sources Absensi and Karyawan with their tools, the daily cache behind them, and their
-    /// settings (validated at startup). The HR
-    /// system itself and the cache's store are registered by AddHrAttendanceApi.
+    /// Registers the answer sources Absensi and Karyawan with their tools and settings (validated at startup). The HR
+    /// system itself is registered by AddHrAttendanceApi, the daily copies of its data by AddDailySnapshots.
     /// </summary>
     public static IServiceCollection AddAttendanceUseCases(
         this IServiceCollection services, IConfiguration configuration, CustomerSettings customer)
@@ -66,14 +64,7 @@ internal static class ApiServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        services.AddOptions<SnapshotOptions>()
-            .Bind(configuration.GetSection(SnapshotOptions.SectionName))
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<AttendanceOptions>>().Value);
-        services.AddSingleton(provider => provider.GetRequiredService<IOptions<SnapshotOptions>>().Value);
-        services.AddSingleton<SnapshotCache>(); // one for the application: it keeps which sources failed, and when
         services.AddScoped<EmployeeService>();
         services.AddScoped<AttendanceService>();
         services.AddScoped<AttendanceToolbox>();

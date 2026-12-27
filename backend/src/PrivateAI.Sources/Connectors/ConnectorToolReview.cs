@@ -13,12 +13,12 @@ internal static class ConnectorToolReview
     private const string MarkedAsChanging = "The system marks it as changing data. Only tools that read data are offered.";
 
     /// <summary>The tools of the file, before the system was reached for the first time.</summary>
-    public static IReadOnlyList<ConnectorToolStatus> NotReached(ConnectorDefinition definition) =>
+    public static IReadOnlyList<ConnectorToolStatus> NotReached(McpConnectorDefinition definition) =>
         [.. definition.Tools.OrderBy(tool => tool.Key, StringComparer.Ordinal)
             .Select(tool => new ConnectorToolStatus(tool.Key, null, null, Active: false, NotReachedYet, null, tool.Value.Sha256))];
 
     public static (IReadOnlyList<ActiveTool> Active, IReadOnlyList<ConnectorToolStatus> Statuses) Review(
-        ConnectorDefinition definition, IReadOnlyList<RemoteTool> offered)
+        McpConnectorDefinition definition, IReadOnlyList<RemoteTool> offered)
     {
         var active = new List<ActiveTool>();
         var statuses = new List<ConnectorToolStatus>();

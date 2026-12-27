@@ -156,8 +156,8 @@ public sealed class McpToolServerTests
             throw new InvalidOperationException("Unreachable: the delay never ends.");
         });
 
-    private static ConnectorDefinition Definition() =>
-        ConnectorDefinitionReader.Read("gudang.json", """
+    private static McpConnectorDefinition Definition() =>
+        McpConnectorReader.Read("gudang.json", """
             {
               "id": "gudang",
               "type": "mcp",

@@ -5,7 +5,7 @@ using PrivateAI.SharedKernel.Configuration;
 namespace PrivateAI.Sources.Connectors.Rest;
 
 /// <summary>
-/// Reads the connector file of a system with a REST API as strictly as <see cref="ConnectorDefinitionReader"/> reads the
+/// Reads the connector file of a system with a REST API as strictly as <see cref="McpConnectorReader"/> reads the
 /// other type: every mistake in the file, and in the prompt files it names, is reported at once and stops the start.
 /// </summary>
 public static partial class RestConnectorReader
@@ -40,14 +40,16 @@ public static partial class RestConnectorReader
             file.Id!,
             new Uri(file.Url!, UriKind.Absolute),
             ConnectorFileChecks.Timeout(file),
-            ConnectorFileChecks.FailurePolicy(file),
             file.Auth?.Header,
             Source(file.Id!, file.Source!),
             file.Data!.ToDictionary(data => data.Key, data => Data(data.Value!), StringComparer.Ordinal),
             RestCatalogReader.Build(file.Catalog!),
             texts.Tools(file.Tools!),
-            texts.Texts(file.Texts!),
-            ConnectorFileChecks.TestQuestions(file.TestQuestions));
+            texts.Texts(file.Texts!))
+        {
+            FailurePolicy = ConnectorFileChecks.FailurePolicy(file),
+            TestQuestions = ConnectorFileChecks.TestQuestions(file.TestQuestions),
+        };
     }
 
     private static void CheckAuth(AuthContent? auth, Action<string, string> refuse)

@@ -16,13 +16,12 @@ public static class CustomerFolder
 
     private const string CustomerFileName = "customer.json";
     private const string SystemPromptName = "prompts/system.md";
-    private const string ConnectorsName = "connectors";
 
     // Settings that were in appsettings before the folder existed. One that is still set somewhere, such as in
     // user-secrets, would silently no longer count.
     private static readonly IReadOnlyList<(string Setting, string NewPlace)> Moved =
     [
-        ("Connectors:Folder", $"the folder '{ConnectorsName}'"),
+        ("Connectors:Folder", $"the folder '{ConnectorFiles.FolderName}'"),
         ("Chat:SystemPrompt", SystemPromptName),
         ("Attendance:LateAfter", $"'sources.attendance.lateAfter' in {CustomerFileName}"),
     ];
@@ -50,7 +49,7 @@ public static class CustomerFolder
 
         var customer = Collect(problems, () => CustomerFileReader.Read(CustomerFileName, ReadText(folder, CustomerFileName)));
         var systemPrompt = Collect(problems, () => SystemPrompt(folder));
-        var connectors = Collect(problems, () => ConnectorFiles.Load(Path.Combine(folder, ConnectorsName), configuration));
+        var connectors = Collect(problems, () => ConnectorFiles.Load(folder, configuration));
         return problems.Count == 0
             ? new CustomerSettings(
                 customer!.Name, customer.Version, systemPrompt!, customer.Sources, customer.LateAfter, customer.Models, connectors!)

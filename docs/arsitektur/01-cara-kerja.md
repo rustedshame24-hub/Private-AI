@@ -345,7 +345,7 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090. Semua endpoint `/api` butuh API key; daftar karyawan dan absensi bisa diminta per halaman (`page`, `pageSize`) | `simulators/HrSimulator/src/HrSimulator/` |
 | Folder pelanggan | `customer.json` (nama, versi, sumber bawaan, jam terlambat, model), `prompts/system.md`, dan `connectors/`. Dibaca ketat saat start; semua kesalahan disebut sekaligus | `customers/demo/`, dibaca `backend/src/PrivateAI.Infrastructure/Customers/CustomerFolder.cs` |
 | File connector | Satu sistem vendor per file: alamat, sumber jawaban (label, teks halaman awal, deskripsi, contoh), instruksi, allowlist alat dengan `sha256`, pemetaan grafik, pertanyaan uji | `customers/demo/connectors/*.json` |
-| Pembaca file connector | Membaca dan memvalidasi file, mengambil token dan alamat pengganti dari setelan | `Sources/Connectors/ConnectorDefinitionReader.cs`, `Infrastructure/Connectors/ConnectorFiles.cs` |
+| Pembaca file connector | Memilih pembaca menurut `type` (`mcp` atau `rest`), memvalidasi file, mengambil token dan alamat pengganti dari setelan | `Sources/Connectors/ConnectorFileReader.cs`, `McpConnectorReader.cs`, `Rest/RestConnectorReader.cs`, `Infrastructure/Connectors/ConnectorFiles.cs` |
 | Daftar connector | Menyambung ke tiap sistem, memeriksa hash dan parameter alat, mengulang sekali, memberi jeda kalau terus gagal, keadaan untuk `GET /api/connectors` dan `/health` | `Sources/Connectors/ConnectorRegistry.cs`, `ConnectorConnection.cs`, `ConnectorFailurePolicy.cs`, `ConnectorToolReview.cs`, `ToolDefinitionHash.cs`, `API/Sources/ConnectorStartup.cs`, `API/Sources/ConnectorsHealthCheck.cs` |
 | Alat connector | Menu dari alat vendor, instruksi kedua ronde, pemeriksaan argumen, panggilan, dan grafik dari baris hasil | `Sources/Connectors/ConnectorToolbox.cs`, `ToolParameters.cs`, `ConnectorChart.cs` |
 | Pemeriksa connector | Perintah `check`: folder pelanggan, sambungan, alat, dan pertanyaan uji dengan model asli, tanpa menyalakan server | `API/Checking/CheckCommand.cs`, `Chat/Application/TryQuestion/` |
@@ -1278,7 +1278,7 @@ builder.Services.AddConnectors(customer.Connectors);
 | Token | `Connectors:maintenance:Token` di **user-secrets API**, diisi `scripts/set-connector-secrets.ps1` | 64 karakter heksadesimal; tidak pernah dicetak |
 | Alamat pengganti | `Connectors:maintenance:Url` (tidak diisi) | alamat dari file yang dipakai |
 
-`ConnectorDefinitionReader` memeriksa isi file (field tidak dikenal, nilai di luar batas, `type` selain `mcp`, dan sebagainya). `ConnectorFiles` memeriksa token, alamat, dan `id` ganda. Kalau ada yang salah, **API berhenti saat start** dan menyebut semua masalah sekaligus, dengan file dan nomor barisnya. `id` yang sama dengan sumber bawaan ditolak registry sumber jawaban (`CheckAnswerSources`). Contoh tanpa token:
+`McpConnectorReader` memeriksa isi file (field tidak dikenal, nilai di luar batas, `type` yang bukan `mcp` atau `rest`, dan sebagainya). `ConnectorFiles` memeriksa token, alamat, dan `id` ganda. Kalau ada yang salah, **API berhenti saat start** dan menyebut semua masalah sekaligus, dengan file dan nomor barisnya. `id` yang sama dengan sumber bawaan ditolak registry sumber jawaban (`CheckAnswerSources`). Contoh tanpa token:
 
 ```text
 The configuration cannot be used:

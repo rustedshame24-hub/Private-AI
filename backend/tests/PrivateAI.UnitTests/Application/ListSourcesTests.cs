@@ -56,7 +56,7 @@ public sealed class ListSourcesTests
         // No document is ready: documents are listed anyway, so the user learns that they can be added.
         var sources = new AnswerSources(
             [
-                new ConnectorAnswerSource(new("gudang", "Gudang", "Stock.", [], About: "Stok barang di gudang."), _ => Task.FromResult<IChatToolbox?>(null)),
+                new ConnectorAnswerSource(new("gudang", "Gudang", "Stock.", [], About: "Stok barang di gudang."), (_, _) => Task.FromResult<IChatToolbox?>(null)),
                 new AttendanceSource(AttendanceTools.Empty()),
                 new EmployeesSource(EmployeeTools.Create(new FakeEmployeeFeed(), TimeProvider.System)),
                 new DocumentsSource(new FixedDocuments(ready: false, []), new ChatOptions()),
