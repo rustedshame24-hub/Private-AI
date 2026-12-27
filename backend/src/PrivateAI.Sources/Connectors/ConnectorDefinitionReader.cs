@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Configuration;
 
 namespace PrivateAI.Sources.Connectors;
@@ -12,12 +11,6 @@ public static partial class ConnectorDefinitionReader
 {
     public const string McpType = "mcp";
 
-    private const int DefaultTimeoutSeconds = 10;
-    private const int MinTimeoutSeconds = 1;
-    private const int MaxTimeoutSeconds = 120;
-    private const int MaxRetries = 3;
-    private const int MaxFailuresBeforePause = 20;
-    private const int MaxPauseSeconds = 3600;
     private const int DefaultMaxResultCharacters = 6000;
     private const int MinResultCharacters = 500;
     private const int MaxResultCharacters = 20_000;
@@ -31,12 +24,11 @@ public static partial class ConnectorDefinitionReader
         read.ThrowIfRefused();
 
         var id = file.Id!;
-        var failures = ConnectorFailurePolicy.Default;
         return new ConnectorDefinition(
             id,
             file.Type!,
             new Uri(file.Url!, UriKind.Absolute),
-            TimeSpan.FromSeconds(file.TimeoutSeconds ?? DefaultTimeoutSeconds),
+            ConnectorFileChecks.Timeout(file),
             file.MaxResultCharacters ?? DefaultMaxResultCharacters,
             new ConnectorSource(id, file.Source!.Label!.Trim(), file.Source.Description!.Trim(), file.Source.Examples ?? [], file.Source.About?.Trim()),
             file.Instructions?.Trim() ?? string.Empty,
@@ -51,83 +43,21 @@ public static partial class ConnectorDefinitionReader
                 },
                 StringComparer.Ordinal))
         {
-            FailurePolicy = new ConnectorFailurePolicy(
-                file.Retries ?? failures.Retries,
-                file.FailuresBeforePause ?? failures.FailuresBeforePause,
-                file.PauseSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : failures.Pause),
-            TestQuestions =
-            [
-                .. (file.TestQuestions ?? []).Select(test => new ConnectorTestQuestion(
-                    test!.Question!.Trim(),
-                    test.Tool!,
-                    (test.Arguments ?? []).ToDictionary(argument => argument.Key, argument => argument.Value!, StringComparer.Ordinal))),
-            ],
+            FailurePolicy = ConnectorFileChecks.FailurePolicy(file),
+            TestQuestions = ConnectorFileChecks.TestQuestions(file.TestQuestions),
             NotAvailable = ConnectorWordsReader.NotAvailable(file.NotAvailable),
         };
     }
 
     private static void Check(FileContent file, StrictJsonFile<FileContent> read)
     {
-        if (!SourceId.IsValid(file.Id))
-        {
-            read.Refuse("id", "must be 2 to 32 characters: lowercase letters, digits and '-', starting with a letter, and not 'auto'.");
-        }
-
-        if (file.Type != McpType)
-        {
-            read.Refuse("type", $"must be '{McpType}'.");
-        }
-
-        if (!Uri.TryCreate(file.Url, UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
-        {
-            read.Refuse("url", "must be an http or https address, such as http://localhost:5095/mcp.");
-        }
-
-        if (file.TimeoutSeconds is < MinTimeoutSeconds or > MaxTimeoutSeconds)
-        {
-            read.Refuse("timeoutSeconds", $"must be {MinTimeoutSeconds} to {MaxTimeoutSeconds}.");
-        }
-
-        if (file.Retries is < 0 or > MaxRetries)
-        {
-            read.Refuse("retries", $"must be 0 to {MaxRetries}.");
-        }
-
-        if (file.FailuresBeforePause is < 1 or > MaxFailuresBeforePause)
-        {
-            read.Refuse("failuresBeforePause", $"must be 1 to {MaxFailuresBeforePause}.");
-        }
-
-        if (file.PauseSeconds is < 1 or > MaxPauseSeconds)
-        {
-            read.Refuse("pauseSeconds", $"must be 1 to {MaxPauseSeconds}.");
-        }
-
+        ConnectorFileChecks.CheckConnection(file, McpType, "http://localhost:5095/mcp", read.Refuse);
         if (file.MaxResultCharacters is < MinResultCharacters or > MaxResultCharacters)
         {
             read.Refuse("maxResultCharacters", $"must be {MinResultCharacters} to {MaxResultCharacters}.");
         }
 
-        if (string.IsNullOrWhiteSpace(file.Source?.Label))
-        {
-            read.Refuse("source.label", "is required: the name shown with an answer, such as \"Gudang\".");
-        }
-
-        if (string.IsNullOrWhiteSpace(file.Source?.Description))
-        {
-            read.Refuse("source.description", "is required: what the system knows, for choosing the answer source.");
-        }
-
-        if (file.Source?.About is { } about && string.IsNullOrWhiteSpace(about))
-        {
-            read.Refuse("source.about", "must not be empty. Leave it out to keep the system off the start page.");
-        }
-
-        if (file.Source?.Examples?.Any(string.IsNullOrWhiteSpace) == true)
-        {
-            read.Refuse("source.examples", "must not hold an empty example.");
-        }
-
+        ConnectorFileChecks.CheckSource(file.Source?.Label, file.Source?.About, file.Source?.Description, file.Source?.Examples, read.Refuse);
         ConnectorWordsReader.CheckLists(file.Words, read);
         ConnectorWordsReader.CheckNotAvailable(file.NotAvailable, file.Words, read);
         if (file.Tools is not { Count: > 0 })
@@ -142,10 +72,7 @@ public static partial class ConnectorDefinitionReader
             ConnectorWordsReader.CheckTool(name, tool?.Words, tool?.Period, file.Words, read);
         }
 
-        foreach (var test in file.TestQuestions ?? [])
-        {
-            CheckTestQuestion(test, file.Tools, read);
-        }
+        ConnectorFileChecks.CheckTestQuestions(file.TestQuestions, file.Tools.Keys, read.Refuse);
     }
 
     private static void CheckTool(string name, ToolContent? tool, StrictJsonFile<FileContent> read)
@@ -174,27 +101,6 @@ public static partial class ConnectorDefinitionReader
         }
     }
 
-    private static void CheckTestQuestion(
-        TestQuestionContent? test, Dictionary<string, ToolContent?> tools, StrictJsonFile<FileContent> read)
-    {
-        const string Field = "testQuestions";
-        if (string.IsNullOrWhiteSpace(test?.Question))
-        {
-            read.Refuse(Field, "has a question without text.");
-            return;
-        }
-
-        if (test.Tool is null || !tools.ContainsKey(test.Tool))
-        {
-            read.Refuse(Field, $"names the tool '{test.Tool}' for \"{test.Question}\", which is not one of 'tools'.");
-        }
-
-        foreach (var (name, _) in (test.Arguments ?? []).Where(argument => string.IsNullOrWhiteSpace(argument.Value)))
-        {
-            read.Refuse(Field, $"has no value for '{name}' of \"{test.Question}\". Leave out what the model must not fill in.");
-        }
-    }
-
     [GeneratedRegex("^[0-9a-f]{64}$", RegexOptions.CultureInvariant)]
     private static partial Regex Sha256Pattern();
 
@@ -213,13 +119,11 @@ public static partial class ConnectorDefinitionReader
         List<string?>? NotAvailable,
         Dictionary<string, WordListContent?>? Words,
         Dictionary<string, ToolContent?>? Tools,
-        List<TestQuestionContent?>? TestQuestions);
+        List<TestQuestionContent?>? TestQuestions) : IConnectorFileContent;
 
     private sealed record SourceContent(string? Label, string? About, string? Description, List<string>? Examples);
 
     private sealed record ToolContent(string? Sha256, ChartContent? Chart, Dictionary<string, string?>? Words, PeriodContent? Period);
 
     private sealed record ChartContent(string? Label, string? Value, string? Title);
-
-    private sealed record TestQuestionContent(string? Question, string? Tool, Dictionary<string, string?>? Arguments);
 }

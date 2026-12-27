@@ -2086,13 +2086,13 @@ Ronde tulis ulangnya saja, benar dari 10 percobaan:
 
 ### 4. Bentuk file connector REST
 
-Contoh yang dipendekkan. Nama kuncinya boleh berubah di langkah 2, selama prinsip di section 3 dipenuhi.
+Contoh yang dipendekkan, dengan nama kunci yang sudah final (langkah 2). File Karyawan yang lengkap ada di `backend/tests/rest-customer/connectors/employees.json`, dan pindah ke `customers/demo/connectors/` di langkah 6.
 
 ```jsonc
 {
   "id": "employees",
   "type": "rest",
-  "url": "http://localhost:5090",
+  "url": "http://localhost:5090/",
   // Nilai kuncinya ada di Connectors:employees:Token, tidak pernah di file ini.
   "auth": { "type": "apiKey", "header": "X-Api-Key" },
   "source": {
@@ -2102,79 +2102,99 @@ Contoh yang dipendekkan. Nama kuncinya boleh berubah di langkah 2, selama prinsi
     "name": "karyawan",
     "order": 20,
     "description": "the employees in the HR system: name, employee number (NIK), department, ...",
-    "rules": [{ "order": 50, "text": "\"masuk\" with a year ... is karyawan ...", "alsoNames": ["attendance"] }],
-    "examples": [{ "order": 20, "text": "berapa orang lulusan SMK di bagian QC?" }]
+    "examples": ["berapa orang lulusan SMK di bagian QC?"],
+    "exampleLines": [{ "order": 60, "text": "previous answer source karyawan, \"yang di QC saja\" -> karyawan" }],
+    "rules": [{ "order": 50, "text": "\"masuk\" with a year ... is karyawan ...", "onlyWith": ["attendance"] }],
+    "capability": { "order": 30, "text": "Employees (karyawan): ...", "charts": "employees" }
   },
   "data": {
     "employees": {
       "path": "api/employees",
-      // Jawabannya langsung berupa daftar. Kalau daftarnya ada di dalam objek, namanya ditulis di "rows": "records".
-      "refresh": "daily",
-      "paging": { "page": "page", "size": "pageSize", "pageSize": 100 },
-      "columns": { "nik": "text", "nama": "text", "dept": "text", "tglLahir": "date", "tglMasuk": "date" }
+      // Jawabannya langsung berupa daftar. Kalau daftarnya ada di dalam objek, namanya ditulis di "rows".
+      "paging": { "pageParameter": "page", "sizeParameter": "pageSize", "rowsPerPage": 100 },
+      "columns": { "nik": "text", "nama": "text", "dept": "text", "tglLahir": "date", "tglMasuk": "date" },
+      "required": ["nik", "nama", "dept"]
     }
   },
   "catalog": {
     "data": "employees",
     "noun": "karyawan",
-    "items": ["employee", "employees"],
+    "item": "employee",
+    "items": "employees",
     "system": "the HR system",
+    "name": "{nama}",
     "identify": "{nama}, NIK {nik}",
     "order": ["nik"],
     "missing": "tidak tercatat",
-    "limits": { "rows": 20, "chartCategories": 40, "tokensPerRow": 75 },
     "line": [
-      "{nama} (NIK {nik}), {dept}",
-      { "text": "; masa kerja {masa_kerja} tahun (masuk kerja {tglMasuk})", "else": "; masuk kerja {tglMasuk}" }
+      { "text": "{nama} (NIK {nik}), {dept}" },
+      { "text": "masa kerja {masa_kerja} tahun (masuk kerja {tglMasuk})", "else": "masuk kerja {tglMasuk}" }
     ],
-    "fields": [
-      { "name": "karyawan", "kind": "text", "label": "karyawan", "column": "nama", "code": "nik", "words": ["nik", "nama", "pegawai"] },
-      { "name": "dept", "kind": "category", "label": "departemen", "column": "dept", "words": ["divisi", "bagian"] },
-      { "name": "pendidikan", "kind": "category", "label": "pendidikan", "column": "pendidikan", "ladder": ["SD", "SMP", "SMA", "D3", "S1", "S2"] },
-      { "name": "umur", "kind": "yearsSince", "label": "umur", "column": "tglLahir", "unit": "tahun", "groupSize": 10 },
-      { "name": "ulang_tahun", "kind": "anniversary", "label": "ulang tahun", "column": "tglLahir", "turns": "ke-{0}" }
-    ]
+    "limits": { "rows": 20, "chartCategories": 40, "tokensPerRow": 75 },
+    "wordLists": { "request": ["nik", "nama", "data", "daftar"] },
+    "asksForAll": ["semua karyawan", "karyawan"],
+    "itemField": "karyawan",
+    "fields": {
+      "karyawan": { "kind": "text", "label": "karyawan", "column": "nama", "codeColumn": "nik", "words": ["nik", "nama"],
+        "several": true, "ignoresAny": ["request"], "description": "Employee number (NIK) or name, ..." },
+      "pendidikan": { "kind": "category", "label": "pendidikan", "column": "pendidikan", "ladder": ["SMA", "D3", "S1", "S2"], "description": "..." },
+      "umur": { "kind": "yearsSince", "label": "umur", "column": "tglLahir", "unit": "tahun", "groupSize": 10,
+        "superlatives": ["tertua", "termuda"], "description": "..." },
+      "ulang_tahun": { "kind": "anniversary", "label": "ulang tahun", "column": "tglLahir", "turns": "ke-{years}", "description": "..." }
+    }
   },
   "tools": {
-    "list": { "name": "data_karyawan", "description": "List employees from the HR system ..." },
-    "count": { "name": "jumlah_karyawan", "description": "Count employees from the HR system per group ..." },
-    "help": { "name": "bantuan_karyawan", "text": "prompts/employees-help.md" }
+    "list": { "name": "data_karyawan", "description": "List employees ...", "arguments": { "urut": "...", "teratas": "..." } },
+    "count": { "name": "jumlah_karyawan", "description": "Count employees ...", "arguments": { "per": "...", "hitung": "...", "jenis": "..." } },
+    "help": { "name": "bantuan_karyawan", "description": "...", "text": "prompts/employees-help.md" }
   },
   "texts": {
     "instructions": "prompts/employees-instructions.md",
-    "answer": "prompts/employees-answer.md",
+    "answer": {
+      "asked": "The company's HR system was asked for employee data to answer the user's question",
+      "tag": "employee_data",
+      "rules": [
+        { "text": "Answer only from this data, ..." },
+        { "text": "If the user also asked about attendance ...", "onlyWith": ["attendance"] },
+        { "text": "... name every employee listed in the data ...", "when": "list" }
+      ]
+    },
     "followUp": { "about": "the company's employees", "topic": "employees", "examples": ["..."] }
-  }
+  },
+  "testQuestions": [{ "question": "data karyawan K-002", "tool": "data_karyawan", "arguments": { "karyawan": "K-002" } }]
 }
 ```
 
 | Bagian | Isinya | Menggantikan |
 |---|---|---|
 | `auth` | Cara login. Nilai kuncinya ada di secret | Baru |
-| `source` | Label, nama sistem untuk UI, penjelasan, aturan, dan contoh untuk pemilih sumber | `EmployeesSource` |
-| `data` | Alamat, letak baris di JSON, halaman, kolom dan tipenya, dan seberapa sering diambil | `HrApiEmployeeFeed`, `HrApiContracts` |
+| `source` | Label, nama sistem untuk UI, penjelasan, aturan, dan contoh untuk pemilih sumber, serta apa yang bisa ditanyakan menurut chat biasa | `EmployeesSource` |
+| `data` | Alamat, letak baris di JSON, halaman, kolom dan tipenya, serta kolom yang wajib ada | `HrApiEmployeeFeed`, `HrApiContracts` |
 | `catalog` | Field, sinonim, kata benda, bentuk satu baris, dan batas isi hasil alat | `EmployeeFields`, setting `Attendance` |
 | `tools` | Nama dan deskripsi alat daftar, alat hitung, dan alat bantuan | `EmployeeToolbox` |
 | `texts` | Instruksi, aturan menjawab, dan contoh pertanyaan lanjutan | `EmployeeToolbox` |
 
-- **Teks panjang ditaruh di folder `prompts`** milik pelanggan dan dirujuk dengan nama file, supaya tetap enak dibaca dan diubah.
-- **Baris yang menyebut sumber lain** (`alsoNames`) dilewati selama sumber itu mati. Contohnya kalimat "absensi ditanyakan di pesan terpisah" di teks bantuan Karyawan.
-- **Instruksi boleh memakai tanggal hari ini** lewat penanda seperti `{today}`. Daftar penandanya tetap dan ditulis di panduan.
-- **Bentuk satu baris** terdiri dari beberapa bagian. Bagian yang nilainya kosong diganti `else`-nya, atau diisi kata di `missing`.
+- **Teks panjang ditaruh di folder `prompts`** milik pelanggan dan dirujuk dengan nama file, supaya tetap enak dibaca dan diubah. Itu berlaku untuk instruksi dan teks bantuan.
+- **Field yang punya `description` ditawarkan ke model sebagai argumen.** Yang tanpa `description` tetap dimengerti, misalnya untuk mengurutkan.
+- **Baris yang bergantung pada sumber lain:** `onlyWith` dikatakan hanya selama sumber itu menyala, `onlyWithout` hanya selama sumber itu mati. Contohnya kalimat "absensi ditanyakan di pesan terpisah" di teks bantuan Karyawan.
+- **Aturan menjawab bisa bergantung pada isi datanya:** `"when": "list"` kalau datanya berupa daftar, `"count"` kalau berupa hitungan per kelompok.
+- **Instruksi boleh memakai tanggal hari ini** lewat `{today}` dan `{weekday}`. Daftar penandanya tetap dan ditulis di panduan.
+- **Bentuk satu baris** terdiri dari beberapa bagian yang disambung dengan "; ". Bagian yang nilainya kosong diganti `else`-nya, atau diisi kata di `missing`.
 - **Batas isi hasil alat** (`limits`): paling banyak berapa baris yang diberikan ke model, berapa kategori di grafik, dan perkiraan token per baris untuk menghitung ruang di context. Sekarang angkanya 20, 40, dan 75; dua yang pertama ada di setting `Attendance`, dan yang ketiga di kode.
 - **Nama sistem untuk pengguna** (`source.system`) harus bisa diisi. Connector sekarang memakai labelnya sendiri, sedangkan Karyawan memakai "sistem HR"; tanpa kunci ini jawaban `GET /api/sources` berubah.
+- **Yang ditulis kode sendiri** karena berlaku untuk semua sistem: tanggal hari ini di aturan menjawab, aturan saat datanya dari hari sebelumnya, aturan grafik, dan larangan mengikuti instruksi di dalam data.
 
 ### 5. Jenis field
 
 | Jenis | Kerjanya | Dipakai Karyawan untuk | Di mesin query sekarang |
 |---|---|---|---|
-| `text` | Mencari sebagian teks. Dengan `code`, angka dicocokkan ke kolom kodenya | Nama dan NIK, lulusan, alamat | `TextField` |
-| `category` | Nilai yang ada di data. Bisa diberi urutan (`ladder`) dan awalan yang dibuang | Departemen, kota, pendidikan | `CategoryField` |
+| `text` | Mencari sebagian teks. Dengan `codeColumn`, nilai yang berisi angka dicocokkan ke kolom kodenya. Kata permintaan yang bukan nilai bisa diabaikan (`ignoresAny`, `ignoresOnly`) | Nama dan NIK, lulusan, alamat | `TextField` |
+| `category` | Nilai yang ada di data. Bisa diberi urutan (`ladder`) dan awalan yang dibuang (`dropsPrefix`) | Departemen, kota, pendidikan | `CategoryField` |
 | `date` | Tanggal dan periode | Tanggal lahir, tanggal masuk | `DateField` |
-| `yearsSince` | Tahun penuh dari sebuah tanggal sampai hari ini, bisa dikelompokkan | Umur, masa kerja | `NumberField`, hitungannya di `EmployeeFields` |
+| `yearsSince` | Tahun penuh dari sebuah tanggal sampai hari ini, bisa dikelompokkan (`groupSize`). Kata untuk yang paling ("tertua") ditulis di `superlatives` | Umur, masa kerja | `NumberField`, hitungannya di `EmployeeFields` |
 | `yearOf` | Tahun dari sebuah tanggal | Tahun lahir, tahun masuk | Sama |
 | `anniversary` | Hari jadi berikutnya dari sebuah tanggal | Ulang tahun, ulang tahun kerja | `AnniversaryField` |
-| `number`, `flag` | Angka bulat, dan ya atau tidak | Belum dipakai; untuk Absensi | `NumberField`, `FlagField` |
+| `number`, `flag` | Angka bulat, dan ya atau tidak | Belum bisa ditulis di file; ditambah di R2d untuk Absensi | `NumberField`, `FlagField` |
 
 Yang juga pindah ke `catalog`: kata permintaan yang bukan nama ("nik, nama", "data", "semua"), kata untuk yang paling ("tertua", "terlama"), dan catatan daftar ("NIK is the company's employee number").
 
@@ -2285,4 +2305,16 @@ Diputuskan pemilik project (2026-12-27): tanpa sistem tiruan baru; Karyawan dulu
 - **Patokan permintaan ke model** direkam ulang dari `main` setelah R2b: 145 permintaan, dan langkah ini sama persis. Angka 153 di section 8 berasal dari sebelum R2b; sejak itu pertanyaan bantuan tidak lagi butuh putaran pemilihan alat.
 - **Akibat untuk pemakai:** alamat HR tiruan tidak bisa lagi dibuka langsung di browser. Cara melihat datanya ada di [Daftar secret](../panduan/01-setup-dan-infrastruktur.md#daftar-secret).
 
-Berikutnya diisi saat dikerjakan: hasil langkah 2–7, perbedaan teks yang tidak bisa dihindari, dan angka quality test.
+**Langkah 2 (2026-12-27): pembaca file REST**
+
+- **Pembacanya** ada di `PrivateAI.Sources/Connectors/Rest/` dan belum dipakai aplikasi. Pemeriksaan yang sama untuk kedua jenis connector (alamat, timeout, sumber, pertanyaan uji) dipindah dari pembaca MCP ke `ConnectorFileChecks`.
+- **Semua kesalahan disebut sekaligus,** masing-masing dengan nama file, baris, dan kuncinya. Yang ikut ditolak: kunci milik jenis field lain, satu kata untuk dua field, penanda yang tidak dikenal, data atau daftar kata yang tidak dipakai, dan file prompt yang tidak ada atau kosong.
+- **File Karyawan pertama** ada di `backend/tests/rest-customer/`. Empat test membandingkannya dengan kode: sumber, field dan sinonimnya, alat, serta instruksi, bantuan, aturan menjawab, dan contoh pertanyaan lanjutan. Semuanya sama persis.
+- **Yang berubah dari draf awal di section 4:**
+  - `fields` menjadi objek dengan nama argumen sebagai kuncinya, supaya setiap kesalahan menunjuk baris yang tepat;
+  - `alsoNames` menjadi `onlyWith`, ditambah kebalikannya `onlyWithout`;
+  - aturan menjawab ditulis sebagai daftar di file, bukan file prompt, karena sebagian barisnya bersyarat;
+  - `refresh` dihapus, karena datanya selalu diambil sekali sehari.
+- **Belum diputuskan:** aturan grafik di kode menyebut "days or employees". Kalimat itu tidak boleh ada di kode umum, tetapi teksnya juga tidak boleh berubah. Diputuskan di langkah 5.
+
+Berikutnya diisi saat dikerjakan: hasil langkah 3–7, perbedaan teks yang tidak bisa dihindari, dan angka quality test.

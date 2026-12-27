@@ -27,6 +27,15 @@ internal static partial class QuerySpecReader
     // Other names models use for the limit.
     private static readonly HashSet<string> LimitAliases = new(StringComparer.Ordinal) { LimitArgument, "jumlah", "limit", "top" };
 
+    /// <summary>What a tool that lists can be asked besides its fields.</summary>
+    public static readonly IReadOnlyList<string> ListArguments = [SortArgument, LimitArgument];
+
+    /// <summary>What a tool that counts can be asked besides its fields.</summary>
+    public static readonly IReadOnlyList<string> CountArguments = [GroupArgument, MeasureArgument, SortArgument, LimitArgument, ChartArgument];
+
+    /// <summary>Every name an argument of the tools' own is read by, so none of them can be a field.</summary>
+    public static IReadOnlyCollection<string> OwnArguments { get; } = [.. CountArguments.Union(LimitAliases)];
+
     private static readonly Dictionary<string, int> NumberWords = new(StringComparer.Ordinal)
     {
         ["satu"] = 1, ["dua"] = 2, ["tiga"] = 3, ["empat"] = 4, ["lima"] = 5,

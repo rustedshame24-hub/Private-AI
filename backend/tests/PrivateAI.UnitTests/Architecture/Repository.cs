@@ -12,6 +12,9 @@ internal static class Repository
     /// <summary>The example customer: <c>customers/demo</c>.</summary>
     public static string DemoCustomer { get; } = Path.Combine(Root(), "customers", "demo");
 
+    /// <summary>The connector files with a REST API that are not in use yet: <c>backend/tests/rest-customer</c>.</summary>
+    public static string RestCustomer { get; } = Path.Combine(Root(), "backend", "tests", "rest-customer");
+
     /// <summary>The C# files under <paramref name="folder"/>, without build output.</summary>
     public static IEnumerable<string> SourceFiles(string folder) =>
         Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)

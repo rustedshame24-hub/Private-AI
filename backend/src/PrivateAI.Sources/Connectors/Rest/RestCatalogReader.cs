@@ -1,0 +1,147 @@
+using static PrivateAI.Sources.Connectors.Rest.RestFileText;
+
+namespace PrivateAI.Sources.Connectors.Rest;
+
+/// <summary>Reads 'catalog' of a REST connector file: what the rows are, and what can be asked about them.</summary>
+internal static class RestCatalogReader
+{
+    private const int MaxRows = 500;
+    private const int MaxTokensPerRow = 1000;
+
+    public static void Check(CatalogContent? catalog, OrderedDictionary<string, DataContent?>? data, Action<string, string> refuse)
+    {
+        if (catalog is null)
+        {
+            refuse("catalog", "is required: what the rows are, and what can be asked about them.");
+            return;
+        }
+
+        CheckWords(catalog, refuse);
+        CheckLimits(catalog.Limits, refuse);
+        if (catalog.Fields is not { Count: > 0 } fields)
+        {
+            refuse("catalog.fields", "must name at least one field that can be asked about.");
+            return;
+        }
+
+        if (catalog.ItemField is { } itemField && !fields.ContainsKey(itemField))
+        {
+            refuse("catalog.itemField", $"names '{itemField}', which is not one of 'catalog.fields'.");
+        }
+
+        RestFieldReader.CheckMeanings(fields, refuse);
+        if (catalog.Data is null || data?.TryGetValue(catalog.Data, out var rows) != true)
+        {
+            refuse("catalog.data", $"must be one of 'data': {string.Join(", ", data?.Keys.ToArray() ?? [])}.");
+            return;
+        }
+
+        // Without columns nothing below can be checked, and that was refused with the data.
+        if (rows?.Columns is { Count: > 0 } columns)
+        {
+            CheckAgainst(columns, catalog, fields, refuse);
+        }
+    }
+
+    public static RestCatalog Build(CatalogContent catalog) => new(
+        catalog.Data!,
+        catalog.Noun!.Trim(),
+        catalog.Item!.Trim(),
+        catalog.Items!.Trim(),
+        catalog.System!.Trim(),
+        catalog.ListNote?.Trim(),
+        Template(catalog.Name),
+        Template(catalog.Identify),
+        [.. catalog.Order!.OfType<string>()],
+        catalog.Missing!.Trim(),
+        [.. catalog.Line!.Select(part => new RestLinePart(Template(part!.Text), part.Else is null ? null : Template(part.Else)))],
+        new RestLimits(catalog.Limits!.Rows!.Value, catalog.Limits.ChartCategories!.Value, catalog.Limits.TokensPerRow!.Value),
+        Trimmed(catalog.AsksForAll),
+        catalog.ItemField,
+        [.. catalog.Fields!.Select(field => RestFieldReader.Build(field.Key, field.Value!, catalog.WordLists))]);
+
+    private static void CheckWords(CatalogContent catalog, Action<string, string> refuse)
+    {
+        Require("catalog.noun", catalog.Noun, "the word counted in the data's lines, in the users' language.", refuse);
+        Require("catalog.item", catalog.Item, "one row, in English, such as \"item\".", refuse);
+        Require("catalog.items", catalog.Items, "several rows, in English, such as \"items\".", refuse);
+        Require("catalog.system", catalog.System, "where the data is from, in English, such as \"the warehouse system\".", refuse);
+        Require("catalog.missing", catalog.Missing, "what is written for a value a row does not have.", refuse);
+        if (catalog.ListNote is not null && string.IsNullOrWhiteSpace(catalog.ListNote))
+        {
+            refuse("catalog.listNote", "must not be empty. Leave it out to say nothing.");
+        }
+
+        CheckList("catalog.asksForAll", catalog.AsksForAll, refuse);
+        var used = (catalog.Fields?.Values.ToArray() ?? []).SelectMany(field => (field?.IgnoresAny ?? []).Concat(field?.IgnoresOnly ?? [])).ToHashSet();
+        foreach (var (name, words) in catalog.WordLists ?? [])
+        {
+            if (words is not { Count: > 0 })
+            {
+                refuse($"catalog.wordLists.{name}", "must hold at least one word.");
+            }
+
+            CheckList($"catalog.wordLists.{name}", words, refuse);
+            if (!used.Contains(name))
+            {
+                refuse($"catalog.wordLists.{name}", "is not used by any field.");
+            }
+        }
+    }
+
+    private static void CheckLimits(LimitsContent? limits, Action<string, string> refuse)
+    {
+        if (limits?.Rows is null or < 1 or > MaxRows)
+        {
+            refuse("catalog.limits.rows", $"must be 1 to {MaxRows}: how many rows the model gets at most.");
+        }
+
+        if (limits?.ChartCategories is null or < 1 or > MaxRows)
+        {
+            refuse("catalog.limits.chartCategories", $"must be 1 to {MaxRows}: how many bars a chart has at most.");
+        }
+
+        if (limits?.TokensPerRow is null or < 1 or > MaxTokensPerRow)
+        {
+            refuse("catalog.limits.tokensPerRow", $"must be 1 to {MaxTokensPerRow}: about how many tokens one row takes.");
+        }
+    }
+
+    /// <summary>What names a column, checked against the columns the data has.</summary>
+    private static void CheckAgainst(
+        OrderedDictionary<string, string?> columns, CatalogContent catalog, OrderedDictionary<string, FieldContent?> fields, Action<string, string> refuse)
+    {
+        foreach (var (name, field) in fields)
+        {
+            RestFieldReader.Check(name, field, columns, catalog.WordLists, refuse);
+        }
+
+        if (catalog.Order is not { Count: > 0 })
+        {
+            refuse("catalog.order", "must name at least one column the rows are ordered by.");
+        }
+
+        foreach (var column in (catalog.Order ?? []).Where(column => column is null || !columns.ContainsKey(column)))
+        {
+            refuse("catalog.order", $"names '{column}', which is not a column of 'data.{catalog.Data}'.");
+        }
+
+        // A row is written from its columns and from what is worked out from them.
+        string[] values = [.. columns.Keys.Union(fields.Where(field => RestFieldReader.IsWorkedOut(field.Value)).Select(field => field.Key))];
+        CheckTemplate("catalog.name", catalog.Name, "a row's name, such as \"{nama}\"", values, refuse);
+        CheckTemplate("catalog.identify", catalog.Identify, "a row in a count line, such as \"{nama}, kode {kode}\"", values, refuse);
+        if (catalog.Line is not { Count: > 0 })
+        {
+            refuse("catalog.line", "must have at least one part: a row with every detail.");
+        }
+
+        foreach (var part in catalog.Line ?? [])
+        {
+            CheckTemplate("catalog.line", part?.Text, "a part's 'text'", values, refuse);
+            if (part?.Else is not null)
+            {
+                CheckTemplate("catalog.line", part.Else, "a part's 'else'", values, refuse);
+            }
+        }
+    }
+}
