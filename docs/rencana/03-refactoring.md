@@ -290,7 +290,7 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R2a | Sumber jawaban sebagai modul; katalog alat; konfigurasi per pelanggan | O2, C3–C5, sebagian U2 | ✅ Selesai 2026-12-26 | #12 |
 | R2b | Pertanyaan lanjutan untuk semua sumber; pertanyaan bantuan; nama ke kode | O1, O5 | ✅ Selesai 2026-12-27 | #14 |
 | R2c | Connector REST generik; Karyawan pindah dari kode ke konfigurasi | C1, C2 | ✅ Selesai 2026-12-28 | #15 |
-| R2d | Absensi pindah ke konfigurasi; kode khusus HR dihapus | C2 | ⬜ Belum | — |
+| R2d | Log diagnostik; Absensi pindah ke konfigurasi; kode khusus HR dihapus | C2, sebagian F4 | 🔄 Dikerjakan | — |
 | R2e | Konteks percakapan: pertanyaan baru dibedakan dari lanjutan | O8 | ⬜ Belum | — |
 | R3 | Pipeline pencarian dokumen dan pemeriksa jawabannya | S1–S5, S7, S8, K3 | ⬜ Belum | — |
 | R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
@@ -372,9 +372,10 @@ Tiga PR. Gap analysis nomor 1, 2, dan 5. Semula dua; R2a dipecah 2026-12-26 supa
 
 **R2d. Absensi dari konfigurasi (C2)**
 
-- Absensi dipindah dengan cara yang sama, termasuk yang belum bisa ditulis di file setelah R2c: periode wajib, data per bulan, rekap untuk periode panjang, field hitungan (terlambat, tanpa absen pulang), dan gabungan dengan data karyawan.
-- Rancangannya ditulis setelah R2c selesai.
-- **Selesai kalau:** backend tidak lagi berisi kode khusus HR (`NoVendorCodeTests` tanpa pengecualian); quality test memenuhi aturan section 2.
+- **Log diagnostik lebih dulu:** satu ID per pertanyaan di semua baris log dan diteruskan ke sistem pelanggan, serta tabel log untuk panggilan alat dan panggilan ke sistem pelanggan, tanpa nilai. Berlaku untuk semua sumber. OpenTelemetry, metrik, audit, dan retensi tetap di R7 dan memakai ID yang sama.
+- Absensi dipindah dengan cara yang sama seperti Karyawan, termasuk yang belum bisa ditulis di file setelah R2c: periode wajib, data per bulan, rekap untuk periode panjang, field hitungan (terlambat, tanpa absen pulang), dan gabungan dengan data karyawan. Semuanya dibuat sebagai kemampuan umum untuk data transaksi.
+- Rancangannya ada di [Rancangan R2d](../arsitektur/03-hasil-ukur.md#rancangan-r2d-absensi-dari-konfigurasi-dengan-log-diagnostik).
+- **Selesai kalau:** setiap pertanyaan bisa dilacak dari jawabannya sampai panggilan ke sistem pelanggan lewat satu ID, tanpa data pribadi di log; backend tidak lagi berisi kode khusus HR (`NoVendorCodeTests` tanpa pengecualian); permintaan ke model sama persis dengan sebelumnya; quality test memenuhi aturan section 2.
 
 **R2e. Konteks percakapan (O8)**
 
@@ -557,6 +558,8 @@ Yang diputuskan di rancangan R7:
 
 **2026-12-28**
 
+- **Absensi tetap dipindah ke konfigurasi, tidak dibiarkan di kode.** Connector REST baru bisa data master; data transaksi pelanggan berikutnya butuh kemampuan yang sama dengan Absensi.
+- **Log diagnostik masuk R2d dan dikerjakan sebelum Absensi dipindah.** Yang berisi teks tetap di R4, dan OpenTelemetry, audit, serta retensi tetap di R7.
 - **Konteks percakapan menjadi tahap sendiri, R2e, setelah R2d.** Di R2c hanya diperbaiki kasus yang ditemukan saat uji UI: saringan lama tidak ikut ke pertanyaan baru tentang karyawan, dan "bukan" yang tidak ada di pertanyaan dibuang.
 
 ### 8.2 Masih terbuka

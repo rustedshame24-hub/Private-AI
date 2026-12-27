@@ -2411,3 +2411,276 @@ Dua hal lagi dari uji UI yang sama, keduanya dengan llama3.1:8b:
 - Yang pertama berlaku untuk connector REST. Absensi belum, karena periode dari pertanyaan sebelumnya biasanya memang masih dibutuhkan. Yang kedua berlaku untuk keduanya.
 - **Hasil:** percakapan Bekasi, "pie chart karyawan per kota", "kalau Gudang saja?" benar di 3 dari 3 ulangan. Di ketiganya, tulis ulang pertama masih membawa Bekasi, ditolak, dan yang kedua bersih. Harganya satu panggilan model lagi setiap kali ditolak.
 - Quality test tidak diulang. Pertanyaan lanjutan Karyawan di sana tidak ada yang termasuk pertanyaan baru, dan semua "bukan Produksi" berasal dari pertanyaan yang menulis "selain Produksi".
+
+## Rancangan R2d: Absensi dari konfigurasi, dengan log diagnostik
+
+**Status: disetujui 2026-12-28.** Tahap R2d di [rencana refactoring](../rencana/03-refactoring.md) (gap C2, dan sebagian F4). Bahan awalnya section 9 di rancangan R2c.
+
+### 1. Tujuan dan batas
+
+- **Absensi dijawab dari satu file di folder pelanggan,** seperti Karyawan. Setelah itu backend tidak berisi kode khusus HR.
+- **Connector REST jadi bisa data transaksi.** Karyawan adalah data master: semua baris diambil sekali sehari. Absensi bertambah tiap hari dan ditanyakan per periode. Produksi harian, mutasi gudang, dan pesanan berbentuk sama, jadi kemampuannya dibuat umum.
+- **Log diagnostik dikerjakan lebih dulu** (keputusan pemilik project, 2026-12-28). Semakin umum mesinnya, semakin sulit jawaban yang salah dilacak dari kodenya saja.
+- **Jawabannya tidak boleh berubah.** Ukurannya ada di section 3 nomor 1.
+- **Bukan bagian R2d:**
+  - membedakan pertanyaan baru dari lanjutan (R2e);
+  - jejak jawaban yang berisi teks, dan feedback pengguna (R4);
+  - OpenTelemetry, metrik, audit, dan retensi log (R7);
+  - frontend yang masih hafal nama alat HR (R6);
+  - OAuth 2.0, angka desimal, dan cari makna (ditunda sejak R2c).
+
+### 2. Keadaan sekarang
+
+| Bagian | Tempat | Yang khusus HR di dalamnya |
+|---|---|---|
+| Pengambil data | `Attendance/AttendanceService.cs` (164 baris), `Infrastructure/HrApi/` | Alamat `api/attendance` dan `api/attendance/summary`, nama kolom, satu panggilan per bulan, hari pengambilan dibuang, rekap untuk 4 bulan ke atas, batas 24 bulan |
+| Daftar field hari | `AttendanceFields.cs` (278), `AttendanceCatalogParts.cs` (136) | 17 field; terlambat dan tanpa absen pulang dihitung kode; status dan aliasnya; aturan grafik; rincian per kelompok |
+| Daftar field rekap | `AttendanceSummaryFields.cs` (81) | Tiga field; tiap baris berbobot jumlah harinya |
+| Gabungan dengan karyawan | `AttendanceService`, `EmployeeParts.cs` (54) | Lewat NIK, hanya saat pertanyaannya memakai pendidikan, kota, lulusan, umur, atau masa kerja |
+| Alat dan teks | `AttendanceToolbox.cs` (444) | Tiga alat, periode wajib, instruksi dengan 16 contoh yang tanggalnya dihitung dari hari ini, teks bantuan, aturan menjawab |
+| Pertanyaan lanjutan | `AttendanceFollowUp.cs` (82) | Aturan, contoh, dan dua pemeriksaan |
+| Sumber | `AttendanceSource.cs` (37), `ChatSource`, `customer.json` | Teks pemilih sumber, satu contoh di `ChatSource`, dan batas terlambat di `customer.json` |
+| API | `OlderSourceFlags`, `ChatContracts` | Flag lama `useAttendance` |
+
+**Log sekarang:** baris konsol saja. Setiap use case, panggilan alat, dan pengambilan data connector sudah punya barisnya, tetapi tidak ada ID yang mengikat baris-baris satu pertanyaan, dan tidak ada yang tersimpan setelah API dimatikan. Keputusan mesin query ("Gudang dibaca sebagai departemen") hanya dikirim ke model.
+
+### 3. Prinsip
+
+1. **Permintaan ke model sama persis dengan kode sekarang:** daftar alat, instruksi, hasil alat, aturan menjawab, contoh pertanyaan lanjutan, bagian Absensi di prompt pemilih sumber, dan ruang yang dicadangkan untuk hasil alat. Perbedaan yang tidak bisa dihindari dicatat satu per satu di section 14 dan diukur.
+2. **Nama alat, nama argumen, dan id sumber tidak berubah:** `data_absensi`, `jumlah_absensi`, `bantuan_absensi`, `dari`, `sampai`, dan `attendance`.
+3. **Isi kode Absensi dibagi tiga.** Mekanisme data menjadi kemampuan umum di kode. Istilah dan teks pelanggan pindah ke file. Aturan yang hanya berlaku untuk absensi diputuskan satu per satu (section 7).
+4. **Uji gudang.** Setiap kunci baru di file harus bisa dipakai sistem lain, dan contohnya ditulis di samping kuncinya (section 6). Yang tidak lolos adalah aturan absensi yang bocor ke mesin umum.
+5. **Tanpa rumus di file.** Jenis field tetap dipilih dari daftar. Syarat yang boleh ditulis paling banyak "kolom X bernilai Y".
+6. **Kode lama dihapus setelah versi file terbukti sama.** Selama perbandingan, file Absensi ada di folder test.
+7. **Log tidak pernah memuat nilai:** hanya nama field, kode keputusan, angka, dan tanggal. Nilai argumen dan isi jawaban sistem HR adalah data pribadi, dan status Sakit adalah data kesehatan.
+8. **Mesin query tidak ditulis ulang.** Yang baru adalah jenis field, pilihan katalog, dan pengambil data per periode.
+
+### 4. Log diagnostik
+
+Dikerjakan di depan dan berlaku untuk semua sumber, jadi Karyawan dan Maintenance ikut tercatat.
+
+**ID per pertanyaan**
+
+- ID-nya trace id W3C yang sudah dibuat ASP.NET Core untuk setiap permintaan (`Activity`). Tidak ada package baru.
+- ID itu ikut di setiap baris log konsol, dikembalikan di header jawaban `X-Trace-Id`, dan disimpan bersama jawabannya (`messages.trace_id`). Dari jawaban yang salah, semua barisnya bisa dicari.
+- Ke sistem pelanggan, ID diteruskan sebagai header standar `traceparent`, yang dikirim `HttpClient` sendiri. Tim IT pelanggan bisa mencocokkannya dengan log mereka.
+- Pekerjaan tanpa permintaan (saat start, dan pemrosesan dokumen) memulai ID sendiri.
+- Di Production log konsol ditulis sebagai JSON, supaya bisa dikumpulkan alat log pelanggan.
+
+**Dua tabel, di database yang sama dengan skema `logs`**
+
+| Tabel | Satu baris per | Kolom awal |
+|---|---|---|
+| `logs.tool_runs` | Panggilan alat | Waktu, trace id, tenant dan pemilik, sumber, alat dan versinya, versi konfigurasi pelanggan, hasil, lama, jumlah record, jumlah baris yang dibaca, tanggal data kalau dari salinan lama, periode, nama argumen yang dipakai, nama argumen yang dicoret, dan keputusan mesin |
+| `logs.connector_calls` | Panggilan ke sistem pelanggan | Waktu, trace id, connector dan jenisnya, operasi (nama daftar data atau alat MCP), periode yang diminta, hasil atau jenis error, status HTTP, lama, jumlah baris, jumlah halaman, percobaan ke berapa |
+
+- **Keputusan mesin dicatat sebagai kode dan nama field,** bukan kalimat. Catatan untuk model sekarang memuat nilainya ("'Gudang' is in departemen"), jadi tidak bisa dipakai. Daftar awalnya: nilai dibaca di field lain (dari, ke), "bukan" dibuang, argumen dicoret, argumen tidak dikenal, nilai tidak ada di data, aturan grafik dipakai, rekap dipakai, data dari salinan lama, dan data belum lengkap.
+- **Nama argumen karangan model** hanya dicatat kalau bentuknya nama field (huruf kecil dan garis bawah, pendek). Selain itu ditulis "(lain)".
+- **Tulis ulang pertanyaan lanjutan** mendapat satu baris log konsol: dipakai, ditolak sekali, atau ditolak dua kali, dengan jenis masalahnya dan tanpa teksnya.
+- **Penulisnya antrean terbatas di memori dan satu pekerja latar** yang menyimpan per kelompok. Kalau antreannya penuh, yang terlama dibuang dan dihitung. Kalau penyimpanan gagal, ada baris peringatan, dan jawaban tetap dikirim.
+- **Ini log diagnostik, bukan audit.** Audit (R7) tidak boleh kehilangan baris, jadi ditulis dalam transaksi yang sama dengan pekerjaannya. Kolom tenant dan pemilik sudah ada supaya nanti bisa disaring.
+- **Tabel log punya `DbContext` sendiri.** `ChatDbContext` butuh pengguna aktif dan menyaring per pemilik, sedangkan penulis log bekerja di luar permintaan.
+- **Dua migration:** kolom `trace_id` di `messages`, dan tabel-tabel skema `logs`.
+
+**Test yang menjaga prinsip 7:** panggilan alat dengan nama, NIK, dan nilai argumen yang dikenal dijalankan, lalu tidak satu pun dari nilai itu boleh muncul di baris log maupun di kedua tabel.
+
+### 5. Data per periode
+
+| Kemampuan | Di Absensi sekarang | Menjadi | Contoh di sistem lain |
+|---|---|---|---|
+| Diambil per bulan kalender | Satu panggilan per bulan dengan `from` dan `to`, disimpan per bulan | `data.<nama>.period` | Mutasi gudang per bulan |
+| Hari pengambilan belum lengkap | Baris dari hari itu dibuang, dan jawabannya menyebut sampai kapan datanya lengkap | Pilihan di `period` | Produksi hari ini belum ditutup |
+| Bulan yang belum mulai | Tidak diminta | Aturan umum | Sama |
+| Periode wajib di alat | `dari` dan `sampai`; kata seperti "bulan ini" dibaca kode; tanggal terbalik ditukar | `catalog.period` | Semua data transaksi |
+| Periode panjang dijawab dari rekap | 4 bulan ke atas memakai daftar lain dengan tiga field; pertanyaan yang butuh rinciannya ditolak dengan permintaan mempersempit periode | `catalog.rollup` | Rekap produksi bulanan |
+| Batas periode | Lebih dari 24 bulan ditolak | `catalog.period.maxMonths` | Sama |
+| Gabungan dengan daftar lain | Data karyawan lewat NIK, diambil hanya saat dipakai | `catalog.join` | Pesanan dengan data barang |
+
+- Salinan per bulan tetap lewat `SnapshotCache`, dengan kunci per connector, daftar, dan bulan.
+- Saat API start, bulan berjalan diambil, supaya status connector-nya diketahui seperti connector REST lain.
+- Kalimat penolakan dan catatan ("tidak ada data dari … sampai …", "rekap dipakai untuk bulan … sampai …") ditulis kode dari kata-kata katalog, karena berlaku untuk semua data per periode.
+
+### 6. Yang baru di file connector
+
+Contoh yang dipendekkan. Yang bertanda BARU belum ada di R2c; sisanya sama dengan file Karyawan.
+
+```jsonc
+{
+  "id": "attendance",
+  "type": "rest",
+  "data": {
+    "days": {
+      "path": "api/attendance",
+      "rows": "records",
+      // BARU: diambil per bulan; baris dari hari pengambilan dibuang.
+      "period": { "column": "tgl", "fromParameter": "from", "toParameter": "to", "per": "month", "skipsFetchDay": true },
+      // BARU: tipe "time" dan "number", dan kolom yang nilainya harus salah satu dari daftar.
+      "columns": { "nik": "text", "tgl": "date", "in": "time", "out": "time",
+                   "status": { "type": "text", "oneOf": ["Hadir", "Sakit", "Cuti"] } }
+    },
+    "monthly": { "path": "api/attendance/summary", "rows": "rows",
+                 "columns": { "bulan": "month", "dept": "text", "jumlahHari": "number" } },
+    "employees": { "path": "api/employees" }
+  },
+  "catalog": {
+    "data": "days",
+    // BARU
+    "period": { "field": "tanggal", "from": "dari", "to": "sampai", "maxMonths": 24 },
+    "join": { "data": "employees", "on": "nik" },
+    "rollup": { "fromMonths": 4, "data": "monthly", "weight": "jumlahHari", "fields": ["dept", "status", "bulan"] },
+    "distinct": { "noun": "karyawan", "column": "nik", "name": "{nama} ({nik})", "words": ["jumlah karyawan", "berapa orang"] },
+    "conditions": {
+      "hadir": { "field": "status", "value": "hadir", "words": ["kehadiran", "present"] },
+      "terlambat": { "field": "terlambat", "value": "ya", "words": ["telat", "late"] }
+    },
+    "charts": { "splitBy": "status", "narrowedBy": ["status", "terlambat", "tanpa_absen_pulang"], "foldsSmallSlices": true },
+    "groupDetail": [{ "condition": "hadir" }, { "condition": "terlambat", "lists": true, "with": "jam_masuk" }],
+    "fields": {
+      "status": { "kind": "category", "column": "status", "ladder": ["Hadir", "Sakit", "Cuti"],
+                  "aliases": { "tidak hadir": ["Sakit", "Cuti"] }, "everyValue": ["kehadiran", "semua status"] },
+      "terlambat": { "kind": "after", "column": "in", "limit": "08:00", "onlyWhere": { "status": "Hadir" } },
+      "tanpa_absen_pulang": { "kind": "missing", "column": "out", "onlyWhere": { "status": "Hadir" } },
+      "jam_masuk": { "kind": "timeOfDay", "column": "in" },
+      "menit_terlambat": { "kind": "minutesPast", "flag": "terlambat", "unit": "menit" },
+      "hari": { "kind": "weekday", "column": "tgl", "names": ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"] },
+      "minggu": { "kind": "weekOf", "column": "tgl" },
+      "bulan": { "kind": "monthOf", "column": "tgl" },
+      // BARU: field dari daftar yang digabung.
+      "kota": { "kind": "category", "from": "employees", "column": "kota" }
+    }
+  },
+  "texts": {
+    "followUp": { "keeps": ["tidak hadir", "hadir", "sakit", "cuti", "terlambat"], "aboutEveryone": ["siapa", "who"], "newQuestionsStartFresh": false }
+  }
+}
+```
+
+| Jenis atau kunci baru | Kerjanya | Dipakai Absensi untuk | Contoh di sistem lain |
+|---|---|---|---|
+| `after` | Ya kalau jam di sebuah kolom lewat dari batasnya | Terlambat | Barang datang setelah jam tutup |
+| `missing` | Ya kalau sebuah kolom kosong | Tanpa absen pulang | Pesanan tanpa tanggal kirim |
+| `timeOfDay` | Jam sebagai angka: dibandingkan, dirata-rata, dan ditulis "07:58" | Jam masuk dan pulang | Jam kirim |
+| `minutesPast` | Menit lewat dari batas sebuah field `after` | Menit terlambat | Menit keterlambatan kirim |
+| `weekday`, `weekOf`, `monthOf` | Nama hari, minggu Senin sampai Minggu, dan bulan dari sebuah tanggal | Hari, minggu, bulan | Semua data bertanggal |
+| `aliases`, `everyValue` di `category` | Kata lain untuk satu atau beberapa nilai, dan kata yang berarti semua nilai | "tidak hadir", "kehadiran" | "belum selesai" = terbuka dan tertunda |
+| `conditions` | Yang bisa dihitung di tiap kelompok, atau sebagai persen | "jumlah terlambat", "persen hadir" | "jumlah pesanan tertunda" |
+| `distinct` | "Berapa orang" saat barisnya bukan orang | Jumlah karyawan di antara hari | Berapa pemasok di antara pesanan |
+| `groupDetail` | Rincian tiap kelompok menurut kondisi, dengan daftarnya kalau pendek | "hadir 14; terlambat 2 (…)" | "selesai 9; tertunda 2 (…)" |
+| `charts.splitBy` | Grafik semua baris dibagi menurut field ini | Per status | Pesanan per status |
+| `onlyWhere` | Jenis `after` dan `missing` hanya berlaku di baris yang kolomnya bernilai tertentu | Hanya hari Hadir | Hanya pesanan yang sudah dikirim |
+
+Yang juga baru, tanpa contoh di atas:
+
+- **Bentuk satu baris** butuh bagian yang hanya ditulis saat sebuah kondisi berlaku, dan pemisah selain "; ": `2026-12-02: Budi Santoso (K-001, Produksi) Hadir, terlambat; masuk 08:25, pulang 17:20`.
+- **Instruksi butuh tanggal hitungan** selain `{today}`: kemarin, awal dan akhir minggu lalu, awal dan akhir bulan ini dan bulan lalu, dan hari ke-7 bulan ini. Daftarnya tetap dan bernama, seperti `{lastWeek.first}`.
+- **Aturan menjawab** mendapat nilai `when` baru: grafik yang dibagi lain dari permintaan, dan data yang belum lengkap.
+- **Teks untuk jawaban bantuan** (`tools.help.answer`). Terukur: kalau teks bantuan dibungkus sebagai data absensi, model mengarang data.
+- **Batas terlambat ditulis sekali** (`limit`), dan catatan daftar membacanya dari sana.
+
+### 7. Aturan yang hanya berlaku untuk absensi
+
+| # | Aturan sekarang | Lolos uji gudang? | Usul |
+|---|---|---|---|
+| 1 | Pie semua hari per departemen hanya menghitung hari hadir, dengan catatan | Tidak | Satu pilihan bernama di `charts`. Diterima sebagai satu-satunya pilihan yang khusus, supaya permintaan ke model tetap sama |
+| 2 | Pie per field lain digambar per status, dan jawabannya menyarankan grafik batang | Ya: pesanan per status | `charts.splitBy` |
+| 3 | Grafik batang dibagi per status | Ya | `charts.splitBy` |
+| 4 | Per tanggal dengan saringan status atau terlambat menghitung orang, bukan hari | Ya: berapa mesin rusak tiap hari | Pilihan di `distinct` |
+| 5 | Pie dari persen menjadi pie dari jumlah | Ya | Aturan umum mesin, tanpa pilihan. Karyawan tidak berubah karena tidak punya kondisi |
+| 6 | Saringan yang menyebut semua status tidak menyaring apa pun | Ya | Aturan umum untuk kategori yang punya urutan |
+| 7 | Kata status di pesan pengguna harus tetap ada setelah ditulis ulang | Ya: "rusak", "kosong" | `followUp.keeps` |
+| 8 | Pertanyaan "siapa" tidak boleh ditambahi NIK dari pesan sebelumnya | Mungkin | `followUp.aboutEveryone` |
+| 9 | Pertanyaan baru tidak ditambahi isi pertanyaan lama (dari R2c) | Ya, tetapi untuk Absensi periode lama sering masih dibutuhkan | Tetap mati untuk Absensi lewat `followUp.newQuestionsStartFresh`, sampai R2e |
+
+### 8. Jalannya di kode
+
+| Yang dibuat atau diubah | Tempat | Catatan |
+|---|---|---|
+| ID per pertanyaan | `PrivateAI.API` | Header jawaban, log konsol JSON di Production, `messages.trace_id` |
+| Catatan diagnostik di hasil alat | `PrivateAI.SharedKernel/Tools` | `ChatToolResult` membawa nama argumen, keputusan, jumlah baris, tanggal data, dan periode. Nilainya tidak pernah |
+| Keputusan sebagai kode | `PrivateAI.Sources/Querying`, `Connectors/ArgumentCheck` | Di setiap tempat yang sekarang menulis catatan untuk model |
+| Penulis log dan tabelnya | `PrivateAI.Infrastructure/Persistence/Logs/`, pekerja latar di `PrivateAI.API` | `IToolRunLog` yang ada diperluas; yang baru untuk panggilan connector |
+| Pembaca file: kunci dan jenis baru | `PrivateAI.Sources/Connectors/Rest/` | Seketat sekarang: setiap kesalahan menghentikan API dengan nama file dan barisnya |
+| Data per periode | `RestConnection`, pengambil data di `PrivateAI.Infrastructure/Connectors/` | Per bulan, hari pengambilan dibuang, rekap, dan gabungan |
+| Jenis field dan pilihan katalog | `RestFields`, `RestFieldCatalog` | Field mesin query yang sudah ada (`FlagField`, `NumberField`, `CategoryField`, `Condition`, `DistinctCount`) dipakai apa adanya |
+| Toolbox | `RestToolbox` | Argumen periode yang wajib, tanggal hitungan di instruksi, catatan data per periode, jawaban bantuan |
+| `customer.json` | `PrivateAI.Infrastructure/Customers/` | `lateAfter` pindah ke file Absensi. Sumber bawaan tinggal Biasa dan Dokumen |
+| Contoh pemilih yang menyebut absensi | `ChatSource` | Pindah ke `source.exampleLines` di file Absensi dengan nomor urut yang sama |
+| Flag lama `useAttendance` | `PrivateAI.API/Chat/` | Dihapus, seperti yang sudah disetujui di rancangan R2c section 12 nomor 5 |
+| Yang dihapus | `PrivateAI.Sources/Attendance/`, `PrivateAI.Infrastructure/HrApi/`, section `Attendance` dan `HrApi` di appsettings | Setelah langkah 8 |
+| `NoVendorCodeTests` | Unit test | Tanpa pengecualian |
+| Skrip secret | `scripts/set-connector-secrets.ps1` | Menambah `Connectors:attendance:Token`; key untuk pengambil lama dihapus |
+
+Tidak ada package baru. Dua migration, keduanya di bagian log. Daftar connector di API bertambah satu baris untuk Absensi; jawaban `GET /api/sources` harus tetap sama.
+
+### 9. Test dan urutan kerja
+
+Aturannya sama dengan R2c: test ditulis dulu dan terlihat gagal, lalu kodenya, hasilnya di-stage untuk dibaca, dan commit setelah disetujui. Satu commit per langkah.
+
+| # | Langkah | Test yang ditulis dulu | Selesai kalau |
+|---|---|---|---|
+| 1 | ID per pertanyaan | ID yang sama di baris log, header jawaban, pesan yang tersimpan, dan permintaan ke sistem tiruan | Permintaan ke model sama dengan `main` |
+| 2 | Tabel log, penulisnya, dan keputusan sebagai kode | Baris tersimpan untuk ketiga jenis sumber; antrean penuh membuang yang terlama; penyimpanan gagal tidak menggagalkan jawaban; test prinsip 7 | Sama, dan dokumen OpenAPI tidak berubah |
+| 3 | Pembaca file: kunci dan jenis baru | File yang benar terbaca; setiap kesalahan ditolak dengan nama file dan barisnya | Belum dipakai |
+| 4 | Data per periode, rekap, dan gabungan | Test `AttendanceService` yang ada dijalankan juga terhadap pengambil data umum | Bulan, hari yang belum lengkap, salinan lama, dan batas periode sama |
+| 5 | Jenis field, kondisi, hitungan orang, aturan grafik, rincian kelompok | Test `AttendanceFields` yang ada dijalankan juga terhadap katalog dari file, untuk hari dan rekap | Hasil mesin query sama untuk semua kasus |
+| 6 | Toolbox dari file | Teksnya dibandingkan dengan `AttendanceToolbox`, lewat sidik jari | Alat, instruksi, hasil alat, dan aturan menjawab sama persis |
+| 7 | Sumber dan pertanyaan lanjutan dari file | Dibandingkan dengan `AttendanceSource` dan `AttendanceFollowUp` | Prompt pemilih dan pemeriksaan tulis ulang sama |
+| 8 | Tukar: file masuk `customers/demo/connectors/`, kode Absensi dan pengambil HR dihapus | `NoVendorCodeTests` tanpa pengecualian | Semua test lolos; 145 permintaan ke model sama dengan `main`; `GET /api/sources` sama; OpenAPI hanya kehilangan `useAttendance` |
+| 9 | Dokumen, quality test penuh, uji UI | — | Aturan section 2 di rencana dipenuhi |
+
+- **Dua PR.** Langkah 1 dan 2 menjadi PR pertama, supaya log sudah ada di `main` saat Absensi dipindah. Langkah 3 sampai 9 menjadi PR kedua.
+- **Test Absensi yang lama tidak dibuang.** Test itu dipindah supaya menguji versi file.
+- **Dokumen di langkah 9:** panduan connector REST ditambah bagian data per periode, cara membaca log di panduan setup, cara kerja di `01-cara-kerja.md`, dan dua ADR.
+
+### 10. Yang disiapkan untuk R2e
+
+- **Angka awal.** `logs.tool_runs` mencatat argumen yang dipakai dan yang dicoret, dan baris log tulis ulang mencatat jenis penolakannya. Benchmark R2e bisa membaca keduanya tanpa test sementara.
+- **Satu tempat untuk aturan lanjutan.** `followUp.keeps`, `aboutEveryone`, dan `newQuestionsStartFresh` ada di satu blok file, jadi R2e mengubah satu pembaca.
+- **Periode sebagai bagian yang dikenal kode** (`catalog.period`), bukan dua argumen biasa. Konteks aktif di R2e bisa memperlakukannya sebagai satu hal: dibawa, diganti, atau dibuang.
+
+### 11. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| File menjadi bahasa pemrograman | Prinsip 4 dan 5. `onlyWhere` satu syarat saja, tanpa "dan", "atau", dan tanpa bersarang |
+| Ada teks yang tidak bisa dibuat sama persis | Dicatat di section 14 dan diukur. Yang sudah terlihat: urutan dua aturan menjawab kalau data lama dan data belum lengkap muncul bersamaan |
+| R2d terlalu besar untuk satu PR | Dua PR; langkah 3 sampai 7 tidak mengubah perilaku |
+| Log memuat data pribadi | Prinsip 7 dan test-nya; kolom teks bebas tidak ada |
+| Log memperlambat atau menggagalkan jawaban | Ditulis di belakang layar; antrean terbatas |
+| Aturan R2c untuk pertanyaan baru ikut berlaku di Absensi tanpa diukur | Dimatikan di file sampai R2e (section 7 nomor 9) |
+| Field karyawan ditulis dua kali, di dua file | Diterima untuk sekarang (section 13 nomor 7) |
+| Mutu Absensi turun setelah pindah | Kode lama baru dihapus setelah teksnya terbukti sama, lalu quality test penuh dijalankan |
+
+### 12. Draf ADR
+
+**ADR-0029: data per periode di connector REST**
+
+- **Keputusan.** File connector REST bisa mendeskripsikan data yang diambil per periode, rekapnya untuk periode panjang, dan gabungan dengan daftar lain. Absensi menjadi file pertama yang memakainya, dan kode khusus HR dihapus.
+- **Alasan.** Sebagian besar sistem pelanggan adalah data transaksi. Tanpa ini, setiap sistem transaksi butuh kode sendiri sebesar Absensi.
+- **Yang ditolak.** Absensi tetap di kode sebagai contoh cara ketiga: tidak ada pekerjaan sekarang, tetapi pelanggan pertama dengan data transaksi berarti kode baru. Rumus di file: ditolak dengan alasan yang sama seperti di ADR-0028.
+- **Akibatnya.** File Absensi panjang. Jenis hitungan yang benar-benar baru tetap butuh kode, sekali, untuk semua pelanggan.
+
+**ADR-0030: log diagnostik dengan satu ID per pertanyaan**
+
+- **Keputusan.** Setiap pertanyaan punya satu ID (trace id W3C). Panggilan alat dan panggilan ke sistem pelanggan disimpan di tabel log tanpa nilai, ditulis di belakang layar.
+- **Alasan.** Dengan mesin umum, jawaban yang salah tidak lagi bisa dilacak dari satu file kode.
+- **Yang ditolak.** Menyimpan isi permintaan dan jawaban setelah disamarkan: yang tersisa dari data absensi setelah disamarkan tidak berguna, dan risikonya tetap ada. Header ID buatan sendiri: trace id sudah ada, standar, dan langsung terpakai oleh OpenTelemetry di R7.
+- **Akibatnya.** Log ini boleh kehilangan baris saat beban tinggi, jadi bukan pengganti audit.
+
+### 13. Yang diputuskan
+
+Disetujui pemilik project bersama rancangannya (2026-12-28).
+
+| # | Hal | Keputusan |
+|---|---|---|
+| 1 | Satu PR atau dua | Dua: log dulu (langkah 1 dan 2), lalu Absensi |
+| 2 | ID per pertanyaan | Trace id bawaan, bukan header buatan sendiri |
+| 3 | Tempat tabel log | Database yang sama, skema `logs`, dengan `DbContext` sendiri |
+| 4 | Aturan pie per departemen (section 7 nomor 1) | Ditulis sebagai pilihan bernama, walaupun hanya dipakai absensi |
+| 5 | Batas terlambat | Pindah dari `customer.json` ke file Absensi |
+| 6 | Status dari HR yang tidak dikenal | Tetap ditolak seluruh jawabannya (`oneOf`), seperti sekarang |
+| 7 | Lima field karyawan di file Absensi | Ditulis ulang di file Absensi. Deskripsinya untuk model memang berbeda dari file Karyawan, dan Absensi harus tetap jalan saat Karyawan dimatikan. Berbagi definisi antar file ditunda sampai ada pelanggan kedua |
+
+### 14. Pelaksanaan
+
+Diisi per langkah.
