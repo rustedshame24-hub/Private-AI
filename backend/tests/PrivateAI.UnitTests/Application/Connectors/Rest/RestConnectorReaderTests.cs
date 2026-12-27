@@ -228,6 +228,7 @@ public sealed class RestConnectorReaderTests
     [InlineData("\"noun\": \"barang\",", "", "catalog.noun")]
     [InlineData("\"identify\": \"{nama}, kode {kode}\"", "\"identify\": \"{nama}, kode {nomor}\"", "catalog.identify")]
     [InlineData("\"identify\": \"{nama}, kode {kode}\"", "\"identify\": \"{nama, kode\"", "catalog.identify")]
+    [InlineData("\"identify\": \"{nama}, kode {kode}\"", "\"identify\": \"{nama}, umur {umur}\"", "catalog.identify")] // it depends on the day
     [InlineData("\"else\": \"dibeli {tglBeli}\"", "\"else\": \"dibeli {tanggal}\"", "catalog.line")]
     [InlineData("\"order\": [\"kode\"]", "\"order\": [\"nomor\"]", "catalog.order")]
     [InlineData("\"order\": [\"kode\"]", "\"order\": []", "catalog.order")]

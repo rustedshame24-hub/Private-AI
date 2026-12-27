@@ -128,8 +128,8 @@ internal static class RestCatalogReader
 
         // A row is written from its columns and from what is worked out from them.
         string[] values = [.. columns.Keys.Union(fields.Where(field => RestFieldReader.IsWorkedOut(field.Value)).Select(field => field.Key))];
-        CheckTemplate("catalog.name", catalog.Name, "a row's name, such as \"{nama}\"", values, refuse);
-        CheckTemplate("catalog.identify", catalog.Identify, "a row in a count line, such as \"{nama}, kode {kode}\"", values, refuse);
+        CheckTemplate("catalog.name", catalog.Name, "a row's name, such as \"{nama}\"", [.. columns.Keys], refuse);
+        CheckTemplate("catalog.identify", catalog.Identify, "a row in a count line, such as \"{nama}, kode {kode}\"", [.. columns.Keys], refuse);
         if (catalog.Line is not { Count: > 0 })
         {
             refuse("catalog.line", "must have at least one part: a row with every detail.");

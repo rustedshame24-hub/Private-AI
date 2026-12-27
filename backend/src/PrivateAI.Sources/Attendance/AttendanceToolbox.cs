@@ -394,7 +394,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         IReadOnlyDictionary<string, string> arguments, string name, DateOnly today, out (DateOnly First, DateOnly Last)? period, out string? error)
     {
         (period, error) = (null, null);
-        if (!arguments.TryGetValue(name, out var text) || text.Trim() is not { Length: > 0 } given || QueryText.IsPlaceholder(given))
+        if (!arguments.TryGetValue(name, out var text) || text.Trim() is not { Length: > 0 } given || QueryText.IsPlaceholder(given, EmployeeFields.EveryEmployee))
         {
             return true;
         }

@@ -108,6 +108,8 @@ internal sealed partial class AttendanceFields : FieldCatalog<AttendanceRow>
 
     public override IReadOnlyList<Condition<AttendanceRow>> Conditions { get; }
 
+    public override IReadOnlyCollection<string> AsksForAll => EmployeeFields.EveryEmployee;
+
     public override string Noun => "hari";
 
     public override (string Singular, string Plural) Items => ("attendance record", "attendance records");
@@ -270,8 +272,7 @@ internal sealed partial class AttendanceFields : FieldCatalog<AttendanceRow>
         return string.Create(CultureInfo.InvariantCulture, $"{monday:yyyy-MM-dd} s/d {monday.AddDays(6):yyyy-MM-dd}");
     }
 
-    private static int? Years(DateOnly? start, QueryContext context) =>
-        start is { } date && date <= context.Today ? EmployeeYears.Between(date, context.Today) : null;
+    private static int? Years(DateOnly? start, QueryContext context) => WholeYears.Since(start, context.Today);
 
     [GeneratedRegex(@"(?<!\d)(?<h>[01]?\d|2[0-3])(?:[:.](?<m>[0-5]\d))?(?!\d)")]
     private static partial Regex ClockTime();

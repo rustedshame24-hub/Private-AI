@@ -5,7 +5,6 @@ using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.Sources.Employees;
 using PrivateAI.Sources.Querying;
 using PrivateAI.UnitTests.Application.Attendance;
-using PrivateAI.UnitTests.Architecture;
 
 namespace PrivateAI.UnitTests.Application.Connectors.Rest;
 
@@ -17,7 +16,7 @@ public sealed class EmployeesFileTests
 {
     private static readonly DateOnly Sunday = new(2026, 12, 20);
 
-    private readonly RestConnectorDefinition _file = Read();
+    private readonly RestConnectorDefinition _file = EmployeesFile.Definition;
     private readonly AttendanceOptions _options = new();
     private readonly EmployeeToolbox _toolbox;
     private readonly EmployeesSource _source;
@@ -103,13 +102,4 @@ public sealed class EmployeesFileTests
 
     private static IEnumerable<(string Name, string Description)> Arguments(RestTool tool) =>
         tool.Arguments.Select(argument => (argument.Key, argument.Value));
-
-    private static RestConnectorDefinition Read()
-    {
-        const string name = "employees.json";
-        return RestConnectorReader.Read(name, File.ReadAllText(Path.Combine(Repository.RestCustomer, "connectors", name)), PromptFile);
-    }
-
-    private static string? PromptFile(string path) =>
-        Path.Combine(Repository.RestCustomer, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null;
 }

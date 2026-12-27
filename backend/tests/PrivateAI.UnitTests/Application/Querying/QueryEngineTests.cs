@@ -414,6 +414,32 @@ public sealed class QueryEngineTests
         Assert.Equal([0, 2, 0], chart.Series.Single(series => series.Name == "2021").Values);
     }
 
+    /// <summary>Embun Pagi has no genre and no date; drawing it used to end the answer with an error.</summary>
+    [Theory]
+    [InlineData("genre", "jumlah", "pie")]
+    [InlineData("tahun terbit", "jumlah", "bar")]
+    [InlineData("genre, tahun terbit", "jumlah", "bar")]
+    [InlineData("halaman, genre", "jumlah", "bar")]
+    [InlineData("halaman", "tahun terbit terbaru", "bar")]
+    public void A_chart_of_what_no_item_has_is_not_drawn_and_the_model_is_told(string per, string measure, string kind)
+    {
+        var (chart, note) = QueryResultChart.Build(
+            BookFields.Instance, Run(("judul", "Embun Pagi"), ("per", per), ("hitung", measure), ("jenis", kind)), maxCategories: 40);
+
+        Assert.Null(chart);
+        Assert.Equal("No chart was drawn: what it should show is not recorded for any of these books. Tell the user so.", note);
+    }
+
+    [Fact]
+    public void A_pie_of_a_condition_that_nothing_meets_is_not_drawn_and_the_model_is_told()
+    {
+        var (chart, note) = QueryResultChart.Build(
+            BookFields.Instance, Run(("genre", "Anak"), ("per", "genre"), ("hitung", "jumlah bestseller"), ("jenis", "pie")), maxCategories: 40);
+
+        Assert.Null(chart);
+        Assert.Equal("No chart was drawn: every slice would be 0. Tell the user so.", note);
+    }
+
     [Fact]
     public void Without_a_chart_type_no_chart_is_drawn()
     {

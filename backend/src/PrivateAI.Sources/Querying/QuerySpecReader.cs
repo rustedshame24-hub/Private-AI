@@ -45,7 +45,7 @@ internal static partial class QuerySpecReader
     private static readonly string[] AverageWords = ["rata", "rata-rata", "rerata", "average", "avg", "mean"];
     // Percentages come with every count, so "persentase" is a count too (measured with qwen3:8b, 1 of 2).
     private static readonly string[] CountWords =
-        ["jumlah", "count", "banyak", "berapa", "total", "hitung", "jumlah karyawan", "persen", "persentase", "prosentase", "percent", "percentage", "%"];
+        ["jumlah", "count", "banyak", "berapa", "total", "hitung", "persen", "persentase", "prosentase", "percent", "percentage", "%"];
     // Words that ask for a share of a condition ("persen hadir") rather than how many ("jumlah hadir").
     private static readonly string[] PercentWords =
         ["persen", "persentase", "prosentase", "percent", "percentage", "%", "rasio", "ratio", "tingkat", "rate"];
@@ -83,7 +83,7 @@ internal static partial class QuerySpecReader
             var argument = QueryText.Words(name);
 
             // "karyawan" fills a filter without asking for anyone, but per = "karyawan" counts per employee.
-            if (value.Length == 0 || (QueryText.IsPlaceholder(value) && !(argument == GroupArgument && catalog.ForArgument(value) is { CanGroup: true })))
+            if (value.Length == 0 || (QueryText.IsPlaceholder(value, catalog.AsksForAll) && !(argument == GroupArgument && catalog.ForArgument(value) is { CanGroup: true })))
             {
                 continue;
             }

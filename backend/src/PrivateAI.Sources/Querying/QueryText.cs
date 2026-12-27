@@ -13,7 +13,6 @@ internal static partial class QueryText
     private static readonly HashSet<string> Placeholders = new(StringComparer.Ordinal)
     {
         "-", "*", "?", "unknown", "none", "null", "n/a", "na", "all", "any", "semua", "default", "tidak ada", "tidak diketahui",
-        "semua karyawan", "seluruh karyawan", "karyawan", "pegawai", "employee", "employees",
     };
 
     // Words that ask for the records without a value: "kosong", "belum ada".
@@ -94,7 +93,30 @@ internal static partial class QueryText
         $" {Plain(text)} ".Contains($" {Plain(phrase)} ", StringComparison.Ordinal);
 
     /// <summary>Words that fill an argument without giving a value: "semua", "-", "unknown".</summary>
-    public static bool IsPlaceholder(string text) => Placeholders.Contains(Words(text));
+    /// <param name="alsoNothing">Words that give none for the data asked about; see <see cref="FieldCatalog{T}.AsksForAll"/>.</param>
+    public static bool IsPlaceholder(string text, IReadOnlyCollection<string>? alsoNothing = null)
+    {
+        var words = Words(text);
+        return Placeholders.Contains(words) || alsoNothing?.Contains(words) == true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="asked"/> means the item with this code or name. With digits it is a code, matched whole
+    /// ("K-002", "k002"; digits alone when they are all of its digits, "002"); otherwise (part of) a name.
+    /// </summary>
+    public static bool IsCodeOrName(string code, string name, string asked)
+    {
+        ArgumentNullException.ThrowIfNull(asked);
+
+        var key = Key(asked);
+        if (!asked.Any(char.IsAsciiDigit))
+        {
+            return Key(name).Contains(key, StringComparison.Ordinal);
+        }
+
+        var known = Key(code);
+        return known == key || (key.All(char.IsAsciiDigit) && string.Concat(known.Where(char.IsAsciiDigit)) == key);
+    }
 
     /// <summary>"A", "A or B", "A, B or C".</summary>
     public static string Either(IReadOnlyList<string> values) =>

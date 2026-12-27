@@ -1,9 +1,11 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Employees;
 using PrivateAI.UnitTests.Application.Attendance;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 using Staff = PrivateAI.UnitTests.Application.Attendance.Employees;
 
 namespace PrivateAI.UnitTests.Application.Employees;
@@ -748,8 +750,20 @@ public sealed partial class EmployeeToolboxTests
     // The HR tools read the user's own words from the arguments, so what was asked does not matter to them.
     private static readonly AskedQuestion Question = new("Not read by this tool.", new DateOnly(2026, 12, 20));
 
-    private Task<ChatToolResult> RunAsync(string tool, params (string Name, string Value)[] arguments) =>
-        Toolbox.RunAsync(new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value)), Question, Ct);
+    /// <summary>Calls a tool, and checks that the fields of the employees' connector file give the same answer.</summary>
+    private async Task<ChatToolResult> RunAsync(string tool, params (string Name, string Value)[] arguments)
+    {
+        var call = new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
+        var result = await Toolbox.RunAsync(call, Question, Ct);
+        if (tool is EmployeeToolbox.EmployeesToolName or EmployeeToolbox.CountToolName && _hr.Failure is null)
+        {
+            var (text, chart) = EmployeesFile.Answer(call.Arguments, _hr.Employees, DateOnly.FromDateTime(_clock.Now.UtcDateTime), _options);
+            Assert.Equal(result.Content, text);
+            Assert.Equal(JsonSerializer.Serialize(result.Chart), JsonSerializer.Serialize(chart));
+        }
+
+        return result;
+    }
 
     /// <summary>The names of the employees listed, in order: "- Budi Santoso (NIK K-001), ..." lines.</summary>
     private static List<string> Listed(ChatToolResult result) =>

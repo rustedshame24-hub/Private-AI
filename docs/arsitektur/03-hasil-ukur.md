@@ -2326,4 +2326,12 @@ Diputuskan pemilik project (2026-12-27): tanpa sistem tiruan baru; Karyawan dulu
 - **Kolom yang tidak pernah terisi** di semua baris dicatat sebagai peringatan di log, karena biasanya nama kolomnya salah ketik.
 - **Keamanan:** redirect tidak diikuti, karena key ada di header milik sistem itu sendiri dan akan ikut terkirim ke alamat lain. Key, isi baris, dan password di dalam alamat tidak pernah masuk ke pesan galat atau log.
 
-Berikutnya diisi saat dikerjakan: hasil langkah 4–7, perbedaan teks yang tidak bisa dihindari, dan angka quality test.
+**Langkah 4 (2026-12-27): daftar field dari file**
+
+- **`RestFieldCatalog`** membuat katalog untuk mesin query dari `catalog` di file. Mesin query, pembaca argumen, penulis hasil, dan grafik dipakai apa adanya. Belum dipakai aplikasi.
+- **Jawabannya sama dengan katalog Karyawan di kode.** Setiap kasus di `EmployeeToolboxTests` sekarang juga dijawab lewat file dan dibandingkan, teks dan grafiknya. Di luar itu ada test yang mencoba setiap nilai di setiap field, setiap urutan, kelompok, dan ukuran, serta 3.000 gabungan acak yang selalu sama. Sekali jalan dengan 400.000 gabungan juga tidak menemukan perbedaan.
+- **Kata khusus HR keluar dari mesin query:** "semua karyawan" dan sejenisnya pindah ke katalog masing-masing (`asksForAll` di file). Akibatnya, connector MCP tidak lagi menganggap kata "karyawan" di argumennya sebagai kosong.
+- **`name` dan `identify` hanya boleh menyebut kolom,** bukan hasil hitungan seperti umur, karena keduanya ditulis tanpa tanggal hari ini. Pembaca file menolaknya.
+- **Bug lama yang ditemukan dan diperbaiki:** grafik tanpa isi membuat jawaban gagal dengan error. Contohnya "grafik karyawan yang umurnya tidak tercatat", atau pie "terlambat per departemen" saat tidak ada yang terlambat. Sekarang model diberi tahu bahwa grafiknya tidak digambar dan alasannya.
+
+Berikutnya diisi saat dikerjakan: hasil langkah 5–7, perbedaan teks yang tidak bisa dihindari, dan angka quality test.

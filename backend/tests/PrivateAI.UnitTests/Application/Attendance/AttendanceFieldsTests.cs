@@ -307,6 +307,16 @@ public sealed class AttendanceFieldsTests
         Assert.Equal([0, 1, 2, 0, 0], Assert.Single(chart.Series).Values);
     }
 
+    /// <summary>Nobody was late on 3 December; drawing the pie used to end the answer with an error.</summary>
+    [Fact]
+    public void A_pie_of_late_days_when_nobody_was_late_is_not_drawn_and_the_model_is_told()
+    {
+        var (chart, note) = ChartWithNote(("tanggal", "2026-12-03"), ("per", "dept"), ("hitung", "jumlah terlambat"), ("jenis", "pie"));
+
+        Assert.Null(chart);
+        Assert.StartsWith("No chart was drawn: every slice would be 0.", note, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void D6_a_pie_per_employee_is_drawn_per_status_and_the_model_is_told()
     {

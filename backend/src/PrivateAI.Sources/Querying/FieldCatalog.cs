@@ -12,6 +12,12 @@ internal abstract class FieldCatalog<T>
     /// <summary>What can be counted within each group or as a share of it (hitung = "jumlah terlambat", "persen hadir").</summary>
     public virtual IReadOnlyList<Condition<T>> Conditions => [];
 
+    /// <summary>
+    /// What a filter may hold that asks for every item, as <see cref="QueryText.Words"/>: "semua karyawan". The words that
+    /// mean nothing for any data ("semua", "-") are in <see cref="QueryText.IsPlaceholder"/>.
+    /// </summary>
+    public virtual IReadOnlyCollection<string> AsksForAll => [];
+
     /// <summary>The word counted in group lines, for example "karyawan".</summary>
     public abstract string Noun { get; }
 

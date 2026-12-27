@@ -46,10 +46,14 @@ internal static class QueryResultChart
             MeasureKind.CountWhere or MeasureKind.Distinct => row.Members.Count > 0,
             _ => row.Value is not null,
         }).ToList();
+        if (rows.Count == 0)
+        {
+            return (null, NothingRecorded(catalog));
+        }
+
         if (rows.Count > maxCategories)
         {
-            return (null, string.Create(CultureInfo.InvariantCulture,
-                $"No chart was drawn: it would need {rows.Count} bars, more than {maxCategories}; ask the user to narrow the question."));
+            return (null, TooManyBars(rows.Count, maxCategories));
         }
 
         var notes = new List<string>(result.Spec.ChartNotes);
@@ -70,6 +74,11 @@ internal static class QueryResultChart
         if (kind == ChartKind.Pie)
         {
             var slices = rows.Select((row, index) => (row.Label, Value: values[index])).Where(slice => slice.Value > 0).ToList();
+            if (slices.Count == 0)
+            {
+                return (null, "No chart was drawn: every slice would be 0. Tell the user so.");
+            }
+
             if (slices.Count > MaxPieSlices && catalog.FoldsPieSlices)
             {
                 slices = Folded(slices, table.Field);
@@ -137,10 +146,14 @@ internal static class QueryResultChart
         var columns = table.Columns.Select((label, index) => (Label: label, Index: index))
             .Where(column => rows.Any(row => row.Split[column.Index].Count > 0))
             .ToList();
-        if (rows.Count > maxCategories || columns.Count == 0)
+        if (columns.Count == 0)
         {
-            return (null, string.Create(CultureInfo.InvariantCulture,
-                $"No chart was drawn: it would need {rows.Count} bars, more than {maxCategories}; ask the user to narrow the question."));
+            return (null, NothingRecorded(catalog));
+        }
+
+        if (rows.Count > maxCategories)
+        {
+            return (null, TooManyBars(rows.Count, maxCategories));
         }
 
         var notes = new List<string>(result.Spec.ChartNotes);
@@ -156,6 +169,12 @@ internal static class QueryResultChart
             [.. columns.Select(column => new ChartSeries(column.Label, [.. rows.Select(row => catalog.Weigh(row.Split[column.Index]))]))]);
         return (chart, Drawn(chart, notes));
     }
+
+    private static string NothingRecorded<T>(FieldCatalog<T> catalog) =>
+        $"No chart was drawn: what it should show is not recorded for any of these {catalog.Items.Plural}. Tell the user so.";
+
+    private static string TooManyBars(int bars, int most) => string.Create(CultureInfo.InvariantCulture,
+        $"No chart was drawn: it would need {bars} bars, more than {most}; ask the user to narrow the question.");
 
     /// <summary>The title, with what the data was narrowed to: "Jumlah karyawan per masa kerja (departemen Gudang)".</summary>
     private static string Titled<T>(string title, QueryResult<T> result) =>

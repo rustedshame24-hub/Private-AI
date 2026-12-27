@@ -97,7 +97,13 @@ internal sealed partial class EmployeeFields : FieldCatalog<Employee>
         ];
     }
 
+    /// <summary>Words that ask for every employee: a filter with one of them asks for nobody in particular.</summary>
+    public static IReadOnlyCollection<string> EveryEmployee { get; } =
+        ["semua karyawan", "seluruh karyawan", "karyawan", "pegawai", "employee", "employees"];
+
     public override IReadOnlyList<Field<Employee>> Fields { get; }
+
+    public override IReadOnlyCollection<string> AsksForAll => EveryEmployee;
 
     public override string Noun => "karyawan";
 
@@ -150,8 +156,7 @@ internal sealed partial class EmployeeFields : FieldCatalog<Employee>
         : null;
 
     /// <summary>Whole years from <paramref name="start"/> to today; null when not recorded or still to come.</summary>
-    private static int? Years(DateOnly? start, QueryContext context) =>
-        start is { } date && date <= context.Today ? EmployeeYears.Between(date, context.Today) : null;
+    private static int? Years(DateOnly? start, QueryContext context) => WholeYears.Since(start, context.Today);
 
     private static string Date(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? NotRecorded;
 
@@ -159,19 +164,7 @@ internal sealed partial class EmployeeFields : FieldCatalog<Employee>
     /// An employee asked for with digits is an employee number, matched whole ("K-002", "k002"; digits alone when they
     /// are all of its digits, "002"); otherwise (part of) a name.
     /// </summary>
-    public static bool IsEmployee(string employeeNumber, string name, string asked)
-    {
-        ArgumentNullException.ThrowIfNull(asked);
-
-        var key = QueryText.Key(asked);
-        if (!asked.Any(char.IsAsciiDigit))
-        {
-            return QueryText.Key(name).Contains(key, StringComparison.Ordinal);
-        }
-
-        var number = QueryText.Key(employeeNumber);
-        return number == key || (key.All(char.IsAsciiDigit) && string.Concat(number.Where(char.IsAsciiDigit)) == key);
-    }
+    public static bool IsEmployee(string employeeNumber, string name, string asked) => QueryText.IsCodeOrName(employeeNumber, name, asked);
 
     /// <summary>A city as the data writes it: "Kota Bekasi" is Bekasi.</summary>
     public static string CleanCity(string city) => CityPrefix().Replace(city, string.Empty);
