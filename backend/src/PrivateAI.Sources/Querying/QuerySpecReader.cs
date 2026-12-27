@@ -79,7 +79,7 @@ internal static partial class QuerySpecReader
 
         foreach (var (name, raw) in arguments)
         {
-            var value = raw.Trim();
+            var value = QueryText.WithoutOnly(raw);
             var argument = QueryText.Words(name);
 
             // "barang" fills a filter without asking for one of them, but per = "barang" counts per item.

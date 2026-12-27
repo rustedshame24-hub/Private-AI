@@ -854,6 +854,12 @@ Keputusan untuk sumber jawaban: `FollowUpQuestion.SameSource` membuang tanya-jaw
 - **Hasil yang ditolak diminta sekali lagi,** dengan menyebut apa yang salah. Dulu pesan asli langsung dipakai, dan isi pertanyaan sebelumnya hilang semua. Kalau yang kedua juga ditolak, pesan asli tetap dipakai.
 - Rancangan dan hasil ukurnya: "Rancangan R2b" section 7 dan 12 di [hasil ukur](03-hasil-ukur.md).
 
+### Tambahan 2026-12-28 (R2c): pertanyaan baru tidak ditambahi isi pertanyaan lama
+
+- **Sampai sini penjaganya hanya memeriksa apa yang hilang dari pesan pengguna,** bukan apa yang ditambahkan. Terukur dengan llama3.1:8b (3 dari 3): "pie chart karyawan per kota" setelah "karyawan yang tinggal di Bekasi siapa saja?" hanya menghitung Bekasi.
+- **Pesan yang menyebut datanya dan apa yang diminta dianggap pertanyaan baru.** Kata dari pertanyaan sebelumnya yang ditambahkan ke sana ditolak. Berlaku untuk connector REST; Absensi masih butuh periode dari pertanyaan sebelumnya.
+- Pengelolaan konteks yang lengkap menjadi tahap R2e di [rencana refactoring](../rencana/03-refactoring.md).
+
 ## ADR-0018 – Data karyawan dari cache harian, dijawab oleh satu mesin query generik
 
 *Judul asli: ADR-0018: Data karyawan dari cache harian, dijawab oleh satu mesin query generik*
@@ -879,7 +885,7 @@ Masalah yang terukur atau terlihat:
 3. **Dua port:** `IEmployeeFeed.FetchAllAsync()` (sumber, diisi `HrApiEmployeeFeed` dengan `GET api/employees` tanpa filter) dan `ISnapshotStore` (penyimpanan, sekarang `InMemorySnapshotStore`). Redis atau tabel PostgreSQL bisa menggantikan store tanpa mengubah aturan cache. Permintaan bersamaan untuk satu key memanggil sumber sekali (*single-flight*).
 4. **Satu mesin query generik.** `QueryEngine` hanya mengenal **katalog field** (`FieldCatalog<T>`): teks, kategori, angka (dihitung, misalnya umur), tanggal, dan ulang tahun. Satu `QuerySpec` = filter (semua harus cocok) + urut + N teratas, atau kelompok per 1–2 field + ukuran (jumlah, rata-rata, tertinggi, terendah). Field baru = satu entri di `EmployeeFields`, tanpa handler baru.
 5. **Dua alat untuk model, nilai disalin seperti kata pengguna:** `data_karyawan` (siapa) dan `jumlah_karyawan` (berapa, rata-rata, setiap grafik), plus `bantuan_karyawan`. `ulang_tahun_karyawan` dan `masa_kerja_karyawan` dihapus. Kode yang menerjemahkan ">30", "bukan Produksi", "Bekasi, Cikarang", "90-an", "bulan depan", "ke-5 tahun depan", "masa kerja terlama"; sinonim ada di katalog, bukan di prompt.
-6. **Penjaga yang sudah terbukti dijadikan generik:** nilai kategori yang tidak ada disebut bersama nilai yang ada; nilai kategori yang dikirim sebagai nama karyawan dibaca sebagai kategorinya; kelompok angka yang kosong disebut dalam satu kalimat (qwen3:8b melewatkan baris terakhir dari 12 baris yang kebanyakan 0); persen dibulatkan *largest remainder* supaya totalnya 100; argumen yang tidak dikenal diabaikan dengan catatan; nilai yang tak terbaca ditolak dengan pilihan yang sah.
+6. **Penjaga yang sudah terbukti dijadikan generik:** nilai kategori yang tidak ada disebut bersama nilai yang ada; nilai kategori yang dikirim sebagai nama karyawan, atau sebagai kategori lain (sejak 2026-12-28), dibaca sebagai kategorinya; kelompok angka yang kosong disebut dalam satu kalimat (qwen3:8b melewatkan baris terakhir dari 12 baris yang kebanyakan 0); persen dibulatkan *largest remainder* supaya totalnya 100; argumen yang tidak dikenal diabaikan dengan catatan; nilai yang tak terbaca ditolak dengan pilihan yang sah.
 7. **Grafik:** satu field → pie (hanya jumlah, maks. 6 irisan, lebih dari itu menjadi batang) atau batang; dua field → batang bertumpuk; rata-rata dan tertinggi/terendah selalu batang yang dibulatkan, dan model diberi tahu nilai pastinya ada di teks.
 
 ### Konsekuensi

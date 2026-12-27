@@ -225,6 +225,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
     public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
+        ArgumentNullException.ThrowIfNull(question);
 
         switch (toolCall.Name)
         {
@@ -235,7 +236,8 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
             case DataToolName or CountToolName:
                 try
                 {
-                    return await AnswerAsync(toolCall.Arguments, cancellationToken);
+                    var asked = AskedArguments.Of(toolCall.Arguments, question.Text);
+                    return asked.ToldIn(await AnswerAsync(asked.Values, cancellationToken));
                 }
                 catch (AttendanceSourceException exception)
                 {

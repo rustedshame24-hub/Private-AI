@@ -128,6 +128,7 @@ Kesimpulannya: pencarian makna sudah cukup. Nomor panjang yang hanya beda angka 
 | O5 | Nama ke kode (misalnya "kompresor" → M-07) diserahkan ke model | M14 |
 | O6 | Jawaban tidak dicek terhadap data saat chat berjalan; angka karangan baru tertangkap di quality test | Tidak ada di kode |
 | O7 | Semua pengukuran memakai model 8B | [02-arah-produk.md](02-arah-produk.md) section 11.12 |
+| O8 | Riwayat percakapan dan konteks yang sedang berlaku belum dibedakan: apakah sebuah pertanyaan baru atau lanjutan ditebak model, sehingga saringan lama bisa ikut ke pertanyaan baru. Untuk Karyawan, pola yang jelas sudah dijaga kode sejak R2c | [Hasil ukur R2c](../arsitektur/03-hasil-ukur.md#rancangan-r2c-connector-rest-generik-dengan-karyawan-dari-konfigurasi), setelah langkah 7 |
 
 ### 3.5 Fondasi enterprise
 
@@ -290,6 +291,7 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R2b | Pertanyaan lanjutan untuk semua sumber; pertanyaan bantuan; nama ke kode | O1, O5 | ✅ Selesai 2026-12-27 | #14 |
 | R2c | Connector REST generik; Karyawan pindah dari kode ke konfigurasi | C1, C2 | 🔄 Dikerjakan | — |
 | R2d | Absensi pindah ke konfigurasi; kode khusus HR dihapus | C2 | ⬜ Belum | — |
+| R2e | Konteks percakapan: pertanyaan baru dibedakan dari lanjutan | O8 | ⬜ Belum | — |
 | R3 | Pipeline pencarian dokumen dan pemeriksa jawabannya | S1–S5, S7, S8, K3 | ⬜ Belum | — |
 | R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
 | R5 | Memori | L2 | ⬜ Belum | — |
@@ -373,6 +375,23 @@ Tiga PR. Gap analysis nomor 1, 2, dan 5. Semula dua; R2a dipecah 2026-12-26 supa
 - Absensi dipindah dengan cara yang sama, termasuk yang belum bisa ditulis di file setelah R2c: periode wajib, data per bulan, rekap untuk periode panjang, field hitungan (terlambat, tanpa absen pulang), dan gabungan dengan data karyawan.
 - Rancangannya ditulis setelah R2c selesai.
 - **Selesai kalau:** backend tidak lagi berisi kode khusus HR (`NoVendorCodeTests` tanpa pengecualian); quality test memenuhi aturan section 2.
+
+**R2e. Konteks percakapan (O8)**
+
+Riwayat percakapan adalah semua yang pernah ditanyakan. Konteks aktif adalah parameter yang berlaku untuk pertanyaan sekarang. Pertanyaan baru mulai dari konteks kosong; pertanyaan lanjutan memakai konteks sebelumnya. Model mengusulkan, backend memutuskan.
+
+Dikerjakan setelah R2d, karena saat itu Karyawan dan Absensi sudah memakai kode yang sama. Langkahnya:
+
+1. **Benchmark dulu,** 30 skenario: 10 pertanyaan baru, 10 lanjutan, 5 ganti topik, dan 5 yang ambigu. Jawaban yang benar untuk yang ambigu ditentukan pemilik project. Angka awalnya diukur sebelum kode diubah.
+2. **Deteksi dan isolasi.** Backend memutuskan pertanyaannya baru atau lanjutan, dan saringan lama tidak ikut ke pertanyaan baru. Penjaga dari R2c (`FollowUpCheck.AddedToNewQuestion`) adalah awalnya.
+3. **Konteks aktif sebagai data,** bukan kalimat: alat dan parameter dari jawaban terakhir di sumber yang sama. Keduanya sudah tersimpan bersama jawabannya. Bentuknya harus umum, karena alat connector MCP punya parameter sendiri.
+4. **Backend yang menggabungkan** konteks lama dengan yang diminta sekarang.
+5. **Pemeriksaan parameter yang sama untuk semua sumber.** Connector MCP sudah punya (R2b); mesin query baru sebagian.
+
+- **Langkah 3 dan 4 membuka lagi keputusan lama.** Membawa argumen sebelumnya di kode pernah ditolak di [ADR-0016](../arsitektur/02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat): kode tidak bisa membedakan pertanyaan baru dari lanjutan, dan model mengisi tanggal yang tidak disebut. Keduanya baru dikerjakan kalau benchmark menunjukkan langkah 2 dan 5 sudah menjawab dua hal itu.
+- Izin per pengguna atas parameter dan data tetap di R7.
+- Rancangannya ditulis setelah R2d selesai.
+- **Selesai kalau:** di benchmark tidak ada saringan lama yang ikut ke pertanyaan baru; pertanyaan lanjutan tetap membawa saringan yang masih berlaku; quality test memenuhi aturan section 2.
 
 ### R3. Pipeline pencarian dokumen (S1–S5, S7, S8, K3)
 
@@ -535,6 +554,10 @@ Yang diputuskan di rancangan R7:
 
 - **Connector REST dibuktikan dengan Karyawan, lalu Absensi,** bukan dengan sistem tiruan baru. Keduanya dipindah dari kode ke file konfigurasi, sampai backend tidak berisi kode khusus HR (R2c dan R2d). Ini mengganti dua kalimat lama: "dibuktikan dengan bisnis yang berbeda dari HR dan maintenance", dan "Karyawan dan Absensi dipindah saat ada pelanggan yang membutuhkannya".
 - **API key dan data per halaman masuk R2c.** OAuth 2.0, angka desimal, dan jenis field "teks bebas, cari makna" ditunda sampai ada sistem yang membutuhkannya.
+
+**2026-12-28**
+
+- **Konteks percakapan menjadi tahap sendiri, R2e, setelah R2d.** Di R2c hanya diperbaiki kasus yang ditemukan saat uji UI: saringan lama tidak ikut ke pertanyaan baru tentang karyawan, dan "bukan" yang tidak ada di pertanyaan dibuang.
 
 ### 8.2 Masih terbuka
 

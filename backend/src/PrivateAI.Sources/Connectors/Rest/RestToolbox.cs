@@ -60,7 +60,10 @@ internal sealed class RestToolbox(
 
     /// <summary>A month without a year is one still to come where anniversaries can be asked, and otherwise one that was.</summary>
     public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) =>
-        FollowUpCheck.Problems(rewrite, past: !definition.Catalog.Fields.Any(field => field is RestAnniversaryField));
+    [
+        .. FollowUpCheck.Problems(rewrite, past: !definition.Catalog.Fields.Any(field => field is RestAnniversaryField)),
+        .. FollowUpCheck.AddedToNewQuestion(rewrite, [_catalog.Items.Singular, .. _catalog.AsksForAll]),
+    ];
 
     public string Instructions(DateOnly today) =>
         definition.Texts.Instructions.Write(name => name == RestTexts.Today ? RestFields.Written(today) : today.DayOfWeek.ToString());
@@ -110,9 +113,10 @@ internal sealed class RestToolbox(
             return QueryTools.Failed($"There is no tool named '{toolCall.Name}'. Use {list.Name}, {count.Name} or {help.Name}.");
         }
 
-        return QuerySpecReader.TryRead(_catalog, toolCall.Arguments, out var error) is { } spec
+        var asked = AskedArguments.Of(toolCall.Arguments, question.Text);
+        return asked.ToldIn(QuerySpecReader.TryRead(_catalog, asked.Values, out var error) is { } spec
             ? await AnswerAsync(spec, new QueryContext(question.Today), cancellationToken)
-            : QueryTools.Failed(error!);
+            : QueryTools.Failed(error!));
     }
 
     private async Task<ChatToolResult> AnswerAsync(QuerySpec<RestRow> spec, QueryContext context, CancellationToken cancellationToken)

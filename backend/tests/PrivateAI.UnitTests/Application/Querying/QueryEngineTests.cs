@@ -53,6 +53,23 @@ public sealed class QueryEngineTests
     public void Free_text_is_found_in_part_or_by_initials(string asked, string[] titles) =>
         Assert.Equal(titles, Run(("judul", asked)).Rows.Select(book => book.Title));
 
+    /// <summary>"kalau Novel saja?": the model copies the word that narrows along with the value (measured with llama3.1:8b).</summary>
+    [Theory]
+    [InlineData("genre", "Novel saja", new[] { "Cahaya Timur", "Debu Kota" })]
+    [InlineData("genre", "novel aja", new[] { "Cahaya Timur", "Debu Kota" })]
+    [InlineData("genre", "bukan Novel saja", new[] { "Atlas Dunia", "Bintang Kecil", "Embun Pagi" })]
+    [InlineData("genre", "fiksi saja", new[] { "Cahaya Timur", "Debu Kota" })]
+    [InlineData("genre", "semua saja", new[] { "Atlas Dunia", "Bintang Kecil", "Cahaya Timur", "Debu Kota", "Embun Pagi" })]
+    [InlineData("judul", "Debu saja", new[] { "Debu Kota" })]
+    [InlineData("tahun_terbit", "2021 saja", new[] { "Cahaya Timur", "Debu Kota" })]
+    public void The_word_that_narrows_a_value_is_no_part_of_it(string argument, string asked, string[] titles)
+    {
+        var result = Run((argument, asked));
+
+        Assert.Equal(titles, result.Rows.Select(book => book.Title));
+        Assert.Empty(result.Notes);
+    }
+
     [Fact]
     public void Free_text_that_is_a_category_value_is_read_as_that_category_and_the_model_is_told()
     {

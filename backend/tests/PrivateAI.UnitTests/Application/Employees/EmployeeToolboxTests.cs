@@ -151,6 +151,53 @@ public sealed partial class EmployeeToolboxTests
         Assert.Contains("'Perum Griya Asri' is in alamat, so it was read as alamat, not as kota.", result.Content, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// "kalau Gudang saja?" after a question about who lives in Bekasi: the model asks for the city Gudang
+    /// (measured with llama3.1:8b, 4 of 6 conversations), at times with the department as well.
+    /// </summary>
+    [Theory]
+    [InlineData("Gudang", "", new[] { "Agus Setiawan", "Rina Marlina" })]
+    [InlineData("Gudang", "Gudang", new[] { "Agus Setiawan", "Rina Marlina" })]
+    [InlineData("bukan Gudang", "", new[] { "Budi Santoso", "Siti Aminah", "Andi Wijaya", "Dewi Kartika" })]
+    public async Task A_department_given_as_the_city_is_read_as_the_department(string city, string department, string[] names)
+    {
+        var result = await ListAsync(("kota", city), ("dept", department));
+
+        Assert.Equal(names, Listed(result));
+        Assert.Contains($"'{city}' is in departemen, so it was read as dept, not as kota.", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("There is no kota", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Two_arguments_that_come_down_to_the_same_filter_are_told_as_one()
+    {
+        var result = await ListAsync(("kota", "Gudang"), ("dept", "Gudang"));
+
+        Assert.Contains("matching departemen Gudang", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("departemen Gudang and departemen Gudang", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_count_per_city_of_a_department_given_as_the_city_counts_that_department()
+    {
+        var result = await CountAsync(("kota", "Gudang"), ("per", "kota"), ("jenis", "pie"));
+
+        Assert.Equal(["Bekasi", "Cikarang"], result.Chart!.Categories);
+        Assert.Equal(2, result.RecordCount);
+    }
+
+    [Theory]
+    [InlineData("Surabaya", 0)]
+    [InlineData("bukan Surabaya", 6)]
+    public async Task A_city_that_is_in_no_field_is_still_named_as_unknown(string city, int employees)
+    {
+        var result = await ListAsync(("kota", city));
+
+        Assert.Equal(employees, result.RecordCount);
+        Assert.Contains(
+            "There is no kota 'Surabaya'. The kota values in the data are: Bekasi, Cikarang, Karawang.", result.Content, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("alamat", "absensi")]
     [InlineData("lulusan", "kehadirannya")]
@@ -740,12 +787,85 @@ public sealed partial class EmployeeToolboxTests
     public void A_rewrite_that_keeps_them_has_no_problems(string earlier, string message, string rewritten) =>
         Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20))));
 
+    /// <summary>
+    /// Found by the project owner: after "karyawan yang tinggal di Bekasi siapa saja?" the pie chart of everyone per city showed
+    /// Bekasi only (llama3.1:8b, 3 of 3). A question that says what it wants, and of whom, is a new one.
+    /// </summary>
+    [Theory]
+    [InlineData("pie chart karyawan per kota", "karyawan yang tinggal di Bekasi siapa saja? pie chart per kota")]
+    [InlineData("pie chart karyawan per kota", "pie chart karyawan Bekasi per kota")]
+    [InlineData("berapa karyawan per departemen?", "berapa karyawan per departemen yang tinggal di Bekasi?")]
+    [InlineData("siapa saja pegawai lulusan D3?", "siapa saja pegawai lulusan D3 yang tinggal di Bekasi?")]
+    public void A_new_question_gets_nothing_of_the_earlier_one(string message, string rewritten)
+    {
+        var problem = Assert.Single(Problems("karyawan yang tinggal di Bekasi siapa saja?", message, rewritten));
+
+        Assert.Contains("ekasi", problem, StringComparison.Ordinal);
+        Assert.EndsWith("of an earlier message, but the last message is a new question: return it unchanged", problem, StringComparison.Ordinal);
+        Assert.Empty(Problems("karyawan yang tinggal di Bekasi siapa saja?", message, message));
+    }
+
+    [Theory]
+    [InlineData("kalau Gudang saja?", "karyawan Gudang yang tinggal di Bekasi siapa saja?")]
+    [InlineData("kalau karyawan Gudang siapa saja?", "karyawan Gudang yang tinggal di Bekasi siapa saja?")]
+    [InlineData("pie chart per departemen", "pie chart per departemen karyawan yang tinggal di Bekasi")]
+    [InlineData("bikin pie chart karyawan", "bikin pie chart karyawan yang tinggal di Bekasi")]
+    [InlineData("berapa rata-rata umur karyawan tersebut?", "berapa rata-rata umur karyawan yang tinggal di Bekasi tersebut?")]
+    [InlineData("karyawan Gudang", "karyawan Gudang yang tinggal di Bekasi")]
+    public void A_question_that_goes_on_with_the_earlier_one_may_get_its_conditions(string message, string rewritten) =>
+        Assert.Empty(Problems("karyawan yang tinggal di Bekasi siapa saja?", message, rewritten));
+
+    private IReadOnlyList<string> Problems(string earlier, string message, string rewritten) =>
+        Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20)));
+
+    // --- "bukan" that nobody asked for ---
+
+    /// <summary>"kalau Gudang saja?" asked as everyone but Gudang (llama3.1:8b): the chart showed the four others.</summary>
+    [Fact]
+    public async Task A_department_the_question_only_names_is_not_left_out()
+    {
+        var result = await AskedAsync("pie chart karyawan per kota, Gudang saja", EmployeesFile.CountTool, ("dept", "bukan Gudang"), ("per", "kota"), ("jenis", "pie"));
+
+        Assert.Equal(2, result.RecordCount);
+        Assert.Equal(["Bekasi", "Cikarang"], result.Chart!.Categories);
+        Assert.Equal("Gudang", result.Arguments!["dept"]);
+    }
+
+    /// <summary>The model filled in the example of its instructions (dept="bukan Produksi") next to the city.</summary>
+    [Fact]
+    public async Task A_department_left_out_that_is_not_in_the_question_is_no_filter()
+    {
+        var result = await AskedAsync("karyawan yang tinggal di Bekasi", EmployeesFile.ListTool, ("kota", "Bekasi"), ("dept", "bukan Produksi"));
+
+        Assert.Equal(["Budi Santoso", "Andi Wijaya", "Rina Marlina"], Listed(result));
+        Assert.Equal(["dept"], result.LeftOut);
+    }
+
+    [Theory]
+    [InlineData("siapa saja karyawan selain Produksi?")]
+    [InlineData("karyawan slain Produksi")]
+    [InlineData("karyawan di luar Produksi")]
+    [InlineData("kalau yang bukan Produksi?")]
+    public async Task A_department_the_question_leaves_out_is_left_out(string question)
+    {
+        var result = await AskedAsync(question, EmployeesFile.ListTool, ("dept", "bukan Produksi"));
+
+        Assert.Equal(["Andi Wijaya", "Dewi Kartika", "Agus Setiawan", "Rina Marlina"], Listed(result));
+        Assert.Null(result.Arguments);
+        Assert.Empty(result.LeftOut);
+    }
+
+    private Task<ChatToolResult> AskedAsync(string question, string tool, params (string Name, string Value)[] arguments) => Toolbox.RunAsync(
+        new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value)),
+        new AskedQuestion(question, new DateOnly(2026, 12, 20)),
+        Ct);
+
     private Task<ChatToolResult> ListAsync(params (string Name, string Value)[] arguments) => RunAsync(EmployeesFile.ListTool, arguments);
 
     private Task<ChatToolResult> CountAsync(params (string Name, string Value)[] arguments) => RunAsync(EmployeesFile.CountTool, arguments);
 
-    // The HR tools read the user's own words from the arguments, so what was asked does not matter to them.
-    private static readonly AskedQuestion Question = new("Not read by this tool.", new DateOnly(2026, 12, 20));
+    // Of the question the tools only read whether it leaves something out; this one does, so every argument is taken as given.
+    private static readonly AskedQuestion Question = new("bukan yang lain", new DateOnly(2026, 12, 20));
 
     private Task<ChatToolResult> RunAsync(string tool, params (string Name, string Value)[] arguments) => Toolbox.RunAsync(
         new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value)),

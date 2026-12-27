@@ -82,6 +82,9 @@ internal static partial class QueryText
         return (trimmed, false);
     }
 
+    /// <summary>The text without the word at its end that only narrows: "Gudang saja" is "Gudang".</summary>
+    public static string WithoutOnly(string text) => OnlyAtEnd().Replace(text.Trim(), string.Empty);
+
     /// <summary>True when the text asks for records that have no value: "kosong", "belum ada".</summary>
     public static bool AsksForEmpty(string text) => EmptyWords.Contains(text.Trim());
 
@@ -129,6 +132,9 @@ internal static partial class QueryText
 
     [GeneratedRegex(@"\p{L}[\p{L}\p{Nd}]*")]
     private static partial Regex Word();
+
+    [GeneratedRegex(@"\s+(?:saja|aja|doang|only)$", RegexOptions.IgnoreCase)]
+    private static partial Regex OnlyAtEnd();
 
     [GeneratedRegex(@"[,.;:!?()\[\]""'`]+")]
     private static partial Regex Punctuation();

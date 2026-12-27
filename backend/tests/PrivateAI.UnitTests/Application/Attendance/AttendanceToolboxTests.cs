@@ -233,6 +233,22 @@ public sealed class AttendanceToolboxTests
         Assert.Contains("'terlambat' is not a status; it was read as terlambat.", result.Content, StringComparison.Ordinal);
     }
 
+    /// <summary>Measured for the employees with llama3.1:8b: the model writes "bukan" for a question that leaves nothing out.</summary>
+    [Theory]
+    [InlineData("absensi Gudang tanggal 2 Desember 2026", 2)]
+    [InlineData("absensi selain Gudang tanggal 2 Desember 2026", 4)]
+    public async Task A_department_is_only_left_out_when_the_question_does_so(string question, int records)
+    {
+        var call = new ChatToolCall(AttendanceToolbox.DataToolName, new Dictionary<string, string>
+        {
+            ["dept"] = "bukan Gudang", ["dari"] = "2026-12-02", ["sampai"] = "2026-12-02",
+        });
+
+        var result = await Toolbox.RunAsync(call, new AskedQuestion(question, new DateOnly(2026, 12, 20)), Ct);
+
+        Assert.Equal(records, result.RecordCount);
+    }
+
     [Fact]
     public async Task G2_nobody_late_in_a_department_is_an_answer_and_not_missing_data()
     {

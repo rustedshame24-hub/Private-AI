@@ -2380,3 +2380,34 @@ Satu run dengan llama3.1:8b, kode `19902b5`. Hanya kelas Maintenance yang diulan
 - **Satu jawaban tidak berhenti dalam 120 detik** (M15, di ulangan). Kejadian yang sama sudah dicatat di R2b, dan batas panjang jawaban masih perlu diputuskan.
 - **Run ini lebih lama dari R2b** (64 dan 48 menit). Penyebabnya bukan kode: di kelas Absensi dan Karyawan, seluruh panggilan alat bersama-sama hanya memakan 0,3 detik. Sisanya waktu model, yang seperempatnya berjalan di CPU laptop.
 - **Contoh di [panduan connector REST](../panduan/02-connector-mcp.md#connector-rest-sistem-tanpa-server-mcp) sudah dicoba** dengan `check` dan API tiruan: sistem kedua tersambung tanpa mengubah kode. `GuideExampleTests` menjaga supaya contohnya tetap bisa dipakai.
+
+**Setelah langkah 7 (2026-12-28): "kalau Gudang saja?" dicari sebagai kota**
+
+Ditemukan pemilik project saat uji UI. Setelah pertanyaan tentang kota, model menulis ulang "kalau Gudang saja?" menjadi "karyawan yang tinggal di Gudang", lalu mengirim `kota="Gudang"`. Jawabannya "tidak ada kota Gudang". Kelemahan ini sudah ada di versi kode, karena mesin query-nya sama.
+
+| Percakapan sebelum "kalau Gudang saja?" | `kota` diisi "Gudang" sebelum perbaikan |
+|---|---|
+| "pie chart karyawan per kota" | 0 dari 4 |
+| "karyawan yang tinggal di Bekasi siapa saja?" | 1 dari 3 |
+| Pertanyaan Bekasi, lalu "pie chart karyawan per kota" | 3 dari 3 |
+
+- **Nilai kategori yang salah tempat sekarang dibaca di kategori yang memilikinya,** dan model diberi tahu. Sebelumnya itu hanya berlaku antara teks bebas dan kategori. "bukan Gudang" juga dibaca begitu. Nilai yang tidak ada di mana pun tetap disebut tidak ada.
+- **"saja" di akhir nilai dibuang** (`kota="Gudang saja"`, muncul 1 kali dari 4 percakapan setelah perbaikan pertama).
+- Keduanya ada di mesin query, jadi berlaku juga untuk Absensi dan connector REST lain.
+- **Hasil:** 3 dari 3 percakapan yang diulang menjawab dua karyawan Gudang. Susunan kalimatnya kadang masih "yang tinggal di Gudang".
+- Quality test langkah 7 tidak diulang: tidak satu pun dari 362 panggilan alat Absensi dan Karyawan di run itu berisi nilai yang sekarang dibaca lain. 145 permintaan ke model juga tetap sama.
+
+**Setelah langkah 7 (2026-12-28): saringan lama ikut ke pertanyaan baru, dan "bukan" yang tidak ditanyakan**
+
+Dua hal lagi dari uji UI yang sama, keduanya dengan llama3.1:8b:
+
+| Yang terjadi | Penyebab | Perbaikan |
+|---|---|---|
+| "pie chart karyawan per kota" setelah pertanyaan tentang Bekasi hanya berisi 3 karyawan Bekasi (3 dari 3) | Tulis ulang menambahkan "yang tinggal di Bekasi" | `FollowUpCheck.AddedToNewQuestion`: kata dari pertanyaan sebelumnya ditolak kalau pesannya pertanyaan baru, lalu tulis ulang diminta sekali lagi |
+| "kalau Gudang saja?" menampilkan 4 karyawan selain Gudang (1 kali di UI; di ulangan `dept="bukan Gudang"` muncul 1 dari 3) | Model menyalin "bukan ..." dari deskripsi dan contoh alat | `AskedArguments`: "bukan", "selain", dan "kecuali" dibuang kalau pertanyaannya tidak mengecualikan apa pun. Nilai yang juga tidak ada di pertanyaan tidak dipakai sebagai saringan |
+
+- **Pertanyaan baru** menyebut datanya ("karyawan") dan apa yang diminta ("per kota", "berapa", "siapa"). Yang diawali "kalau" atau "yang", atau memuat "tersebut", "itu", "tadi", dan "mereka", tetap lanjutan. Grafik tanpa "per ..." juga dianggap lanjutan.
+- Aturannya hanya mengenali pola yang jelas. Sisanya tetap ditebak model, seperti sebelumnya. Cara yang lebih lengkap direncanakan di [R2e](../rencana/03-refactoring.md#r2-sumber-jawaban-katalog-alat-dan-integrasi-lewat-konfigurasi).
+- Yang pertama berlaku untuk connector REST. Absensi belum, karena periode dari pertanyaan sebelumnya biasanya memang masih dibutuhkan. Yang kedua berlaku untuk keduanya.
+- **Hasil:** percakapan Bekasi, "pie chart karyawan per kota", "kalau Gudang saja?" benar di 3 dari 3 ulangan. Di ketiganya, tulis ulang pertama masih membawa Bekasi, ditolak, dan yang kedua bersih. Harganya satu panggilan model lagi setiap kali ditolak.
+- Quality test tidak diulang. Pertanyaan lanjutan Karyawan di sana tidak ada yang termasuk pertanyaan baru, dan semua "bukan Produksi" berasal dari pertanyaan yang menulis "selain Produksi".
