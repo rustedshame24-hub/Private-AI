@@ -2020,3 +2020,23 @@ Ronde tulis ulangnya saja, benar dari 10 percobaan:
 - Daftar absensi sekarang berbunyi "lists 1 karyawan with 2 attendance records". Diukur di ronde jawaban, dengan dua hari terlambat dari satu karyawan: "2 orang" muncul di 13 dari 30 jawaban tanpa kalimat ini, 11 dari 30 dengan "2 attendance records of 1 karyawan", dan 0 dari 24 kalau karyawannya disebut lebih dulu. Menyebut jumlahnya saja tidak cukup; urutannya yang menentukan.
 - Pencarian absensi dengan kalimat akhirnya: 5 cek gagal (R0: 5–11, R2a: 6).
 - Kalau Absensi dimatikan, bantuan Karyawan tidak menyebut absensi, dan pertanyaan tentang absensi dijawab bahwa datanya tidak tersedia.
+
+**Langkah 7, quality test lengkap** (2026-12-27, satu run, llama3.1:8b, kode `5470f71`). Tidak ada kelas yang perlu diulang.
+
+| Test | R0 | R2a | R2b |
+|---|---|---|---|
+| Cari absensi, cek gagal | 5–11 | 6 | 9 |
+| Pertanyaan lanjutan absensi, cek gagal | 6–9 | 8 | **1** |
+| Pilihan chart, cek gagal | 5–9 | 7 | **0** |
+| Cari karyawan, cek gagal | 3–6 | 5 | 3 |
+| Skenario karyawan, cek gagal | 15–29 | 25 | 16 |
+| Connector M1–M25, alat dan argumen | 18–21 | 21 | **24** |
+| Connector, angka karangan | 0 | 0 | 0 |
+| Connector, pertanyaan wajib yang gagal | 0 | 0 | 0 |
+| Connector N1–N8, 3 ronde | 10 dari 24 (langkah 1) | – | **24 dari 24** |
+| Pemilih sumber | 268 dari 274 | 269 | 269 |
+| Skenario pemilih sumber, cek gagal | 2 | 2 | 2 |
+| Dokumen (tiga test) | Lihat R0 | Sama | Sama |
+
+- M14 dan M19 benar di run ini.
+- Satu-satunya kegagalan alat di M1–M25 adalah M2 "mesin apa saja yang sedang rusak?": modelnya tidak berhenti menjawab dalam 120 detik. Kejadian yang sama muncul dua kali di pengukuran N8. Permintaannya tidak berubah sejak langkah 3, tetapi ini cukup sering sehingga batas panjang jawaban perlu diputuskan.
