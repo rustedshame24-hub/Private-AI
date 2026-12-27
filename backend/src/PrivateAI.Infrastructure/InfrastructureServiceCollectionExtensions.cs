@@ -22,6 +22,7 @@ namespace PrivateAI.Infrastructure;
 public static class InfrastructureServiceCollectionExtensions
 {
     private const string ConnectionStringName = "ChatDb";
+    private const string HrApiKeyHeader = "X-Api-Key";
 
     private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(3);
 
@@ -55,7 +56,7 @@ public static class InfrastructureServiceCollectionExtensions
 
     /// <summary>
     /// Registers <see cref="IAttendanceFeed"/> and <see cref="IEmployeeFeed"/> backed by
-    /// the HR system's API, configured from the "HrApi" section (address and timeout), and the in-memory
+    /// the HR system's API, configured from the "HrApi" section (address, key and timeout), and the in-memory
     /// <see cref="ISnapshotStore"/> that keeps the daily copies of the employees and the attendance. Invalid settings stop
     /// the application at startup.
     /// </summary>
@@ -104,6 +105,10 @@ public static class InfrastructureServiceCollectionExtensions
         var options = provider.GetRequiredService<IOptions<HrApiOptions>>().Value;
         client.BaseAddress = options.BaseUrl;
         client.Timeout = options.RequestTimeout;
+        if (!string.IsNullOrWhiteSpace(options.ApiKey))
+        {
+            client.DefaultRequestHeaders.Add(HrApiKeyHeader, options.ApiKey);
+        }
     }
 
     /// <summary>Adds a "postgres" entry to GET /health that turns unhealthy when the database is unreachable.</summary>

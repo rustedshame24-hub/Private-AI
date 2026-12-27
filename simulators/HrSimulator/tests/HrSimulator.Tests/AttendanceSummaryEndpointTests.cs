@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace HrSimulator.Tests;
 
@@ -10,7 +9,7 @@ namespace HrSimulator.Tests;
 /// for questions over long periods. Over the fictional December 2026: Gudang 27 Hadir and 1 Cuti (Rina, 18 Dec),
 /// Produksi 26 Hadir and 2 Sakit (Siti, 3-4 Dec), Quality Control 26 Hadir and 2 Cuti (Dewi, 10-11 Dec).
 /// </summary>
-public sealed class AttendanceSummaryEndpointTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class AttendanceSummaryEndpointTests(SimulatorFactory factory) : IClassFixture<SimulatorFactory>
 {
     private static readonly (string Month, string Dept, string Status, int Days)[] December =
     [

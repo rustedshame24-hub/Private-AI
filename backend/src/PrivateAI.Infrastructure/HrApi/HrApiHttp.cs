@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using PrivateAI.Sources.Attendance;
@@ -35,6 +36,12 @@ internal static class HrApiHttp
 
         using (response)
         {
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                throw new AttendanceSourceException(
+                    AttendanceSourceError.Failed, "The HR API refused the API key. Is HrApi:ApiKey the key of the HR system?");
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 throw new AttendanceSourceException(

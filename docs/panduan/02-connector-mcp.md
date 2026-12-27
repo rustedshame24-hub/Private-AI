@@ -168,7 +168,7 @@ Prasyarat:
 powershell -ExecutionPolicy Bypass -File scripts\set-connector-secrets.ps1
 ```
 
-Script ini membuat satu token acak dan menyimpannya di **dua** user-secrets: simulator (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`). Token tidak ditampilkan. Tanpa langkah ini, simulator maupun API menolak start dengan pesan yang menyebut script ini.
+Script ini membuat satu token acak dan menyimpannya di **dua** user-secrets: simulator (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`). API key untuk simulator HR dibuat sekalian. Nilainya tidak ditampilkan. Tanpa langkah ini, simulator maupun API menolak start dengan pesan yang menyebut script ini.
 
 ### 2. Jalankan simulator, lalu lihat datanya lewat REST
 
@@ -251,7 +251,7 @@ Buka http://localhost:3000. Tanyakan setiap pertanyaan di percakapan baru. Jawab
 | suku cadang mana yang stoknya di bawah minimum? | SP-002 Bearing 6208, SP-004 V-belt B-50, SP-007 Sensor proximity M18, SP-011 Oli kompresor | `/api/spare-parts?below_minimum=true` |
 | berapa biaya perbaikan bulan ini? | Datanya tidak tersedia, tanpa angka | — (tidak ada data biaya) |
 | riwayat work order mesin M-08 | Tidak ada work order untuk M-08 | `/api/work-orders?asset=M-08` (kosong) |
-| Siapa saja yang sakit di minggu pertama Desember 2026? | Dijawab dari: Absensi, dengan baris "Data dari sistem HR" (sumber lama tidak berubah) | `http://localhost:5090/api/attendance?from=2026-12-01&to=2026-12-07` |
+| Siapa saja yang sakit di minggu pertama Desember 2026? | Dijawab dari: Absensi, dengan baris "Data dari sistem HR" (sumber lama tidak berubah) | `http://localhost:5090/api/attendance?from=2026-12-01&to=2026-12-07` ([butuh API key](01-setup-dan-infrastruktur.md#daftar-secret)) |
 
 Di bawah setiap jawaban Maintenance ada baris **"Data dari Maintenance"** dengan nama alat dan argumen yang dipakai model, misalnya `downtime_summary (chart bar, group_by asset, from 2026-12-01, to 2026-12-31): 3 baris`. Data simulator adalah keadaan per 24 Desember 2026, jadi "bulan ini" berarti Desember 2026 kalau dicoba di hari itu.
 

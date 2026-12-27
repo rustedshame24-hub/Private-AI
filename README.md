@@ -248,13 +248,16 @@ powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1
 
 Script ini mengambil connection string PostgreSQL dan API key Qdrant dari `.env`, lalu menyimpannya di **user-secrets** .NET (di luar repo). Cukup dijalankan sekali per komputer.
 
-Lalu buat token untuk connector maintenance:
+Lalu buat token dan API key untuk kedua sistem tiruan:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\set-connector-secrets.ps1
 ```
 
-Script ini membuat satu token acak dan menyimpannya di user-secrets simulator maintenance (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`), tanpa menampilkannya. **Tanpa token ini API menolak start**, karena ada file connector `maintenance.json`.
+Script ini membuat dua nilai acak dan menyimpannya di user-secrets, tanpa menampilkannya:
+
+- token maintenance, di simulator maintenance (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`). **Tanpa token ini API menolak start**, karena ada file connector `maintenance.json`;
+- API key HR, di simulator HR (`Hr:ApiKey`) dan API (`HrApi:ApiKey`). Tanpa key ini simulator HR menolak start.
 
 ### 10. Jalankan aplikasi (empat terminal)
 
@@ -450,7 +453,7 @@ Yang **tidak** masuk git (lihat `.gitignore`): hasil compile (`bin/`, `obj/`, `D
 | Unduh model atau `npm ci` gagal dengan error TLS/sertifikat | Jaringan kantor menyadap HTTPS. Jalankan langkah 4. Untuk npm, set juga `$env:NODE_EXTRA_CA_CERTS = "<path file .pem di infrastructure\certs>"`. |
 | API `/health` menjawab 503 | Ada service yang mati. Cek dengan `cd infrastructure; docker compose ps`. |
 | API langsung berhenti saat start karena connection string `ChatDb` kosong | Langkah 9 belum dijalankan di komputer ini. |
-| API atau simulator maintenance berhenti saat start: "Connector 'maintenance' has no token" atau "Maintenance:ApiToken is missing" | `scripts\set-connector-secrets.ps1` (langkah 9) belum dijalankan di komputer ini. |
+| API atau simulator berhenti saat start: "Connector 'maintenance' has no token", "Maintenance:ApiToken is missing", atau "Hr:ApiKey is missing" | `scripts\set-connector-secrets.ps1` (langkah 9) belum dijalankan di komputer ini. |
 | API berhenti saat start: "The configuration cannot be used" | Isi folder pelanggan salah, atau setelan lama belum dipindah. Pesannya menyebut file dan barisnya; lihat [troubleshooting](docs/panduan/03-troubleshooting.md#folder-pelanggan-api-tidak-mau-start). |
 | `/health` menjawab `Degraded` | Ada connector yang belum tersambung, biasanya simulator maintenance belum jalan (terminal 3). Chat lain tetap jalan. |
 | UI menampilkan "API tidak bisa dihubungi" | Jalankan API (Terminal 1) di port 5080. |

@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace HrSimulator.Tests;
 
 /// <summary>Every call to the dummy HR system shows up as one log line, so a chat's API calls are visible.</summary>
-public sealed class CallLogTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class CallLogTests(SimulatorFactory factory) : IClassFixture<SimulatorFactory>
 {
     [Fact]
     public async Task Each_call_is_logged_with_its_query_status_and_duration()

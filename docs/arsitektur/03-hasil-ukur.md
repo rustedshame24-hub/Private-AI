@@ -557,7 +557,6 @@ Yang masih salah sumber, hanya kalau belum ada dokumen siap: "Buatkan pie chart 
 Menjalankan:
 
 ```bash
-dotnet run --project simulators/HrSimulator/src/HrSimulator   # terminal lain
 PRIVATEAI_TEST_ANSWER_SOURCE=auto PRIVATEAI_TEST_ROUNDS=1 \
   ./.cache/artifacts/bin/PrivateAI.QualityTests/debug/PrivateAI.QualityTests.exe -explicit only -showLiveOutput \
   -method "PrivateAI.QualityTests.Chat.AnswerSourceScenarioQualityTests.*"
@@ -2109,7 +2108,7 @@ Contoh yang dipendekkan. Nama kuncinya boleh berubah di langkah 2, selama prinsi
   "data": {
     "employees": {
       "path": "api/employees",
-      "rows": "records",
+      // Jawabannya langsung berupa daftar. Kalau daftarnya ada di dalam objek, namanya ditulis di "rows": "records".
       "refresh": "daily",
       "paging": { "page": "page", "size": "pageSize", "pageSize": 100 },
       "columns": { "nik": "text", "nama": "text", "dept": "text", "tglLahir": "date", "tglMasuk": "date" }
@@ -2276,4 +2275,14 @@ Diputuskan pemilik project (2026-12-27): tanpa sistem tiruan baru; Karyawan dulu
 
 ### 13. Pelaksanaan
 
-Diisi saat dikerjakan: hasil tiap langkah, perbedaan teks yang tidak bisa dihindari, dan angka quality test.
+**Langkah 1 (2026-12-27): API key dan halaman di HR tiruan**
+
+- **API key.** Semua endpoint `/api` menolak permintaan tanpa key yang benar (401). Simulator tidak mau start tanpa key, seperti simulator maintenance.
+- **Halaman.** `page` dan `pageSize` berlaku untuk daftar karyawan dan absensi. Tanpa keduanya, semua baris dikirim. Ukuran di atas 500 ditolak, tidak diturunkan diam-diam: pengambil data menganggap halaman yang isinya kurang dari yang diminta sebagai halaman terakhir, jadi ukuran yang diturunkan akan menghilangkan data.
+- **Pengambil data lama** mengirim key dari `HrApi:ApiKey`. Kalau key-nya ditolak, pesannya menyebut setelan itu, bukan nilainya.
+- **Penyimpangan dari rancangan:** quality test Absensi dan Karyawan sekarang menjalankan HR tiruan di dalam prosesnya sendiri, seperti test maintenance. Sebelumnya simulator harus dijalankan di terminal lain, dan test itu sengaja tidak membaca user-secrets, jadi tidak punya key-nya.
+- **Koreksi contoh di section 4:** `api/employees` menjawab dengan daftar langsung, bukan daftar di dalam `records`. Yang memakai `records` adalah absensi.
+- **Patokan permintaan ke model** direkam ulang dari `main` setelah R2b: 145 permintaan, dan langkah ini sama persis. Angka 153 di section 8 berasal dari sebelum R2b; sejak itu pertanyaan bantuan tidak lagi butuh putaran pemilihan alat.
+- **Akibat untuk pemakai:** alamat HR tiruan tidak bisa lagi dibuka langsung di browser. Cara melihat datanya ada di [Daftar secret](../panduan/01-setup-dan-infrastruktur.md#daftar-secret).
+
+Berikutnya diisi saat dikerjakan: hasil langkah 2–7, perbedaan teks yang tidak bisa dihindari, dan angka quality test.

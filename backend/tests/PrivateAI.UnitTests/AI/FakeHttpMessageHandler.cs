@@ -29,9 +29,15 @@ internal sealed class FakeHttpMessageHandler(
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-        Requests.Add(new RecordedRequest(request.Method, request.RequestUri, body));
+        Requests.Add(new RecordedRequest(request.Method, request.RequestUri, body)
+        {
+            Headers = request.Headers.ToDictionary(header => header.Key, header => header.Value.ToList(), StringComparer.OrdinalIgnoreCase),
+        });
         return await respond(request, cancellationToken);
     }
 }
 
-internal sealed record RecordedRequest(HttpMethod Method, Uri? Uri, string? Body);
+internal sealed record RecordedRequest(HttpMethod Method, Uri? Uri, string? Body)
+{
+    public IReadOnlyDictionary<string, List<string>> Headers { get; init; } = new Dictionary<string, List<string>>();
+}

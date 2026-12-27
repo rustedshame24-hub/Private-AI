@@ -1,23 +1,39 @@
 # Dummy HR system (fictional data). Start it with: dotnet run --project simulators/HrSimulator/src/HrSimulator
+# Every request needs the API key. Set HR_API_KEY before opening the editor: docs/panduan/01-setup-dan-infrastruktur.md, "Daftar secret".
 @hr = http://localhost:5090
+@key = {{$processEnv HR_API_KEY}}
 
 ### Employees: nik (employee number), nama, dept
 GET {{hr}}/api/employees
+X-Api-Key: {{key}}
+
+### The second page of the employees (without page and pageSize: all of them)
+GET {{hr}}/api/employees?page=2&pageSize=4
+X-Api-Key: {{key}}
 
 ### All attendance (6 employees x 14 working days, 1-18 Dec 2026)
 GET {{hr}}/api/attendance
+X-Api-Key: {{key}}
 
 ### One employee in a date range (dates yyyy-MM-dd, inclusive)
 GET {{hr}}/api/attendance?nik=K-001&from=2026-12-01&to=2026-12-05
+X-Api-Key: {{key}}
 
 ### Part of a name, any case
 GET {{hr}}/api/attendance?nama=siti
+X-Api-Key: {{key}}
 
 ### Who was sick (status: Hadir, Sakit or Cuti)
 GET {{hr}}/api/attendance?status=Sakit
+X-Api-Key: {{key}}
 
 ### One department on one day
 GET {{hr}}/api/attendance?dept=Gudang&from=2026-12-07&to=2026-12-07
+X-Api-Key: {{key}}
 
 ### Invalid date: 400 with the parameter name
 GET {{hr}}/api/attendance?from=01/12/2026
+X-Api-Key: {{key}}
+
+### Without the key: 401
+GET {{hr}}/api/employees

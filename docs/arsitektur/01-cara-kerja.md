@@ -239,6 +239,7 @@ Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dip
 | Folder pelanggan yang dipakai | `Customer:Folder`: di laptop di `appsettings.Development.json`, di server environment variable `Customer__Folder` |
 | Batas data (rincian sampai 3 bulan, ringkasan sampai 24 bulan, 40 baris, 20 karyawan) | `backend/src/PrivateAI.API/appsettings.json`, bagian `Attendance` |
 | Alamat HR API | `backend/src/PrivateAI.API/appsettings.json`, bagian `HrApi` |
+| API key HR | user-secrets `HrApi:ApiKey` (diisi `scripts/set-connector-secrets.ps1`). **Tidak masuk git** |
 | Password database, key Qdrant | user-secrets (diisi dari `infrastructure/.env` oleh `scripts/set-api-secrets.ps1`). **Tidak masuk git** |
 | Ukuran ingatan model (context) | `infrastructure/.env` (`OLLAMA_CONTEXT_LENGTH`). Nilainya harus sama dengan `Chat:ContextWindowTokens` |
 | Contoh kalimat dan aturan untuk model | Kode: `backend/src/PrivateAI.Sources/Attendance/AttendanceToolbox.cs` (Absensi) dan `backend/src/PrivateAI.Sources/Employees/EmployeeToolbox.cs` (Karyawan) |
@@ -340,8 +341,8 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Data karyawan | Salinan harian + katalog field karyawan | `Snapshots/SnapshotCache.cs`, `Employees/EmployeeService.cs`, `Employees/EmployeeFields.cs` |
 | Data absensi | Salinan per bulan (diambil sekali sehari) + katalog field absensi per hari dan ringkasan HR | `Attendance/AttendanceService.cs`, `AttendanceFields.cs`, `AttendanceSummaryFields.cs`, `AttendanceCatalogParts.cs` |
 | Adapter model | `POST /api/chat` ke Ollama, streaming | `backend/src/PrivateAI.AI/Ollama/OllamaChatModel.cs` |
-| Adapter HR | `GET api/attendance` (semua absensi satu bulan), `GET api/attendance/summary` (jumlah hari per bulan, departemen, dan status) dan `GET api/employees` (semua karyawan). Hanya periode yang dikirim, tanpa filter lain | `backend/src/PrivateAI.Infrastructure/HrApi/HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs` |
-| HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090 | `simulators/HrSimulator/src/HrSimulator/` |
+| Adapter HR | `GET api/attendance` (semua absensi satu bulan), `GET api/attendance/summary` (jumlah hari per bulan, departemen, dan status) dan `GET api/employees` (semua karyawan). Hanya periode yang dikirim, tanpa filter lain, dengan API key di header `X-Api-Key` | `backend/src/PrivateAI.Infrastructure/HrApi/HrApiAttendanceFeed.cs`, `HrApiEmployeeFeed.cs` |
+| HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090. Semua endpoint `/api` butuh API key; daftar karyawan dan absensi bisa diminta per halaman (`page`, `pageSize`) | `simulators/HrSimulator/src/HrSimulator/` |
 | Folder pelanggan | `customer.json` (nama, versi, sumber bawaan, jam terlambat, model), `prompts/system.md`, dan `connectors/`. Dibaca ketat saat start; semua kesalahan disebut sekaligus | `customers/demo/`, dibaca `backend/src/PrivateAI.Infrastructure/Customers/CustomerFolder.cs` |
 | File connector | Satu sistem vendor per file: alamat, sumber jawaban (label, teks halaman awal, deskripsi, contoh), instruksi, allowlist alat dengan `sha256`, pemetaan grafik, pertanyaan uji | `customers/demo/connectors/*.json` |
 | Pembaca file connector | Membaca dan memvalidasi file, mengambil token dan alamat pengganti dari setelan | `Sources/Connectors/ConnectorDefinitionReader.cs`, `Infrastructure/Connectors/ConnectorFiles.cs` |
@@ -1060,6 +1061,8 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 | `backend/src/PrivateAI.API/Properties/launchSettings.json`, `simulators/*/src/*/Properties/launchSettings.json` | Port lokal: API 5080, HR tiruan 5090, maintenance tiruan 5095 | `dotnet run` | Ya |
 | Folder pelanggan (`customers/demo/`) | Yang berbeda per pelanggan ([ADR-0026](02-keputusan.md#adr-0026--satu-folder-konfigurasi-per-pelanggan)):<br>• `customer.json`: nama, versi, sumber bawaan (label, aktif atau tidak, `lateAfter`), `models` (opsional, mengganti seluruh daftar model)<br>• `prompts/system.md`: system prompt<br>• `connectors/*.json`: satu sistem vendor per file (bagian 3.2)<br>Dipilih dengan `Customer:Folder`; tanpa setelan itu API menolak start | API saat start, dan perintah `check` | Hanya `customers/demo`, tanpa token. Folder pelanggan sungguhan disimpan di luar repo ini |
 | **user-secrets** API: `Connectors:<id>:Token`; `Connectors:<id>:Url` (opsional) | Token connector dan alamat pengganti per lingkungan. Di server: environment variable `Connectors__maintenance__Token` | API saat start | **Tidak.** Diisi `scripts/set-connector-secrets.ps1` |
+| **user-secrets** API: `HrApi:ApiKey` | API key sistem HR. Di server: environment variable `HrApi__ApiKey` | API saat memanggil HR | **Tidak.** Diisi script yang sama |
+| **user-secrets** HR tiruan: `Hr:ApiKey` | API key yang diterima simulator HR, sama dengan `HrApi:ApiKey` | Simulator saat start | **Tidak.** Diisi script yang sama |
 | **user-secrets** maintenance tiruan: `Maintenance:ApiToken` | Token yang diterima pintu `/mcp` simulator, sama dengan token connector | Simulator saat start | **Tidak.** Diisi script yang sama |
 | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/MaintenanceData.cs` | Data dummy maintenance (8 mesin, 42 work order, jadwal, suku cadang; keadaan per 24 Des 2026) | Maintenance tiruan | Ya |
 | `frontend/private-ai-web/src/lib/config.ts` | Alamat API untuk UI. Bawaannya `http://localhost:5080`; bisa diganti dengan variabel `NEXT_PUBLIC_API_BASE_URL` | UI | Ya |
@@ -1131,11 +1134,11 @@ Urutan pemeriksaan:
    - Alat dan argumen benar, jawabannya salah: masalah di **ronde 2** atau di **teks data** (bagian 4.6).
    - Tidak ada daftar sama sekali: model **tidak memanggil alat**. Mungkin belum ada alat yang cocok (lapisan B).
 3. **DevTools browser → Network → request `chat` → tab EventStream.** Event `source` memuat sumber yang dipilih. Event `toolCall` memuat argumen lengkap dan isi grafik.
-4. **Cek HR API langsung** (Private AI hanya mengirim periode; HR tiruan masih menerima filter lain untuk dicoba manual), misalnya:
+4. **Cek HR API langsung** (Private AI hanya mengirim periode; HR tiruan masih menerima filter lain untuk dicoba manual). Isi dulu `HR_API_KEY` ([caranya](../panduan/01-setup-dan-infrastruktur.md#daftar-secret)), misalnya:
    ```bash
-   curl "http://localhost:5090/api/attendance?from=2026-12-01&to=2026-12-31"
-   curl "http://localhost:5090/api/attendance/summary?from=2026-01-01&to=2026-12-31"
-   curl "http://localhost:5090/api/employees"
+   curl -H "X-Api-Key: $HR_API_KEY" "http://localhost:5090/api/attendance?from=2026-12-01&to=2026-12-31"
+   curl -H "X-Api-Key: $HR_API_KEY" "http://localhost:5090/api/attendance/summary?from=2026-01-01&to=2026-12-31"
+   curl -H "X-Api-Key: $HR_API_KEY" "http://localhost:5090/api/employees"
    ```
    Untuk connector, cek data vendor lewat endpoint REST simulator (tanpa token; backend tidak memakainya) dan keadaan alatnya:
    ```bash

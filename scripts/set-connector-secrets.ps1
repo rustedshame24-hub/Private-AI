@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-    Creates one random token and stores it in .NET user-secrets on both sides of the maintenance connector:
-    the simulator (Maintenance:ApiToken) and the API (Connectors:maintenance:Token).
+    Creates a random secret for each simulator and stores it in .NET user-secrets on both sides:
+    - maintenance: the simulator (Maintenance:ApiToken) and the API (Connectors:maintenance:Token);
+    - HR: the simulator (Hr:ApiKey) and the API (HrApi:ApiKey).
 .DESCRIPTION
-    The token is never printed and never put on a command line (where other programs could see it): it is piped
+    The secrets are never printed and never put on a command line (where other programs could see them): they are piped
     to "dotnet user-secrets set" through standard input as JSON. Other user-secrets are kept.
-    Safe to run again: both sides get the same new token. Restart the simulator and the API afterwards.
+    Safe to run again: both sides get the same new secrets. Restart the simulators and the API afterwards.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\set-connector-secrets.ps1
 #>
@@ -13,30 +14,37 @@
 param()
 . "$PSScriptRoot\_common.ps1"
 
-$Simulator = Join-Path $RepoRoot 'simulators\MaintenanceSimulator\src\MaintenanceSimulator'
-$Api       = Join-Path $RepoRoot 'backend\src\PrivateAI.API'
+$Maintenance = Join-Path $RepoRoot 'simulators\MaintenanceSimulator\src\MaintenanceSimulator'
+$Hr          = Join-Path $RepoRoot 'simulators\HrSimulator\src\HrSimulator'
+$Api         = Join-Path $RepoRoot 'backend\src\PrivateAI.API'
 
 # 32 random bytes as 64 hexadecimal characters.
-$bytes = New-Object byte[] 32
-$random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-try {
-    $random.GetBytes($bytes)
+function New-Secret {
+    $bytes = New-Object byte[] 32
+    $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $random.GetBytes($bytes)
+    }
+    finally {
+        $random.Dispose()
+    }
+    -join ($bytes | ForEach-Object { $_.ToString('x2') })
 }
-finally {
-    $random.Dispose()
-}
-$token = -join ($bytes | ForEach-Object { $_.ToString('x2') })
 
+$maintenanceToken = New-Secret
+$hrKey = New-Secret
 $targets = @(
-    @{ Project = $Simulator; Key = 'Maintenance:ApiToken' },
-    @{ Project = $Api;       Key = 'Connectors:maintenance:Token' }
+    @{ Project = $Maintenance; Secrets = @{ 'Maintenance:ApiToken' = $maintenanceToken } },
+    @{ Project = $Hr;          Secrets = @{ 'Hr:ApiKey' = $hrKey } },
+    @{ Project = $Api;         Secrets = @{ 'Connectors:maintenance:Token' = $maintenanceToken; 'HrApi:ApiKey' = $hrKey } }
 )
 foreach ($target in $targets) {
-    (@{ $target.Key = $token } | ConvertTo-Json -Compress) | & dotnet user-secrets set --project $target.Project | Out-Null
+    ($target.Secrets | ConvertTo-Json -Compress) | & dotnet user-secrets set --project $target.Project | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet user-secrets set gagal untuk $($target.Project) (exit code $LASTEXITCODE)."
     }
 }
 
-Write-Host "Token connector maintenance disimpan di user-secrets simulator ('Maintenance:ApiToken') dan API ('Connectors:maintenance:Token')." -ForegroundColor Green
-Write-Host 'Nilainya tidak ditampilkan. Restart simulator dan API supaya token baru terbaca.'
+Write-Host "Token maintenance disimpan di user-secrets simulator ('Maintenance:ApiToken') dan API ('Connectors:maintenance:Token')." -ForegroundColor Green
+Write-Host "API key HR disimpan di user-secrets simulator ('Hr:ApiKey') dan API ('HrApi:ApiKey')." -ForegroundColor Green
+Write-Host 'Nilainya tidak ditampilkan. Restart kedua simulator dan API supaya nilai baru terbaca.'

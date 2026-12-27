@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace HrSimulator.Tests;
 
@@ -9,7 +8,7 @@ namespace HrSimulator.Tests;
 /// GET /api/attendance of the dummy HR system. The data is fictional: six employees over the fourteen working
 /// days from 1 to 18 December 2026, with a few sick days, leave days, late arrivals and a forgotten clock-out.
 /// </summary>
-public sealed class AttendanceEndpointTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class AttendanceEndpointTests(SimulatorFactory factory) : IClassFixture<SimulatorFactory>
 {
     private const int Employees = 6;
     private const int WorkingDays = 14;

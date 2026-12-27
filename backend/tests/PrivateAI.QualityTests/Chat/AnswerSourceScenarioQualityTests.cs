@@ -19,13 +19,12 @@ namespace PrivateAI.QualityTests.Chat;
 
 /// <summary>
 /// The scenarios of docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban") (section 5) end to end: the API with its
-/// real settings, PostgreSQL and Qdrant (throwaway containers), the dummy HR API (simulators/HrSimulator/src/HrSimulator), bge-m3 and the
+/// real settings, PostgreSQL and Qdrant (throwaway containers), the dummy HR system (simulators/HrSimulator/src/HrSimulator, in memory), bge-m3 and the
 /// chat model in Ollama. No question names its answer source, so the picker chooses it from the message, the
 /// answer source of the reply before it (saved in the database) and whether a document is ready. Each scenario
 /// checks the source chosen and that the reply used it: a tool call for Absensi and Karyawan, passages for
 /// Dokumen, neither for Chat. "Today" is Saturday 19 December 2026, the day after the dummy attendance data.
-/// Explicit because it needs the dummy HR API running and loads the chat and embedding models. Run it with:
-/// dotnet run --project simulators/HrSimulator/src/HrSimulator   (in another terminal)
+/// Explicit because it loads the chat and embedding models. Run it with:
 /// dotnet build backend/tests/PrivateAI.QualityTests
 /// backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe -class "PrivateAI.QualityTests.Chat.AnswerSourceScenarioQualityTests" -explicit only -showLiveOutput
 /// </summary>
@@ -70,7 +69,7 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         postgres.SkipIfUnavailable();
         qdrant.SkipIfUnavailable();
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
-        await AttendanceAnswerQualityTests.SkipUnlessHrApiRunsAsync();
+        await using var hr = new HrSystem();
         // Its own database: S4 needs one without a ready document, and the handbook uploaded here would make
         // RagAnswerQualityTests' upload of the same files a duplicate.
         var database = (await postgres.CreateIsolatedDatabaseAsync(Ct))!;
@@ -85,6 +84,7 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
             {
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(new AttendanceAnswerQualityTests.FixedClock(Today));
+                hr.Connect(services);
             });
         using var client = api.CreateClient();
         client.Timeout = TimeSpan.FromMinutes(5);

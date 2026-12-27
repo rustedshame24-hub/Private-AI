@@ -15,6 +15,12 @@ public sealed class HrApiOptions
     public Uri BaseUrl { get; set; } = new("http://localhost:5090/");
 
     /// <summary>
+    /// The key the HR system asks for, sent as X-Api-Key; nothing is sent without one. A secret: it goes in user-secrets
+    /// (scripts/set-connector-secrets.ps1) or the environment variable HrApi__ApiKey, never in appsettings.
+    /// </summary>
+    public string? ApiKey { get; set; }
+
+    /// <summary>
     /// Longest wait for the HR system. Short, because the user is waiting for a chat reply and the model is
     /// told the data is unavailable rather than left hanging.
     /// </summary>
