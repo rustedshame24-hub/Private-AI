@@ -81,6 +81,7 @@ public sealed class Conversation
     /// </param>
     /// <param name="toolCalls">Tools the model used, in order; empty when offered but unused; <c>null</c> when none were offered.</param>
     /// <param name="answerSource">Where the answer came from; <c>null</c> when not known.</param>
+    /// <param name="traceId">The id its work was logged with; <c>null</c> when it has none.</param>
     /// <exception cref="InvalidOperationException">The latest message is already a reply.</exception>
     public Message AddAssistantMessage(
         string content,
@@ -89,7 +90,8 @@ public sealed class Conversation
         DateTimeOffset now,
         IReadOnlyList<MessageSource>? sources = null,
         IReadOnlyList<MessageToolCall>? toolCalls = null,
-        SourceId? answerSource = null)
+        SourceId? answerSource = null,
+        string? traceId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -113,7 +115,8 @@ public sealed class Conversation
             now,
             sources is null ? null : [.. sources],
             toolCalls is null ? null : [.. toolCalls],
-            answerSource);
+            answerSource,
+            traceId);
     }
 
     /// <summary>
@@ -131,9 +134,10 @@ public sealed class Conversation
         DateTimeOffset now,
         IReadOnlyList<MessageSource>? sources = null,
         IReadOnlyList<MessageToolCall>? toolCalls = null,
-        SourceId? answerSource = null)
+        SourceId? answerSource = null,
+        string? traceId = null)
     {
-        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource);
+        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource, traceId);
         _messages.Add(message);
         UpdatedAt = now;
         return message;

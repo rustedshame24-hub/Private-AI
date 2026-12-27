@@ -67,6 +67,9 @@ builder.Services.AddHealthChecks()
     .AddQdrant()
     .AddConnectors();
 
+// Every log line has the id of the question it belongs to; the same id is saved with the answer (CurrentTrace).
+builder.Logging.Configure(options => options.ActivityTrackingOptions = ActivityTrackingOptions.TraceId);
+
 if (check is not null)
 {
     builder.Logging.ClearProviders(); // its report says what went wrong
@@ -84,6 +87,8 @@ if (check is not null)
 
 CustomerLog.Write(app.Logger, customer);
 app.Services.CheckAnswerSources();
+
+app.UseTraceIdHeader();
 
 // Errors become RFC 7807 problem details; unexpected ones never leak stack traces.
 app.UseExceptionHandler();

@@ -2683,4 +2683,12 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
 
 ### 14. Pelaksanaan
 
-Diisi per langkah.
+**Langkah 1 (2026-12-28): satu ID per pertanyaan**
+
+- **`CurrentTrace`** (SharedKernel) membaca trace id dari `Activity` yang sudah dibuat ASP.NET Core. Tidak ada package baru, dan ID-nya tidak perlu dioper antar kelas.
+- **Tempat ID-nya:** setiap baris log konsol, header jawaban `X-Trace-Id` (juga saat gagal), kolom `messages.trace_id` (migration `AddMessageTraceId`), dan header `traceparent` ke sistem pelanggan. Yang terakhir dibuktikan test untuk connector REST lewat HTTP sungguhan. Untuk MCP, test membuktikan setiap panggilan dikirim di dalam ID pertanyaannya, walaupun koneksinya dipakai bersama.
+- **Tanpa permintaan:** setiap dokumen, pencarian dokumen yang belum selesai, dan pemeriksaan connector saat start punya ID sendiri.
+- **Log konsol** sekarang berisi waktu. Di Production bentuknya JSON dengan waktu UTC.
+- **Dicoba dengan model asli:** dari ID di header jawaban, semua baris log satu pertanyaan Karyawan ditemukan, di log biasa maupun JSON.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`, dan OpenAPI tetap. Isi event chat juga tetap: ID-nya hanya ada di header, dan UI belum menampilkannya.
+- **Test:** unit 1770, integrasi 179.

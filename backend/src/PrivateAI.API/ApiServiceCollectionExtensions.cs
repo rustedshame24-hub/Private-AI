@@ -104,7 +104,8 @@ internal static class ApiServiceCollectionExtensions
 
     /// <summary>
     /// Lets the chat UI (another origin) call the API: only the configured origins,
-    /// only the methods and header the UI uses. Everything else gets no CORS permission.
+    /// only the methods and header the UI uses. Everything else gets no CORS permission. Of the response it may also
+    /// read the id the request was logged with.
     /// </summary>
     public static IServiceCollection AddChatUiCors(this IServiceCollection services, IConfiguration configuration)
     {
@@ -118,7 +119,8 @@ internal static class ApiServiceCollectionExtensions
             .Configure<IOptions<ChatUiCorsOptions>>((cors, chatUi) => cors.AddDefaultPolicy(policy => policy
                 .WithOrigins([.. chatUi.Value.AllowedOrigins])
                 .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Delete)
-                .WithHeaders(HeaderNames.ContentType)));
+                .WithHeaders(HeaderNames.ContentType)
+                .WithExposedHeaders(TraceIdHeader.Name)));
 
         return services;
     }

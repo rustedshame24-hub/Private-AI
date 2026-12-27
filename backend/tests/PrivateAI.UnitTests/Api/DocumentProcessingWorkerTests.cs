@@ -4,6 +4,7 @@ using PrivateAI.API.Pipeline;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Diagnostics;
 using PrivateAI.SharedKernel.Identity;
 using PrivateAI.UnitTests.Application.Knowledge;
 using PrivateAI.UnitTests.Identity;
@@ -59,6 +60,23 @@ public sealed class DocumentProcessingWorkerTests
         Assert.Equal(
             [(first.UserId, first.TenantId), (second.UserId, second.TenantId)],
             policy.Asked.Where(asked => asked.UseCase == "ProcessDocumentCommand").Select(asked => (asked.User.UserId, asked.User.TenantId)));
+    }
+
+    [Fact]
+    public async Task Each_document_is_processed_with_an_id_of_its_own()
+    {
+        var repository = new InMemoryKnowledgeDocumentRepository();
+        var (first, second) = (TestDocuments.Upload("satu.pdf"), TestDocuments.Upload("dua.pdf"));
+        repository.Seed(first);
+        repository.Seed(second);
+        var ids = new List<string?>();
+        using var services = BuildServices(repository, new FakeTextEmbedder { OnBatch = _ => ids.Add(CurrentTrace.Id) });
+
+        await RunWorkerAsync(services, async () =>
+            await WaitUntilAsync(() => first.Status == DocumentStatus.Ready && second.Status == DocumentStatus.Ready));
+
+        Assert.DoesNotContain(null, ids);
+        Assert.Equal(2, ids.Distinct().Count());
     }
 
     [Fact]

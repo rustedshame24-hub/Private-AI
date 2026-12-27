@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
@@ -7,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using PrivateAI.Infrastructure.Connectors;
+using PrivateAI.SharedKernel.Diagnostics;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.AI;
@@ -45,6 +48,28 @@ public sealed class McpToolServerTests
         var error = await Assert.ThrowsAsync<RemoteToolServerException>(() => server.ListToolsAsync(Ct));
 
         Assert.Equal(RemoteToolServerError.Unreachable, error.Error);
+    }
+
+    /// <summary>
+    /// The network client adds the id of the current work to every request, so the request must be sent as part of the
+    /// question's work and not of the connection's, which stays open between questions.
+    /// </summary>
+    [Fact]
+    public async Task Each_call_reaches_the_system_with_the_id_of_the_question_it_is_for()
+    {
+        var sentWith = new ConcurrentQueue<(string? Method, string? TraceId)>();
+        await using var server = Server(Vendor(method => sentWith.Enqueue((method, CurrentTrace.Id))), LongTimeout);
+
+        var ids = new List<string?>();
+        for (var question = 0; question < 2; question++)
+        {
+            using var work = CurrentTrace.Begin("question");
+            ids.Add(CurrentTrace.Id);
+            await server.CallAsync("cek_stok", new Dictionary<string, object?>(), Ct);
+        }
+
+        Assert.Equal(ids, sentWith.Where(sent => sent.Method == "tools/call").Select(sent => sent.TraceId));
+        Assert.Equal(2, ids.Distinct().Count());
     }
 
     [Fact]
@@ -148,6 +173,40 @@ public sealed class McpToolServerTests
 
     private static McpToolServer Server(HttpMessageHandler handler, TimeSpan? timeout = null) =>
         new(new HttpClient(handler), Endpoint, "gudang", timeout ?? ShortTimeout, NullLoggerFactory.Instance);
+
+    private const int MethodNotFound = -32601; // from JSON-RPC
+
+    /// <summary>A vendor's server with just enough of the protocol to be called.</summary>
+    private static FakeHttpMessageHandler Vendor(Action<string?> asked) =>
+        new(async (request, cancellationToken) =>
+        {
+            var body = request.Content is null ? default : await request.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            var method = body.ValueKind == JsonValueKind.Object ? body.GetProperty("method").GetString() : null;
+            asked(method);
+            if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("id", out var id))
+            {
+                // A notification, or the client asking for a stream this server does not have.
+                return new HttpResponseMessage(request.Method == HttpMethod.Post ? HttpStatusCode.Accepted : HttpStatusCode.MethodNotAllowed);
+            }
+
+            object? result = method switch
+            {
+                "initialize" => new
+                {
+                    protocolVersion = body.GetProperty("params").GetProperty("protocolVersion").GetString(),
+                    capabilities = new { tools = new { } },
+                    serverInfo = new { name = "gudang", version = "1" },
+                },
+                "tools/call" => new { content = new[] { new { type = "text", text = "12 dus" } } },
+                _ => null,
+            };
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = result is null
+                    ? JsonContent.Create(new { jsonrpc = "2.0", id, error = new { code = MethodNotFound, message = "Method not found" } })
+                    : JsonContent.Create(new { jsonrpc = "2.0", id, result }),
+            };
+        });
 
     private static FakeHttpMessageHandler NeverAnswering() =>
         new(async (_, cancellationToken) =>

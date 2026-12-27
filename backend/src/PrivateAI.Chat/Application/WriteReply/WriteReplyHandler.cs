@@ -4,6 +4,7 @@ using Mediator;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Diagnostics;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application.WriteReply;
@@ -283,7 +284,7 @@ public sealed class WriteReplyHandler(
         }
 
         var message = reply.Conversation.AddAssistantMessage(
-            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource);
+            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource, CurrentTrace.Id);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await unitOfWork.SaveChangesAsync(CancellationToken.None);

@@ -121,6 +121,19 @@ public sealed class ConversationTests
         Assert.Equal(2, conversation.Messages.Count);
     }
 
+    /// <summary>The id leads from an answer to what the log has about it.</summary>
+    [Fact]
+    public void Assistant_reply_keeps_the_id_its_work_was_logged_with()
+    {
+        const string traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        var conversation = Conversation.Start("Halo", StartTime);
+
+        var reply = conversation.AddAssistantMessage("Halo juga!", ChatModel, SomeStats, StartTime.AddSeconds(3), traceId: traceId);
+
+        Assert.Equal(traceId, reply.TraceId);
+        Assert.Null(conversation.Messages[0].TraceId);
+    }
+
     [Fact]
     public void Adding_a_message_moves_UpdatedAt_but_not_CreatedAt()
     {

@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Diagnostics;
 
 namespace PrivateAI.Infrastructure.Persistence.Configurations;
 
@@ -86,6 +87,10 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasColumnName("answer_source")
             .HasConversion(source => source!.Value, value => new SourceId(value))
             .HasMaxLength(SourceId.MaxLength);
+
+        // The id a reply's work was logged with, to search the log for an answer that went wrong. NULL for user messages
+        // and replies saved before it existed.
+        builder.Property(message => message.TraceId).HasColumnName("trace_id").HasMaxLength(CurrentTrace.IdLength);
 
         // One message per position in a conversation. If two requests append at the same moment,
         // the database rejects the second one instead of mixing their messages.

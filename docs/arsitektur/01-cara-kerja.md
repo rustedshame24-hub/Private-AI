@@ -1577,6 +1577,7 @@ Jawaban mengalir sebagai event `delta`:
 | `answer_source` | `maintenance`: id sumbernya. Sampai R2a isinya nama enum, dan id connector ada di kolom sendiri (migration `AnswerSourceId`) |
 | `tool_calls` (jsonb) | `[{"name":"downtime_summary","arguments":{…},"succeeded":true,"recordCount":3,"chart":{"kind":"bar",…}}]` |
 | `sources` | kosong (hanya untuk dokumen) |
+| `trace_id` | ID yang sama dengan di log dan di header `X-Trace-Id` (sejak R2d); kosong di pesan pengguna dan jawaban lama |
 
 Event terakhir:
 

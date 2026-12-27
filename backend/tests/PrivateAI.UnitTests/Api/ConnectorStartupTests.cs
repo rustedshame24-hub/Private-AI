@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using PrivateAI.API.Sources;
+using PrivateAI.SharedKernel.Diagnostics;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application;
 using PrivateAI.UnitTests.Application.Connectors.Rest;
@@ -45,6 +46,19 @@ public sealed class ConnectorStartupTests
         var line = Assert.Single(logger.Lines);
         Assert.Equal(LogLevel.Warning, line.Level);
         Assert.StartsWith("Connector gudang (Gudang): not connected", line.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>No request is behind it, so without an id of its own its lines could not be told from others.</summary>
+    [Fact]
+    public async Task Everything_done_at_the_start_is_logged_with_one_id()
+    {
+        await using var registry = Registry(new FakeToolServer { Tools = [Pinned, NotPinned] });
+        var logger = new RecordingLogger();
+
+        await RunAsync(registry, logger);
+
+        Assert.Equal(2, logger.TraceIds.Count);
+        Assert.NotNull(Assert.Single(logger.TraceIds.Distinct()));
     }
 
     [Fact]
@@ -118,12 +132,18 @@ public sealed class ConnectorStartupTests
     {
         public List<(LogLevel Level, string Message)> Lines { get; } = [];
 
+        /// <summary>The id each line was written with.</summary>
+        public List<string?> TraceIds { get; } = [];
+
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull => null;
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
             Lines.Add((logLevel, formatter(state, exception)));
+            TraceIds.Add(CurrentTrace.Id);
+        }
     }
 }

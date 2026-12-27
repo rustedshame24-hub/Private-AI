@@ -341,3 +341,18 @@ Semua kesalahan disebut sekaligus, dengan file dan nomor barisnya. Untuk memerik
 | Argumen salah (periode, kode mesin) | Model 8B salah membaca deskripsi vendor | Tambah petunjuk di `instructions` di file connector, lalu ukur ulang dengan `ConnectorAnswerQualityTests` |
 | Grafik tidak muncul padahal diminta | `chart` tidak diisi model, atau hasilnya kosong / lebih dari 40 batang | Baris "Data dari Maintenance": ada `chart pie/bar`? Jawaban model menyebut alasannya |
 | API gagal start setelah eksperimen | Dua file dengan `id` sama, atau token `maintenance-b` belum ada | Pesan error menyebut file dan setelannya |
+
+## Melacak satu jawaban yang salah
+
+Setiap pertanyaan punya satu ID. ID itu ada di header jawaban `X-Trace-Id`, di kolom `messages.trace_id`, dan di setiap baris log
+konsol (`TraceId:…`).
+
+| Masalah | Solusi |
+|---|---|
+| Jawaban salah, dan yang tersisa hanya percakapannya | Ambil ID-nya dari database dengan perintah di bawah, lalu cari ID itu di log |
+| Ingin mencocokkan dengan log sistem pelanggan | ID yang sama dikirim ke sistem itu di header `traceparent`, di antara tanda `-` pertama dan kedua |
+| `trace_id` kosong | Normal untuk pesan pengguna dan untuk jawaban dari sebelum R2d |
+
+```powershell
+docker exec privateai-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d privateai -c "select created_at, answer_source, trace_id from messages where trace_id is not null order by created_at desc limit 5"'
+```
