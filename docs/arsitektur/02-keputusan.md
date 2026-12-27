@@ -28,6 +28,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0025 – Sumber jawaban sebagai modul, dan satu pelaksana alat](#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat)
 - [ADR-0026 – Satu folder konfigurasi per pelanggan](#adr-0026--satu-folder-konfigurasi-per-pelanggan)
 - [ADR-0027 – Connector diisi dengan kata pengguna, dan diterjemahkan kode](#adr-0027--connector-diisi-dengan-kata-pengguna-dan-diterjemahkan-kode)
+- [ADR-0028 – Sistem dengan REST API dijawab dari file connector](#adr-0028--sistem-dengan-rest-api-dijawab-dari-file-connector)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -857,7 +858,7 @@ Keputusan untuk sumber jawaban: `FollowUpQuestion.SameSource` membuang tanya-jaw
 
 *Judul asli: ADR-0018: Data karyawan dari cache harian, dijawab oleh satu mesin query generik*
 
-- **Status:** Diterima
+- **Status:** Diterima; daftar field dan alat Karyawan sekarang dari file connector, bukan kode ([ADR-0028](#adr-0028--sistem-dengan-rest-api-dijawab-dari-file-connector), 2026-12-27)
 - **Tanggal:** 2026-12-20
 - **Rancangan lengkap dan skenario uji:** [docs/arsitektur/03-hasil-ukur.md ("Query karyawan")](03-hasil-ukur.md#query-karyawan)
 
@@ -1333,3 +1334,39 @@ Untuk connector, model memilih alat dan menulis nilai vendor sendiri (`open`, `M
 - (+) Pelanggan memakai istilahnya sendiri tanpa kode baru.
 - (−) Connector butuh daftar istilah supaya tepat. Tanpa daftar, connector tetap jalan seperti sebelumnya.
 - (−) Kalau model menerjemahkan sendiri kata yang tidak ada di daftar, kode mencoretnya dan jawabannya melebar. Ini diukur di R2b.
+
+## ADR-0028 – Sistem dengan REST API dijawab dari file connector
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-27
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R2c")](03-hasil-ukur.md#rancangan-r2c-connector-rest-generik-dengan-karyawan-dari-konfigurasi)
+- **Terkait:** ADR-0018 (salinan harian dan mesin query), ADR-0021 (connector MCP), ADR-0025 (sumber sebagai modul), ADR-0026 (folder pelanggan)
+
+### Konteks
+
+Sistem dengan server MCP cukup didaftarkan di folder pelanggan. Sistem yang hanya punya REST API masih butuh kode: pengambil data, daftar field, alat, teks untuk model, dan pendaftarannya. Karyawan adalah contohnya, sekitar 540 baris C# yang hanya berlaku untuk satu sistem HR. Pelanggan baru dengan sistem lain berarti kode baru.
+
+### Keputusan
+
+1. **File connector jenis kedua, `type: "rest"`,** menjelaskan alamat, login, kolom, field, alat, dan teks untuk model. Kodenya umum dan tidak menyebut sistem mana pun; ini dijaga `NoVendorCodeTests`.
+2. **Semua baris diambil sekali sehari, dan kode kita yang menghitung,** dengan mesin query yang sudah ada (ADR-0018). Mesin itu tidak ditulis ulang.
+3. **Jenis field dipilih dari daftar tetap, bukan ditulis sebagai rumus.** Kebutuhan baru berarti jenis baru di kode, yang dinamai menurut kerjanya ("tahun sejak tanggal"), bukan menurut sistemnya ("umur karyawan").
+4. **Teks untuk model ikut di folder pelanggan,** karena isinya tentang data pelanggan. Aturan yang berlaku untuk semua sistem tetap ditulis kode.
+5. **Dibuktikan dengan memindahkan Karyawan,** bukan dengan sistem tiruan baru. Permintaan ke model harus sama persis dengan versi kodenya, lalu kodenya dihapus. Absensi menyusul di R2d.
+6. **Connector menyala begitu filenya ada,** dan bisa dimatikan di `customer.json`. Yang dimatikan tidak pernah dihubungi dan tidak butuh token.
+
+### Alternatif yang dipertimbangkan
+
+- **Sistem tiruan baru sebagai bukti** (misalnya pembelian). Tidak punya pembanding, sedangkan Karyawan sudah punya test dan angka mutu.
+- **Alat dibuat otomatis dari dokumen OpenAPI.** Deskripsinya ditulis untuk programmer, dan banyak endpoint berarti terlalu banyak alat untuk model 8B.
+- **Satu endpoint menjadi satu alat, ditanya langsung.** Hitungannya lalu bergantung pada endpoint yang ada. Ditunda sampai ada sistem yang membutuhkannya.
+- **Rumus di file** untuk nilai turunan. Lebih bebas, tetapi file konfigurasi menjadi program yang tidak diuji.
+- **Plugin C# per pelanggan.** Setiap pelanggan lalu butuh build dan rilis sendiri.
+
+### Konsekuensi
+
+- (+) Sistem baru dengan daftar data biasa berarti satu file, dua file prompt, dan token.
+- (+) Mutu yang sudah diukur untuk Karyawan tetap berlaku, karena teksnya sama persis. Sidik jarinya dikunci di `EmployeesFileTests`.
+- (−) File Karyawan panjang (sekitar 300 baris), dan teksnya butuh orang yang paham cara menulis instruksi untuk model kecil.
+- (−) Datanya paling baru sekali sehari, dan semuanya harus muat di memori API.
+- (−) Login selain API key, angka desimal, dan gabungan dua daftar belum bisa ditulis di file.

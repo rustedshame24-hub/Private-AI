@@ -2356,4 +2356,27 @@ Diputuskan pemilik project (2026-12-27): tanpa sistem tiruan baru; Karyawan dulu
 - **`NoVendorCodeTests` sekarang juga mencari label, nama pemilih, dan nama alat** dari setiap file connector, di kode maupun komentar. `Attendance` dan `HrApi` dikecualikan sampai R2d.
 - **Setelah mengambil perubahan ini, jalankan `scripts/set-connector-secrets.ps1` sekali,** lalu restart API dan kedua simulator. API sekarang butuh `Connectors:employees:Token`.
 
-Berikutnya diisi saat dikerjakan: hasil langkah 7 dan angka quality test.
+**Langkah 7 (2026-12-27): dokumen dan quality test lengkap**
+
+Satu run dengan llama3.1:8b, kode `19902b5`. Hanya kelas Maintenance yang diulang, sekali.
+
+| Test | R0 | R2b | R2c |
+|---|---|---|---|
+| Cari karyawan, cek gagal | 3–6 | 3 | **2** |
+| Skenario karyawan, cek gagal | 15–29 | 16 | **15** |
+| Cari absensi, cek gagal | 5–11 | 9 | 3 |
+| Pertanyaan lanjutan absensi, cek gagal | 6–9 | 1 | 3 |
+| Pilihan chart, cek gagal | 5–9 | 0 | 0 |
+| Pemilih sumber, benar dari 274 | 268 | 269 | 268 |
+| Skenario pemilih sumber, cek gagal | 2 | 2 | 2 |
+| Connector M1–M25, alat dan argumen | 18–21 | 24 | 25, ulangan 24 |
+| Connector, angka karangan | 0 | 0 | 1, ulangan 0 |
+| Connector, pertanyaan wajib yang gagal | 0 | 0 | 0 |
+| Connector N1–N8, 3 ronde, benar dari 24 | – | 24 | 23, ulangan 24 |
+| Dokumen (tiga test) | Lihat R0 | Sama | Sama |
+
+- **Karyawan dari file menjawab sebaik versi kodenya.** Itu sesuai dengan permintaan ke model yang sama persis.
+- **Angka karangan di M11** ("perawatan mana yang sudah terlambat?"): data dan alatnya benar, tetapi model menghitung sendiri "terlambat 10 hari" dari tanggal jatuh tempo. Di ulangan tidak terjadi. Pemeriksaan angka di jawaban direncanakan di R8.
+- **Satu jawaban tidak berhenti dalam 120 detik** (M15, di ulangan). Kejadian yang sama sudah dicatat di R2b, dan batas panjang jawaban masih perlu diputuskan.
+- **Run ini lebih lama dari R2b** (64 dan 48 menit). Penyebabnya bukan kode: di kelas Absensi dan Karyawan, seluruh panggilan alat bersama-sama hanya memakan 0,3 detik. Sisanya waktu model, yang seperempatnya berjalan di CPU laptop.
+- **Contoh di [panduan connector REST](../panduan/02-connector-mcp.md#connector-rest-sistem-tanpa-server-mcp) sudah dicoba** dengan `check` dan API tiruan: sistem kedua tersambung tanpa mengubah kode. `GuideExampleTests` menjaga supaya contohnya tetap bisa dipakai.

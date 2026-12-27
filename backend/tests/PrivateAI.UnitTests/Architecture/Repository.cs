@@ -12,6 +12,9 @@ internal static class Repository
     /// <summary>The example customer: <c>customers/demo</c>.</summary>
     public static string DemoCustomer { get; } = Path.Combine(Root(), "customers", "demo");
 
+    /// <summary>The guide for connector files, whose example is tried by a test.</summary>
+    public static string ConnectorGuide { get; } = Path.Combine(Root(), "docs", "panduan", "02-connector-mcp.md");
+
     /// <summary>The C# files under <paramref name="folder"/>, without build output.</summary>
     public static IEnumerable<string> SourceFiles(string folder) =>
         Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)

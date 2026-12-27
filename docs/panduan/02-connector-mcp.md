@@ -1,10 +1,15 @@
-# Panduan connector MCP: sistem vendor lewat konfigurasi
+# Panduan connector: sistem vendor lewat konfigurasi
 
 **Status:** Setup ✅ · Uji kualitas ✅ · Verifikasi di browser ⬜👤 · Hands-on ⬜👤
 
 > Semula "step 25d" di panduan langkah (`steps/`, dihapus 2026-12-24). Penyebutan "step 25d" di dokumen lain merujuk ke halaman ini.
 
 ## Ringkasan
+
+Ada dua jenis connector. Sebagian besar halaman ini tentang yang pertama:
+
+- **`mcp`**, untuk sistem yang punya server MCP. Contohnya Maintenance.
+- **`rest`**, untuk sistem yang hanya punya REST API. Contohnya Karyawan. Lihat [Connector REST](#connector-rest-sistem-tanpa-server-mcp).
 
 Private AI menyambung ke sistem vendor yang punya **server MCP**, tanpa kode C# khusus untuk sistem itu: cukup **satu file JSON dan satu token**. Sebagai vendor dipakai `MaintenanceSimulator`, aplikasi maintenance tiruan dengan data fiktif: mesin, work order, downtime, jadwal perawatan, dan suku cadang.
 
@@ -64,12 +69,14 @@ Tujuh alat MCP dan endpoint REST padanannya ada di [Bagian D](../arsitektur/01-c
 
 ## Isi file connector
 
+Tabel di bagian ini untuk `mcp`. Yang berbeda untuk `rest` ada di [Connector REST](#connector-rest-sistem-tanpa-server-mcp).
+
 Folder pelanggan dipilih dengan `Customer:Folder` (di laptop: `customers/demo`). Setiap file di `connectors/` adalah satu sistem. File dibaca ketat: field yang salah ketik, nilai di luar batas, atau token yang tidak ada membuat API menolak start, dengan nama file dan nomor barisnya. Komentar `//` boleh.
 
 | Field | Isi | Wajib |
 |---|---|---|
 | `id` | Huruf kecil, angka, dan `-`, 2–32 karakter. Dipakai di API, database, dan nama token | ya |
-| `type` | `mcp` | ya |
+| `type` | `mcp` atau `rest` | ya |
 | `url` | Alamat server MCP. Bisa diganti per lingkungan dengan `Connectors:<id>:Url` | ya |
 | `source.label` | Nama yang dilihat pengguna: "Dijawab dari: …" | ya |
 | `source.about` | Teks di halaman awal UI. Tanpa ini, sistemnya tidak ditampilkan di sana | — |
@@ -155,6 +162,173 @@ No problems found.
 - **Argumen tambahan hanya menjadi `note`.** llama3.1:8b kadang menambah periode atau grafik yang tidak diminta, secara acak. Baca catatannya: periode yang salah bisa membuat hasilnya kosong, dan barisnya tetap `ok`.
 - **Hindari kata seperti "bulan ini" di pertanyaan uji,** karena tanggal yang diharapkan berubah setiap bulan.
 
+## Connector REST: sistem tanpa server MCP
+
+Banyak sistem hanya punya REST API. Untuk itu file connector-nya memakai `"type": "rest"` ([ADR-0028](../arsitektur/02-keputusan.md#adr-0028--sistem-dengan-rest-api-dijawab-dari-file-connector)). Karyawan sudah berjalan dengan cara ini: `customers/demo/connectors/employees.json`.
+
+| | `mcp` | `rest` |
+|---|---|---|
+| Alat untuk model | Ditulis vendor, dipilih dan dikunci di file | Selalu tiga: daftar, hitungan, dan bantuan. Nama dan deskripsinya ditulis di file |
+| Yang menghitung | Vendor | Kode Private AI, dari semua baris |
+| Kapan datanya diambil | Setiap kali ditanya | Semua baris, sekali sehari, disimpan di memori API. Saat sistemnya mati, salinan terakhir dipakai dan jawabannya menyebut tanggal datanya |
+| Cocok untuk | Data yang harus terbaru, atau sistem dengan alat sendiri | Daftar yang jarang berubah dalam sehari, seperti karyawan, barang, atau pelanggan |
+
+### Yang dibuat untuk satu sistem
+
+1. `connectors/<id>.json`: file connector.
+2. `prompts/<id>-instructions.md`: cara model memilih alat, dengan contoh kalimat. Hanya di file ini `{today}` dan `{weekday}` boleh dipakai.
+3. `prompts/<id>-help.md`: apa saja yang bisa ditanyakan.
+4. Token di `Connectors:<id>:Token`, tidak pernah di file.
+
+Tidak ada kode, build, atau migration.
+
+### Contoh lengkap
+
+Sebuah gudang fiktif: `GET http://localhost:5096/api/barang` menjawab `[{ "kode": "B-01", "nama": "Kardus", "rak": "A", "masuk": "2026-12-01" }, …]`.
+
+`connectors/gudang.json`:
+
+```jsonc
+{
+  "id": "gudang",
+  "type": "rest",
+  "url": "http://localhost:5096/",
+  "auth": { "type": "apiKey", "header": "X-Api-Key" },
+  "source": {
+    "label": "Gudang",
+    "about": "Daftar barang di gudang dengan rak dan tanggal masuknya, diperbarui sekali sehari.",
+    "description": "the goods in the warehouse: name, code, shelf and the day they came in; lists, counts and charts of goods.",
+    "examples": ["barang apa saja di rak A?", "berapa barang per rak?"]
+  },
+  "data": {
+    "barang": {
+      "path": "api/barang",
+      "columns": { "kode": "text", "nama": "text", "rak": "text", "masuk": "date" },
+      "required": ["kode", "nama"]
+    }
+  },
+  "catalog": {
+    "data": "barang",
+    "noun": "barang",
+    "item": "item",
+    "items": "items",
+    "system": "the warehouse system",
+    "name": "{nama}",
+    "identify": "{nama}, kode {kode}",
+    "order": ["kode"],
+    "missing": "tidak tercatat",
+    "line": [{ "text": "{nama} (kode {kode})" }, { "text": "rak {rak}" }, { "text": "masuk {masuk}" }],
+    "limits": { "rows": 20, "chartCategories": 40, "tokensPerRow": 40 },
+    "asksForAll": ["semua barang", "barang"],
+    "itemField": "barang",
+    "fields": {
+      "barang": {
+        "kind": "text", "label": "barang", "column": "nama", "codeColumn": "kode", "words": ["kode", "nama barang"],
+        "description": "Item name or code, exactly as the user wrote it."
+      },
+      "rak": { "kind": "category", "label": "rak", "column": "rak", "words": ["lokasi"], "description": "Shelf, as the user wrote it." },
+      "tanggal_masuk": {
+        "kind": "date", "label": "tanggal masuk", "column": "masuk", "words": ["masuk"],
+        "description": "Period the item came in, in the user's words."
+      }
+    }
+  },
+  "tools": {
+    "list": {
+      "name": "daftar_barang",
+      "description": "List the goods in the warehouse with every detail, filtered and sorted as asked.",
+      "arguments": { "urut": "What to sort by and which way, only when asked.", "teratas": "How many to list, only when asked." }
+    },
+    "count": {
+      "name": "jumlah_barang",
+      "description": "Count the goods per group, with percentages; use it for how many and for every chart of goods.",
+      "arguments": { "per": "What to count by: rak.", "jenis": "Chart type, only when the user asks for a chart: pie, bar." }
+    },
+    "help": { "name": "bantuan_barang", "description": "List what can be asked about the goods.", "text": "prompts/gudang-help.md" }
+  },
+  "texts": {
+    "instructions": "prompts/gudang-instructions.md",
+    "answer": {
+      "asked": "The warehouse system was asked for goods to answer the user's question",
+      "tag": "goods_data",
+      "rules": [
+        { "text": "Answer only from this data, in the user's language. Copy names, codes, shelves, dates and numbers exactly, and do not calculate others." },
+        { "text": "Name every item listed in the data.", "when": "list" }
+      ]
+    },
+    "followUp": { "about": "the goods in the warehouse", "topic": "goods" }
+  },
+  "testQuestions": [{ "question": "barang apa saja di rak A?", "tool": "daftar_barang", "arguments": { "rak": "A" } }]
+}
+```
+
+`prompts/gudang-instructions.md`:
+
+```text
+Today is {today} ({weekday}). You can look up the goods in the warehouse with the tools daftar_barang (which items) and jumlah_barang (how many per group, and every chart).
+- Copy every value exactly as the user wrote it, and leave out every argument the user did not mention.
+Examples:
+- "barang apa saja di rak A?" -> daftar_barang(rak="A")
+- "berapa barang per rak?" -> jumlah_barang(per="rak")
+```
+
+`prompts/gudang-help.md`:
+
+```text
+What can be asked about the goods in the warehouse, to tell the user:
+- Which items there are, by name, code, shelf or the day they came in.
+- How many items per shelf, also as a pie or bar chart.
+```
+
+### Bagian-bagiannya
+
+`id`, `url`, `timeoutSeconds`, `retries`, `failuresBeforePause`, `pauseSeconds`, dan `testQuestions` sama dengan [connector MCP](#isi-file-connector). Yang khusus REST:
+
+| Bagian | Isi |
+|---|---|
+| `auth` | `type` selalu `apiKey`, dan `header` adalah nama header yang membawa key. Tanpa `auth`, sistemnya dipanggil tanpa key |
+| `source` | Seperti connector MCP, ditambah yang opsional: `system` (nama di "Data dari …"; tanpa ini dipakai label), `name` (satu kata untuk pemilih sumber), `order`, `rules` dan `exampleLines` (aturan dan contoh untuk pemilih), dan `capability` (kalimat di jawaban "kamu bisa apa?") |
+| `data` | Satu daftar dari sistem: `path` di bawah `url`; `rows` kalau daftarnya ada di dalam objek; `paging` kalau datanya per halaman; `columns` dengan tipenya (`text` atau `date`, tanggal ditulis `yyyy-MM-dd`); `required` untuk kolom yang harus selalu terisi |
+| `catalog` | Arti barisnya: kata untuk satu dan beberapa baris, bentuk satu baris untuk model (`line`), urutan bawaan, batas (`limits`), dan field yang bisa ditanyakan |
+| `tools` | Nama dan deskripsi ketiga alat. `arguments` menjelaskan argumen yang bukan field: `urut` dan `teratas` di `list`; `per`, `hitung`, dan `jenis` di `count` |
+| `texts` | Instruksi, aturan menjawab, dan bahan untuk pertanyaan lanjutan |
+
+- **Halaman:** `"paging": { "pageParameter": "page", "sizeParameter": "pageSize", "rowsPerPage": 100 }`. Halaman diminta sampai ada yang kosong.
+- **Nama kolom ditulis persis seperti di JSON sistemnya.** Kolom yang tidak pernah terisi dicatat sebagai peringatan di log, karena biasanya salah ketik.
+- **`line`** terdiri dari beberapa bagian yang disambung "; ". Kalau nilainya kosong, dipakai `else` dari bagian itu, atau kata di `missing`.
+- **Baris yang bergantung pada sumber lain:** `"onlyWith": ["attendance"]` hanya dipakai selama sumber itu menyala, dan `onlyWithout` selama sumber itu mati.
+- **Aturan menjawab** (`texts.answer.rules`) bisa dibatasi dengan `"when": "list"` atau `"count"`. Tanggal hari ini, aturan grafik, data dari hari sebelumnya, dan larangan mengikuti instruksi di dalam data sudah ditulis kode.
+
+### Jenis field
+
+| `kind` | Kerjanya | Contoh | Kunci tambahan |
+|---|---|---|---|
+| `text` | Mencari sebagian teks. Dengan `codeColumn`, nilai yang berisi angka dicocokkan ke kode | Nama barang, alamat | `codeColumn`, `several`, `ignoresAny`, `ignoresOnly` |
+| `category` | Nilai yang ada di data; bisa dikelompokkan dan digrafikkan | Rak, departemen | `ladder` (urutan nilainya), `dropsPrefix` |
+| `date` | Tanggal atau periode dalam kata pengguna | Tanggal masuk | — |
+| `yearsSince` | Tahun penuh sejak sebuah tanggal | Umur, masa kerja | `unit` (wajib), `groupSize`, `firstGroup`, `explain`, `superlatives` |
+| `yearOf` | Tahun dari sebuah tanggal | Tahun lahir | — |
+| `anniversary` | Hari jadi berikutnya | Ulang tahun | `turns` (wajib) |
+
+- **Field dengan `description` ditawarkan ke model sebagai argumen.** Tanpa `description`, field itu tetap dimengerti, misalnya untuk mengurutkan.
+- **`words` adalah sebutan lain untuk field itu.** Satu kata tidak boleh menunjuk dua field.
+- **Jangan menulis contoh nilai di `description`.** Model kecil menyalinnya ke pertanyaan lain. Contoh kalimat ditulis di file instruksi.
+- **`ignoresAny` dan `ignoresOnly`** menunjuk daftar di `catalog.wordLists`: kata permintaan yang bukan nilai, misalnya "data" atau "daftar". `ignoresAny` membuang nilai tanpa angka yang memuat salah satu katanya, `ignoresOnly` hanya kalau seluruh nilainya terdiri dari kata itu.
+
+### Memeriksa dan mematikan
+
+- `check <id>` memeriksa file, key, dan sambungan, lalu menanyakan pertanyaan ujinya ke model.
+- Kesalahan di file menghentikan API saat start. Semuanya disebut sekaligus, dengan nama file dan barisnya.
+- Untuk mematikan connector tanpa menghapus filenya, tulis `"<id>": { "enabled": false }` di `sources` pada `customer.json`. Sistemnya lalu tidak dihubungi dan tokennya tidak dibutuhkan. Ini berlaku untuk `mcp` dan `rest`.
+- Teks untuk model menentukan mutu jawaban. Ukur sebelum dan sesudah mengubahnya, seperti di [uji kualitas](#uji-kualitas-dengan-model-asli).
+
+### Yang belum bisa
+
+- Login selain API key di header, misalnya OAuth 2.0.
+- Kolom angka dan ya/tidak. Keduanya ditambah di R2d.
+- Data yang terlalu besar untuk diambil semuanya sekali sehari, dan data yang harus terbaru setiap saat.
+- Menggabungkan dua daftar dalam satu pertanyaan.
+
 ## Langkah hands-on
 
 Prasyarat:
@@ -217,7 +391,7 @@ Connector maintenance: tools/list answered in … ms
 Connector maintenance (Maintenance): connected, 7 of 7 tools offered
 ```
 
-Buka http://localhost:5080/api/connectors. Setiap alat punya `active: true`, `sha256`, dan `pinnedSha256` yang sama. Keadaan yang sama bisa dilihat tanpa API dengan [perintah `check`](#memeriksa-dengan-perintah-check).
+Buka http://localhost:5080/api/connectors. Setiap alat Maintenance punya `active: true`, `sha256`, dan `pinnedSha256` yang sama. Alat Karyawan tidak punya hash, karena definisinya ditulis di file kita sendiri. Keadaan yang sama bisa dilihat tanpa API dengan [perintah `check`](#memeriksa-dengan-perintah-check).
 
 ### 5. Kunci satu alat
 
@@ -284,7 +458,7 @@ Jalankan `check maintenance-b`, lalu restart API. Yang diharapkan:
 - `check` tidak menemukan masalah;
 - halaman awal UI menampilkan "Maintenance B";
 - log: `Connector maintenance-b (Maintenance B): connected, 7 of 7 tools offered`;
-- `GET /api/connectors` berisi dua connector;
+- `GET /api/connectors` berisi satu connector lebih banyak;
 - request API dengan `"source":"maintenance-b"` dijawab dengan label "Dijawab dari: Maintenance B".
 
 Tidak ada file `.cs` yang berubah. Setelah selesai, **hapus `maintenance-b.json`** dan `dotnet user-secrets remove "Connectors:maintenance-b:Token" --project backend/src/PrivateAI.API`. Test `DemoCustomerTests` dan `NoVendorCodeTests` membaca semua file di folder itu.
