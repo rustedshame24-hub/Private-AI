@@ -2767,3 +2767,23 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
 - **Untuk Absensi, `newQuestionsStartFresh` mati,** jadi aturan R2c itu belum berlaku di sana sampai R2e.
 - **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
 - **Test:** unit 2053, integrasi 184.
+
+**Langkah 8 (2026-12-28): Absensi pindah ke file, kode lama dihapus**
+
+- **File yang menggantikannya:** `customers/demo/connectors/attendance.json`, `prompts/attendance-instructions.md`, dan `prompts/attendance-help.md`.
+- **Yang dihapus:** `PrivateAI.Sources/Attendance/` (13 file), `PrivateAI.Infrastructure/HrApi/` (5 file), section `Attendance` dan `HrApi` di appsettings, flag `useAttendance`, dan `lateAfter` di `customer.json`.
+- **Batas jam terlambat** sekarang ada di `attendance.json`, bersama kondisi `terlambat`.
+- **`NoVendorCodeTests` berjalan tanpa pengecualian,** kecuali migration, yang menyimpan nama data pada saat ditulis.
+- **Satu kunci baru yang belum ada di rancangan:** `source.dataName`.
+  - Aturan pemilih di sumber Dokumen menyebut "attendance or employee data", jadi nama dua sumber itu masih ada di kode.
+  - Sekarang setiap file menyebut nama datanya sendiri, dan kode hanya menggabungkannya. Untuk gudang isinya misalnya "stock data".
+  - Teks yang dibaca model tetap sama persis.
+- **Pengganti perbandingan dengan kode lama:** `AttendanceFileTests` menyimpan sidik jari teks alat, petunjuk memilih alat, petunjuk menjawab, bantuan, dan tulis ulang. Sidik jarinya dihitung dari kode lama di commit langkah 1, lalu dicocokkan dengan versi file.
+- **Dua perbedaan yang disengaja saat sistem HR mati:**
+  - Sistem dihubungi dua kali sebelum dinyatakan gagal, seperti Karyawan. Kode lama hanya sekali.
+  - Model diberi tahu "The HR system could not be asked", bukan alasan HTTP-nya.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`, dan urutan serta isi `GET /api/sources`.
+- **OpenAPI:** hilang `useAttendance`. Tiga kalimat penjelasan ikut berubah, karena menyebut Absensi.
+- **Dicoba dengan model asli:** tiga pertanyaan (karyawan, absensi, mesin) dijawab dari datanya, dan barisnya tercatat di `logs.tool_runs`.
+- **Test:** unit 1984, integrasi 183. Unit berkurang karena test perbandingan dan test kode lama dihapus. Waktunya turun dari sekitar 40 detik menjadi 4 detik.
+- **Yang harus dilakukan sebelum menjalankan aplikasi:** `scripts/set-connector-secrets.ps1`, lalu restart simulator dan API. Tanpa `Connectors:attendance:Token`, API menolak start dan menyebut nama setelannya.

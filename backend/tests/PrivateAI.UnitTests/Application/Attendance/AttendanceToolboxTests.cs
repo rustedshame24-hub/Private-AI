@@ -1,7 +1,7 @@
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Tools;
-using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Connectors.Rest;
 using Staff = PrivateAI.UnitTests.Application.Attendance.Employees;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
@@ -22,9 +22,9 @@ public sealed class AttendanceToolboxTests
 
     private readonly FakeAttendanceFeed _hr = new();
     private readonly FakeEmployeeFeed _employees = new();
-    private readonly AttendanceOptions _options = new();
     private readonly FixedTimeProvider _clock = new(Sunday);
-    private AttendanceToolbox? _toolbox;
+    private RestConnectorDefinition _definition = AttendanceFile.Definition;
+    private RestToolbox? _toolbox;
 
     public AttendanceToolboxTests()
     {
@@ -35,7 +35,7 @@ public sealed class AttendanceToolboxTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private AttendanceToolbox Toolbox => _toolbox ??= AttendanceTools.Create(_hr, _employees, _clock, _options);
+    private RestToolbox Toolbox => _toolbox ??= AttendanceTools.Create(_hr, _employees, _clock, _definition);
 
     // --- What the model is offered ---
 
@@ -44,7 +44,7 @@ public sealed class AttendanceToolboxTests
     {
         var tools = Toolbox.Tools;
 
-        Assert.Equal([AttendanceToolbox.DataToolName, AttendanceToolbox.CountToolName, AttendanceToolbox.HelpToolName], tools.Select(tool => tool.Name));
+        Assert.Equal([AttendanceTools.DataTool, AttendanceTools.CountTool, AttendanceTools.HelpTool], tools.Select(tool => tool.Name));
         string[] filters = ["karyawan", "dept", "status", "terlambat", "tanpa_absen_pulang", "hari", "pendidikan", "kota", "umur"];
         Assert.Equal(["dari", "sampai", .. filters, "urut", "teratas"], tools[0].Parameters.Select(parameter => parameter.Name));
         Assert.Equal(["dari", "sampai", "per", "hitung", "urut", "teratas", "jenis", .. filters], tools[1].Parameters.Select(parameter => parameter.Name));
@@ -62,10 +62,9 @@ public sealed class AttendanceToolboxTests
     public void Room_is_kept_for_every_record_the_model_may_be_shown()
     {
         var fewer = Toolbox.ReservedTokens;
-        _options.MaxRecordsForModel *= 2;
-        _options.MaxChartCategories *= 2;
+        var limits = _definition.Catalog.Limits;
 
-        Assert.True(AttendanceTools.Create(_hr, _employees, _clock, _options).ReservedTokens > fewer);
+        Assert.True(AttendanceTools.Create(_hr, _employees, _clock, With(limits with { Rows = limits.Rows * 2 })).ReservedTokens > fewer);
     }
 
     [Theory]
@@ -99,7 +98,7 @@ public sealed class AttendanceToolboxTests
         Assert.Contains("A status the user asks about (hadir, sakit, cuti, tidak hadir) goes in status, never in dept", instructions, StringComparison.Ordinal);
         Assert.Contains("leading zeros", instructions, StringComparison.Ordinal);
         // Measured: "ada pilihan chart apa aja?" needs a tool, as llama3.1:8b calls one anyway (4 of 4).
-        Assert.Contains($"which charts you can make, call {AttendanceToolbox.HelpToolName}", instructions, StringComparison.Ordinal);
+        Assert.Contains($"which charts you can make, call {AttendanceTools.HelpTool}", instructions, StringComparison.Ordinal);
         // Measured after follow-ups were rewritten: "terima kasih" alone called bantuan_absensi (1 of 2).
         Assert.Contains("(a greeting or thanks, for example), reply briefly without calling a tool", instructions, StringComparison.Ordinal);
         Assert.DoesNotContain("data_karyawan", instructions, StringComparison.Ordinal);
@@ -240,7 +239,7 @@ public sealed class AttendanceToolboxTests
     [InlineData("absensi selain Gudang tanggal 2 Desember 2026", 4)]
     public async Task A_department_is_only_left_out_when_the_question_does_so(string question, int records)
     {
-        var call = new ChatToolCall(AttendanceToolbox.DataToolName, new Dictionary<string, string>
+        var call = new ChatToolCall(AttendanceTools.DataTool, new Dictionary<string, string>
         {
             ["dept"] = "bukan Gudang", ["dari"] = "2026-12-02", ["sampai"] = "2026-12-02",
         });
@@ -381,7 +380,7 @@ public sealed class AttendanceToolboxTests
         var result = await CountAsync(("per", "karyawan"), ("jenis", "pie"), ("dari", "2026-12-01"), ("sampai", "2026-12-31"));
 
         Assert.Equal(["Hadir", "Sakit", "Cuti"], result.Chart!.Categories);
-        Assert.Contains(AttendanceFields.PieSplitByStatusNote, result.Content, StringComparison.Ordinal);
+        Assert.Contains(AttendanceTools.SplitByStatusNote, result.Content, StringComparison.Ordinal);
         var instructions = Toolbox.AnswerInstructions(Today, [result]);
         Assert.Contains("split by status instead", instructions, StringComparison.Ordinal);
         Assert.Contains("Pie chart hanya bisa dibagi per status atau per departemen", instructions, StringComparison.Ordinal);
@@ -401,7 +400,7 @@ public sealed class AttendanceToolboxTests
     [Fact]
     public async Task A_chart_with_too_many_bars_is_refused_and_the_model_is_told_to_narrow_the_question()
     {
-        _options.MaxChartCategories = 5;
+        _definition = With(_definition.Catalog.Limits with { ChartCategories = 5 });
 
         var result = await CountAsync(("per", "tanggal"), ("jenis", "bar"), ("dari", "2026-12-01"), ("sampai", "2026-12-31"));
 
@@ -463,7 +462,7 @@ public sealed class AttendanceToolboxTests
     {
         await DataAsync(("dari", "2026-12-01"));
         _clock.Now = Sunday.AddDays(1);
-        _hr.Failure = new AttendanceSourceException(AttendanceSourceError.Unavailable, "The HR system is not reachable.");
+        _hr.Failure = new RemoteToolServerException(RemoteToolServerError.Unreachable, "The HR system is not reachable.");
 
         var result = await DataAsync(("karyawan", "K-001"), ("dari", "2026-12-02"));
 
@@ -475,13 +474,13 @@ public sealed class AttendanceToolboxTests
     [Fact]
     public async Task F8_an_hr_outage_without_a_copy_becomes_an_error_the_model_must_pass_on()
     {
-        _hr.Failure = new AttendanceSourceException(AttendanceSourceError.Unavailable, "The HR system is not reachable.");
+        _hr.Failure = new RemoteToolServerException(RemoteToolServerError.Unreachable, "The HR system is not reachable.");
 
         var result = await CountAsync(("per", "status"), ("jenis", "pie"), ("dari", "2026-12-01"));
 
         Assert.False(result.Succeeded);
         Assert.Null(result.Chart);
-        Assert.Contains("The HR system is not reachable. Tell the user that the attendance data is not available right now; do not guess.", result.Content, StringComparison.Ordinal);
+        Assert.Contains("The HR system could not be asked. Tell the user that the attendance data is not available right now; do not guess.", result.Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -506,7 +505,7 @@ public sealed class AttendanceToolboxTests
     [Fact]
     public async Task G1_the_help_tool_lists_the_questions_and_charts_without_asking_the_hr_system()
     {
-        var result = await RunAsync(AttendanceToolbox.HelpToolName, ("dari", "kemarin"), ("per", "lokasi"));
+        var result = await RunAsync(AttendanceTools.HelpTool, ("dari", "kemarin"), ("per", "lokasi"));
 
         Assert.True(result.Succeeded);
         Assert.Equal(0, result.RecordCount);
@@ -524,7 +523,7 @@ public sealed class AttendanceToolboxTests
     {
         // Measured end to end: with the help text framed as <attendance_data>, "ada pilihan chart apa aja?" after an
         // attendance answer began with attendance the model made up (a table with an employee who does not exist).
-        var help = await RunAsync(AttendanceToolbox.HelpToolName);
+        var help = await RunAsync(AttendanceTools.HelpTool);
 
         var instructions = Toolbox.AnswerInstructions(Today, [help]);
 
@@ -536,7 +535,7 @@ public sealed class AttendanceToolboxTests
     [Fact]
     public async Task G3_the_help_tool_with_a_lookup_is_answered_as_data()
     {
-        var help = await RunAsync(AttendanceToolbox.HelpToolName);
+        var help = await RunAsync(AttendanceTools.HelpTool);
         var data = await DataAsync(("dari", "2026-12-15"));
 
         var instructions = Toolbox.AnswerInstructions(Today, [help, data]);
@@ -692,14 +691,14 @@ public sealed class AttendanceToolboxTests
     public async Task Every_month_asked_for_is_written_down_as_a_call()
     {
         var calls = new RecordingConnectorCallLog();
-        var toolbox = AttendanceTools.Create(_hr, _employees, _clock, _options, calls);
+        var toolbox = AttendanceTools.Create(_hr, _employees, _clock, _definition, calls);
 
         await toolbox.RunAsync(
-            new ChatToolCall(AttendanceToolbox.DataToolName, new Dictionary<string, string> { ["dari"] = "2026-11-20", ["sampai"] = "2026-12-05", ["kota"] = "Bekasi" }), Question, Ct);
+            new ChatToolCall(AttendanceTools.DataTool, new Dictionary<string, string> { ["dari"] = "2026-11-20", ["sampai"] = "2026-12-05", ["kota"] = "Bekasi" }), Question, Ct);
 
         Assert.All(calls.Calls, call => Assert.Equal(("attendance", "rest", ConnectorCallOutcome.Answered), (call.ConnectorId, call.Type, call.Outcome)));
         Assert.Equal(
-            [("attendance", new DateOnly(2026, 11, 1)), ("attendance", new DateOnly(2026, 12, 1)), ("employees", null)],
+            [("days", new DateOnly(2026, 11, 1)), ("days", new DateOnly(2026, 12, 1)), ("employees", null)],
             calls.Calls.Select(call => (call.Operation, call.Period?.First)).OrderBy(call => call.Operation).ThenBy(call => call.First));
         Assert.Equal(Staff.All.Count, calls.Calls.Single(call => call.Operation == "employees").RowCount);
     }
@@ -707,22 +706,25 @@ public sealed class AttendanceToolboxTests
     [Fact]
     public async Task An_hr_system_that_is_down_is_written_down()
     {
-        _hr.Failure = new AttendanceSourceException(AttendanceSourceError.Unavailable, "down");
+        _hr.Failure = new RemoteToolServerException(RemoteToolServerError.Unreachable, "down");
         var calls = new RecordingConnectorCallLog();
-        var toolbox = AttendanceTools.Create(_hr, _employees, _clock, _options, calls);
+        var toolbox = AttendanceTools.Create(_hr, _employees, _clock, _definition, calls);
 
         var result = await toolbox.RunAsync(
-            new ChatToolCall(AttendanceToolbox.DataToolName, new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-05" }), Question, Ct);
+            new ChatToolCall(AttendanceTools.DataTool, new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-05" }), Question, Ct);
 
         Assert.Equal(["SystemUnavailable"], result.Details.Decisions.Select(one => one.ToString()));
-        Assert.Equal(ConnectorCallOutcome.Failed, Assert.Single(calls.Calls).Outcome);
+        Assert.Equal([(1, ConnectorCallOutcome.Unreachable), (2, ConnectorCallOutcome.Unreachable)], calls.Calls.Select(call => (call.Attempt, call.Outcome)));
     }
 
-    private Task<ChatToolResult> DataAsync(params (string Name, string Value)[] arguments) => RunAsync(AttendanceToolbox.DataToolName, arguments);
+    private Task<ChatToolResult> DataAsync(params (string Name, string Value)[] arguments) => RunAsync(AttendanceTools.DataTool, arguments);
 
-    private Task<ChatToolResult> CountAsync(params (string Name, string Value)[] arguments) => RunAsync(AttendanceToolbox.CountToolName, arguments);
+    private Task<ChatToolResult> CountAsync(params (string Name, string Value)[] arguments) => RunAsync(AttendanceTools.CountTool, arguments);
 
-    // The HR tools read the user's own words from the arguments, so what was asked does not matter to them.
+    private static RestConnectorDefinition With(RestLimits limits) =>
+        AttendanceFile.Definition with { Catalog = AttendanceFile.Definition.Catalog with { Limits = limits } };
+
+    // Only a value that is left out ("bukan Gudang") is checked against the question; most tests have none.
     private static readonly AskedQuestion Question = new("Not read by this tool.", new DateOnly(2026, 12, 20));
 
     private Task<ChatToolResult> RunAsync(string tool, params (string Name, string Value)[] arguments) =>

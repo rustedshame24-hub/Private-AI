@@ -7,15 +7,16 @@ using PrivateAI.UnitTests.Architecture;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
 
-/// <summary>The attendance of the demo customer as a connector file, over the fake HR system.</summary>
+/// <summary>
+/// The attendance of customers/demo: an answer source that is only a connector file, with rows per day and the HR
+/// system's own counts for long periods. Over the fake HR system.
+/// </summary>
 internal static class AttendanceFile
 {
     private const string Name = "attendance.json";
 
-    private static readonly string Folder = Path.Combine(Repository.UnitTests, "Application", "Attendance", "File");
-
     public static RestConnectorDefinition Definition { get; } =
-        RestConnectorReader.Read(Name, File.ReadAllText(Path.Combine(Folder, "connectors", Name)), PromptFile);
+        RestConnectorReader.Read(Name, File.ReadAllText(Path.Combine(Repository.DemoCustomer, "connectors", Name)), PromptFile);
 
     public static SourceId Id { get; } = Definition.SourceId;
 
@@ -27,5 +28,5 @@ internal static class AttendanceFile
         FakeAttendanceFeed attendance, FakeEmployeeFeed employees, TimeProvider clock, RestConnectorDefinition? definition = null, RecordingConnectorCallLog? calls = null) =>
         new(definition ?? Definition, new HrRows(employees, attendance), TestConnectors.DailyCopies(clock), calls ?? new RecordingConnectorCallLog(), clock);
 
-    private static string? PromptFile(string path) => Path.Combine(Folder, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null;
+    private static string? PromptFile(string path) => Path.Combine(Repository.DemoCustomer, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null;
 }

@@ -62,8 +62,8 @@ public sealed class RestConnectorApiTests(PostgresFixture postgres) : IDisposabl
 
         var told = model.Requests[1].Messages[0].Content;
         Assert.Contains("<goods_data>\nThe warehouse system lists 1 item matching rak A:\n- Kardus (B-01), rak A\n</goods_data>", told.ReplaceLineEndings("\n"), StringComparison.Ordinal);
-        Assert.Contains("- Attendance is asked in a separate message.", told, StringComparison.Ordinal); // it can be asked here
-        Assert.DoesNotContain("- Attendance is not available.", told, StringComparison.Ordinal);
+        Assert.Contains("- Other questions are asked in a separate message.", told, StringComparison.Ordinal); // plain chat is always there
+        Assert.DoesNotContain("- Nothing else can be asked.", told, StringComparison.Ordinal);
         Assert.Equal([TestKey], _system.Keys.Distinct());
     }
 
@@ -239,8 +239,8 @@ public sealed class RestConnectorApiTests(PostgresFixture postgres) : IDisposabl
             "answer": {
               "asked": "The warehouse system was asked for its goods", "tag": "goods_data",
               "rules": [
-                { "text": "Attendance is asked in a separate message.", "onlyWith": ["attendance"] },
-                { "text": "Attendance is not available.", "onlyWithout": ["attendance"] }
+                { "text": "Other questions are asked in a separate message.", "onlyWith": ["chat"] },
+                { "text": "Nothing else can be asked.", "onlyWithout": ["chat"] }
               ]
             },
             "followUp": { "about": "the goods in the warehouse", "topic": "goods" }

@@ -25,7 +25,6 @@ public static class CustomerFolder
     [
         ("Connectors:Folder", $"the folder '{ConnectorFiles.FolderName}'"),
         ("Chat:SystemPrompt", SystemPromptName),
-        ("Attendance:LateAfter", $"'sources.attendance.lateAfter' in {CustomerFileName}"),
     ];
 
     /// <exception cref="InvalidConfigurationException">The folder, a file in it, or a connector's token cannot be used.</exception>
@@ -59,7 +58,7 @@ public static class CustomerFolder
 
         return problems.Count == 0
             ? new CustomerSettings(
-                customer!.Name, customer.Version, systemPrompt!, customer.Sources, customer.LateAfter, customer.Models, connectors!)
+                customer!.Name, customer.Version, systemPrompt!, customer.Sources, customer.Models, connectors!)
             : throw new InvalidConfigurationException(problems);
     }
 
@@ -81,7 +80,7 @@ public static class CustomerFolder
     /// <summary>The ids in customer.json that no source has. A misspelt one would otherwise leave its source on.</summary>
     private static IEnumerable<ConfigurationProblem> UnknownSources(CustomerFile customer, IReadOnlyList<ConnectorDefinition> connectors)
     {
-        SourceId[] builtIn = [BuiltInSources.Chat, BuiltInSources.Documents, BuiltInSources.Attendance];
+        SourceId[] builtIn = [BuiltInSources.Chat, BuiltInSources.Documents];
         var ids = connectors.Select(connector => connector.Id).ToList();
         return customer.NamedSources
             .Where(named => !ids.Contains(named.Key) && !builtIn.Any(source => source.Value == named.Key))

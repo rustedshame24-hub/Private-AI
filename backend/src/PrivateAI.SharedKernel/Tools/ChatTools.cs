@@ -7,7 +7,7 @@ namespace PrivateAI.SharedKernel.Tools;
 /// The model never runs anything itself: it names a tool and its arguments, the application runs it and
 /// sends the result back, and the model answers from that result.
 /// </summary>
-/// <param name="Name">Name the model uses to call it, for example "cari_absensi".</param>
+/// <param name="Name">Name the model uses to call it, for example "data_pesanan".</param>
 /// <param name="Description">When to use the tool, written for the model.</param>
 /// <param name="Parameters">Its arguments; all are text.</param>
 public sealed record ChatTool(string Name, string Description, IReadOnlyList<ChatToolParameter> Parameters);

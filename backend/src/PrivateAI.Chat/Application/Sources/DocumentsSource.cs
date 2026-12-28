@@ -34,7 +34,10 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
         Rules:
         [
             new(11, "What this company gives, allows or requires, and how things are done here, is dokumen; the same question about the world in general is biasa."),
-            new(12, $"\"{ClosestDocumentLabel}\", when given, is the passage of the company's documents most similar to the message, found by a search. When that passage is about what the message asks, the answer is dokumen, even for a topic not listed above. A similar passage alone does not make attendance or employee data dokumen."),
+            new(12, $"\"{ClosestDocumentLabel}\", when given, is the passage of the company's documents most similar to the message, found by a search. When that passage is about what the message asks, the answer is dokumen, even for a topic not listed above.")
+            {
+                AboutData = $"A similar passage alone does not make {PickerLine.DataNames} dokumen.",
+            },
         ],
         Examples:
         [
@@ -51,7 +54,7 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
 
     /// <summary>
     /// The passage most similar to the message. Said only when one is similar enough: measured with llama3.1:8b, a line
-    /// saying none was sent "bikin pie" after an attendance answer, and four more data questions, to biasa.
+    /// saying none was sent "bikin pie" after an answer from a data source, and four more data questions, to biasa.
     /// </summary>
     public async Task<SourceHint?> FindHintAsync(string message, CancellationToken cancellationToken)
     {

@@ -85,6 +85,11 @@ public static partial class RestConnectorReader
             refuse("source.name", "must be one short lowercase word: the model replies with it to choose this source.");
         }
 
+        if (source.DataName is not null && string.IsNullOrWhiteSpace(source.DataName))
+        {
+            refuse("source.dataName", "must not be empty. Leave it out to not name this data in the rules of other sources.");
+        }
+
         CheckOrder("source.order", source.Order, isRequired: false, refuse);
         CheckLines("source.rules", source.Rules, refuse);
         CheckLines("source.exampleLines", source.ExampleLines, refuse);
@@ -128,6 +133,7 @@ public static partial class RestConnectorReader
             System = source.System?.Trim() ?? label,
             Name = source.Name ?? id,
             Order = source.Order ?? ConnectorSource.DefaultOrder,
+            DataName = source.DataName?.Trim(),
             Rules = Lines(source.Rules),
             ExampleLines = Lines(source.ExampleLines),
             Capability = source.Capability is { } said ? new SourceCapability(said.Order!.Value, said.Text!.Trim(), said.Charts?.Trim()) : null,

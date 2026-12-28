@@ -9,11 +9,7 @@ namespace PrivateAI.UnitTests.Architecture;
 /// </summary>
 public sealed class NoVendorCodeTests
 {
-    /// <summary>
-    /// Attendance is still answered by code, which joins it with the employees; both folders go when it is moved to a
-    /// connector file as well. A migration keeps the names the data had when it was written.
-    /// </summary>
-    private static readonly string[] NotYet = [Path.Combine("PrivateAI.Sources", "Attendance"), Path.Combine("PrivateAI.Infrastructure", "HrApi")];
+    /// <summary>A migration keeps the names the data had when it was written.</summary>
     private static readonly string Migrations = Path.Combine("PrivateAI.Infrastructure", "Persistence", "Migrations");
 
     [Fact]
@@ -23,11 +19,11 @@ public sealed class NoVendorCodeTests
 
         var naming = Repository.SourceFiles(Repository.BackendSource)
             .Select(file => (Path: Path.GetRelativePath(Repository.BackendSource, file), Text: File.ReadAllText(file)))
-            .Where(file => !NotYet.Append(Migrations).Any(folder => file.Path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+            .Where(file => !file.Path.StartsWith(Migrations + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             .SelectMany(file => names.Where(name => file.Text.Contains(name, StringComparison.OrdinalIgnoreCase)).Select(name => $"{file.Path}: {name}"))
             .ToList();
 
-        Assert.Superset(new HashSet<string> { "maintenance", "Karyawan", "jumlah_karyawan" }, names.ToHashSet());
+        Assert.Superset(new HashSet<string> { "maintenance", "Karyawan", "jumlah_karyawan", "attendance", "jumlah_absensi" }, names.ToHashSet());
         Assert.Empty(naming);
     }
 

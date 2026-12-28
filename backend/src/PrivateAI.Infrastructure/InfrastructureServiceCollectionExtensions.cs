@@ -6,25 +6,22 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using PrivateAI.Chat.Application;
 using PrivateAI.Infrastructure.Connectors;
-using PrivateAI.Infrastructure.HrApi;
 using PrivateAI.Infrastructure.Persistence;
 using PrivateAI.Infrastructure.Persistence.Logs;
 using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Identity;
-using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.Infrastructure;
 
-/// <summary>Registers the persistence and HR system adapters. Called once from the API's Program.cs (the composition root).</summary>
+/// <summary>Registers the persistence and connector adapters. Called once from the API's Program.cs (the composition root).</summary>
 public static class InfrastructureServiceCollectionExtensions
 {
     private const string ConnectionStringName = "ChatDb";
-    private const string HrApiKeyHeader = "X-Api-Key";
 
     private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(3);
 
@@ -76,26 +73,6 @@ public static class InfrastructureServiceCollectionExtensions
             provider.GetRequiredService<ICurrentUser>(),
             configurationVersion,
             provider.GetRequiredService<TimeProvider>()));
-        return services;
-    }
-
-    /// <summary>
-    /// Registers <see cref="IAttendanceFeed"/> and <see cref="IEmployeeFeed"/> backed by
-    /// the HR system's API, configured from the "HrApi" section (address, key and timeout). Invalid settings stop the
-    /// application at startup.
-    /// </summary>
-    public static IServiceCollection AddHrAttendanceApi(this IServiceCollection services, IConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        services.AddOptions<HrApiOptions>()
-            .Bind(configuration.GetSection(HrApiOptions.SectionName))
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-        services.AddHttpClient<IAttendanceFeed, HrApiAttendanceFeed>(ConfigureHrClient);
-        services.AddHttpClient<IEmployeeFeed, HrApiEmployeeFeed>(ConfigureHrClient);
-
         return services;
     }
 
@@ -157,17 +134,6 @@ public static class InfrastructureServiceCollectionExtensions
         }
 
         return services;
-    }
-
-    private static void ConfigureHrClient(IServiceProvider provider, HttpClient client)
-    {
-        var options = provider.GetRequiredService<IOptions<HrApiOptions>>().Value;
-        client.BaseAddress = options.BaseUrl;
-        client.Timeout = options.RequestTimeout;
-        if (!string.IsNullOrWhiteSpace(options.ApiKey))
-        {
-            client.DefaultRequestHeaders.Add(HrApiKeyHeader, options.ApiKey);
-        }
     }
 
     /// <summary>Adds a "postgres" entry to GET /health that turns unhealthy when the database is unreachable.</summary>

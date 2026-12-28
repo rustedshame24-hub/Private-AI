@@ -3,11 +3,11 @@ using PrivateAI.SharedKernel.Charts;
 namespace PrivateAI.Chat.Domain;
 
 /// <summary>
-/// A tool the model used while writing a reply, for example an attendance lookup in the HR system.
+/// A tool the model used while writing a reply, for example a lookup of orders in the warehouse system.
 /// Stored with the reply so the user can see where its facts came from. The tool's full result is not kept:
 /// it may hold personal data, and the reply already says what mattered.
 /// </summary>
-/// <param name="Name">The tool, for example "cari_absensi".</param>
+/// <param name="Name">The tool, for example "data_pesanan".</param>
 /// <param name="Arguments">What the model asked for, as text (for example barang = "B-01").</param>
 /// <param name="Succeeded">False when the arguments were wrong or the data source failed.</param>
 /// <param name="RecordCount">How many records the tool found.</param>

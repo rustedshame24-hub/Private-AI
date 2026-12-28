@@ -11,7 +11,7 @@ public enum ChartKind
 }
 
 /// <summary>
-/// A chart shown with a reply, for example attendance days per status. Its numbers are counted by code from a
+/// A chart shown with a reply, for example orders per status. Its numbers are counted by code from a
 /// tool's data, never written by the model, and it is stored with the tool call that produced it. It holds
 /// counts only, no records.
 /// </summary>

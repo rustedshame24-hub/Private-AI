@@ -81,7 +81,7 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasColumnType("jsonb")
             .HasConversion(ToolCallsConverter, ToolCallsComparer);
 
-        // Where a reply's answer came from: the source's id, "attendance" or a connector's such as "gudang". NULL for
+        // Where a reply's answer came from: the source's id, "documents" or a connector's such as "gudang". NULL for
         // user messages and replies saved before it existed.
         builder.Property(message => message.AnswerSource)
             .HasColumnName("answer_source")

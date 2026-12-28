@@ -38,7 +38,7 @@ public sealed record AnswerSourceInfo(SourceId Id, string Label, string? About =
 
 /// <summary>One thing the user can ask about, for plain chat.</summary>
 /// <param name="Order">Where the line goes; lowest first.</param>
-/// <param name="Charts">What can be shown as a pie or bar chart, such as "attendance"; <c>null</c> when nothing is.</param>
+/// <param name="Charts">What can be shown as a pie or bar chart, such as "orders"; <c>null</c> when nothing is.</param>
 public sealed record SourceCapability(int Order, string Text, string? Charts = null);
 
 /// <summary>What a source found for a message before the picker chose. A source may derive its own, to keep what it found.</summary>

@@ -12,7 +12,6 @@ using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Infrastructure.Customers;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
-using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.API;
@@ -47,27 +46,6 @@ internal static class ApiServiceCollectionExtensions
         services.AddScoped<ToolRunner>(); // one of its logs keeps whose question it is
         services.AddScoped<IInputValidator<SendChatMessageCommand>, SendChatMessageValidator>();
         services.AddSingleton<IInputValidator<ListConversationsQuery>, ListConversationsValidator>();
-
-        return services;
-    }
-
-    /// <summary>
-    /// Registers the answer source Absensi with its tools and settings (validated at startup). The HR
-    /// system itself is registered by AddHrAttendanceApi, the daily copies of its data by AddDailySnapshots.
-    /// </summary>
-    public static IServiceCollection AddAttendanceUseCases(
-        this IServiceCollection services, IConfiguration configuration, CustomerSettings customer)
-    {
-        services.AddOptions<AttendanceOptions>()
-            .Bind(configuration.GetSection(AttendanceOptions.SectionName))
-            .Configure(options => options.LateAfter = customer.LateAfter ?? options.LateAfter)
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-
-        services.AddSingleton(provider => provider.GetRequiredService<IOptions<AttendanceOptions>>().Value);
-        services.AddScoped<AttendanceService>();
-        services.AddScoped<AttendanceToolbox>();
-        services.AddScoped<IAnswerSource, AttendanceSource>();
 
         return services;
     }

@@ -199,8 +199,8 @@ internal static partial class QuerySpecReader
     }
 
     /// <summary>
-    /// A value that names a field rather than a value of it: dept = "departemen", dept = "per departemen" (measured
-    /// with the attendance tools: a model sends the split as a filter too), and tahun_masuk = "tanggal masuk" for
+    /// A value that names a field rather than a value of it: dept = "departemen", dept = "per departemen" (measured:
+    /// a model sends the split as a filter too), and tahun_masuk = "tanggal masuk" for
     /// "... beserta lulusan, tanggal masuk dan alamatnya" (measured with qwen3:8b, 1 of 2: the tool failed and the
     /// model then made up the data).
     /// </summary>
@@ -217,7 +217,7 @@ internal static partial class QuerySpecReader
             return false;
         }
 
-        // "per departemen", and as measured with the attendance tools "per-departemen", "perdepartment" and status =
+        // "per departemen", and as measured "per-departemen", "perdepartment" and status =
         // "berdasarkan status" (llama3.1:8b, 2 of 2).
         var words = QueryText.Words(value);
         var withoutPer = LeadingPer().Replace(words, string.Empty);

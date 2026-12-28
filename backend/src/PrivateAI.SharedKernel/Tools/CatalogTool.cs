@@ -28,7 +28,7 @@ public sealed record CatalogTool(ChatTool Tool, ToolEffect Effect, string Versio
     /// <summary>A person must agree before it runs. There is no way to ask for that yet, so such a tool never runs.</summary>
     public bool NeedsApproval => Effect != ToolEffect.ReadsData;
 
-    /// <summary>The permission a user needs to have it run, such as "attendance:read".</summary>
+    /// <summary>The permission a user needs to have it run, such as "orders:read".</summary>
     public string Permission(SourceId source)
     {
         ArgumentNullException.ThrowIfNull(source);

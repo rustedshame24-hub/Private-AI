@@ -1,4 +1,4 @@
-using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors.Rest;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
 
@@ -30,9 +30,9 @@ internal static class DummyAttendance
     /// <summary>Every day of every employee, by date then employee number.</summary>
     public static IReadOnlyList<AttendanceRecord> Records { get; } = Build();
 
-    /// <summary>Every day, joined with the employee's details as the attendance service joins them.</summary>
-    public static IReadOnlyList<AttendanceRow> Rows { get; } =
-        [.. Records.Select(record => new AttendanceRow(record, Employees.All.Single(employee => employee.EmployeeNumber == record.EmployeeNumber)))];
+    /// <summary>Every day as the HR system gives it, joined with the employee's details.</summary>
+    public static IReadOnlyList<RestRow> Rows { get; } =
+        [.. Records.Select(record => HrRows.Row(record).With(HrRows.Row(Employees.All.Single(employee => employee.EmployeeNumber == record.EmployeeNumber))))];
 
     /// <summary>December as the HR system's summary counts it: days per department and status.</summary>
     public static IReadOnlyList<AttendanceSummaryRow> Summary { get; } =

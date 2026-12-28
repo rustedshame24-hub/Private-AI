@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace PrivateAI.SharedKernel.Chat;
 
 /// <summary>
-/// Which answer source: a built-in one such as "attendance", or the id a connector file gives its system, such as
+/// Which answer source: a built-in one such as "documents", or the id a connector file gives its system, such as
 /// "gudang". The same text is used in the API, in the database and in the configuration.
 /// </summary>
 public sealed partial record SourceId

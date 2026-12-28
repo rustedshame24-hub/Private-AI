@@ -25,6 +25,9 @@ public sealed record ConnectorSource(string Id, string Label, string Description
     /// <summary>What tells it apart from other sources, for the picker.</summary>
     public IReadOnlyList<PickerLine> Rules { get; init; } = [];
 
+    /// <summary>What its data is called in the rules of other sources, such as "stock data"; <c>null</c> to not be named there.</summary>
+    public string? DataName { get; init; }
+
     /// <summary>Examples that are more than a message, such as one that continues an earlier question; written out in full.</summary>
     public IReadOnlyList<PickerLine> ExampleLines { get; init; } = [];
 

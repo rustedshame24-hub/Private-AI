@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Tools;
-using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Connectors.Rest;
@@ -584,7 +584,7 @@ public sealed partial class EmployeeToolboxTests
     {
         await ListAsync();
         _clock.Now = Sunday.AddDays(1);
-        _hr.Failure = new AttendanceSourceException(AttendanceSourceError.Unavailable, "The HR API is not reachable.");
+        _hr.Failure = new RemoteToolServerException(RemoteToolServerError.Unreachable, "The HR API is not reachable.");
 
         var result = await ListAsync(("dept", "Gudang"));
 
@@ -596,7 +596,7 @@ public sealed partial class EmployeeToolboxTests
     [Fact]
     public async Task I5_without_any_copy_the_HR_system_being_down_is_said_without_guessing()
     {
-        _hr.Failure = new AttendanceSourceException(AttendanceSourceError.Unavailable, "The HR API is not reachable.");
+        _hr.Failure = new RemoteToolServerException(RemoteToolServerError.Unreachable, "The HR API is not reachable.");
 
         var result = await CountAsync(("per", "dept"));
 

@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Adapters for PostgreSQL (persistence), the HR system's API (attendance) and connectors (MCP). Implements ports declared in the Chat, Knowledge and Sources modules. -->
+  <!-- Adapters for PostgreSQL (persistence) and connectors (MCP and REST). Implements ports declared in the Chat, Knowledge and Sources modules. -->
 
   <ItemGroup>
     <!-- DI, options, configuration and health checks from the shared framework that ships with .NET. -->

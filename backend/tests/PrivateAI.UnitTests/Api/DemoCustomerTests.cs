@@ -31,11 +31,10 @@ public sealed class DemoCustomerTests
         var customer = CustomerFolder.Load(settings, api);
 
         Assert.Equal("Demo", customer.Name);
-        Assert.Equal(new TimeOnly(8, 0), customer.LateAfter);
         Assert.Null(customer.Models);
         Assert.Empty(customer.Sources.TurnedOff);
         Assert.Equal(
-            [("attendance", "Absensi"), ("chat", "Biasa"), ("documents", "Dokumen")],
+            [("chat", "Biasa"), ("documents", "Dokumen")],
             customer.Sources.Labels.Select(label => (label.Key.Value, label.Value)).Order());
         Assert.Equal(ConnectorFileNames, customer.Connectors.Select(connector => connector.Id));
     }

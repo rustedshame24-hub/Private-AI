@@ -35,7 +35,7 @@ internal static class EmployeesFile
     {
         var limits = Definition.Catalog.Limits;
         var definition = Definition with { Catalog = Definition.Catalog with { Limits = limits with { Rows = listed ?? limits.Rows } } };
-        IReadOnlyList<SourceId> offered = attendanceIsOffered ? [BuiltInSources.Attendance, Id] : [Id];
+        IReadOnlyList<SourceId> offered = attendanceIsOffered ? [AttendanceFile.Id, Id] : [Id];
         return new RestToolbox(
             definition,
             new RestConnection(definition, new HrRows(hr ?? new FakeEmployeeFeed()), TestConnectors.DailyCopies(clock), new RecordingConnectorCallLog(), clock),

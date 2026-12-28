@@ -97,7 +97,7 @@ public sealed record RestCatalog(
     string? ItemField,
     IReadOnlyList<RestField> Fields)
 {
-    /// <summary>What the rows are about, in one or two English words, where "item" does not say it: "attendance".</summary>
+    /// <summary>What the rows are about, in one or two English words, where "item" does not say it: "stock movements".</summary>
     public string Subject { get; init; } = Item;
 
     /// <summary>The column with how many a row stands for, when the rows are counts; <c>null</c> when each is one.</summary>

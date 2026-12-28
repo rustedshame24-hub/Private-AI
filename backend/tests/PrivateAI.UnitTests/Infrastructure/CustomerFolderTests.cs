@@ -18,7 +18,7 @@ public sealed class CustomerFolderTests : IDisposable
           "version": "7",
           "sources": {
             "chat": { "label": "Obrolan" },
-            "attendance": { "enabled": true, "label": "Kehadiran", "lateAfter": "07:30" },
+            "documents": { "label": "Arsip" },
             "gudang": { "enabled": false }
           },
           "models": {
@@ -32,10 +32,7 @@ public sealed class CustomerFolderTests : IDisposable
     private const string Minimal = """
         {
           "name": "Pabrik Uji",
-          "version": "1",
-          "sources": {
-            "attendance": { "enabled": false }
-          }
+          "version": "1"
         }
         """;
 
@@ -59,9 +56,8 @@ public sealed class CustomerFolderTests : IDisposable
         var customer = Load();
 
         Assert.Equal(("Pabrik Uji", "7", "Kamu asisten pabrik."), (customer.Name, customer.Version, customer.SystemPrompt));
-        Assert.Equal(new TimeOnly(7, 30), customer.LateAfter);
         Assert.Equal([new SourceId("gudang")], customer.Sources.TurnedOff);
-        Assert.Equal(("Obrolan", "Kehadiran"), (customer.Sources.Labels[BuiltInSources.Chat], customer.Sources.Labels[BuiltInSources.Attendance]));
+        Assert.Equal(("Obrolan", "Arsip"), (customer.Sources.Labels[BuiltInSources.Chat], customer.Sources.Labels[BuiltInSources.Documents]));
         Assert.Equal("qwen3:8b", customer.Models!.Default);
         Assert.Equal(["qwen3:8b", "llama3.1:8b"], customer.Models.Allowed);
         Assert.Equal(["qwen3:8b"], customer.Models.ThinkingOff);
@@ -69,7 +65,7 @@ public sealed class CustomerFolderTests : IDisposable
     }
 
     [Fact]
-    public void Names_models_the_late_time_and_connectors_may_be_left_out()
+    public void Names_sources_models_and_connectors_may_be_left_out()
     {
         Write("customer.json", Minimal);
         File.Delete(PathOf("connectors/gudang.json"));
@@ -77,9 +73,8 @@ public sealed class CustomerFolderTests : IDisposable
         var customer = Load();
 
         Assert.Empty(customer.Sources.Labels);
-        Assert.Equal([BuiltInSources.Attendance], customer.Sources.TurnedOff);
+        Assert.Empty(customer.Sources.TurnedOff);
         Assert.Null(customer.Models);
-        Assert.Null(customer.LateAfter);
         Assert.Empty(customer.Connectors);
     }
 
@@ -115,7 +110,7 @@ public sealed class CustomerFolderTests : IDisposable
 
         Assert.Equal(("customer.json", 8), (refused.File, refused.Line));
         Assert.Equal(
-            "'sources.gudnag' is not a source. There are: chat, documents, attendance, and the ids of the files in connectors: gudang.", refused.Message);
+            "'sources.gudnag' is not a source. There are: chat, documents, and the ids of the files in connectors: gudang.", refused.Message);
     }
 
     /// <summary>Git may check the file out with other line endings; the model must still get the same text.</summary>
@@ -134,13 +129,9 @@ public sealed class CustomerFolderTests : IDisposable
     [InlineData("\"version\": \"7\"", "\"version\": \"7\", \"version\": \"8\"", 4, "version")]
     [InlineData("\"label\": \"Obrolan\"", "\"label\": \"\"", 6, "'sources.chat.label' must not be empty")]
     [InlineData("\"chat\": { \"label\"", "\"chat\": { \"enabled\": false, \"label\"", 6, "'sources.chat.enabled' cannot be set")]
-    [InlineData("\"gudang\": { \"enabled\": false }", "\"gudang\": { \"enabled\": false, \"lateAfter\": \"08:00\" }", 8, "'sources.gudang.lateAfter' is only for 'attendance'")]
     [InlineData("\"gudang\": { \"enabled\": false }", "\"gudang\": { \"enabled\": false, \"nyala\": true }", 8, "'sources.gudang.nyala' is not a field of this file")]
     [InlineData("\"gudang\": {", "\"chat\": {", 8, "Duplicate properties")]
-    [InlineData("\"enabled\": true, ", "", 7, "'sources.attendance.enabled' is required")]
-    [InlineData("\"enabled\": true, ", "\"enabled\": \"ya\", ", 7, "'sources.attendance.enabled' has the wrong kind of value")]
-    [InlineData("\"07:30\"", "\"7.30\"", 7, "'sources.attendance.lateAfter' must be a time")]
-    [InlineData(", \"lateAfter\": \"07:30\"", "", 7, "'sources.attendance.lateAfter' is required")]
+    [InlineData("\"gudang\": { \"enabled\": false }", "\"gudang\": { \"enabled\": \"ya\" }", 8, "'sources.gudang.enabled' has the wrong kind of value")]
     [InlineData("\"default\": \"qwen3:8b\"", "\"default\": \"qwen3:32b\"", 11, "'models.default' must be one of")]
     [InlineData("[\"qwen3:8b\", \"llama3.1:8b\"]", "[]", 12, "'models.allowed' must name at least one model")]
     [InlineData("\"thinkingOff\": [\"qwen3:8b\"]", "\"thinkingOff\": [\"mistral\"]", 13, "'models.thinkingOff' names 'mistral'")]
@@ -159,7 +150,7 @@ public sealed class CustomerFolderTests : IDisposable
     [Fact]
     public void Everything_that_is_wrong_is_named_at_once()
     {
-        Write("customer.json", Complete.Replace("\"07:30\"", "\"pagi\"", StringComparison.Ordinal).Replace("\"Pabrik Uji\"", "\"\"", StringComparison.Ordinal));
+        Write("customer.json", Complete.Replace("\"Arsip\"", "\"\"", StringComparison.Ordinal).Replace("\"Pabrik Uji\"", "\"\"", StringComparison.Ordinal));
         File.Delete(PathOf("prompts/system.md"));
         File.Delete(PathOf("connectors/gudang.json"));
         Write("connectors/kasir.json", Connector("Kasir"));
@@ -171,7 +162,7 @@ public sealed class CustomerFolderTests : IDisposable
             [null, "customer.json", "customer.json", "prompts/system.md", "connectors/kasir.json", null],
             error.Problems.Select(problem => problem.File));
         Assert.All(error.Problems, problem => Assert.Contains($"\n- {problem}", error.Message, StringComparison.Ordinal));
-        Assert.Contains("- customer.json, line 7: 'sources.attendance.lateAfter' must be a time such as \"08:00\".", error.Message, StringComparison.Ordinal);
+        Assert.Contains("- customer.json, line 7: 'sources.documents.label' must not be empty.", error.Message, StringComparison.Ordinal);
         Assert.Contains("'Connectors:toko:Token'", error.Message, StringComparison.Ordinal);
     }
 
@@ -219,7 +210,6 @@ public sealed class CustomerFolderTests : IDisposable
     [Theory]
     [InlineData("Connectors:Folder", "connectors")]
     [InlineData("Chat:SystemPrompt", "prompts/system.md")]
-    [InlineData("Attendance:LateAfter", "customer.json")]
     public void A_setting_that_moved_stops_the_start_and_names_its_new_place(string setting, string newPlace)
     {
         var problem = Assert.Single(Refused(new KeyValuePair<string, string?>(setting, "x")).Problems);

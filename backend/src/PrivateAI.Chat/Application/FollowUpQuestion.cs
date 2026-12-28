@@ -5,12 +5,12 @@ using PrivateAI.SharedKernel.Tools;
 namespace PrivateAI.Chat.Application;
 
 /// <summary>
-/// Turns a follow-up such as "bikin pie" into a question that stands on its own, such as "bikin pie absensi K-002
+/// Turns a follow-up such as "bikin pie" into a question that stands on its own, such as "bikin pie pesanan B-002
 /// tanggal 1 sampai 5 Desember 2026" ("query rewriting"), so that the rounds with tools get that question alone.
 /// </summary>
 /// <remarks>
-/// Measured with llama3.1:8b and the whole history in the tool round: after "absensi K-002 tanggal 1 sampai 5
-/// Desember 2026", "bikin pie" drew everyone for this month, and the answer round took K-002's numbers from the
+/// Measured with llama3.1:8b and the whole history in the tool round: after a question about one person from 1 to
+/// 5 December, "bikin pie" drew everyone for this month, and the answer round took that person's numbers from the
 /// earlier answer, so the text contradicted the chart (3 of 3). "kalau Produksi?" after a question about Gudang on
 /// 7 December looked up today instead.
 /// The instructions are this frame with the part of the toolbox the reply uses (<see cref="FollowUpGuide"/>), and the

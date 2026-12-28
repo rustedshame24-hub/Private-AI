@@ -10,7 +10,6 @@ using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.SharedKernel.Tools;
-using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.TestSupport;
@@ -33,10 +32,10 @@ public sealed class LogTablesApiTests(PostgresFixture postgres) : IDisposable
     private static readonly RemoteTool Stock = ScriptedToolServer.Tool(
         StockTool, "Stock of one item.", """{ "barang": { "type": "string", "description": "The item." } }""", "barang");
 
-    private static readonly AttendanceRecord SitiSick =
-        new("K-002", "Siti Aminah", "Gudang", new DateOnly(2026, 12, 2), null, null, AttendanceStatus.Sick);
+    private static readonly RestRow SitiSick = AttendanceDays.Sick("K-002", "Siti Aminah", "Gudang", new DateOnly(2026, 12, 2));
 
     private readonly TestCustomer _customer = new TestCustomer()
+        .WithDemoConnector("attendance")
         .WithConnector("gudang.json", RestConnectorApiTests.ConnectorFile)
         .WithPrompt("gudang-instructions.md", "Look up goods with daftar_barang.")
         .WithPrompt("gudang-help.md", "Goods can be asked by shelf.")
@@ -59,7 +58,7 @@ public sealed class LogTablesApiTests(PostgresFixture postgres) : IDisposable
     [Theory]
     [InlineData("gudang", GoodsTool, "rak", "A", "rest", "barang")]
     [InlineData("toko", StockTool, "barang", "kardus", "mcp", StockTool)]
-    [InlineData("attendance", AttendanceTool, "dari", "2026-12-02", "rest", "attendance")]
+    [InlineData("attendance", AttendanceTool, "dari", "2026-12-02", "rest", "days")]
     public async Task What_a_question_did_is_found_by_its_id(string source, string tool, string argument, string value, string type, string operation)
     {
         postgres.SkipIfUnavailable();
@@ -185,6 +184,7 @@ public sealed class LogTablesApiTests(PostgresFixture postgres) : IDisposable
         new Dictionary<string, string?>
         {
             ["Customer:Folder"] = _customer.Folder,
+            ["Connectors:attendance:Token"] = "an-hr-key-for-tests-only",
             ["Connectors:gudang:Token"] = "a-gudang-key-for-tests-only",
             ["Connectors:toko:Token"] = "a-toko-token-for-tests-only",
         },
@@ -192,19 +192,10 @@ public sealed class LogTablesApiTests(PostgresFixture postgres) : IDisposable
         {
             // It would ask the systems before the question does.
             services.Remove(services.Single(service => service.ImplementationType == typeof(ConnectorStartup)));
-            services.RemoveAll<IAttendanceFeed>();
-            services.AddSingleton<IAttendanceFeed>(new FixedAttendanceFeed([SitiSick]));
-            services.RemoveAll<IEmployeeFeed>();
-            services.AddSingleton<IEmployeeFeed>(new NoEmployees());
-            services.Replace(ServiceDescriptor.Singleton<IRestRowFeed>(new FixedRowFeed(
-                new RestRow(new Dictionary<string, object> { ["kode"] = "B-01", ["nama"] = "Kardus", ["rak"] = "A" }))));
+            services.Replace(ServiceDescriptor.Singleton<IRestRowFeed>(
+                new FixedRowFeed(new RestRow(new Dictionary<string, object> { ["kode"] = "B-01", ["nama"] = "Kardus", ["rak"] = "A" })) { Path = "api/barang", Days = [SitiSick] }));
             services.Replace(ServiceDescriptor.Singleton<IRemoteToolServerFactory>(
                 new ScriptedToolServer([Stock], new RemoteToolResult("""{"rows":[{"stok":40}]}""", null, IsError: false))));
             services.AddSingleton<ILoggerProvider>(_log);
         });
-
-    private sealed class NoEmployees : IEmployeeFeed
-    {
-        public Task<IReadOnlyList<Employee>> FetchAllAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Employee>>([]);
-    }
 }

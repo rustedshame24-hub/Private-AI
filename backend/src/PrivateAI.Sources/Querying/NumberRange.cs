@@ -6,8 +6,7 @@ namespace PrivateAI.Sources.Querying;
 /// <summary>
 /// Whole numbers the user asked about (umur, masa kerja, a year) as an inclusive range; either end may be open. Read
 /// from the comparison as the user wrote it (">50", "di atas 50", "minimal 5", "30-40", "belum 2 tahun", "sebelum 2018",
-/// "90-an"), so the model never has to turn "more than 50" into "51 or more" itself: small models miscount (measured
-/// with the attendance charts).
+/// "90-an"), so the model never has to turn "more than 50" into "51 or more" itself: small models miscount (measured).
 /// </summary>
 internal sealed partial record NumberRange(int? Min, int? Max)
 {

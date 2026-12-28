@@ -22,7 +22,8 @@ public sealed class ConnectorAnswerSource(
         [
             .. source.Examples.Select(example => new PickerLine(source.Order, $"\"{OneLine(example)}\" -> {source.Name}")),
             .. source.ExampleLines,
-        ]);
+        ],
+        DataName: source.DataName);
 
     public SourceCapability Capability { get; } =
         source.Capability ?? new SourceCapability(source.Order, $"{source.Label}: {OneLine(source.Description)}");

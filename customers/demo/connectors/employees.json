@@ -15,6 +15,8 @@
     "name": "karyawan",
     "order": 20,
     "description": "the employees in the HR system: name, employee number (NIK), department, education (pendidikan, lulusan), city, address, age, birthday, join date and years of service; and lists, summaries, counts, averages and charts of employees.",
+    // What the rules of other sources call this data.
+    "dataName": "employee data",
     "examples": [
       "berapa orang lulusan SMK di bagian QC?",
       "daftar karyawan yang tinggal di Bandung",

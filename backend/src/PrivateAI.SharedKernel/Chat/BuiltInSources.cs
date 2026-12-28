@@ -11,7 +11,4 @@ public static class BuiltInSources
 
     /// <summary>Passages from the uploaded company documents, cited as [n].</summary>
     public static SourceId Documents { get; } = new("documents");
-
-    /// <summary>Attendance from the HR system, through the attendance tools.</summary>
-    public static SourceId Attendance { get; } = new("attendance");
 }

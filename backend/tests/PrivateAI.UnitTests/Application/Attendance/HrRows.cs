@@ -1,5 +1,3 @@
-using PrivateAI.Sources.Attendance;
-using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Connectors.Rest;
 
@@ -12,21 +10,14 @@ internal sealed class HrRows(FakeEmployeeFeed employees, FakeAttendanceFeed? att
     public async Task<FetchedRows> FetchAllAsync(
         RestConnectorDefinition definition, RestData data, (DateOnly First, DateOnly Last)? period, CancellationToken cancellationToken)
     {
-        try
+        IEnumerable<RestRow> rows = data.Path switch
         {
-            IEnumerable<RestRow> rows = data.Path switch
-            {
-                "api/employees" => (await employees.FetchAllAsync(cancellationToken)).Select(Row),
-                "api/attendance" => (await attendance!.FetchAsync(period!.Value.First, period.Value.Last, cancellationToken)).Select(Row),
-                "api/attendance/summary" => (await attendance!.FetchSummaryAsync(period!.Value.First, period.Value.Last, cancellationToken)).Select(Row),
-                _ => throw new InvalidOperationException($"The fake HR system has no {data.Path}."),
-            };
-            return new FetchedRows([.. rows], PageCount: 1);
-        }
-        catch (AttendanceSourceException exception)
-        {
-            throw new RemoteToolServerException(RemoteToolServerError.Unreachable, exception.Message);
-        }
+            "api/employees" => (await employees.FetchAllAsync(cancellationToken)).Select(Row),
+            "api/attendance" => (await attendance!.FetchAsync(period!.Value.First, period.Value.Last, cancellationToken)).Select(Row),
+            "api/attendance/summary" => (await attendance!.FetchSummaryAsync(period!.Value.First, period.Value.Last, cancellationToken)).Select(Row),
+            _ => throw new InvalidOperationException($"The fake HR system has no {data.Path}."),
+        };
+        return new FetchedRows([.. rows], PageCount: 1);
     }
 
     public static RestRow Row(Employee employee) => FakePeriodFeed.Row(

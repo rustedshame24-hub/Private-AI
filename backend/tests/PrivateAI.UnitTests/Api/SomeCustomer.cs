@@ -7,5 +7,5 @@ namespace PrivateAI.UnitTests.Api;
 internal static class SomeCustomer
 {
     public static readonly CustomerSettings Settings =
-        new("Uji", "1", "Kamu asisten.", AnswerSourceSettings.Standard, LateAfter: null, Models: null, Connectors: []);
+        new("Uji", "1", "Kamu asisten.", AnswerSourceSettings.Standard, Models: null, Connectors: []);
 }

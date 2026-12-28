@@ -31,6 +31,7 @@ internal sealed record RestSourceContent(
     string? Name,
     int? Order,
     string? Description,
+    string? DataName,
     List<string?>? Examples,
     List<PickerLineContent?>? ExampleLines,
     List<PickerLineContent?>? Rules,

@@ -15,7 +15,6 @@ using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
-using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.TestSupport;
 using static PrivateAI.QualityTests.Chat.AnswerSourcePickerDataset;
@@ -44,7 +43,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
     {
         [ChatLabel] = BuiltInSources.Chat,
         [DocumentsLabel] = BuiltInSources.Documents,
-        [AttendanceLabel] = BuiltInSources.Attendance,
+        [AttendanceLabel] = HrSystem.Attendance,
         [EmployeesLabel] = HrSystem.Employees,
         [MaintenanceLabel] = new(MaintenanceLabel),
     };
@@ -98,7 +97,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
     /// </summary>
     [Fact(Explicit = true)]
     public Task The_picker_still_chooses_well_without_attendance_and_employees() => WithPickerAsync(
-        AnswerSourceSettings.Standard with { TurnedOff = new HashSet<SourceId> { BuiltInSources.Attendance, HrSystem.Employees } },
+        AnswerSourceSettings.Standard with { TurnedOff = new HashSet<SourceId> { HrSystem.Attendance, HrSystem.Employees } },
         async pick =>
         {
             var report = Header("AnswerSourcePicker tanpa Absensi dan Karyawan");
@@ -184,9 +183,10 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         await using var api = new ApiTestHost(
             postgres.ConnectionString, chatModel, hr.Settings(QualityTestModel.Settings()), configureServices: hr.Connect);
         using var scope = api.Services.CreateScope();
-        var attendance = scope.ServiceProvider.GetRequiredService<AttendanceToolbox>();
-        var employees = (await scope.ServiceProvider.GetRequiredService<ConnectorRegistry>()
-            .ToolboxAsync(HrSystem.Employees.Value, [BuiltInSources.Attendance, HrSystem.Employees], Ct))!;
+        var connectors = scope.ServiceProvider.GetRequiredService<ConnectorRegistry>();
+        SourceId[] offeredTogether = [HrSystem.Attendance, HrSystem.Employees];
+        var attendance = (await connectors.ToolboxAsync(HrSystem.Attendance.Value, offeredTogether, Ct))!;
+        var employees = (await connectors.ToolboxAsync(HrSystem.Employees.Value, offeredTogether, Ct))!;
         var basePrompt = scope.ServiceProvider.GetRequiredService<ChatOptions>().SystemPrompt;
 
         var search = new ChatTool(SearchToolName, "Search the company's documents (rules, policies, SOPs, procedures) for the user's question.",
