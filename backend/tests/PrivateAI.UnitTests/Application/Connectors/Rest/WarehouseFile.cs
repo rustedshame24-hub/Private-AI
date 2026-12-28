@@ -67,7 +67,7 @@ internal static class WarehouseFile
                 "ignoresAny": ["request"], "description": "Item number or name, exactly as the user wrote it."
               },
               "rak": {
-                "kind": "category", "label": "rak", "column": "rak", "words": ["lokasi"], "ladder": ["A", "B"], "dropsPrefix": "rak",
+                "kind": "category", "label": "rak", "column": "rak", "words": ["lokasi"], "ladder": ["A", "B"], "dropsPrefix": ["rak"],
                 "description": "Shelf, as the user wrote it."
               },
               "catatan": { "kind": "text", "label": "catatan", "column": "catatan", "ignoresOnly": ["request", "other"] },

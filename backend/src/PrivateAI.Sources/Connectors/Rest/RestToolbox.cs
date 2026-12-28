@@ -66,7 +66,7 @@ internal sealed class RestToolbox(
     ];
 
     public string Instructions(DateOnly today) =>
-        definition.Texts.Instructions.Write(name => name == RestTexts.Today ? RestFields.Written(today) : today.DayOfWeek.ToString());
+        definition.Texts.Instructions.Write(name => RestDates.Write(name, today));
 
     /// <summary>The system's answers in a block with the file's tag, with how to answer from them.</summary>
     public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results)

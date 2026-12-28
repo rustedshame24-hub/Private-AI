@@ -13,10 +13,7 @@ public static partial class RestConnectorReader
     public const string RestType = "rest";
 
     private const string ApiKeyType = "apiKey";
-    private const string TextType = "text";
-    private const string DateType = "date";
     private const int MaxOrder = 99;
-    private const int MaxRowsPerPage = 10_000;
 
     /// <param name="promptFile">The text of a file of the customer folder, by its path in it; <c>null</c> when it is not there.</param>
     /// <exception cref="InvalidConfigurationException">The file cannot be used; the message says why, and on which line.</exception>
@@ -29,10 +26,10 @@ public static partial class RestConnectorReader
         ConnectorFileChecks.CheckConnection(file, RestType, "http://localhost:5090/", read.Refuse);
         CheckAuth(file.Auth, read.Refuse);
         CheckSource(file.Source, read.Refuse);
-        CheckData(file, read.Refuse);
+        RestDataReader.Check(file.Data, RestPeriodReader.UsedLists(file.Catalog), read.Refuse);
         RestCatalogReader.Check(file.Catalog, file.Data, read.Refuse);
         var texts = new RestTextsReader(promptFile, read.Refuse);
-        texts.Check(file.Tools, file.Texts);
+        texts.Check(file.Tools, file.Texts, chartsAreSplit: file.Catalog?.Charts?.SplitBy is not null);
         ConnectorFileChecks.CheckTestQuestions(file.TestQuestions, RestTextsReader.ToolNames(file.Tools), read.Refuse);
         read.ThrowIfRefused();
 
@@ -42,8 +39,8 @@ public static partial class RestConnectorReader
             ConnectorFileChecks.Timeout(file),
             file.Auth?.Header,
             Source(file.Id!, file.Source!),
-            file.Data!.ToDictionary(data => data.Key, data => Data(data.Value!), StringComparer.Ordinal),
-            RestCatalogReader.Build(file.Catalog!),
+            file.Data!.ToDictionary(data => data.Key, data => RestDataReader.Build(data.Value!), StringComparer.Ordinal),
+            RestCatalogReader.Build(file.Catalog!, file.Data!),
             texts.Tools(file.Tools!),
             texts.Texts(file.Texts!))
         {
@@ -123,84 +120,6 @@ public static partial class RestConnectorReader
         }
     }
 
-    private static void CheckData(RestFileContent file, Action<string, string> refuse)
-    {
-        if (file.Data is not { Count: > 0 })
-        {
-            refuse("data", "must name at least one list of the system.");
-            return;
-        }
-
-        foreach (var (name, data) in file.Data)
-        {
-            CheckData($"data.{name}", data, refuse);
-            if (file.Catalog?.Data is { } used && used != name)
-            {
-                refuse($"data.{name}", "is not used by 'catalog'.");
-            }
-        }
-    }
-
-    private static void CheckData(string field, DataContent? data, Action<string, string> refuse)
-    {
-        if (data?.Path is null || !DataPath().IsMatch(data.Path))
-        {
-            refuse($"{field}.path", "must be a path below 'url', such as \"api/barang\", without parameters.");
-        }
-
-        if (data?.Rows is not null && string.IsNullOrWhiteSpace(data.Rows))
-        {
-            refuse($"{field}.rows", "must name the property that holds the list. Leave it out when the answer is the list itself.");
-        }
-
-        if (data?.Paging is { } paging)
-        {
-            CheckPaging($"{field}.paging", paging, refuse);
-        }
-
-        if (data?.Columns is not { Count: > 0 } columns)
-        {
-            refuse($"{field}.columns", $"must name at least one column, each with its type: '{TextType}' or '{DateType}'.");
-            return;
-        }
-
-        foreach (var (column, type) in columns)
-        {
-            if (!ColumnName().IsMatch(column))
-            {
-                refuse($"{field}.columns.{column}", "must be a name of letters, digits and '_', starting with a letter, as the system's JSON has it.");
-            }
-
-            if (type is not (TextType or DateType))
-            {
-                refuse($"{field}.columns.{column}", $"must be '{TextType}' or '{DateType}'.");
-            }
-        }
-
-        foreach (var column in (data.Required ?? []).Where(column => column is null || !columns.ContainsKey(column)))
-        {
-            refuse($"{field}.required", $"names '{column}', which is not one of 'columns'.");
-        }
-    }
-
-    private static void CheckPaging(string field, PagingContent paging, Action<string, string> refuse)
-    {
-        if (paging.PageParameter is null || !ColumnName().IsMatch(paging.PageParameter))
-        {
-            refuse($"{field}.pageParameter", "is required: the parameter that takes the page's number.");
-        }
-
-        if (paging.SizeParameter is null || !ColumnName().IsMatch(paging.SizeParameter) || paging.SizeParameter == paging.PageParameter)
-        {
-            refuse($"{field}.sizeParameter", "is required: the parameter that takes how many rows a page has, another one than 'pageParameter'.");
-        }
-
-        if (paging.RowsPerPage is null or < 1 or > MaxRowsPerPage)
-        {
-            refuse($"{field}.rowsPerPage", $"must be 1 to {MaxRowsPerPage}: how many rows to ask for at a time.");
-        }
-    }
-
     private static ConnectorSource Source(string id, RestSourceContent source)
     {
         var label = source.Label!.Trim();
@@ -218,27 +137,6 @@ public static partial class RestConnectorReader
     private static IReadOnlyList<PickerLine> Lines(List<PickerLineContent?>? lines) =>
         [.. (lines ?? []).Select(line => new PickerLine(line!.Order!.Value, line.Text!.Trim(), RestTextsReader.Sources(line.OnlyWith)))];
 
-    private static RestData Data(DataContent data) => new(
-        data.Path!,
-        data.Rows?.Trim(),
-        data.Paging is { } paging ? new RestPaging(paging.PageParameter!, paging.SizeParameter!, paging.RowsPerPage!.Value) : null,
-        [
-            .. data.Columns!.Select(column => new RestColumn(
-                column.Key,
-                column.Value == DateType ? RestColumnType.Date : RestColumnType.Text,
-                IsRequired: data.Required?.Contains(column.Key) == true)),
-        ]);
-
-    /// <summary>Whether a column of the file holds dates; its type was checked with the data.</summary>
-    internal static bool IsDate(string? type) => type == DateType;
-
     [GeneratedRegex(@"\A[A-Za-z0-9!#$%&'*+.^_`|~-]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex HeaderName();
-
-    // Segments of ordinary characters: no scheme, no "..", no parameters, so a path never leaves the system's address.
-    [GeneratedRegex(@"\A[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*(?:/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)*\z", RegexOptions.CultureInvariant)]
-    private static partial Regex DataPath();
-
-    [GeneratedRegex(@"\A[A-Za-z][A-Za-z0-9_]*\z", RegexOptions.CultureInvariant)]
-    private static partial Regex ColumnName();
 }

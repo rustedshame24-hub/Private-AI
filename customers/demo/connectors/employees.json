@@ -123,7 +123,7 @@
         "label": "kota",
         "column": "kota",
         "words": ["city", "domisili", "tempat tinggal", "tinggal"],
-        "dropsPrefix": "kota",
+        "dropsPrefix": ["kota"],
         "description": "City or cities the employees live in (kota), as the user wrote them."
       },
       "pendidikan": {

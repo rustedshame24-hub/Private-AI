@@ -2709,3 +2709,19 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
 - **Dicoba dengan model asli:** satu pertanyaan Karyawan, Absensi, dan Maintenance. Semuanya tercatat dengan ID yang sama dengan header jawabannya.
 - **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`, dan OpenAPI tetap.
 - **Test:** unit 1838, integrasi 184.
+
+**Langkah 3 (2026-12-28): pembaca file untuk kunci dan jenis baru**
+
+- **Belum dipakai aplikasi.** Yang ada baru pembacanya, dan bentuk hasil bacanya.
+- **Test-nya memakai sistem yang tidak ada hubungannya dengan HR:** file `pesanan.json` buatan test, berisi pesanan gudang per bulan, rekapnya, dan data barangnya. Semua kunci baru ada di situ, jadi ini juga uji gudang dari section 3.
+- **79 kesalahan berbeda diuji satu per satu.** Setiap kesalahan ditolak dengan nama kuncinya, dan barisnya dicari dengan cara yang sama untuk semua. Selain itu, setiap nilai di file dihapus dan dikosongkan bergantian, untuk membuktikan pembacanya tidak pernah gagal tanpa alasan.
+- **Rekap menjadi katalog sendiri.** Field, kondisi, dan aturan grafiknya diambil dari katalog utama, sejauh tentang field yang ada di rekap. Jadi mesin query memperlakukan rekap seperti data lain.
+- **Yang berbeda dari section 6:**
+  - `rollup.fields` memasangkan field dengan kolomnya, `{ "dept": "dept" }`, bukan daftar nama saja, karena nama kolom di rekap bisa berbeda;
+  - `rollup` juga berisi kata-katanya sendiri (`item`, `items`, `identify`, `order`, `countedFrom`, `onlyCounts`);
+  - `subject` baru: satu kata untuk kalimat seperti "no attendance from … to …";
+  - `dropsPrefix` sekarang daftar, `["kota"]`, karena status butuh beberapa kata ("yang sakit", "hari sakit"). File Karyawan ikut disesuaikan;
+  - kalimat grafik yang dibagi lain dari permintaan ditulis di file (`splitNote` dan `pieShows.note`);
+  - aturan menjawab untuk data yang belum lengkap ditulis kode, bukan pilihan `when`, supaya urutannya sama seperti sekarang.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 1930, integrasi 184.

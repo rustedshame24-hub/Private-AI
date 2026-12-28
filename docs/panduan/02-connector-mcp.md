@@ -304,7 +304,7 @@ What can be asked about the goods in the warehouse, to tell the user:
 | `kind` | Kerjanya | Contoh | Kunci tambahan |
 |---|---|---|---|
 | `text` | Mencari sebagian teks. Dengan `codeColumn`, nilai yang berisi angka dicocokkan ke kode | Nama barang, alamat | `codeColumn`, `several`, `ignoresAny`, `ignoresOnly` |
-| `category` | Nilai yang ada di data; bisa dikelompokkan dan digrafikkan | Rak, departemen | `ladder` (urutan nilainya), `dropsPrefix` |
+| `category` | Nilai yang ada di data; bisa dikelompokkan dan digrafikkan | Rak, departemen | `ladder` (urutan nilainya), `dropsPrefix` (kata di depan nilai yang dibuang, misalnya `["rak"]`) |
 | `date` | Tanggal atau periode dalam kata pengguna | Tanggal masuk | — |
 | `yearsSince` | Tahun penuh sejak sebuah tanggal | Umur, masa kerja | `unit` (wajib), `groupSize`, `firstGroup`, `explain`, `superlatives` |
 | `yearOf` | Tahun dari sebuah tanggal | Tahun lahir | — |

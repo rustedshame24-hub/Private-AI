@@ -45,15 +45,15 @@ internal static partial class RestFields
     }
 
     /// <summary>"rak A" as the data writes it: "A".</summary>
-    private static Func<string, string>? Cleaning(string? prefix)
+    private static Func<string, string>? Cleaning(IReadOnlyList<string> prefixes)
     {
-        if (prefix is null)
+        if (prefixes.Count == 0)
         {
             return null;
         }
 
-        var written = new Regex($@"^{Regex.Escape(prefix)}\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return value => written.Replace(value, string.Empty);
+        var written = new Regex($@"^(?:(?:{string.Join('|', prefixes.Select(Regex.Escape))})\s+)+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return value => written.Replace(value.Trim(), string.Empty);
     }
 
     private static Func<QueryContext, string>? Explaining(TextTemplate? template) =>

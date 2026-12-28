@@ -10,15 +10,23 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
 {
     private const string ListCondition = "list";
     private const string CountCondition = "count";
+    private const string GroupsCondition = "groups";
+    private const string ChartSplitCondition = "chartSplit";
 
-    /// <summary>What the instructions may name.</summary>
-    private static readonly string[] Dates = [RestTexts.Today, RestTexts.Weekday];
+    private static readonly OrderedDictionary<string, RestLineCondition> Conditions = new(StringComparer.Ordinal)
+    {
+        [ListCondition] = RestLineCondition.List,
+        [CountCondition] = RestLineCondition.Count,
+        [GroupsCondition] = RestLineCondition.Groups,
+        [ChartSplitCondition] = RestLineCondition.ChartSplit,
+    };
 
     /// <summary>The names of the tools, for the test questions; those that are missing are refused with the tools.</summary>
     public static IReadOnlyCollection<string> ToolNames(ToolsContent? tools) =>
         [.. new[] { tools?.List?.Name, tools?.Count?.Name, tools?.Help?.Name }.OfType<string>()];
 
-    public void Check(ToolsContent? tools, TextsContent? texts)
+    /// <param name="chartsAreSplit">Whether a chart can be split another way than asked, which a rule for answers can be about.</param>
+    public void Check(ToolsContent? tools, TextsContent? texts, bool chartsAreSplit)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         CheckTool("tools.list", tools?.List?.Name, tools?.List?.Description, names);
@@ -32,24 +40,29 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
 
         CheckTool("tools.help", tools?.Help?.Name, tools?.Help?.Description, names);
         CheckPrompt("tools.help.text", tools?.Help?.Text);
-        CheckLines("tools.help.lines", tools?.Help?.Lines, mayDepend: false);
+        CheckLines("tools.help.lines", tools?.Help?.Lines, conditions: []);
+        if (tools?.Help?.Answer is { } answer)
+        {
+            CheckAsked("tools.help.answer", answer.Asked, answer.Tag);
+            CheckLines("tools.help.answer.rules", answer.Rules, conditions: []);
+        }
 
         if (CheckPrompt("texts.instructions", texts?.Instructions) is { } instructions)
         {
-            CheckTemplate("texts.instructions", instructions, "how to choose a tool", Dates, refuse);
+            CheckTemplate("texts.instructions", instructions, "how to choose a tool", RestDates.Names, refuse);
         }
 
-        CheckAnswer(texts?.Answer);
-        Require("texts.followUp.about", texts?.FollowUp?.About, "what a conversation is about, in English.", refuse);
-        Require("texts.followUp.topic", texts?.FollowUp?.Topic, "the same in one word, in English.", refuse);
-        CheckList("texts.followUp.rules", texts?.FollowUp?.Rules, refuse);
-        CheckList("texts.followUp.examples", texts?.FollowUp?.Examples, refuse);
+        CheckAnswer(texts?.Answer, chartsAreSplit);
+        CheckFollowUp(texts?.FollowUp);
     }
 
     public RestTools Tools(ToolsContent tools) => new(
         Tool(tools.List!),
         Tool(tools.Count!),
-        new RestHelpTool(tools.Help!.Name!, tools.Help.Description!.Trim(), Prompt(tools.Help.Text)!, Lines(tools.Help.Lines)));
+        new RestHelpTool(tools.Help!.Name!, tools.Help.Description!.Trim(), Prompt(tools.Help.Text)!, Lines(tools.Help.Lines))
+        {
+            Answer = tools.Help.Answer is { } answer ? new RestHelpAnswer(answer.Asked!.Trim(), answer.Tag!, Lines(answer.Rules)) : null,
+        });
 
     public RestTexts Texts(TextsContent texts) => new(
         Template(Prompt(texts.Instructions)),
@@ -58,7 +71,12 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
             texts.FollowUp!.About!.Trim(),
             texts.FollowUp.Topic!.Trim(),
             Trimmed(texts.FollowUp.Rules),
-            Trimmed(texts.FollowUp.Examples)));
+            Trimmed(texts.FollowUp.Examples))
+        {
+            Keeps = Trimmed(texts.FollowUp.Keeps),
+            AboutEveryone = texts.FollowUp.AboutEveryone is { } everyone ? new RestAboutEveryone(Trimmed(everyone.Words), everyone.NeverAdds!.Trim()) : null,
+            NewQuestionsStartFresh = texts.FollowUp.NewQuestionsStartFresh ?? true,
+        });
 
     public static void CheckSources(string field, string key, List<string?>? ids, Action<string, string> refuse)
     {
@@ -78,12 +96,7 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
     private static IReadOnlyList<RestLine> Lines(List<LineContent?>? lines) =>
         [.. (lines ?? []).Select(line => new RestLine(line!.Text!.Trim(), When(line.When), Sources(line.OnlyWith), Sources(line.OnlyWithout)))];
 
-    private static RestLineCondition When(string? condition) => condition switch
-    {
-        ListCondition => RestLineCondition.List,
-        CountCondition => RestLineCondition.Count,
-        _ => RestLineCondition.Always,
-    };
+    private static RestLineCondition When(string? condition) => condition is null ? RestLineCondition.Always : Conditions[condition];
 
     private void CheckTool(string path, string? name, string? description, HashSet<string> names)
     {
@@ -114,24 +127,49 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
         }
     }
 
-    private void CheckAnswer(AnswerContent? answer)
+    private void CheckAsked(string path, string? asked, string? tag)
     {
-        Require("texts.answer.asked", answer?.Asked, "who was asked for what, in English.", refuse);
-        if (answer?.Tag is null || !ToolName().IsMatch(answer.Tag))
+        Require($"{path}.asked", asked, "who was asked for what, in English.", refuse);
+        if (tag is null || !ToolName().IsMatch(tag))
         {
-            refuse("texts.answer.tag", "must be one word of lowercase letters, digits and '_': the tag the data is wrapped in.");
+            refuse($"{path}.tag", "must be one word of lowercase letters, digits and '_': the tag the text is wrapped in.");
         }
+    }
 
+    private void CheckAnswer(AnswerContent? answer, bool chartsAreSplit)
+    {
+        CheckAsked("texts.answer", answer?.Asked, answer?.Tag);
         if (answer?.ChartCounts is { } counts && string.IsNullOrWhiteSpace(counts))
         {
             refuse("texts.answer.chartCounts", "must not be empty. Leave it out to say 'items' of the catalog.");
         }
 
-        CheckLines("texts.answer.rules", answer?.Rules, mayDepend: true);
+        CheckLines("texts.answer.rules", answer?.Rules, [.. Conditions.Keys.Where(condition => chartsAreSplit || condition != ChartSplitCondition)]);
     }
 
-    /// <param name="mayDepend">Whether a line may depend on what the data holds.</param>
-    private void CheckLines(string field, List<LineContent?>? lines, bool mayDepend)
+    private void CheckFollowUp(FollowUpContent? followUp)
+    {
+        Require("texts.followUp.about", followUp?.About, "what a conversation is about, in English.", refuse);
+        Require("texts.followUp.topic", followUp?.Topic, "the same in one word, in English.", refuse);
+        CheckList("texts.followUp.rules", followUp?.Rules, refuse);
+        CheckList("texts.followUp.examples", followUp?.Examples, refuse);
+        CheckList("texts.followUp.keeps", followUp?.Keeps, refuse);
+        if (followUp?.AboutEveryone is not { } everyone)
+        {
+            return;
+        }
+
+        CheckList("texts.followUp.aboutEveryone.words", everyone.Words, refuse);
+        if (everyone.Words is not { Count: > 0 })
+        {
+            refuse("texts.followUp.aboutEveryone.words", "must hold at least one word that asks about everyone, such as \"siapa\".");
+        }
+
+        Require("texts.followUp.aboutEveryone.neverAdds", everyone.NeverAdds, "what the codes in the data are called, in English, such as \"item number\".", refuse);
+    }
+
+    /// <param name="conditions">What a line may depend on.</param>
+    private void CheckLines(string field, List<LineContent?>? lines, IReadOnlyList<string> conditions)
     {
         foreach (var line in lines ?? [])
         {
@@ -140,10 +178,10 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
                 refuse(field, "has a line without 'text'.");
             }
 
-            if (line?.When is { } condition && (!mayDepend || condition is not (ListCondition or CountCondition)))
+            if (line?.When is { } condition && !conditions.Contains(condition))
             {
-                refuse(field, mayDepend
-                    ? $"has '{condition}' in 'when', which must be '{ListCondition}' or '{CountCondition}'."
+                refuse(field, conditions.Count > 0
+                    ? $"has '{condition}' in 'when', which must be one of: {string.Join(", ", conditions)}."
                     : "has a line with 'when', which only 'texts.answer.rules' can have.");
             }
 

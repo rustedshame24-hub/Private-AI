@@ -27,6 +27,7 @@ public sealed partial class TextTemplate
         return Placeholder().Replace(Text, match => value(match.Groups["name"].Value));
     }
 
-    [GeneratedRegex(@"\{(?<name>[A-Za-z][A-Za-z0-9_]*)\}", RegexOptions.CultureInvariant)]
+    // A name, or a name of something of it: "{nama}", "{lastWeek.first}".
+    [GeneratedRegex(@"\{(?<name>[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)?)\}", RegexOptions.CultureInvariant)]
     private static partial Regex Placeholder();
 }
