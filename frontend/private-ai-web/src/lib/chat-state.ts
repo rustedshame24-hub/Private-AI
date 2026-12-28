@@ -69,8 +69,6 @@ export const initialChatState: ChatState = {
   error: null,
 };
 
-const StreamingReplyKey = "streaming-reply";
-
 /** All chat screen changes in one pure function, so they can be tested without a browser. */
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
@@ -132,7 +130,8 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
         messages: [
           ...updateWhere(state.messages, (m) => m.state === "sending", (m) => ({ ...m, key: event.userMessageId, state: "saved" })),
           {
-            key: StreamingReplyKey,
+            // Of its own question: a stopped or interrupted reply stays on screen, next to the reply that comes after it.
+            key: `reply-to-${event.userMessageId}`,
             role: "assistant",
             content: "",
             model: event.model,
