@@ -20,6 +20,12 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// <summary>An empty, migrated database that <see cref="CreateIsolatedDatabaseAsync"/> copies.</summary>
     private const string TemplateDatabase = "migrated_template";
 
+    /// <summary>
+    /// PostgreSQL's own 100 is not enough for a full run: every test database has a connection pool of its own, which
+    /// keeps its connections open for minutes after its test is done.
+    /// </summary>
+    private const string MaxConnections = "max_connections=300";
+
     private PostgreSqlContainer? _container;
     private ServiceProvider? _services;
     private string? _skipReason;
@@ -34,7 +40,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         try
         {
-            _container = new PostgreSqlBuilder(Image).Build();
+            _container = new PostgreSqlBuilder(Image).WithCommand("-c", MaxConnections).Build();
             await _container.StartAsync();
         }
         catch (DockerUnavailableException)

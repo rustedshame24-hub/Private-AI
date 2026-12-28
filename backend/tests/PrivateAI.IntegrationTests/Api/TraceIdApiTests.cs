@@ -52,8 +52,10 @@ public sealed class TraceIdApiTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task The_log_the_response_the_saved_answer_and_the_customers_system_have_the_same_id()
     {
+        // Every line is checked, so no document of another test may be left for the document worker to resume and log.
+        var database = await postgres.CreateIsolatedDatabaseAsync(Ct);
         postgres.SkipIfUnavailable();
-        await using var api = CreateApi(ScriptedChatModel.Rounds(Asks("A"), Says("Hanya kardus.")));
+        await using var api = CreateApi(ScriptedChatModel.Rounds(Asks("A"), Says("Hanya kardus.")), database);
         using var client = api.CreateClient();
         _log.Clear();
 
@@ -71,7 +73,7 @@ public sealed class TraceIdApiTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.StartsWith($"00-{id}-", asked, StringComparison.Ordinal);
 
         var conversation = events[0].Data.GetProperty("conversationId").GetGuid();
-        Assert.Equal([null, id], await SavedIdsAsync(conversation));
+        Assert.Equal([null, id], await SavedIdsAsync(database!, conversation));
     }
 
     [Fact]
@@ -129,9 +131,9 @@ public sealed class TraceIdApiTests(PostgresFixture postgres) : IAsyncLifetime
         [new ChatToolCallRequested(new ChatToolCall("daftar_barang", new Dictionary<string, string> { ["rak"] = shelf })), new ChatCompleted(Stats)];
 
     /// <summary>The ids of a conversation's messages, in order.</summary>
-    private async Task<List<string?>> SavedIdsAsync(Guid conversation)
+    private static async Task<List<string?>> SavedIdsAsync(string database, Guid conversation)
     {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await using var connection = new NpgsqlConnection(database);
         await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand("SELECT trace_id FROM messages WHERE conversation_id = @id ORDER BY sequence", connection);
         command.Parameters.AddWithValue("id", conversation);
@@ -145,8 +147,8 @@ public sealed class TraceIdApiTests(PostgresFixture postgres) : IAsyncLifetime
         return ids;
     }
 
-    private ApiTestHost CreateApi(ScriptedChatModel model) => new(
-        postgres.ConnectionString,
+    private ApiTestHost CreateApi(ScriptedChatModel model, string? database = null) => new(
+        database ?? postgres.ConnectionString,
         model,
         new Dictionary<string, string?>
         {
