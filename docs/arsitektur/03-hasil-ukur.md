@@ -2736,3 +2736,13 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
 - **Saat API start,** bulan berjalan diambil, jadi status connector-nya diketahui.
 - **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
 - **Test:** unit 1966, integrasi 184.
+
+**Langkah 5 (2026-12-28): jenis field, kondisi, hitungan, dan grafik**
+
+- **Mesin query tidak berubah.** Yang bertambah hanya penerjemah dari file ke mesin: tujuh jenis field baru di `RestFields`, dan kondisi, hitungan "berapa orang", aturan grafik, serta rincian kelompok di `RestFieldCatalog`.
+- **Dibandingkan dengan katalog di kode:** 43.740 pertanyaan untuk hari, dan jumlah yang sama untuk rekap. Isinya setiap kombinasi saringan, kelompok, ukuran, jenis grafik, dan sebagian urutan, termasuk nilai yang tidak bisa dibaca. Teks, grafik, dan jumlahnya sama semua. Setiap kata yang dikenal kedua katalog juga dibandingkan.
+- **Test-nya diuji balik.** Batas terlambat digeser satu menit: 6.650 jawaban berbeda. Lipatan pie dimatikan: 12. Kata depan status dikurangi: 924. Jadi perbedaan kecil memang tertangkap.
+- **Aturan yang sekarang umum:** pie dari persen menjadi pie dari jumlah; saringan yang menyebut semua nilai tidak menyaring apa pun, untuk kolom dengan `oneOf`; nilai `oneOf` dimengerti juga saat tidak ada baris yang memilikinya.
+- **Kolom `oneOf` diurutkan menurut daftar di file,** jadi Hadir tetap sebelum Sakit dan Cuti.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 2007, integrasi 184. Perbandingan dengan kode lama butuh sekitar 13 detik, dan hilang bersama kode lama di langkah 8.
