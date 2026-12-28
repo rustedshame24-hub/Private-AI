@@ -55,21 +55,25 @@ internal static partial class FollowUpCheck
         "list", "show", "number", "average", "percentage",
     };
 
-    /// <summary>The problems of a rewrite, each as a clause the model is told when it is asked once more; none when it kept everything.</summary>
+    /// <summary>The problems of a rewrite; none when it kept everything.</summary>
     /// <param name="past">
     /// Whether a month without a year is the last one there was. Both texts are read the same way, so it only matters to the
     /// same month written once with its year and once without.
     /// </param>
-    public static List<string> Problems(FollowUpRewrite rewrite, bool past)
+    public static List<RewriteProblem> Problems(FollowUpRewrite rewrite, bool past)
     {
         ArgumentNullException.ThrowIfNull(rewrite);
 
         if (IsUnfinished(rewrite))
         {
-            return ["it is the last message unchanged, but that message only continues the earlier one: add what the earlier message asks about, with its conditions"];
+            return
+            [
+                new(RewriteProblemKind.Unfinished,
+                    "it is the last message unchanged, but that message only continues the earlier one: add what the earlier message asks about, with its conditions"),
+            ];
         }
 
-        List<string> problems = [.. LostNumbers(rewrite), .. LostNames(rewrite), .. LostMonths(rewrite)];
+        List<RewriteProblem> problems = [.. LostNumbers(rewrite), .. LostNames(rewrite), .. LostMonths(rewrite)];
         if (LostChart(rewrite) is { } chart)
         {
             problems.Add(chart);
@@ -80,7 +84,7 @@ internal static partial class FollowUpCheck
             problems.Add(period);
         }
 
-        return [.. problems.Distinct(StringComparer.Ordinal)];
+        return [.. problems.Distinct()];
     }
 
     /// <summary>
@@ -89,7 +93,7 @@ internal static partial class FollowUpCheck
     /// yang ada di rak A?" came back for rak A only.
     /// </summary>
     /// <param name="items">How a question names the items: "barang", "semua barang".</param>
-    public static IEnumerable<string> AddedToNewQuestion(FollowUpRewrite rewrite, IEnumerable<string> items)
+    public static IEnumerable<RewriteProblem> AddedToNewQuestion(FollowUpRewrite rewrite, IEnumerable<string> items)
     {
         ArgumentNullException.ThrowIfNull(rewrite);
 
@@ -108,7 +112,11 @@ internal static partial class FollowUpCheck
         ];
         return added.Count == 0
             ? []
-            : [$"it adds \"{string.Join(' ', added)}\" of an earlier message, but the last message is a new question: return it unchanged"];
+            :
+            [
+                new(RewriteProblemKind.AddedCondition,
+                    $"it adds \"{string.Join(' ', added)}\" of an earlier message, but the last message is a new question: return it unchanged"),
+            ];
     }
 
     /// <summary>
@@ -126,8 +134,8 @@ internal static partial class FollowUpCheck
             && items.Any(item => QueryText.HasPhrase(message, item));
     }
 
-    /// <summary>The clause for words of the last message that are not in the rewrite.</summary>
-    public static string Lost(string words) => $"it lost \"{words}\" of the last message";
+    /// <summary>The problem of words of the last message that are not in the rewrite.</summary>
+    public static RewriteProblem Lost(string words) => new(RewriteProblemKind.LostWords, $"it lost \"{words}\" of the last message");
 
     /// <summary>
     /// "Yang di M-02 saja", returned as it was. Whether another unchanged message is a new question the code cannot tell; one
@@ -144,7 +152,7 @@ internal static partial class FollowUpCheck
     }
 
     /// <summary>A day, a year, an amount or a code: every run of digits must still be there, with its zeros.</summary>
-    private static IEnumerable<string> LostNumbers(FollowUpRewrite rewrite)
+    private static IEnumerable<RewriteProblem> LostNumbers(FollowUpRewrite rewrite)
     {
         var kept = Digits().Matches(rewrite.Rewritten).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
         return Tokens(rewrite.Message)
@@ -153,14 +161,14 @@ internal static partial class FollowUpCheck
     }
 
     /// <summary>A capitalized word after the first: a department, a city, a name.</summary>
-    private static IEnumerable<string> LostNames(FollowUpRewrite rewrite)
+    private static IEnumerable<RewriteProblem> LostNames(FollowUpRewrite rewrite)
     {
         var kept = Word().Matches(rewrite.Rewritten).Select(match => match.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return CapitalWord().Matches(rewrite.Message).Select(match => match.Value).Where(word => !kept.Contains(word)).Select(Lost);
     }
 
     /// <summary>A month by any of its names, so "des" may come back as "Desember".</summary>
-    private static IEnumerable<string> LostMonths(FollowUpRewrite rewrite)
+    private static IEnumerable<RewriteProblem> LostMonths(FollowUpRewrite rewrite)
     {
         var kept = Word().Matches(rewrite.Rewritten).Select(match => PeriodReader.MonthOf(match.Value)).OfType<int>().ToHashSet();
         return Word().Matches(rewrite.Message)
@@ -170,7 +178,7 @@ internal static partial class FollowUpCheck
     }
 
     /// <summary>A pie stays a pie under any of its names, and a chart stays a chart.</summary>
-    private static string? LostChart(FollowUpRewrite rewrite)
+    private static RewriteProblem? LostChart(FollowUpRewrite rewrite)
     {
         if (QuerySpecReader.PieWordIn(rewrite.Message) is { } pie && QuerySpecReader.PieWordIn(rewrite.Rewritten) is null)
         {
@@ -180,14 +188,16 @@ internal static partial class FollowUpCheck
         return QuerySpecReader.ChartWordIn(rewrite.Message) is { } chart && QuerySpecReader.ChartWordIn(rewrite.Rewritten) is null ? Lost(chart) : null;
     }
 
-    private static string? PeriodProblem(FollowUpRewrite rewrite, bool past)
+    private static RewriteProblem? PeriodProblem(FollowUpRewrite rewrite, bool past)
     {
         var message = PeriodMentions.Find(rewrite.Message, rewrite.Today, past);
         var rewritten = PeriodMentions.Find(rewrite.Rewritten, rewrite.Today, past);
         if (MayNameTime(rewrite.Message, message))
         {
             var keeps = rewritten.Periods.Count > 0 ? message.Periods.All(rewritten.Periods.Contains) : MayNameTime(rewrite.Rewritten, rewritten);
-            return message.Periods.Count == 0 || keeps ? null : "it does not keep the period the last message names";
+            return message.Periods.Count == 0 || keeps
+                ? null
+                : new RewriteProblem(RewriteProblemKind.LostPeriod, "it does not keep the period the last message names");
         }
 
         if (rewritten.Periods.Count == 0)
@@ -204,13 +214,15 @@ internal static partial class FollowUpCheck
 
         if (known.Count > 0)
         {
-            return "it changes the period: the last message names none, so the period stays exactly as the earlier message wrote it";
+            return new RewriteProblem(RewriteProblemKind.ChangedPeriod,
+                "it changes the period: the last message names none, so the period stays exactly as the earlier message wrote it");
         }
 
         // "Dari 1/12/2026": an earlier question may have named the days in a way the code does not read.
         return earlier.Any(question => MayNameTime(question.Text, question.Mentions))
             ? null
-            : "it names a period, but neither the last message nor an earlier one does: leave the period out";
+            : new RewriteProblem(RewriteProblemKind.AddedPeriod,
+                "it names a period, but neither the last message nor an earlier one does: leave the period out");
     }
 
     /// <summary>Whether the text may say when, also in a way the code cannot work out: a number by itself, or a word for a day.</summary>

@@ -17,14 +17,15 @@ public sealed class ConnectorRegistry : IAsyncDisposable
     /// <param name="servers">Opens the connections to the systems that speak MCP.</param>
     /// <param name="rows">Fetches the rows of the systems with a REST API, which <paramref name="cache"/> keeps for the day.</param>
     public ConnectorRegistry(
-        IReadOnlyList<ConnectorDefinition> definitions, IRemoteToolServerFactory servers, IRestRowFeed rows, SnapshotCache cache, TimeProvider clock)
+        IReadOnlyList<ConnectorDefinition> definitions, IRemoteToolServerFactory servers, IRestRowFeed rows, SnapshotCache cache,
+        IConnectorCallLog calls, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(definitions);
 
         _connections = [.. definitions.Select(IConnectorConnection (definition) => definition switch
         {
-            McpConnectorDefinition mcp => new ConnectorConnection(mcp, servers, clock),
-            RestConnectorDefinition rest => new RestConnection(rest, rows, cache, clock),
+            McpConnectorDefinition mcp => new ConnectorConnection(mcp, servers, calls, clock),
+            RestConnectorDefinition rest => new RestConnection(rest, rows, cache, calls, clock),
             _ => throw new ArgumentException($"There is no connection for a connector of type '{definition.Type}'.", nameof(definitions)),
         })];
     }

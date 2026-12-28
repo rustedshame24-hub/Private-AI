@@ -204,7 +204,7 @@ public sealed class RestToolboxTests
         Assert.Equal(["\"barang di rak A?\" / \"yang di rak B?\" -> \"barang di rak B?\""], guide.Examples);
         Assert.Equal(
             ["it lost \"Lakban\" of the last message"],
-            Toolbox().RewriteProblems(new FollowUpRewrite("kalau Lakban?", "umur Kardus?", ["umur Kardus?"], Saturday)));
+            Toolbox().RewriteProblems(new FollowUpRewrite("kalau Lakban?", "umur Kardus?", ["umur Kardus?"], Saturday)).Select(problem => problem.Clause));
     }
 
     /// <summary>"Januari" in a question about anniversaries is the next one; about anything else it is the last one.</summary>
@@ -216,8 +216,8 @@ public sealed class RestToolboxTests
         var fields = WarehouseFile.Read().Catalog.Fields.Where(field => hasAnniversaries || field is not RestAnniversaryField);
         var toolbox = Toolbox(WarehouseFile.Read() with { Catalog = WarehouseFile.Read().Catalog with { Fields = [.. fields] } });
 
-        IReadOnlyList<string> Problems(string year) =>
-            toolbox.RewriteProblems(new FollowUpRewrite("kalau Januari?", $"barang yang dibeli Januari {year}", ["barang yang dibeli bulan ini"], Saturday));
+        IEnumerable<string> Problems(string year) =>
+            toolbox.RewriteProblems(new FollowUpRewrite("kalau Januari?", $"barang yang dibeli Januari {year}", ["barang yang dibeli bulan ini"], Saturday)).Select(problem => problem.Clause);
 
         Assert.Empty(Problems(meant));
         Assert.Equal(["it does not keep the period the last message names"], Problems(other));
@@ -240,7 +240,7 @@ public sealed class RestToolboxTests
 
     private static AskedQuestion Question { get; } = new("Not read by this tool.", Saturday);
 
-    private RestConnection Connection(RestConnectorDefinition definition) => new(definition, _system, TestConnectors.DailyCopies(_clock), _clock);
+    private RestConnection Connection(RestConnectorDefinition definition) => new(definition, _system, TestConnectors.DailyCopies(_clock), new RecordingConnectorCallLog(), _clock);
 
     private RestToolbox Toolbox(params SourceId[] offered) => new(WarehouseFile.Read(), Connection(WarehouseFile.Read()), offered, _clock);
 

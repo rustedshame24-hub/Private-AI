@@ -426,7 +426,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     [InlineData("stok per rak", "yang bukan kardus", "stok kardus per rak", "it lost \"bukan kardus\" of the last message")]
     [InlineData("stok kardus", "bikin pie", "stok kardus", "it lost \"pie\" of the last message")]
     public void A_rewrite_must_keep_what_the_message_names_of_the_files_word_lists(string earlier, string message, string rewritten, string problem) =>
-        Assert.Equal([problem], WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], Today)));
+        Assert.Equal([problem], WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], Today)).Select(problem => problem.Clause));
 
     [Theory]
     [InlineData("stok mana yang menipis?", "yang kardus aja", "stok kardus mana yang menipis?")]
@@ -436,6 +436,40 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     [InlineData("stok kardus", "rak mana yang kosong?", "rak mana yang kosong?")]
     public void A_rewrite_that_names_the_same_values_has_no_problems(string earlier, string message, string rewritten) =>
         Assert.Empty(WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], Today)));
+
+    // --- What the log is told ---
+
+    [Theory]
+    [InlineData("stok kardus?", "item", "kardus", "")]
+    [InlineData("stok kardus?", "note", "", "FilledIn:item")]
+    [InlineData("stok lem?", "item", "lem", "UnknownValue:item")]
+    [InlineData("stok selain kardus?", "item", "kardus", "ExceptionRefused:item")]
+    [InlineData("stok kardus akhir-akhir ini", "period", "akhir-akhir ini", "")]
+    [InlineData("harga kardus?", "item", "kardus", "DataNotKept")]
+    public async Task What_was_decided_is_written_down_by_code(string question, string argument, string value, string decision)
+    {
+        var result = await TranslatingToolbox("harga").RunAsync(Call((argument, value)), new AskedQuestion(question, Today), Ct);
+
+        var decisions = result.Details.Decisions.Select(one => one.ToString()).Where(one => !one.StartsWith("FilledIn", StringComparison.Ordinal) || decision.Length > 0);
+        Assert.Equal(decision.Length == 0 ? [] : [decision], decisions);
+    }
+
+    [Fact]
+    public async Task Two_values_that_fit_are_written_down_without_them()
+    {
+        var result = await WithTwoItems().RunAsync(Call(("item", "barang")), new AskedQuestion("stok kardus dan palet kayu?", Today), Ct);
+
+        Assert.Equal(["SeveralValues:item"], result.Details.Decisions.Select(one => one.ToString()));
+    }
+
+    [Fact]
+    public async Task The_period_the_system_was_asked_for_is_written_down()
+    {
+        var details = (await TranslatingToolbox().RunAsync(Call(("period", "November 2026")), new AskedQuestion("stok November 2026?", Today), Ct)).Details;
+
+        Assert.Equal((new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)), (details.PeriodFrom, details.PeriodTo));
+        Assert.Null(details.RowsRead); // the system works its answer out itself
+    }
 
     private ConnectorToolbox WithTwoItems()
     {

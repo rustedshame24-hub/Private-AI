@@ -1,7 +1,11 @@
 namespace PrivateAI.Sources.Querying;
 
 /// <summary>What derived values are worked out from: ages and anniversaries depend on today's date.</summary>
-internal sealed record QueryContext(DateOnly Today);
+internal sealed record QueryContext(DateOnly Today)
+{
+    /// <summary>What the log is told about the run.</summary>
+    public RunNotes Run { get; } = new();
+}
 
 /// <summary>
 /// One thing that can be asked about the items of a data set (people: dept, umur, ulang tahun …): how a filter on it

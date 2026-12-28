@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Sources.Querying;
 
@@ -63,7 +64,9 @@ internal static partial class QuerySpecReader
     public static string? PieWordIn(string text) => PieWords.FirstOrDefault(word => QueryText.HasPhrase(text, word));
 
     /// <summary>The query the arguments ask for, or null with <paramref name="error"/> saying what to fix.</summary>
-    public static QuerySpec<T>? TryRead<T>(FieldCatalog<T> catalog, IReadOnlyDictionary<string, string> arguments, out string? error)
+    /// <param name="run">Gets what was decided, for the log.</param>
+    public static QuerySpec<T>? TryRead<T>(
+        FieldCatalog<T> catalog, IReadOnlyDictionary<string, string> arguments, out string? error, RunNotes? run = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(arguments);
@@ -107,6 +110,7 @@ internal static partial class QuerySpecReader
                     limit = ReadLimit(value);
                     if (limit is null)
                     {
+                        run?.Decided(ToolDecisionCode.UnreadableValue, name);
                         notes.Add($"'{name}' must be a whole number; '{value}' was ignored, so every match is listed.");
                     }
 
@@ -114,11 +118,13 @@ internal static partial class QuerySpecReader
                 default:
                     if (catalog.ForArgument(name) is not { } field)
                     {
+                        run?.Decided(ToolDecisionCode.UnknownArgument, name);
                         notes.Add($"'{name}' is not a filter and was ignored. The filters are: {catalog.Names(_ => true)}.");
                     }
                     else if (ConditionInstead(catalog, field, value) is { } condition)
                     {
                         filters.Add(new FilterText<T>(condition.Field, condition.Value));
+                        run?.Decided(ToolDecisionCode.ReadAsOtherField, field.Name, condition.Field.Name);
                         notes.Add($"'{value}' is not a {field.Label}; it was read as {condition.Label}.");
                     }
                     else if (!NamesAField(catalog, field, value))
@@ -131,6 +137,7 @@ internal static partial class QuerySpecReader
 
             if (error is not null)
             {
+                run?.Decided(ToolDecisionCode.UnreadableValue, name);
                 return null;
             }
         }
@@ -144,6 +151,7 @@ internal static partial class QuerySpecReader
         else if (chart is not null && groupBy.Count == 0 && filters.Select(filter => filter.Field).FirstOrDefault(field => field.CanGroup) is { } narrowed)
         {
             groupBy = [narrowed];
+            run?.Decided(ToolDecisionCode.ChartAdjusted, narrowed.Name);
             notes.Add($"No '{GroupArgument}' was given for the chart, so it is per {narrowed.Label}, the field the question narrows.");
         }
 
@@ -160,6 +168,7 @@ internal static partial class QuerySpecReader
             sort = groupBy.Count > 0 ? new SortOrder<T>(null, SortWords.HighFirst(sortText, largerIsOlder: true) ?? true) : ReadSort(catalog, sortText, out error);
             if (error is not null)
             {
+                run?.Decided(ToolDecisionCode.UnreadableValue, SortArgument);
                 return null;
             }
 

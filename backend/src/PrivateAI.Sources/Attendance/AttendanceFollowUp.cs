@@ -33,7 +33,7 @@ internal static partial class AttendanceFollowUp
     };
 
     /// <summary>What the rewrite lost or made up; attendance is about days that have been.</summary>
-    public static IReadOnlyList<string> Problems(FollowUpRewrite rewrite)
+    public static IReadOnlyList<RewriteProblem> Problems(FollowUpRewrite rewrite)
     {
         ArgumentNullException.ThrowIfNull(rewrite);
 
@@ -44,7 +44,7 @@ internal static partial class AttendanceFollowUp
     /// What the user asks to count. Measured once: "mksdnya per status kehadiran perdepartment yng tidak hadir" came back
     /// without "tidak hadir", so the chart counted the wrong days.
     /// </summary>
-    private static IEnumerable<string> LostStatuses(FollowUpRewrite rewrite)
+    private static IEnumerable<RewriteProblem> LostStatuses(FollowUpRewrite rewrite)
     {
         var kept = Status().Matches(rewrite.Rewritten).Select(match => match.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return Status().Matches(rewrite.Message).Select(match => match.Value).Where(status => !kept.Contains(status)).Select(FollowUpCheck.Lost);
@@ -55,7 +55,7 @@ internal static partial class AttendanceFollowUp
     /// qwen3:8b (2 of 2): "siapa yang cuti tanggal 10 sampai 11 Desember" got K-002, and Dewi, who was on leave,
     /// was missed. A department or dates may still be added.
     /// </summary>
-    private static IEnumerable<string> EmployeesAddedToWho(FollowUpRewrite rewrite)
+    private static IEnumerable<RewriteProblem> EmployeesAddedToWho(FollowUpRewrite rewrite)
     {
         if (!Who().IsMatch(rewrite.Message))
         {
@@ -66,7 +66,8 @@ internal static partial class AttendanceFollowUp
         return EmployeeNumber().Matches(rewrite.Rewritten)
             .Select(match => match.Value)
             .Where(number => !written.Contains(number))
-            .Select(number => $"it adds the employee number \"{number}\" to a question about who: such a question is about everyone");
+            .Select(number => new RewriteProblem(RewriteProblemKind.AddedCondition,
+                $"it adds the employee number \"{number}\" to a question about who: such a question is about everyone"));
     }
 
     [GeneratedRegex(@"\b(siapa|who)\b", RegexOptions.IgnoreCase)]

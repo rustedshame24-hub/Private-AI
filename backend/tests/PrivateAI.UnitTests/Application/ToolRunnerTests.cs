@@ -79,7 +79,73 @@ public sealed class ToolRunnerTests
         Assert.Equal(ToolRunOutcome.Stopped, Assert.Single(_log.Runs).Outcome);
     }
 
-    private Task<ChatToolResult> RunAsync(StubToolbox toolbox, string tool, CancellationToken? cancellationToken = null) =>
-        new ToolRunner(_log, TimeProvider.System).RunAsync(
-            Gudang, toolbox, new ChatToolCall(tool, new Dictionary<string, string>()), new AskedQuestion("sisa kardus?", new DateOnly(2026, 12, 24)), cancellationToken ?? Ct);
+    [Fact]
+    public async Task What_the_tool_found_out_about_its_run_is_written_down()
+    {
+        var details = new ToolRunDetails { Decisions = [new(ToolDecisionCode.UnknownValue, "rak")], RowsRead = 200 };
+
+        await RunAsync(new StubToolbox("cek_stok", "kardus: 40") { Details = details }, "cek_stok");
+
+        var run = Assert.Single(_log.Runs);
+        Assert.Equal((1, 200), (run.RecordCount, run.Details.RowsRead));
+        Assert.Equal(["UnknownValue:rak"], run.Details.Decisions.Select(decision => decision.ToString()));
+    }
+
+    /// <summary>What it really ran with, by name: "from" and "to" are the system's own names for the period the model wrote.</summary>
+    [Fact]
+    public async Task The_arguments_are_written_down_by_name()
+    {
+        var toolbox = new StubToolbox("cek_stok", "kardus: 40")
+        {
+            RanWith = new Dictionary<string, string> { ["barang"] = "BX-1", ["dateFrom"] = "2026-12-01" },
+        };
+
+        await RunAsync(toolbox, "cek_stok", arguments: [("barang", "kardus"), ("period", "bulan ini")]);
+
+        Assert.Equal(["barang", "dateFrom"], Assert.Single(_log.Runs).Arguments);
+    }
+
+    /// <summary>The model may write anything where a name belongs, also what somebody is called.</summary>
+    [Theory]
+    [InlineData("warna", "warna")]
+    [InlineData("warna_dus", "warna_dus")]
+    [InlineData("Siti Aminah", "(other)")]
+    [InlineData("siti aminah", "(other)")]
+    [InlineData("K-002", "(other)")]
+    [InlineData("0098383", "(other)")]
+    [InlineData("a_name_that_goes_on_for_much_longer_than_any_field", "(other)")]
+    public async Task A_name_of_an_argument_the_model_made_up_is_only_written_down_when_it_looks_like_one(string made, string written)
+    {
+        var toolbox = new StubToolbox("cek_stok", "kardus: 40")
+        {
+            LeavesOut = [made],
+            Details = new ToolRunDetails { Decisions = [new(ToolDecisionCode.UnknownArgument, made)] },
+        };
+
+        await RunAsync(toolbox, "cek_stok", arguments: [("barang", "kardus"), (made, "x")]);
+
+        var run = Assert.Single(_log.Runs);
+        Assert.Equal(["barang", written], run.Arguments);
+        Assert.Equal([written], run.LeftOut);
+        Assert.Equal([$"UnknownArgument:{written}"], run.Details.Decisions.Select(decision => decision.ToString()));
+    }
+
+    [Fact]
+    public async Task Every_log_gets_the_run()
+    {
+        var another = new RecordingToolRunLog();
+
+        await RunAsync(new StubToolbox("cek_stok", "kardus: 40"), "cek_stok", others: [another]);
+
+        Assert.Same(Assert.Single(_log.Runs), Assert.Single(another.Runs));
+    }
+
+    private Task<ChatToolResult> RunAsync(
+        StubToolbox toolbox,
+        string tool,
+        CancellationToken? cancellationToken = null,
+        IReadOnlyList<(string Name, string Value)>? arguments = null,
+        IReadOnlyList<IToolRunLog>? others = null) =>
+        new ToolRunner([_log, .. others ?? []], TimeProvider.System).RunAsync(
+            Gudang, toolbox, new ChatToolCall(tool, (arguments ?? []).ToDictionary(argument => argument.Name, argument => argument.Value)), new AskedQuestion("sisa kardus?", new DateOnly(2026, 12, 24)), cancellationToken ?? Ct);
 }

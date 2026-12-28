@@ -1,4 +1,6 @@
 using System.Globalization;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.Sources.Attendance;
@@ -15,7 +17,7 @@ namespace PrivateAI.Sources.Attendance;
 /// Months that have not begun are not asked for. The months of one question are fetched together.
 /// </remarks>
 public sealed class AttendanceService(
-    IAttendanceFeed feed, IEmployeeFeed employees, SnapshotCache cache, AttendanceOptions options, TimeProvider timeProvider)
+    IAttendanceFeed feed, IEmployeeFeed employees, SnapshotCache cache, AttendanceOptions options, IConnectorCallLog calls, TimeProvider timeProvider)
 {
     /// <summary>The start of the keys of the months of every employee's days in the cache.</summary>
     public const string RowsKeyPrefix = "attendance:";
@@ -27,6 +29,12 @@ public sealed class AttendanceService(
     public const string EmployeesKey = "attendance-employees";
 
     private const string MonthFormat = "yyyy-MM";
+
+    // How the log names the HR system's lists.
+    private const string DaysList = "attendance";
+    private const string SummaryList = "attendance-summary";
+    private const string EmployeesList = "employees";
+    private const string ReachedBy = "rest";
 
     /// <summary>Today in the server's time zone; relative dates and incomplete days are worked out from it.</summary>
     internal DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
@@ -49,9 +57,10 @@ public sealed class AttendanceService(
         var months = Months(first, last);
         var begun = months.Where(month => month <= today).ToList();
         var snapshots = await Task.WhenAll(begun.Select(month => cache.GetAsync(
-            Key(RowsKeyPrefix, month), token => feed.FetchAsync(month, LastDay(month), token), cancellationToken)));
+            Key(RowsKeyPrefix, month), token => AskAsync(DaysList, month, () => feed.FetchAsync(month, LastDay(month), token)), cancellationToken)));
 
-        var details = withEmployees ? await cache.GetAsync(EmployeesKey, employees.FetchAllAsync, cancellationToken) : null;
+        var details = withEmployees ? await cache.GetAsync(
+            EmployeesKey, token => AskAsync(EmployeesList, month: null, () => employees.FetchAllAsync(token)), cancellationToken) : null;
         var byNumber = details?.Items.GroupBy(employee => employee.EmployeeNumber, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
@@ -83,11 +92,17 @@ public sealed class AttendanceService(
         var all = Months(first, last);
         var months = all.Where(month => month <= Today).ToList();
         var snapshots = await Task.WhenAll(months.Select(month => cache.GetAsync(
-            Key(SummaryKeyPrefix, month), token => feed.FetchSummaryAsync(month, LastDay(month), token), cancellationToken)));
+            Key(SummaryKeyPrefix, month), token => AskAsync(SummaryList, month, () => feed.FetchSummaryAsync(month, LastDay(month), token)), cancellationToken)));
 
         var rows = snapshots.SelectMany(snapshot => snapshot.Items).OrderBy(row => row.Month).ToList();
         return new AttendanceSummary(rows, all[0], all[^1], DataAsOf(snapshots.Select(Copy)));
     }
+
+    private Task<IReadOnlyList<T>> AskAsync<T>(string list, DateOnly? month, Func<Task<IReadOnlyList<T>>> ask) => calls.MakeAsync(
+        new ConnectorCall(BuiltInSources.Attendance.Value, ReachedBy, list) { Period = month is { } first ? (first, LastDay(first)) : null },
+        timeProvider,
+        ask,
+        (call, rows) => call with { RowCount = rows.Count });
 
     /// <summary>
     /// The last complete day, when the period goes past it: the day before a month was fetched, or yesterday for a month

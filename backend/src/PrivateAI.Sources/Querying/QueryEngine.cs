@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Tools;
+
 namespace PrivateAI.Sources.Querying;
 
 /// <summary>
@@ -14,6 +16,11 @@ internal static class QueryEngine
         ArgumentNullException.ThrowIfNull(items);
 
         spec = catalog.Adjust(spec);
+        if (spec.ChartNotes.Count > 0)
+        {
+            context.Run.Decided(ToolDecisionCode.ChartAdjusted, spec.GroupBy.Count > 0 ? spec.GroupBy[0].Name : null);
+        }
+
         var notes = new List<string>(spec.Notes);
         var filters = new List<FieldFilter<T>>();
         foreach (var asked in spec.Filters)
@@ -21,7 +28,13 @@ internal static class QueryEngine
             var filter = Read(catalog, asked, items, context, notes);
             if (filter.Error is not null)
             {
+                context.Run.Decided(ToolDecisionCode.UnreadableValue, asked.Field.Name);
                 return new QueryResult<T> { Spec = spec, Error = filter.Error };
+            }
+
+            if (filter.Notes.Count > 0)
+            {
+                context.Run.Decided(ToolDecisionCode.UnknownValue, asked.Field.Name);
             }
 
             filters.Add(filter);
@@ -88,6 +101,7 @@ internal static class QueryEngine
             var instead = field.Filter(asked.Text, items, context);
             if (!instead.FoundNothingAsked && instead.Notes.Count == 0 && items.Any(instead.Matches))
             {
+                context.Run.Decided(ToolDecisionCode.ReadAsOtherField, asked.Field.Name, field.Name);
                 notes.Add($"'{asked.Text}' is in {field.Label}, so it was read as {field.Name}, not as {asked.Field.Name}.");
                 return instead;
             }

@@ -2692,3 +2692,20 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
 - **Dicoba dengan model asli:** dari ID di header jawaban, semua baris log satu pertanyaan Karyawan ditemukan, di log biasa maupun JSON.
 - **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`, dan OpenAPI tetap. Isi event chat juga tetap: ID-nya hanya ada di header, dan UI belum menampilkannya.
 - **Test:** unit 1770, integrasi 179.
+
+**Langkah 2 (2026-12-28): tabel log**
+
+- **Dua tabel di skema `logs`** (migration `CreateLogTables`, `LogsDbContext`): `tool_runs` untuk panggilan alat, dan `connector_calls` untuk panggilan ke sistem pelanggan. Riwayat migration-nya juga di skema itu. Sejak sekarang `dotnet ef` butuh `--context`.
+- **Penulisnya di belakang layar:** `LogBuffer` menampung paling banyak 10.000 baris, `LogWriter` menyimpannya per kelompok. Baris terakhir ikut disimpan saat API dimatikan. Test membuktikan jawaban tetap keluar walaupun tabelnya tidak ada.
+- **Setiap percobaan punya barisnya sendiri.** Pencatatannya ada di tempat yang mengatur percobaan ulang (`RestConnection`, `ConnectorConnection`), jadi gangguan yang tidak terlihat pengguna pun tercatat. Selama sistem dibiarkan sebentar, tidak ada panggilan, jadi tidak ada baris; alasannya ada di `tool_runs` sebagai `SystemUnavailable`.
+- **Keputusan mesin** ditulis sebagai kode dan nama field, misalnya `ReadAsOtherField:kota>departemen`. Daftarnya di `ToolDecisionCode`.
+- **Nama buatan model disaring di satu tempat,** `ToolRunner`: nama yang bentuknya bukan nama field ditulis `(other)`, juga di log konsol. Batasnya: nama orang satu kata dengan huruf kecil yang dipakai model sebagai nama argumen masih lolos.
+- **Pertanyaan lanjutan** mendapat satu baris log konsol berisi hasil tulis ulang dan jenis masalahnya.
+- **Yang berbeda dari section 4:**
+  - argumen yang dicoret dan data dari salinan lama tidak ditulis sebagai kode, karena sudah punya kolom sendiri;
+  - periode dan jumlah record panggilan MCP hanya ada di `tool_runs`, karena koneksinya tidak tahu argumen mana yang periode;
+  - semua kegagalan sistem HR tercatat sebagai `Failed`, tanpa status HTTP, sampai Absensi pindah ke file (langkah 8).
+- **Belum ada:** penghapusan baris lama. Satu pertanyaan menulis sekitar dua baris, jadi belum mendesak.
+- **Dicoba dengan model asli:** satu pertanyaan Karyawan, Absensi, dan Maintenance. Semuanya tercatat dengan ID yang sama dengan header jawabannya.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`, dan OpenAPI tetap.
+- **Test:** unit 1838, integrasi 184.

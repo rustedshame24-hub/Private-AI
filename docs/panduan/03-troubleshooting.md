@@ -99,6 +99,7 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | `Connection string 'ConnectionStrings:ChatDb' is missing` | Jalankan `scripts\set-api-secrets.ps1` |
 | `password authentication failed for user "privateai_app"` | Password di `.env` berbeda dengan yang dipakai saat database pertama dibuat. Jalankan ulang script. Kalau `.env` sempat dibuat ulang, password lama di database tidak ikut berubah (lihat step 06) |
 | `dotnet ef: command not found` / `Could not execute because the specified command or file was not found` | Jalankan `dotnet tool restore` dari `D:\Development\Private-AI` |
+| `More than one DbContext was found` | Tambahkan `--context ChatDbContext`, atau `--context LogsDbContext` untuk tabel log |
 | `dotnet ef migrations script --no-build` tidak berisi tabel | DLL lama belum berisi migration terbaru. Jalankan tanpa `--no-build`, atau `dotnet build` dulu |
 | Baris `fail: ... __EFMigrationsHistory` saat start pertama | Normal, lihat bagian Migration |
 | Test database **Skipped** | Docker Desktop tidak jalan |
@@ -354,5 +355,23 @@ konsol (`TraceId:…`).
 | `trace_id` kosong | Normal untuk pesan pengguna dan untuk jawaban dari sebelum R2d |
 
 ```powershell
-docker exec privateai-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d privateai -c "select created_at, answer_source, trace_id from messages where trace_id is not null order by created_at desc limit 5"'
+"select created_at, answer_source, trace_id from messages where trace_id is not null order by created_at desc limit 5" |
+  docker exec -i privateai-postgres-1 sh -c 'psql -U $POSTGRES_USER -d privateai'
 ```
+
+Yang dilakukan untuk satu pertanyaan ada di dua tabel. Isi pertanyaan dan jawaban tidak ada di sana.
+
+```powershell
+$id = "<ID dari X-Trace-Id>"
+"select * from logs.tool_runs where trace_id = '$id'; select * from logs.connector_calls where trace_id = '$id'" |
+  docker exec -i privateai-postgres-1 sh -c 'psql -U $POSTGRES_USER -d privateai -x'
+```
+
+| Yang terlihat | Artinya |
+|---|---|
+| `decisions` berisi `ReadAsOtherField:kota>dept` | Model mengisi `kota`, tetapi nilainya ditemukan di `dept`, jadi dicari di sana |
+| `left_out` berisi nama argumen | Model mengisinya padahal pertanyaannya tidak menyebutnya, jadi tidak dipakai |
+| `decisions` berisi `SystemUnavailable` | Tidak ada data untuk menjawab; sebabnya di `connector_calls`, kolom `outcome` dan `http_status` |
+| `connector_calls` kosong | Jawabannya dari salinan data hari itu, jadi sistem pelanggan tidak ditanya lagi |
+| `data_as_of` terisi | Sistem pelanggan sedang tidak bisa dihubungi, dan jawabannya memakai data tanggal itu |
+| `arguments` berisi `(other)` | Model membuat nama argumen yang bentuknya bukan nama field; isinya tidak dicatat |

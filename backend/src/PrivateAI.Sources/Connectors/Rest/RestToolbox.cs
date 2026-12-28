@@ -59,7 +59,7 @@ internal sealed class RestToolbox(
     public ChatToolCall? HelpCall(string message) => QueryTools.HelpCall(definition.Tools.Help.Name, message);
 
     /// <summary>A month without a year is one still to come where anniversaries can be asked, and otherwise one that was.</summary>
-    public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) =>
+    public IReadOnlyList<RewriteProblem> RewriteProblems(FollowUpRewrite rewrite) =>
     [
         .. FollowUpCheck.Problems(rewrite, past: !definition.Catalog.Fields.Any(field => field is RestAnniversaryField)),
         .. FollowUpCheck.AddedToNewQuestion(rewrite, [_catalog.Items.Singular, .. _catalog.AsksForAll]),
@@ -113,10 +113,13 @@ internal sealed class RestToolbox(
             return QueryTools.Failed($"There is no tool named '{toolCall.Name}'. Use {list.Name}, {count.Name} or {help.Name}.");
         }
 
+        var context = new QueryContext(question.Today);
         var asked = AskedArguments.Of(toolCall.Arguments, question.Text);
-        return asked.ToldIn(QuerySpecReader.TryRead(_catalog, asked.Values, out var error) is { } spec
-            ? await AnswerAsync(spec, new QueryContext(question.Today), cancellationToken)
-            : QueryTools.Failed(error!));
+        asked.NoteIn(context.Run);
+        var result = QuerySpecReader.TryRead(_catalog, asked.Values, out var error, context.Run) is { } spec
+            ? await AnswerAsync(spec, context, cancellationToken)
+            : QueryTools.Failed(error!);
+        return context.Run.AddedTo(asked.ToldIn(result));
     }
 
     private async Task<ChatToolResult> AnswerAsync(QuerySpec<RestRow> spec, QueryContext context, CancellationToken cancellationToken)
@@ -129,11 +132,13 @@ internal sealed class RestToolbox(
         catch (RemoteToolServerException)
         {
             // Why is logged where it happened; the model only learns that nothing was looked up.
+            context.Run.Decided(ToolDecisionCode.SystemUnavailable);
             return QueryTools.Failed(
                 $"{char.ToUpperInvariant(_catalog.Source[0])}{_catalog.Source[1..]} could not be asked. " +
                 $"Tell the user that the {_catalog.Items.Singular} data is not available right now; do not guess.");
         }
 
+        context.Run.RowsRead = rows.Items.Count;
         var result = QueryEngine.Run(_catalog, spec, rows.Items, context);
         if (result.Error is { } error)
         {
@@ -144,6 +149,7 @@ internal sealed class RestToolbox(
         if (rows.IsStale)
         {
             var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(rows.FetchedAt, clock.LocalTimeZone).DateTime);
+            context.Run.DataAsOf = day;
             parts.Add($"{DataAsOf}{RestFields.Written(day)}: {_catalog.Source} could not be reached today, so this is the last data it gave.");
         }
 
@@ -152,6 +158,11 @@ internal sealed class RestToolbox(
         if (chartNote is not null)
         {
             parts.Add(chartNote);
+        }
+
+        if (chart is null && result.Spec.Chart is not null)
+        {
+            context.Run.Decided(ToolDecisionCode.ChartNotDrawn);
         }
 
         parts.Add(QueryResultWriter.Write(_catalog, result, context, limits.Rows));

@@ -43,7 +43,8 @@ internal static class ApiServiceCollectionExtensions
         services.AddScoped<ReplyRequests>();
         services.AddScoped<AnswerSourcePicker>();
         services.AddSingleton<IToolRunLog, ToolRunLog>();
-        services.AddSingleton<ToolRunner>();
+        services.AddSingleton<IRewriteLog, RewriteLog>();
+        services.AddScoped<ToolRunner>(); // one of its logs keeps whose question it is
         services.AddScoped<IInputValidator<SendChatMessageCommand>, SendChatMessageValidator>();
         services.AddSingleton<IInputValidator<ListConversationsQuery>, ListConversationsValidator>();
 

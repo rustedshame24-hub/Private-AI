@@ -234,5 +234,5 @@ public sealed class AttendanceServiceTests
     }
 
     private AttendanceService CreateService() =>
-        new(_hr, _employees, new SnapshotCache(_store, new SnapshotOptions(), _clock), _options, _clock);
+        new(_hr, _employees, new SnapshotCache(_store, new SnapshotOptions(), _clock), _options, new RecordingConnectorCallLog(), _clock);
 }

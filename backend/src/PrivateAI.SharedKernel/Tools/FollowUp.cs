@@ -27,3 +27,30 @@ public sealed record FollowUpGuide(string About, string Topic)
 /// <param name="Earlier">The user's earlier questions the model was given, oldest first.</param>
 /// <param name="Today">The user's date, for periods such as "bulan lalu".</param>
 public sealed record FollowUpRewrite(string Message, string Rewritten, IReadOnlyList<string> Earlier, DateOnly Today);
+
+/// <summary>What kind of mistake a rewrite has.</summary>
+public enum RewriteProblemKind
+{
+    /// <summary>It is the message unchanged, though that only continues the earlier one.</summary>
+    Unfinished,
+
+    /// <summary>A number, name, month, chart or value of the message is not in it.</summary>
+    LostWords,
+
+    /// <summary>It does not keep the period of the message.</summary>
+    LostPeriod,
+
+    /// <summary>It has another period than the earlier question, though the message names none.</summary>
+    ChangedPeriod,
+
+    /// <summary>It has a period nobody named.</summary>
+    AddedPeriod,
+
+    /// <summary>It narrows a question that is about everything with something of an earlier one.</summary>
+    AddedCondition,
+}
+
+/// <summary>What is wrong with a rewrite.</summary>
+/// <param name="Kind">For the log, which must not have the words of a question.</param>
+/// <param name="Clause">What the model is told when it is asked once more, such as <c>it lost "pie" of the last message</c>.</param>
+public sealed record RewriteProblem(RewriteProblemKind Kind, string Clause);

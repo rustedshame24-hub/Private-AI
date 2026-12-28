@@ -38,6 +38,9 @@ public sealed record ChatToolResult(string Content, bool Succeeded, int RecordCo
 
     /// <summary>The arguments the model filled in without the question asking for it, by name; the tool ran without them.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];
+
+    /// <summary>How the tool came to this, for the log; neither the model nor the user is told.</summary>
+    public ToolRunDetails Details { get; init; } = ToolRunDetails.None;
 }
 
 /// <summary>
@@ -87,10 +90,9 @@ public interface IChatToolbox
 
     /// <summary>
     /// What is wrong with a rewritten follow-up: something the user wrote that it lost, or something in it that nobody
-    /// wrote. Only the toolbox knows which words mean something in its data. Each problem is a clause the model is told
-    /// when it is asked once more, such as <c>it lost "pie" of the last message</c>; none when the rewrite can be used.
+    /// wrote. Only the toolbox knows which words mean something in its data. None when the rewrite can be used.
     /// </summary>
-    IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite);
+    IReadOnlyList<RewriteProblem> RewriteProblems(FollowUpRewrite rewrite);
 
     /// <summary>
     /// Runs one call. Wrong arguments and data source outages come back as an unsuccessful result the model

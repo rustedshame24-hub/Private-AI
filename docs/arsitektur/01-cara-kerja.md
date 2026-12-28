@@ -1656,7 +1656,8 @@ curl -N http://localhost:5080/api/chat -H 'Content-Type: application/json' \
 **Baris yang tersimpan:**
 
 ```powershell
-docker exec privateai-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d privateai -c "select sequence, role, answer_source, jsonb_pretty(tool_calls) from messages order by created_at desc limit 2;"'
+"select sequence, role, answer_source, jsonb_pretty(tool_calls) from messages order by created_at desc limit 2" |
+  docker exec -i privateai-postgres-1 sh -c 'psql -U $POSTGRES_USER -d privateai'
 ```
 
 ---

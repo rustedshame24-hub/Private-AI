@@ -30,6 +30,7 @@ internal sealed class ArgumentCheck
 
     private readonly ActiveTool _tool;
     private readonly AskedQuestion _question;
+    private readonly RunNotes _run;
     private readonly QuestionText _text;
     private readonly Dictionary<string, string> _given;
     private readonly Dictionary<string, WordMentions> _mentions;
@@ -38,22 +39,25 @@ internal sealed class ArgumentCheck
     private readonly List<string> _leftOut = [];
     private readonly List<string> _refusals = [];
 
-    private ArgumentCheck(ActiveTool tool, IReadOnlyDictionary<string, string> given, AskedQuestion question)
+    private ArgumentCheck(ActiveTool tool, IReadOnlyDictionary<string, string> given, AskedQuestion question, RunNotes run)
     {
         _tool = tool;
         _question = question;
+        _run = run;
         _text = new QuestionText(question.Text);
         _given = given.Where(argument => !IsNothing(tool, argument.Key, argument.Value)).ToDictionary(argument => argument.Key, argument => argument.Value.Trim(), StringComparer.Ordinal);
         _mentions = tool.Settings.Words.ToDictionary(list => list.Key, list => WordMentions.Find(list.Value, _text), StringComparer.Ordinal);
     }
 
-    public static CheckedArguments Check(ActiveTool tool, IReadOnlyDictionary<string, string> given, AskedQuestion question)
+    /// <param name="run">Gets what was decided, for the log.</param>
+    public static CheckedArguments Check(
+        ActiveTool tool, IReadOnlyDictionary<string, string> given, AskedQuestion question, RunNotes? run = null)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(given);
         ArgumentNullException.ThrowIfNull(question);
 
-        var check = new ArgumentCheck(tool, given, question);
+        var check = new ArgumentCheck(tool, given, question, run ?? new RunNotes());
         check.ReadPeriod();
         foreach (var (name, list) in tool.Settings.Words)
         {
@@ -71,7 +75,7 @@ internal sealed class ArgumentCheck
         if (mentioned.Denied.Count > 0)
         {
             // Also when the model left the argument out: the answer would then hold what the user does not want to see.
-            _refusals.Add($"The system cannot leave out a {list.Label}. {Choices(list, list.Values.Except(mentioned.Denied))}");
+            Refuse(ToolDecisionCode.ExceptionRefused, name, $"The system cannot leave out a {list.Label}. {Choices(list, list.Values.Except(mentioned.Denied))}");
             return;
         }
 
@@ -81,6 +85,7 @@ internal sealed class ArgumentCheck
             if (mentioned is { InFull: true, Values: [var missed] })
             {
                 _arguments[name] = missed.Value;
+                _run.Decided(ToolDecisionCode.FilledIn, name);
             }
 
             return;
@@ -109,7 +114,7 @@ internal sealed class ArgumentCheck
         }
         else
         {
-            _refusals.Add($"More than one {list.Label} fits the question. {Choices(list, mentioned.Values)}");
+            Refuse(ToolDecisionCode.SeveralValues, name, $"More than one {list.Label} fits the question. {Choices(list, mentioned.Values)}");
         }
     }
 
@@ -128,12 +133,12 @@ internal sealed class ArgumentCheck
         }
         else if (IsRequired(name) || (isInQuestion && !list.IsYesOrNo && MayNameAValue(words)))
         {
-            _refusals.Add($"There is no {list.Label} '{given}'. {Choices(list, list.Values)}");
+            Refuse(ToolDecisionCode.UnknownValue, name, $"There is no {list.Label} '{given}'. {Choices(list, list.Values)}");
         }
         else if (!list.IsYesOrNo && HasUnexplainedDenial())
         {
             // "Belum beres": the model picked a value for words the list does not know, and nobody can see that it guessed.
-            _refusals.Add($"The question does not name a {list.Label} the system knows. {Choices(list, list.Values)}");
+            Refuse(ToolDecisionCode.UnknownValue, name, $"The question does not name a {list.Label} the system knows. {Choices(list, list.Values)}");
         }
         else
         {
@@ -192,12 +197,15 @@ internal sealed class ArgumentCheck
         };
         if (asked is not { } days)
         {
-            _refusals.Add(
+            Refuse(
+                ToolDecisionCode.UnreadableValue,
+                ConnectorToolbox.PeriodArgument,
                 $"The period '{given}' is not clear. Ask the user to write one month (\"November {_question.Today.Year}\"), one date, " +
                 $"or two dates (\"1 sampai 5 November {_question.Today.Year}\").");
             return;
         }
 
+        _run.Period = days;
         _arguments[period.From] = days.First.ToString(DateFormat, CultureInfo.InvariantCulture);
         _arguments[period.To] = days.Last.ToString(DateFormat, CultureInfo.InvariantCulture);
     }
@@ -236,6 +244,12 @@ internal sealed class ArgumentCheck
                 _arguments[name] = value;
             }
         }
+    }
+
+    private void Refuse(ToolDecisionCode why, string name, string told)
+    {
+        _run.Decided(why, name);
+        _refusals.Add(told);
     }
 
     private bool IsRequired(string name) => _tool.Parameters.Any(parameter => parameter.Name == name && parameter.Required);

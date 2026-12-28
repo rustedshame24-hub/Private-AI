@@ -9,7 +9,8 @@ namespace PrivateAI.Sources.Connectors.Rest;
 /// hiccup is hidden by asking again; when the system stays down the last rows are used, and without any it is left alone
 /// for a while (<see cref="ConnectorFailurePolicy"/>). Keep one instance per system for the application.
 /// </summary>
-internal sealed class RestConnection(RestConnectorDefinition definition, IRestRowFeed feed, SnapshotCache cache, TimeProvider clock)
+internal sealed class RestConnection(
+    RestConnectorDefinition definition, IRestRowFeed feed, SnapshotCache cache, IConnectorCallLog calls, TimeProvider clock)
     : IConnectorConnection
 {
     private readonly Lock _changing = new();
@@ -58,9 +59,9 @@ internal sealed class RestConnection(RestConnectorDefinition definition, IRestRo
     /// <summary>Today's rows of a list the file names, or the last ones the system gave.</summary>
     /// <exception cref="RemoteToolServerException">The system cannot be asked, and there are no earlier rows.</exception>
     public Task<Snapshot<RestRow>> RowsAsync(string data, CancellationToken cancellationToken) =>
-        cache.GetAsync($"{definition.Id}/{data}", limited => FetchAsync(definition.Data[data], limited), cancellationToken);
+        cache.GetAsync($"{definition.Id}/{data}", limited => FetchAsync(data, limited), cancellationToken);
 
-    private async Task<IReadOnlyList<RestRow>> FetchAsync(RestData data, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<RestRow>> FetchAsync(string data, CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref _state) is { Failure: { } last } state && clock.GetUtcNow() < state.PausedUntil)
         {
@@ -71,9 +72,13 @@ internal sealed class RestConnection(RestConnectorDefinition definition, IRestRo
         {
             try
             {
-                var rows = await feed.FetchAllAsync(definition, data, cancellationToken);
+                var fetched = await calls.MakeAsync(
+                    new ConnectorCall(definition.Id, definition.Type, data) { Attempt = attempt + 1 },
+                    clock,
+                    () => feed.FetchAllAsync(definition, definition.Data[data], cancellationToken),
+                    (call, answer) => call with { RowCount = answer.Rows.Count, PageCount = answer.PageCount });
                 Change(_ => new State(HasAnswered: true, FailedFetches: 0, PausedUntil: null, Failure: null));
-                return rows;
+                return fetched.Rows;
             }
             catch (RemoteToolServerException exception)
             {

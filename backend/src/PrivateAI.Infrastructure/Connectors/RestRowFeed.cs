@@ -28,7 +28,7 @@ public sealed partial class RestRowFeed(IHttpClientFactory clients, IConfigurati
     // Only reached by a system that gives other rows for every page, however many are asked for.
     private const int MaxPages = 10_000;
 
-    public async Task<IReadOnlyList<RestRow>> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
+    public async Task<FetchedRows> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(data);
@@ -38,16 +38,17 @@ public sealed partial class RestRowFeed(IHttpClientFactory clients, IConfigurati
         {
             using var http = clients.CreateClient(HttpClientName);
             http.Timeout = definition.Timeout; // per request, the answer's body included
-            var rows = data.Paging is { } paging
+            var fetched = data.Paging is { } paging
                 ? await FetchPagesAsync(http, definition, data, paging, cancellationToken)
-                : ReadRows(await GetAsync(http, definition, data, query: string.Empty, cancellationToken), data, rowsBefore: 0);
+                : new FetchedRows(ReadRows(await GetAsync(http, definition, data, query: string.Empty, cancellationToken), data, rowsBefore: 0), PageCount: 1);
+            var rows = fetched.Rows;
             LogFetched(logger, definition.Id, data.Path, rows.Count, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             foreach (var column in data.Columns.Where(column => rows.Count > 0 && !rows.Any(row => row.HasValue(column.Name))))
             {
                 LogColumnWithoutValues(logger, definition.Id, data.Path, column.Name);
             }
 
-            return rows;
+            return fetched;
         }
         catch (RemoteToolServerException exception)
         {
@@ -60,7 +61,7 @@ public sealed partial class RestRowFeed(IHttpClientFactory clients, IConfigurati
     /// Asks for pages until one is empty. A page with fewer rows than asked for is not taken as the last one: a system
     /// may give smaller pages than it was asked for, and the rest would quietly be missing.
     /// </summary>
-    private async Task<IReadOnlyList<RestRow>> FetchPagesAsync(
+    private async Task<FetchedRows> FetchPagesAsync(
         HttpClient http, RestConnectorDefinition definition, RestData data, RestPaging paging, CancellationToken cancellationToken)
     {
         var rows = new List<RestRow>();
@@ -71,7 +72,7 @@ public sealed partial class RestRowFeed(IHttpClientFactory clients, IConfigurati
             var list = await GetAsync(http, definition, data, query, cancellationToken);
             if (list.GetArrayLength() == 0)
             {
-                return rows;
+                return new FetchedRows(rows, PageCount: number);
             }
 
             var page = list.GetRawText();
@@ -104,12 +105,18 @@ public sealed partial class RestRowFeed(IHttpClientFactory clients, IConfigurati
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 throw new RemoteToolServerException(
-                    RemoteToolServerError.Unauthorized, $"{data.Path} refused the key. Is '{ConnectorFiles.TokenSetting(definition.Id)}' the key of this system?");
+                    RemoteToolServerError.Unauthorized, $"{data.Path} refused the key. Is '{ConnectorFiles.TokenSetting(definition.Id)}' the key of this system?")
+                {
+                    HttpStatus = (int)response.StatusCode,
+                };
             }
 
             if (!response.IsSuccessStatusCode)
             {
-                throw Unusable(data, $"answered with HTTP {(int)response.StatusCode}.");
+                throw new RemoteToolServerException(RemoteToolServerError.Failed, $"{data.Path} answered with HTTP {(int)response.StatusCode}.")
+                {
+                    HttpStatus = (int)response.StatusCode,
+                };
             }
 
             using var answer = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);

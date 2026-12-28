@@ -9,9 +9,9 @@ internal sealed class FixedRowFeed(params IReadOnlyList<RestRow> rows) : IRestRo
 
     public int Asked => _asked;
 
-    public Task<IReadOnlyList<RestRow>> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
+    public Task<FetchedRows> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _asked);
-        return Task.FromResult(rows);
+        return Task.FromResult(new FetchedRows(rows, PageCount: 1));
     }
 }
