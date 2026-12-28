@@ -2746,3 +2746,16 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
 - **Kolom `oneOf` diurutkan menurut daftar di file,** jadi Hadir tetap sebelum Sakit dan Cuti.
 - **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
 - **Test:** unit 2007, integrasi 184. Perbandingan dengan kode lama butuh sekitar 13 detik, dan hilang bersama kode lama di langkah 8.
+
+**Langkah 6 (2026-12-28): alat dari file**
+
+- **`RestQueries`** menjawab panggilan alat: periode, baris atau rekap, catatan, dan penolakan. `RestToolbox` tinggal berisi alat dan teks untuk model. Karyawan memakai jalan yang sama.
+- **Dibandingkan dengan `AttendanceToolbox`:**
+  - definisi alat, termasuk sidik jarinya dan ruang token yang disisihkan;
+  - instruksi untuk setiap hari dari Januari 2026 sampai Maret 2028;
+  - hasil 8.458 panggilan dalam tiga keadaan (HR hidup, mati, dan mati dengan salinan kemarin), termasuk grafik dan catatan untuk log;
+  - aturan menjawab untuk 128 gabungan hasil.
+- **Satu teks berbeda, dan memang disengaja:** kalau HR mati dan tidak ada salinan, model dulu diberi alasannya ("The HR API is not reachable at …, is HrApi:BaseUrl right?"). Sekarang hanya "The HR system could not be asked", seperti connector lain. Alasannya ada di log.
+- **Risiko urutan aturan dari section 11 tidak terjadi,** karena aturan data yang belum lengkap ditulis kode, bukan file.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 2039, integrasi 184.
