@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Configuration;
 using PrivateAI.Sources.Connectors;
@@ -87,7 +85,7 @@ public sealed class RestConnectorReaderTests
         Assert.Equal("Item number or name, exactly as the user wrote it.", item.Description);
         var shelf = Assert.IsType<RestCategoryField>(fields[1]);
         Assert.Equal(["A", "B"], shelf.Ladder);
-        Assert.Equal("rak", shelf.DropsPrefix);
+        Assert.Equal(["rak"], shelf.DropsPrefix);
         var note = Assert.IsType<RestTextField>(fields[2]);
         Assert.Equal(["data", "daftar", "pesanan"], note.IgnoresOnly);
         Assert.Null(note.Description);
@@ -172,7 +170,7 @@ public sealed class RestConnectorReaderTests
     {
         var problems = Refused(WarehouseFile.With("\"unit\": \"tahun\", ", string.Empty)
             .Replace("\"label\": \"Gudang\",", string.Empty, StringComparison.Ordinal)
-            .Replace("\"dropsPrefix\": \"rak\",", "\"dropsPrefix\": \" \",", StringComparison.Ordinal));
+            .Replace("\"dropsPrefix\": [\"rak\"],", "\"dropsPrefix\": [\" \"],", StringComparison.Ordinal));
 
         Assert.Equal(3, problems.Count);
         Assert.All(problems, problem => Assert.Equal(WarehouseFile.Name, problem.File));
@@ -197,6 +195,7 @@ public sealed class RestConnectorReaderTests
     [InlineData("\"header\": \"X-Api-Key\"", "\"header\": \"X Api Key\"", "auth.header")]
     [InlineData("\"system\": \"sistem gudang\"", "\"system\": \" \"", "source.system")]
     [InlineData("\"name\": \"barang\"", "\"name\": \"barang gudang\"", "source.name")]
+    [InlineData("\"name\": \"barang\"", "\"name\": \"barang\", \"dataName\": \" \"", "source.dataName")]
     [InlineData("\"order\": 25", "\"order\": 0", "source.order")]
     [InlineData("is pesanan.\", \"onlyWith\": [\"pesanan\"]", "is pesanan.\", \"onlyWith\": [\"Pesanan Baru\"]", "source.rules")]
     [InlineData("\"text\": \"Goods (barang): name, shelf and age.\", ", "", "source.capability.text")]
@@ -311,64 +310,8 @@ public sealed class RestConnectorReaderTests
         Assert.Contains("{today}, {weekday}", problem.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>Whatever is left out or null, the file is read or refused with a reason; the reader itself never fails.</summary>
     [Fact]
-    public void Any_value_can_be_missing_without_the_reader_failing()
-    {
-        var options = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
-        var paths = Paths(JsonNode.Parse(WarehouseFile.Complete, documentOptions: options)!).ToList();
-        var failures = new List<string>();
-        foreach (var path in paths)
-        {
-            foreach (var isLeftOut in new[] { true, false })
-            {
-                var file = JsonNode.Parse(WarehouseFile.Complete, documentOptions: options)!;
-                Remove(file, path, isLeftOut);
-                try
-                {
-                    WarehouseFile.Read(file.ToJsonString());
-                }
-                catch (InvalidConfigurationException)
-                {
-                    // Refused with a reason, which is what the other tests look at.
-                }
-                catch (Exception exception)
-                {
-                    failures.Add($"{string.Join('.', path)} {(isLeftOut ? "left out" : "null")}: {exception.GetType().Name}");
-                }
-            }
-        }
-
-        Assert.True(paths.Count > 150, "The complete file has more values than this.");
-        Assert.Empty(failures);
-    }
-
-    private static IEnumerable<object[]> Paths(JsonNode? node) => node switch
-    {
-        JsonObject values => values.SelectMany(value => Paths(value.Value).Prepend([]).Select(path => (object[])[value.Key, .. path])),
-        JsonArray items => items.SelectMany((item, index) => Paths(item).Prepend([]).Select(path => (object[])[index, .. path])),
-        _ => [],
-    };
-
-    private static void Remove(JsonNode file, object[] path, bool isLeftOut)
-    {
-        var parent = path[..^1].Aggregate(file, (node, step) => step is int index ? node[index]! : node[(string)step]!);
-        switch (path[^1], isLeftOut)
-        {
-            case (int index, true):
-                parent.AsArray().RemoveAt(index);
-                break;
-            case (int index, false):
-                parent[index] = null;
-                break;
-            case (string key, true):
-                parent.AsObject().Remove(key);
-                break;
-            case (string key, false):
-                parent[key] = null;
-                break;
-        }
-    }
+    public void Any_value_can_be_missing_without_the_reader_failing() => EveryValueMissing.NeverFailsTheReader(WarehouseFile.Complete, json => WarehouseFile.Read(json), atLeast: 150);
 
     private static (int, string) Said(PickerLine line) => (line.Order, line.Text);
 

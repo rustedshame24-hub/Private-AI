@@ -37,7 +37,7 @@ internal static partial class PeriodReader
 
     /// <summary>The first and last day of the period, or null when the text names none.</summary>
     /// <param name="past">
-    /// True when the period has been (attendance): a month without a year is its last occurrence, "Januari" asked in
+    /// True when the period has been (days that were recorded): a month without a year is its last occurrence, "Januari" asked in
     /// December is the January before. False for what is still to come (birthdays): its next occurrence.
     /// </param>
     public static (DateOnly First, DateOnly Last)? Read(string text, DateOnly today, bool past = false)

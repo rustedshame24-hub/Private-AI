@@ -8,24 +8,22 @@ namespace PrivateAI.API.Chat;
 /// <param name="Message">What the user typed.</param>
 /// <param name="Model">Model to answer with; omit for the default (see GET /api/models).</param>
 /// <param name="UseKnowledge">Older way to choose the documents: the same as source "documents"; default false.</param>
-/// <param name="UseAttendance">Older way to choose attendance: the same as source "attendance"; default false. At most one of the two.</param>
 /// <param name="Source">
-/// Where the answer comes from: "auto" (the default) lets the model choose; "chat", "documents", "attendance" or the id
-/// of a system registered by a connector file choose it. A flag naming another source is refused.
+/// Where the answer comes from: "auto" (the default) lets the model choose; "chat", "documents" or the id of a
+/// system registered by a connector file choose it. "useKnowledge" next to another source is refused.
 /// </param>
 internal sealed record SendMessageRequest(
     Guid? ConversationId,
     string? Message,
     string? Model,
     bool? UseKnowledge = null,
-    bool? UseAttendance = null,
     string? Source = null);
 
 /// <summary>First event of every reply stream ("conversation").</summary>
 internal sealed record ConversationStartedEvent(Guid ConversationId, string Title, Guid UserMessageId, string Model);
 
 /// <summary>Where the answer comes from ("source"), right after "conversation".</summary>
-/// <param name="Source">chat, documents, attendance, or the id of a system registered by a connector file.</param>
+/// <param name="Source">chat, documents, or the id of a system registered by a connector file.</param>
 /// <param name="ChosenBy">picker (the model chose), request (the request named it) or fallback (the model's choice was unusable).</param>
 /// <param name="Label">The name to show for a connector, such as "Gudang"; null for the built-in sources, which the UI names itself.</param>
 internal sealed record AnswerSourceEvent(string Source, string ChosenBy, string? Label);

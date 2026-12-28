@@ -46,15 +46,15 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         new("S1", BuiltInSources.Chat, "halo, apa kabar?"),
         new("S2", BuiltInSources.Chat, "buatkan email izin sakit yang sopan"),
         new("S3", BuiltInSources.Documents, AnnualLeave),
-        new("S5", BuiltInSources.Attendance, "siapa yang cuti minggu lalu?"),
+        new("S5", HrSystem.Attendance, "siapa yang cuti minggu lalu?"),
         new("S6", HrSystem.Employees, "berapa karyawan di departemen Gudang?"),
-        new("S7", BuiltInSources.Attendance, "berapa orang yang tidak hadir di Gudang bulan ini?"),
-        new("S8", BuiltInSources.Attendance, "bikin pie", BuiltInSources.Attendance),
+        new("S7", HrSystem.Attendance, "berapa orang yang tidak hadir di Gudang bulan ini?"),
+        new("S8", HrSystem.Attendance, "bikin pie", HrSystem.Attendance),
         new("S9", HrSystem.Employees, "kalau umurnya?", HrSystem.Employees),
-        new("S10", BuiltInSources.Chat, "terima kasih", BuiltInSources.Attendance),
-        new("S11", BuiltInSources.Documents, "berapa hari cuti tahunan?", BuiltInSources.Attendance),
-        new("S12", HrSystem.Employees, "siapa yang paling lama bekerja?", BuiltInSources.Attendance),
-        new("S13", BuiltInSources.Attendance, "ada pilihan chart apa aja?", BuiltInSources.Attendance),
+        new("S10", BuiltInSources.Chat, "terima kasih", HrSystem.Attendance),
+        new("S11", BuiltInSources.Documents, "berapa hari cuti tahunan?", HrSystem.Attendance),
+        new("S12", HrSystem.Employees, "siapa yang paling lama bekerja?", HrSystem.Attendance),
+        new("S13", HrSystem.Attendance, "ada pilihan chart apa aja?", HrSystem.Attendance),
         // Plain chat knows what else can be asked and that charts are pie or bar (ChatCapabilities).
         new("S14", BuiltInSources.Chat, "ada pilihan chart apa aja?", Says: ["absensi/attendance/kehadiran", "karyawan/employee/pegawai", "pie", "bar"], NeverSays: ["line chart", "histogram", "grafik garis", "diagram garis"]),
         new("S15", HrSystem.Employees, "data karyawan K-002 dan absensinya"),
@@ -109,7 +109,7 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         Guid? conversationId = null;
         if (scenario.Before is { } before)
         {
-            var question = before == BuiltInSources.Attendance ? AttendanceQuestion : EmployeesQuestion;
+            var question = before == HrSystem.Attendance ? AttendanceQuestion : EmployeesQuestion;
             conversationId = (await AskAsync(client, question, before.Value, conversationId: null, report)).ConversationId;
         }
 

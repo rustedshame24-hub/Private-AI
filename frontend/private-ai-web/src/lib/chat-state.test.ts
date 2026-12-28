@@ -207,6 +207,24 @@ describe("chatReducer when a reply fails or is stopped", () => {
     assert.equal(state.error, null);
   });
 
+  const unfinished: [string, ChatAction][] = [
+    ["was stopped", { type: "stopped" }],
+    ["lost its connection", { type: "sendFailed", error: new Error("lost") }],
+    ["broke off", { type: "streamEvent", event: { type: "error", code: "Failed", message: "model crashed" } }],
+  ];
+  for (const [what, end] of unfinished) {
+    it(`gives the next reply a key of its own after one that ${what}`, () => {
+      const state = run(submitted, opened, end, { ...submitted, key: "tmp-2" }, {
+        type: "streamEvent",
+        event: { type: "conversation", conversationId: "c1", title: "Halo", userMessageId: "m3", model: "llama3.2:3b" },
+      });
+
+      const keys = state.messages.map((message) => message.key);
+      assert.equal(keys.length, 4);
+      assert.equal(new Set(keys).size, 4, `two messages share a key: ${keys.join(", ")}`);
+    });
+  }
+
   it("marks the question unanswered when stopped before the first word", () => {
     const state = run(submitted, { type: "stopped" });
 

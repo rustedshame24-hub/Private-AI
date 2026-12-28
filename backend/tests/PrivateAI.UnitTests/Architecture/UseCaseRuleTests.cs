@@ -135,7 +135,6 @@ public sealed class UseCaseRuleTests
         return builder.Services
             .AddUseCasePipeline()
             .AddChatUseCases(builder.Configuration, SomeCustomer.Settings)
-            .AddAttendanceUseCases(builder.Configuration, SomeCustomer.Settings)
             .AddKnowledgeUseCases(builder.Configuration);
     }
 }

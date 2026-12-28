@@ -247,7 +247,7 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
     public async Task A_connector_that_is_turned_off_is_not_reached(string? id, string kind, int expected)
     {
         postgres.SkipIfUnavailable();
-        _customer.With("\"attendance\": {", "\"gudang\": { \"enabled\": false }, \"attendance\": {");
+        _customer.With("\"documents\": {", "\"gudang\": { \"enabled\": false }, \"documents\": {");
         var (server, model) = (new ScriptedToolServer([StockTool], Found), ScriptedChatModel.Rounds(Says("-")));
 
         var exitCode = await CheckAsync(server, model, id);

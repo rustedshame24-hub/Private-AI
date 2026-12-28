@@ -1,6 +1,6 @@
 using System.Globalization;
 using PrivateAI.SharedKernel.Charts;
-using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
@@ -16,7 +16,12 @@ public sealed class AttendanceFieldsTests
 
     private static readonly QueryContext Today = new(new DateOnly(2026, 12, 20));
 
-    private static readonly AttendanceFields Catalog = new(new AttendanceOptions());
+    private static readonly RestFieldCatalog Catalog = new(AttendanceFile.Definition.Catalog);
+
+    /// <summary>What can be asked of the HR system's own counts.</summary>
+    private static readonly RestFieldCatalog Counts = new(AttendanceFile.Definition.Catalog.Rollup!.Catalog);
+
+    private static readonly RestRow[] MonthlyCounts = [.. DummyAttendance.Summary.Select(HrRows.Row)];
 
     // --- A. Days ---
 
@@ -34,7 +39,7 @@ public sealed class AttendanceFieldsTests
     {
         // Measured: two late days of one employee were answered with "2 orang".
         var days = Run(("status", "tidak hadir"));
-        var employees = days.Matches.Select(row => row.Record.EmployeeNumber).Distinct().Count();
+        var employees = days.Matches.Select(row => row.Text("nik")).Distinct().Count();
 
         Assert.True(employees < days.Matches.Count, "The test data has no employee with two such days.");
         Assert.Contains($"The HR system lists {employees} karyawan with {days.Matches.Count} attendance records matching", Write(days), StringComparison.Ordinal);
@@ -121,7 +126,7 @@ public sealed class AttendanceFieldsTests
         var result = Run(("hitung", "menit terlambat tertinggi"));
 
         Assert.Equal(40d, result.Overall!.Value);
-        Assert.Equal("K-003", Assert.Single(result.Overall.Holders).Record.EmployeeNumber);
+        Assert.Equal("K-003", Assert.Single(result.Overall.Holders).Text("nik"));
     }
 
     [Fact]
@@ -323,7 +328,7 @@ public sealed class AttendanceFieldsTests
         var (chart, note) = ChartWithNote(("per", "karyawan"), ("jenis", "pie"));
 
         Assert.Equal(["Hadir", "Sakit", "Cuti"], chart!.Categories);
-        Assert.Contains(AttendanceFields.PieSplitByStatusNote, note, StringComparison.Ordinal);
+        Assert.Contains(AttendanceTools.SplitByStatusNote, note, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -334,7 +339,7 @@ public sealed class AttendanceFieldsTests
 
         Assert.Equal(["Hadir", "Sakit", "Cuti"], chart!.Categories);
         Assert.Equal([79, 2, 3], Assert.Single(chart.Series).Values);
-        Assert.Contains(AttendanceFields.PieSplitByStatusNote, note, StringComparison.Ordinal);
+        Assert.Contains(AttendanceTools.SplitByStatusNote, note, StringComparison.Ordinal);
         Assert.DoesNotContain("tidak hadir", chart.Title, StringComparison.Ordinal);
     }
 
@@ -358,7 +363,7 @@ public sealed class AttendanceFieldsTests
         Assert.Equal(ChartKind.Pie, chart!.Kind);
         Assert.Equal(["Hadir", "Sakit", "Cuti"], chart.Categories);
         Assert.Equal([79, 2, 3], Assert.Single(chart.Series).Values);
-        Assert.Contains(AttendanceFields.PieSplitByStatusNote, note, StringComparison.Ordinal);
+        Assert.Contains(AttendanceTools.SplitByStatusNote, note, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -370,11 +375,10 @@ public sealed class AttendanceFieldsTests
     [Fact]
     public void A_pie_of_more_than_six_departments_folds_the_smallest_into_one_slice()
     {
-        AttendanceRow[] rows =
+        RestRow[] rows =
         [
-            .. Enumerable.Range(0, 7).SelectMany(department => Enumerable.Range(0, department + 1).Select(day => new AttendanceRow(
-                new AttendanceRecord($"X-{department}", "Contoh", $"Dept {department}", new DateOnly(2026, 12, day + 1), new(7, 50), new(17, 0), AttendanceStatus.Present),
-                null))),
+            .. Enumerable.Range(0, 7).SelectMany(department => Enumerable.Range(0, department + 1).Select(day => HrRows.Row(
+                new AttendanceRecord($"X-{department}", "Contoh", $"Dept {department}", new DateOnly(2026, 12, day + 1), new(7, 50), new(17, 0), AttendanceStatus.Present)))),
         ];
 
         var (chart, _) = QueryResultChart.Build(Catalog, Run(rows, ("per", "dept"), ("jenis", "pie")), maxCategories: 40);
@@ -389,11 +393,9 @@ public sealed class AttendanceFieldsTests
     [Fact]
     public void E_the_hr_systems_counts_are_summed_per_department_and_status()
     {
-        var catalog = new AttendanceSummaryFields();
-
-        var perDepartment = Summary(catalog, ("per", "dept"), ("status", "tidak hadir"));
-        var shares = Summary(catalog, ("per", "dept"), ("hitung", "persen hadir"));
-        var text = QueryResultWriter.Write(catalog, Summary(catalog, ("per", "status")), Today, MaxItems);
+        var perDepartment = Summary(("per", "dept"), ("status", "tidak hadir"));
+        var shares = Summary(("per", "dept"), ("hitung", "persen hadir"));
+        var text = QueryResultWriter.Write(Counts, Summary(("per", "status")), Today, MaxItems);
 
         Assert.Equal([1, 2, 2], perDepartment.Groups!.Rows.Select(row => row.Count));
         Assert.Equal([96d, 93d, 93d], shares.Groups!.Rows.Select(row => row.Value!.Value));
@@ -403,10 +405,8 @@ public sealed class AttendanceFieldsTests
     [Fact]
     public void E_the_hr_systems_counts_per_department_are_split_per_status_without_names()
     {
-        var catalog = new AttendanceSummaryFields();
-
-        var lines = QueryResultWriter.Write(catalog, Summary(catalog, ("per", "dept")), Today, maxItems: 100).ReplaceLineEndings("\n").Split('\n');
-        var perStatus = QueryResultWriter.Write(catalog, Summary(catalog, ("per", "status")), Today, maxItems: 100).ReplaceLineEndings("\n").Split('\n');
+        var lines = QueryResultWriter.Write(Counts, Summary(("per", "dept")), Today, maxItems: 100).ReplaceLineEndings("\n").Split('\n');
+        var perStatus = QueryResultWriter.Write(Counts, Summary(("per", "status")), Today, maxItems: 100).ReplaceLineEndings("\n").Split('\n');
 
         Assert.Contains("- Gudang: 28 hari (34%); hadir 27; sakit 0; cuti 1", lines);
         Assert.Contains("- Hadir: 79 hari (94%)", perStatus);
@@ -415,18 +415,16 @@ public sealed class AttendanceFieldsTests
     [Fact]
     public void E_a_pie_of_the_hr_systems_counts_per_status()
     {
-        var catalog = new AttendanceSummaryFields();
-
-        var (chart, _) = QueryResultChart.Build(catalog, Summary(catalog, ("bulan", "2026-12"), ("jenis", "pie")), maxCategories: 40);
+        var (chart, _) = QueryResultChart.Build(Counts, Summary(("bulan", "2026-12"), ("jenis", "pie")), maxCategories: 40);
 
         Assert.Equal([79, 2, 3], Assert.Single(chart!.Series).Values);
     }
 
     // --- Helpers ---
 
-    private static QueryResult<AttendanceRow> Run(params (string Name, string Value)[] arguments) => Run(DummyAttendance.Rows, arguments);
+    private static QueryResult<RestRow> Run(params (string Name, string Value)[] arguments) => Run(DummyAttendance.Rows, arguments);
 
-    private static QueryResult<AttendanceRow> Run(IReadOnlyList<AttendanceRow> rows, params (string Name, string Value)[] arguments)
+    private static QueryResult<RestRow> Run(IReadOnlyList<RestRow> rows, params (string Name, string Value)[] arguments)
     {
         var spec = QuerySpecReader.TryRead(Catalog, arguments.ToDictionary(argument => argument.Name, argument => argument.Value), out var error)
             ?? throw new InvalidOperationException(error);
@@ -434,30 +432,23 @@ public sealed class AttendanceFieldsTests
         return result.Error is null ? result : throw new InvalidOperationException(result.Error);
     }
 
-    private static QueryResult<AttendanceSummaryRow> Summary(AttendanceSummaryFields catalog, params (string Name, string Value)[] arguments)
+    private static QueryResult<RestRow> Summary(params (string Name, string Value)[] arguments)
     {
-        var spec = QuerySpecReader.TryRead(catalog, arguments.ToDictionary(argument => argument.Name, argument => argument.Value), out var error)
+        var spec = QuerySpecReader.TryRead(Counts, arguments.ToDictionary(argument => argument.Name, argument => argument.Value), out var error)
             ?? throw new InvalidOperationException(error);
-        return QueryEngine.Run(catalog, spec, DummyAttendance.Summary, Today);
+        return QueryEngine.Run(Counts, spec, MonthlyCounts, Today);
     }
 
-    private static string Write(QueryResult<AttendanceRow> result) => QueryResultWriter.Write(Catalog, result, Today, MaxItems);
+    private static string Write(QueryResult<RestRow> result) => QueryResultWriter.Write(Catalog, result, Today, MaxItems);
 
     private static MessageChart Chart(params (string Name, string Value)[] arguments) => ChartWithNote(arguments).Chart!;
 
     private static (MessageChart? Chart, string? Note) ChartWithNote(params (string Name, string Value)[] arguments) =>
         QueryResultChart.Build(Catalog, Run(arguments), maxCategories: 40);
 
-    private static IEnumerable<string> Days(QueryResult<AttendanceRow> result) =>
-        result.Rows.Select(row => string.Create(CultureInfo.InvariantCulture, $"{row.Record.Date:yyyy-MM-dd} {row.Record.EmployeeNumber} {Status(row.Record.Status)}"));
+    private static IEnumerable<string> Days(QueryResult<RestRow> result) =>
+        result.Rows.Select(row => string.Create(CultureInfo.InvariantCulture, $"{row.Date("tgl"):yyyy-MM-dd} {row.Text("nik")} {row.Text("status")}"));
 
-    private static IEnumerable<(string, double)> Values(QueryResult<AttendanceRow> result) =>
+    private static IEnumerable<(string, double)> Values(QueryResult<RestRow> result) =>
         result.Groups!.Rows.Select(row => (row.Label, row.Value!.Value));
-
-    private static string Status(AttendanceStatus status) => status switch
-    {
-        AttendanceStatus.Present => "Hadir",
-        AttendanceStatus.Sick => "Sakit",
-        _ => "Cuti",
-    };
 }

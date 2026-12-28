@@ -21,7 +21,8 @@ internal sealed class FakeRowFeed(params IReadOnlyList<RestRow> rows) : IRestRow
 
     public void Recover() => _failuresLeft = 0;
 
-    public Task<FetchedRows> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
+    public Task<FetchedRows> FetchAllAsync(
+        RestConnectorDefinition definition, RestData data, (DateOnly First, DateOnly Last)? period, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Asked.Add(data.Path);

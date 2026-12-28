@@ -27,16 +27,13 @@ internal sealed class SendMessageRequestSchemaTransformer(ChatOptions options) :
             $"Model that answers. Leave it out for the default ({options.DefaultModel}). " +
             $"Allowed: {string.Join(", ", options.AllowedModels)}.");
         Describe(schema, "source",
-            "Where the answer comes from: auto, chat, documents, attendance, or the id of a system registered by a " +
-            "connector file (GET /api/sources lists them all). Leave it out or 'auto' to let the model choose in a short " +
-            "round first; the 'source' event says what was chosen and how. 'documents' answers from the uploaded " +
-            "documents (a 'sources' event lists the passages, cited as [1], [2]); 'attendance' and a connector let the " +
-            "model look the data up with that system's tools (a 'toolCall' event shows each lookup); 'chat' answers from " +
-            "the model alone.");
-        Describe(schema, "useKnowledge", "Older way to choose the documents: the same as source 'documents'.");
-        Describe(schema, "useAttendance",
-            "Older way to choose attendance: the same as source 'attendance'. At most one of the two flags; a flag naming " +
-            "another source than 'source' is refused.");
+            "Where the answer comes from: auto, chat, documents, or the id of a system registered by a connector " +
+            "file (GET /api/sources lists them all). Leave it out or 'auto' to let the model choose in a short round " +
+            "first; the 'source' event says what was chosen and how. 'documents' answers from the uploaded documents (a " +
+            "'sources' event lists the passages, cited as [1], [2]); a connector lets the model look the data up with " +
+            "that system's tools (a 'toolCall' event shows each lookup); 'chat' answers from the model alone.");
+        Describe(schema, "useKnowledge",
+            "Older way to choose the documents: the same as source 'documents'. Refused next to another source.");
 
         return Task.CompletedTask;
     }

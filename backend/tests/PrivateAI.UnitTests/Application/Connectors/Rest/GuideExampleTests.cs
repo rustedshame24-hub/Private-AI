@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.UnitTests.Architecture;
@@ -19,7 +21,31 @@ public sealed partial class GuideExampleTests
         Assert.Equal(3, files.Count);
     }
 
+    /// <summary>The excerpt for data per period shows the keys of <see cref="OrdersFile"/>, which many tests read.</summary>
+    [Fact]
+    public void The_excerpt_for_data_per_period_is_from_a_file_that_can_be_used()
+    {
+        var excerpt = Json($"{{{PeriodExcerpt().Match(File.ReadAllText(Repository.ConnectorGuide).ReplaceLineEndings("\n")).Groups["content"].Value}}}");
+        var orders = Json(OrdersFile.Complete);
+
+        foreach (var list in (string[])["orders", "monthly", "goods"])
+        {
+            var (shown, used) = (excerpt["data"]![list]!, orders["data"]![list]!);
+            Assert.Equal((string?)used["path"], (string?)shown["path"]);
+            Assert.True(JsonNode.DeepEquals(used["period"], shown["period"]), $"data.{list}.period");
+            Assert.All(shown["columns"]!.AsObject(), column => Assert.True(JsonNode.DeepEquals(used["columns"]![column.Key], column.Value), column.Key));
+        }
+
+        Assert.All(excerpt["catalog"]!.AsObject(), key => Assert.True(JsonNode.DeepEquals(orders["catalog"]![key.Key], key.Value), $"catalog.{key.Key}"));
+    }
+
+    private static JsonNode Json(string text) =>
+        JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!;
+
     // A file as the guide shows it: its path on a line of its own, then the block with its content.
     [GeneratedRegex(@"^`(?<path>(?:connectors|prompts)/gudang[a-z-]*\.(?:json|md))`:\n\n```\w+\n(?<content>.*?)\n```$", RegexOptions.Multiline | RegexOptions.Singleline)]
     private static partial Regex Example();
+
+    [GeneratedRegex(@"^### Data per periode\n.*?```jsonc\n(?<content>.*?)\n```$", RegexOptions.Multiline | RegexOptions.Singleline)]
+    private static partial Regex PeriodExcerpt();
 }

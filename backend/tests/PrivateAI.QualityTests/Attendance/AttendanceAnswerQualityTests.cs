@@ -690,7 +690,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         HttpClient client, List<string> failures, string question, StringBuilder report, Guid? conversationId = null, bool employees = false,
         string? pickerShouldChoose = null)
     {
-        var about = (employees ? HrSystem.Employees : BuiltInSources.Attendance).Value;
+        var about = (employees ? HrSystem.Employees : HrSystem.Attendance).Value;
         var timer = Stopwatch.StartNew();
         using var response = await client.PostAsJsonAsync(
             "/api/chat", new { conversationId, message = question, source = QualityTestModel.SourceFor(about) }, Ct);

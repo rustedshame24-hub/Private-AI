@@ -218,13 +218,13 @@ public sealed class ChatWithAnswerSourcePickerTests
     public async Task An_unusable_pick_keeps_the_previous_answer_source()
     {
         var conversation = Conversation.Start("siapa yang cuti kemarin?", T0);
-        conversation.AddAssistantMessage("Rina cuti.", DefaultModel, ReplyStats, T0, answerSource: BuiltInSources.Attendance);
+        conversation.AddAssistantMessage("Rina cuti.", DefaultModel, ReplyStats, T0, answerSource: AttendanceFile.Id);
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Rounds(Reply("absensi saja"), Reply("Pie absensi."));
 
         var updates = await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
 
-        Assert.Equal(new ReplySourceChosen(BuiltInSources.Attendance, AnswerSourceChosenBy.Fallback, "Absensi"), updates[0]);
+        Assert.Equal(new ReplySourceChosen(AttendanceFile.Id, AnswerSourceChosenBy.Fallback, "Absensi"), updates[0]);
     }
 
     // --- A source chosen by the request ---

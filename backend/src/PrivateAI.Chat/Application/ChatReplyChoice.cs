@@ -2,7 +2,7 @@ namespace PrivateAI.Chat.Application;
 
 /// <summary>
 /// Makes the model choose instead of write: the reply is a JSON object whose only property, <see cref="Field"/>,
-/// holds one of <see cref="Values"/>, for example <c>{"sumber": "absensi"}</c>. The model server holds the model to it
+/// holds one of <see cref="Values"/>, for example <c>{"sumber": "gudang"}</c>. The model server holds the model to it
 /// while it writes, so the reply cannot name anything else; the caller still checks it.
 /// </summary>
 public sealed record ChatReplyChoice

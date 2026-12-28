@@ -31,7 +31,11 @@ public sealed record RestConnectorDefinition(
 /// <param name="Path">Below the system's address, such as "api/barang".</param>
 /// <param name="Rows">The property of the answer that holds the list; <c>null</c> when the answer is the list.</param>
 /// <param name="Paging">How to ask for one page; <c>null</c> when the whole list comes at once.</param>
-public sealed record RestData(string Path, string? Rows, RestPaging? Paging, IReadOnlyList<RestColumn> Columns);
+public sealed record RestData(string Path, string? Rows, RestPaging? Paging, IReadOnlyList<RestColumn> Columns)
+{
+    /// <summary>How the list is asked for by period; <c>null</c> when it is fetched as a whole.</summary>
+    public RestPeriod? Period { get; init; }
+}
 
 /// <summary>Pages are asked for by number, the first being 1, until one is empty.</summary>
 public sealed record RestPaging(string PageParameter, string SizeParameter, int RowsPerPage);
@@ -39,7 +43,11 @@ public sealed record RestPaging(string PageParameter, string SizeParameter, int 
 /// <summary>One value of a row.</summary>
 /// <param name="Name">The property's name in the system's JSON.</param>
 /// <param name="IsRequired">A row without it cannot be used, so the whole answer is refused.</param>
-public sealed record RestColumn(string Name, RestColumnType Type, bool IsRequired);
+public sealed record RestColumn(string Name, RestColumnType Type, bool IsRequired)
+{
+    /// <summary>The only values a text can have, in the order they are shown; a row with another one cannot be used. Empty for any text.</summary>
+    public IReadOnlyList<string> OneOf { get; init; } = [];
+}
 
 public enum RestColumnType
 {
@@ -47,6 +55,15 @@ public enum RestColumnType
 
     /// <summary>Written as yyyy-MM-dd.</summary>
     Date,
+
+    /// <summary>A time of day, written as HH:mm.</summary>
+    Time,
+
+    /// <summary>A calendar month, written as yyyy-MM.</summary>
+    Month,
+
+    /// <summary>A whole number, 0 or more.</summary>
+    Number,
 }
 
 /// <summary>What the rows are, what can be asked about them, and how they are written for the model.</summary>
@@ -60,7 +77,7 @@ public enum RestColumnType
 /// <param name="Identify">A row in a count line.</param>
 /// <param name="Order">The columns the rows are ordered by when nothing else was asked.</param>
 /// <param name="Missing">Written for a value the row does not have.</param>
-/// <param name="Line">A row with every detail; the parts are joined with "; ".</param>
+/// <param name="Line">A row with every detail.</param>
 /// <param name="AsksForAll">What a filter may hold that asks for every row: "semua barang".</param>
 /// <param name="ItemField">The field that names the rows themselves; other fields are looked for first.</param>
 public sealed record RestCatalog(
@@ -78,11 +95,44 @@ public sealed record RestCatalog(
     RestLimits Limits,
     IReadOnlyList<string> AsksForAll,
     string? ItemField,
-    IReadOnlyList<RestField> Fields);
+    IReadOnlyList<RestField> Fields)
+{
+    /// <summary>What the rows are about, in one or two English words, where "item" does not say it: "stock movements".</summary>
+    public string Subject { get; init; } = Item;
+
+    /// <summary>The column with how many a row stands for, when the rows are counts; <c>null</c> when each is one.</summary>
+    public string? Weight { get; init; }
+
+    /// <summary>The period every question needs; <c>null</c> for data that is fetched as a whole.</summary>
+    public RestAskedPeriod? Period { get; init; }
+
+    public RestJoin? Join { get; init; }
+
+    public RestRollup? Rollup { get; init; }
+
+    public RestDistinct? Distinct { get; init; }
+
+    public IReadOnlyList<RestCondition> Conditions { get; init; } = [];
+
+    public RestCharts? Charts { get; init; }
+
+    /// <summary>What is written after a group's count; empty to name its rows.</summary>
+    public IReadOnlyList<RestGroupDetail> GroupDetail { get; init; } = [];
+}
 
 /// <summary>One part of a row's line.</summary>
 /// <param name="Else">Written instead when a value of <paramref name="Text"/> is missing; without it, the missing word is.</param>
-public sealed record RestLinePart(TextTemplate Text, TextTemplate? Else);
+public sealed record RestLinePart(TextTemplate Text, TextTemplate? Else)
+{
+    /// <summary>
+    /// The part is only written for a row that meets one of these: a condition by its label, or a column that has a value. Empty
+    /// for every row.
+    /// </summary>
+    public IReadOnlyList<string> When { get; init; } = [];
+
+    /// <summary>What is written between the part before it and this one.</summary>
+    public string Separator { get; init; } = "; ";
+}
 
 /// <summary>How much of a result the model gets.</summary>
 /// <param name="TokensPerRow">About how many tokens one line takes, to keep room for them.</param>
@@ -99,18 +149,22 @@ public sealed record RestTool(string Name, string Description, IReadOnlyDictiona
 
 /// <summary>The tool that says what can be asked.</summary>
 /// <param name="Lines">Added below the text, each only when it applies.</param>
-public sealed record RestHelpTool(string Name, string Description, string Text, IReadOnlyList<RestLine> Lines);
+public sealed record RestHelpTool(string Name, string Description, string Text, IReadOnlyList<RestLine> Lines)
+{
+    /// <summary>
+    /// What the model is told when it answers from this text alone; <c>null</c> to tell it the same as for data. Measured with
+    /// llama3.1:8b: a text wrapped as data was answered with data that did not exist.
+    /// </summary>
+    public RestHelpAnswer? Answer { get; init; }
+}
+
+/// <param name="Asked">What the user wanted to know: "The user asked what can be asked about the goods".</param>
+/// <param name="Tag">The tag the text is wrapped in.</param>
+public sealed record RestHelpAnswer(string Asked, string Tag, IReadOnlyList<RestLine> Rules);
 
 /// <summary>What the model is told around the tools.</summary>
-/// <param name="Instructions">For choosing a tool; may name <see cref="Today"/> and <see cref="Weekday"/>.</param>
-public sealed record RestTexts(TextTemplate Instructions, RestAnswer Answer, RestFollowUp FollowUp)
-{
-    /// <summary>The user's date in a text, as in "Today is {today}".</summary>
-    public const string Today = "today";
-
-    /// <summary>The name of that day, in English.</summary>
-    public const string Weekday = "weekday";
-}
+/// <param name="Instructions">For choosing a tool; may name the dates of <see cref="RestDates"/>.</param>
+public sealed record RestTexts(TextTemplate Instructions, RestAnswer Answer, RestFollowUp FollowUp);
 
 /// <summary>What the model is told when it answers from the data.</summary>
 /// <param name="Asked">Who was asked for what: "The warehouse system was asked for its goods to answer the user's question".</param>
@@ -119,7 +173,21 @@ public sealed record RestTexts(TextTemplate Instructions, RestAnswer Answer, Res
 public sealed record RestAnswer(string Asked, string Tag, IReadOnlyList<RestLine> Rules, string? ChartCounts);
 
 /// <summary>What a rewritten follow-up question is about; see <see cref="SharedKernel.Tools.FollowUpGuide"/>.</summary>
-public sealed record RestFollowUp(string About, string Topic, IReadOnlyList<string> Rules, IReadOnlyList<string> Examples);
+public sealed record RestFollowUp(string About, string Topic, IReadOnlyList<string> Rules, IReadOnlyList<string> Examples)
+{
+    /// <summary>Words that say which rows the user means: one in the last message must still be in the rewritten question.</summary>
+    public IReadOnlyList<string> Keeps { get; init; } = [];
+
+    /// <summary>Questions that are about all rows, so no code of an earlier message is added; <c>null</c> when there are none.</summary>
+    public RestAboutEveryone? AboutEveryone { get; init; }
+
+    /// <summary>Whether a message that is a question of its own is left as it is, without anything of an earlier one.</summary>
+    public bool NewQuestionsStartFresh { get; init; } = true;
+}
+
+/// <param name="Words">How such a question asks: "siapa".</param>
+/// <param name="NeverAdds">What the codes in the data are called, in English: "item number".</param>
+public sealed record RestAboutEveryone(IReadOnlyList<string> Words, string NeverAdds);
 
 /// <summary>A line that is only said when it applies.</summary>
 /// <param name="OnlyWith">Said only while every one of these sources can be asked.</param>
@@ -136,4 +204,10 @@ public enum RestLineCondition
 
     /// <summary>The data counts rows per group.</summary>
     Count,
+
+    /// <summary>The data gives something per group, whatever is counted or worked out for it.</summary>
+    Groups,
+
+    /// <summary>The chart is split by <see cref="RestCharts.SplitBy"/> instead of the way the user asked.</summary>
+    ChartSplit,
 }

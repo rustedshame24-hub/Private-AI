@@ -3,21 +3,23 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using PrivateAI.API.Sources;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.SharedKernel.Tools;
-using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Api;
 
 /// <summary>
-/// POST /api/chat with <c>useAttendance</c>: the real API and PostgreSQL; the chat model is scripted and
-/// <see cref="FixedAttendanceFeed"/> stands in for the HR system. The data is fictional.
+/// POST /api/chat about attendance, with the connector file of customers/demo: the real API and PostgreSQL; the chat model
+/// is scripted and <see cref="FixedRowFeed"/> stands in for the HR system. The data is fictional.
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
-public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
+public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres) : IDisposable
 {
     private const string SearchTool = "data_absensi";
 
@@ -26,19 +28,22 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
 
     private static readonly DateOnly December2 = new(2026, 12, 2);
 
-    private static readonly AttendanceRecord BudiLate =
-        new("K-001", "Budi Santoso", "Produksi", December2, new(8, 25), new(17, 20), AttendanceStatus.Present);
+    private static readonly RestRow BudiLate = AttendanceDays.Present("K-001", "Budi Santoso", "Produksi", December2, new(8, 25), new(17, 20));
 
     private static readonly ChatToolCall AskForBudi = new(
         SearchTool, new Dictionary<string, string> { ["karyawan"] = "K-001", ["dari"] = "2026-12-02" });
 
+    private readonly TestCustomer _customer = new TestCustomer().WithDemoConnector("attendance");
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _customer.Dispose();
 
     [Fact]
     public async Task An_attendance_question_streams_the_tool_call_and_keeps_it_with_the_reply()
     {
         postgres.SkipIfUnavailable();
-        var hr = new FixedAttendanceFeed([BudiLate]);
+        var hr = new FixedRowFeed { Days = [BudiLate] };
         var model = ScriptedChatModel.Rounds(
             [new ChatToolCallRequested(AskForBudi), new ChatCompleted(Stats)],
             [new ChatTextDelta("Budi masuk 08:25, "), new ChatTextDelta("terlambat."), new ChatCompleted(Stats)]);
@@ -46,7 +51,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         using var client = api.CreateClient();
 
         using var response = await client.PostAsJsonAsync(
-            "/api/chat", new { message = "Absensi nik K-001 tanggal 2 des 2026?", useAttendance = true }, Ct);
+            "/api/chat", new { message = "Absensi nik K-001 tanggal 2 des 2026?", source = "attendance" }, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
@@ -61,7 +66,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         Assert.Equal(1, events[5].Data.GetProperty("toolCalls").GetArrayLength());
         Assert.Equal("attendance", events[5].Data.GetProperty("answerSource").GetString());
 
-        Assert.Equal([(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31))], hr.Fetches); // the whole month, kept for the day
+        Assert.Equal([(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31))], hr.Periods); // the whole month, kept for the day
         Assert.Equal(2, model.Requests.Count);
         Assert.Contains(model.Requests[0].Tools!, tool => tool.Name == SearchTool);
         Assert.Null(model.Requests[1].Tools);
@@ -81,8 +86,8 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     public async Task A_chart_request_streams_the_chart_with_the_tool_call_and_keeps_it_in_the_history()
     {
         postgres.SkipIfUnavailable();
-        var siti = new AttendanceRecord("K-002", "Siti Aminah", "Produksi", December2, null, null, AttendanceStatus.Sick);
-        var hr = new FixedAttendanceFeed([BudiLate, siti]);
+        var siti = AttendanceDays.Sick("K-002", "Siti Aminah", "Produksi", December2);
+        var hr = new FixedRowFeed { Days = [BudiLate, siti] };
         var askForChart = new ChatToolCall(
             "jumlah_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-31", ["jenis"] = "pie" });
         var model = ScriptedChatModel.Rounds(
@@ -92,7 +97,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         using var client = api.CreateClient();
 
         using var response = await client.PostAsJsonAsync(
-            "/api/chat", new { message = "Buat pie chart status absensi Desember 2026", useAttendance = true }, Ct);
+            "/api/chat", new { message = "Buat pie chart status absensi Desember 2026", source = "attendance" }, Ct);
 
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
         Assert.Equal(["conversation", "source", "toolCall", "delta", "done"], events.Select(sse => sse.Name));
@@ -111,10 +116,10 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         var model = ScriptedChatModel.Rounds(
             [new ChatToolCallRequested(AskForBudi), new ChatCompleted(Stats)],
             [new ChatTextDelta("Budi terlambat."), new ChatCompleted(Stats)]);
-        await using var api = CreateApi(model, new FixedAttendanceFeed([BudiLate]));
+        await using var api = CreateApi(model, new FixedRowFeed { Days = [BudiLate] });
         using var client = api.CreateClient();
 
-        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Absensi K-001?", useAttendance = true }, Ct);
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Absensi K-001?", source = "attendance" }, Ct);
 
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
         Assert.Equal(JsonValueKind.Null, events[2].Data.GetProperty("chart").ValueKind);
@@ -124,8 +129,10 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     public async Task An_unreachable_hr_system_becomes_a_failed_tool_call_and_the_model_is_told_not_to_guess()
     {
         postgres.SkipIfUnavailable();
-        var hr = new FixedAttendanceFeed([], new AttendanceSourceException(
-            AttendanceSourceError.Unavailable, "The HR API is not reachable at http://localhost:5090/."));
+        var hr = new FixedRowFeed
+        {
+            Failure = new RemoteToolServerException(RemoteToolServerError.Unreachable, "The HR API is not reachable at http://localhost:5090/."),
+        };
         var model = ScriptedChatModel.Rounds(
             [new ChatToolCallRequested(AskForBudi), new ChatCompleted(Stats)],
             [new ChatTextDelta("Data absensi sedang tidak bisa diambil."), new ChatCompleted(Stats)]);
@@ -133,7 +140,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         using var client = api.CreateClient();
 
         using var response = await client.PostAsJsonAsync(
-            "/api/chat", new { message = "Absensi K-001 tanggal 2 des 2026?", useAttendance = true }, Ct);
+            "/api/chat", new { message = "Absensi K-001 tanggal 2 des 2026?", source = "attendance" }, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
@@ -147,7 +154,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
     public async Task Plain_chat_offers_no_tools_and_the_reply_has_no_tool_calls()
     {
         postgres.SkipIfUnavailable();
-        var hr = new FixedAttendanceFeed([BudiLate]);
+        var hr = new FixedRowFeed { Days = [BudiLate] };
         var model = ScriptedChatModel.Replying(Stats, "Halo!");
         await using var api = CreateApi(model, hr);
         using var client = api.CreateClient();
@@ -158,23 +165,23 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         Assert.Equal(["conversation", "source", "delta", "done"], events.Select(sse => sse.Name));
         Assert.Equal(JsonValueKind.Null, events[3].Data.GetProperty("toolCalls").ValueKind);
         Assert.Null(model.LastRequest!.Tools);
-        Assert.Empty(hr.Fetches);
+        Assert.Equal(0, hr.Asked);
     }
 
     [Fact]
-    public async Task Documents_and_attendance_together_are_rejected()
+    public async Task The_older_flag_for_documents_next_to_attendance_is_rejected()
     {
         postgres.SkipIfUnavailable();
         var model = ScriptedChatModel.Replying(Stats, "Tidak terpakai.");
-        await using var api = CreateApi(model, new FixedAttendanceFeed([]));
+        await using var api = CreateApi(model, new FixedRowFeed());
         using var client = api.CreateClient();
 
         using var response = await client.PostAsJsonAsync(
-            "/api/chat", new { message = "Absensi?", useKnowledge = true, useAttendance = true }, Ct);
+            "/api/chat", new { message = "Absensi?", useKnowledge = true, source = "attendance" }, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        Assert.True(problem.GetProperty("errors").TryGetProperty("useAttendance", out _));
+        Assert.True(problem.GetProperty("errors").TryGetProperty("source", out _));
         Assert.Null(model.LastRequest);
     }
 
@@ -188,10 +195,14 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres)
         Assert.Equal([1, 1], series.GetProperty("values").EnumerateArray().Select(value => value.GetInt32()));
     }
 
-    private ApiTestHost CreateApi(ScriptedChatModel model, FixedAttendanceFeed hr) =>
-        new(postgres.ConnectionString, model, configureServices: services =>
+    private ApiTestHost CreateApi(ScriptedChatModel model, FixedRowFeed hr) => new(
+        postgres.ConnectionString,
+        model,
+        new Dictionary<string, string?> { ["Customer:Folder"] = _customer.Folder, ["Connectors:attendance:Token"] = "an-hr-key-for-tests-only" },
+        configureServices: services =>
         {
-            services.RemoveAll<IAttendanceFeed>();
-            services.AddSingleton<IAttendanceFeed>(hr);
+            // It would ask the HR system for this month before the question does.
+            services.Remove(services.Single(service => service.ImplementationType == typeof(ConnectorStartup)));
+            services.Replace(ServiceDescriptor.Singleton<IRestRowFeed>(hr));
         });
 }

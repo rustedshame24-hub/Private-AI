@@ -15,6 +15,9 @@ internal static class QueryResultWriter
     /// <summary>How counts per group start ("Items per "); the answer round's instructions look for it.</summary>
     public static string GroupHeading<T>(FieldCatalog<T> catalog) => $"{Capital(catalog.Items.Plural)} per ";
 
+    /// <summary>How every heading of values per group ends its count, whatever is counted or worked out; looked for like the others.</summary>
+    public const string GroupTotal = " in total";
+
     /// <param name="maxItems">Most items written with their details or names; more are only counted.</param>
     public static string Write<T>(FieldCatalog<T> catalog, QueryResult<T> result, QueryContext context, int maxItems)
     {
@@ -149,12 +152,12 @@ internal static class QueryResultWriter
         var explain = explained.Count > 0 ? $" ({string.Join("; ", explained)})" : string.Empty;
         var heading = measure.Kind switch
         {
-            MeasureKind.Count => $"{GroupHeading(catalog)}{per}{explain}{matching}, {total} in total",
-            MeasureKind.CountWhere => $"{Capital(measure.Condition!.Label)} per {per}{explain}{matching}, {total} {catalog.Noun} in total",
-            MeasureKind.Percent => $"Persen {measure.Condition!.Label} per {per}{explain}{matching}, {total} {catalog.Noun} in total",
-            MeasureKind.Distinct => $"{Capital(catalog.Distinct!.Noun)} per {per}{explain}{matching}, {total} {catalog.Noun} in total",
-            MeasureKind.Average => $"Average {measure.Field!.Label} per {per}{explain}{matching}, {total} {Noun(catalog, total)} in total",
-            _ => $"{Extreme(measure)} {measure.Field!.Label} per {per}{explain}{matching}, {total} {Noun(catalog, total)} in total",
+            MeasureKind.Count => $"{GroupHeading(catalog)}{per}{explain}{matching}, {total}{GroupTotal}",
+            MeasureKind.CountWhere => $"{Capital(measure.Condition!.Label)} per {per}{explain}{matching}, {total} {catalog.Noun}{GroupTotal}",
+            MeasureKind.Percent => $"Persen {measure.Condition!.Label} per {per}{explain}{matching}, {total} {catalog.Noun}{GroupTotal}",
+            MeasureKind.Distinct => $"{Capital(catalog.Distinct!.Noun)} per {per}{explain}{matching}, {total} {catalog.Noun}{GroupTotal}",
+            MeasureKind.Average => $"Average {measure.Field!.Label} per {per}{explain}{matching}, {total} {Noun(catalog, total)}{GroupTotal}",
+            _ => $"{Extreme(measure)} {measure.Field!.Label} per {per}{explain}{matching}, {total} {Noun(catalog, total)}{GroupTotal}",
         };
         text.Append(heading).Append(Sorted(table)).AppendLine(":");
 

@@ -2709,3 +2709,113 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
 - **Dicoba dengan model asli:** satu pertanyaan Karyawan, Absensi, dan Maintenance. Semuanya tercatat dengan ID yang sama dengan header jawabannya.
 - **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`, dan OpenAPI tetap.
 - **Test:** unit 1838, integrasi 184.
+
+**Langkah 3 (2026-12-28): pembaca file untuk kunci dan jenis baru**
+
+- **Belum dipakai aplikasi.** Yang ada baru pembacanya, dan bentuk hasil bacanya.
+- **Test-nya memakai sistem yang tidak ada hubungannya dengan HR:** file `pesanan.json` buatan test, berisi pesanan gudang per bulan, rekapnya, dan data barangnya. Semua kunci baru ada di situ, jadi ini juga uji gudang dari section 3.
+- **79 kesalahan berbeda diuji satu per satu.** Setiap kesalahan ditolak dengan nama kuncinya, dan barisnya dicari dengan cara yang sama untuk semua. Selain itu, setiap nilai di file dihapus dan dikosongkan bergantian, untuk membuktikan pembacanya tidak pernah gagal tanpa alasan.
+- **Rekap menjadi katalog sendiri.** Field, kondisi, dan aturan grafiknya diambil dari katalog utama, sejauh tentang field yang ada di rekap. Jadi mesin query memperlakukan rekap seperti data lain.
+- **Yang berbeda dari section 6:**
+  - `rollup.fields` memasangkan field dengan kolomnya, `{ "dept": "dept" }`, bukan daftar nama saja, karena nama kolom di rekap bisa berbeda;
+  - `rollup` juga berisi kata-katanya sendiri (`item`, `items`, `identify`, `order`, `countedFrom`, `onlyCounts`);
+  - `subject` baru: satu kata untuk kalimat seperti "no attendance from … to …";
+  - `dropsPrefix` sekarang daftar, `["kota"]`, karena status butuh beberapa kata ("yang sakit", "hari sakit"). File Karyawan ikut disesuaikan;
+  - kalimat grafik yang dibagi lain dari permintaan ditulis di file (`splitNote` dan `pieShows.note`);
+  - aturan menjawab untuk data yang belum lengkap ditulis kode, bukan pilihan `when`, supaya urutannya sama seperti sekarang.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 1930, integrasi 184.
+
+**Langkah 4 (2026-12-28): data per periode, rekap, dan gabungan**
+
+- **`RestPeriodRows`** memilih sumber sebuah periode (baris per bulan, rekap, atau ditolak karena terlalu panjang), membuang hari yang belum lengkap, dan menggabungkan daftar lain. Salinannya tetap lewat `SnapshotCache`, satu kunci per connector, daftar, dan bulan.
+- **Dibandingkan langsung dengan `AttendanceService`:** HR tiruan yang sama, 12 periode, dengan dan tanpa data karyawan, dalam empat keadaan (HR hidup, mati, mati besoknya, hidup lagi). Baris, tanggal data, dan panggilan ke HR sama di semua 96 kombinasi.
+- **File Absensi sudah ditulis lengkap,** untuk sementara di folder unit test. Prompt-nya diambil dari kode lama dengan skrip, bukan disalin tangan.
+- **Baris di luar periode yang diminta ditolak.** Kalau nama parameter di file salah, banyak sistem mengabaikannya dan memberi semua data untuk setiap bulan. Tanpa pemeriksaan ini, baris yang sama terhitung berkali-kali.
+- **Bulan yang gagal bersamaan dihitung satu kegagalan.** Kalau tidak, satu pertanyaan tiga bulan sudah cukup untuk membuat sistemnya dibiarkan satu menit.
+- **Saat API start,** bulan berjalan diambil, jadi status connector-nya diketahui.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 1966, integrasi 184.
+
+**Langkah 5 (2026-12-28): jenis field, kondisi, hitungan, dan grafik**
+
+- **Mesin query tidak berubah.** Yang bertambah hanya penerjemah dari file ke mesin: tujuh jenis field baru di `RestFields`, dan kondisi, hitungan "berapa orang", aturan grafik, serta rincian kelompok di `RestFieldCatalog`.
+- **Dibandingkan dengan katalog di kode:** 43.740 pertanyaan untuk hari, dan jumlah yang sama untuk rekap. Isinya setiap kombinasi saringan, kelompok, ukuran, jenis grafik, dan sebagian urutan, termasuk nilai yang tidak bisa dibaca. Teks, grafik, dan jumlahnya sama semua. Setiap kata yang dikenal kedua katalog juga dibandingkan.
+- **Test-nya diuji balik.** Batas terlambat digeser satu menit: 6.650 jawaban berbeda. Lipatan pie dimatikan: 12. Kata depan status dikurangi: 924. Jadi perbedaan kecil memang tertangkap.
+- **Aturan yang sekarang umum:** pie dari persen menjadi pie dari jumlah; saringan yang menyebut semua nilai tidak menyaring apa pun, untuk kolom dengan `oneOf`; nilai `oneOf` dimengerti juga saat tidak ada baris yang memilikinya.
+- **Kolom `oneOf` diurutkan menurut daftar di file,** jadi Hadir tetap sebelum Sakit dan Cuti.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 2007, integrasi 184. Perbandingan dengan kode lama butuh sekitar 13 detik, dan hilang bersama kode lama di langkah 8.
+
+**Langkah 6 (2026-12-28): alat dari file**
+
+- **`RestQueries`** menjawab panggilan alat: periode, baris atau rekap, catatan, dan penolakan. `RestToolbox` tinggal berisi alat dan teks untuk model. Karyawan memakai jalan yang sama.
+- **Dibandingkan dengan `AttendanceToolbox`:**
+  - definisi alat, termasuk sidik jarinya dan ruang token yang disisihkan;
+  - instruksi untuk setiap hari dari Januari 2026 sampai Maret 2028;
+  - hasil 8.458 panggilan dalam tiga keadaan (HR hidup, mati, dan mati dengan salinan kemarin), termasuk grafik dan catatan untuk log;
+  - aturan menjawab untuk 128 gabungan hasil.
+- **Satu teks berbeda, dan memang disengaja:** kalau HR mati dan tidak ada salinan, model dulu diberi alasannya ("The HR API is not reachable at …, is HrApi:BaseUrl right?"). Sekarang hanya "The HR system could not be asked", seperti connector lain. Alasannya ada di log.
+- **Risiko urutan aturan dari section 11 tidak terjadi,** karena aturan data yang belum lengkap ditulis kode, bukan file.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 2039, integrasi 184.
+
+**Langkah 7 (2026-12-28): sumber dan pertanyaan lanjutan dari file**
+
+- **`RestFollowUpCheck`** berisi pemeriksaan tulis ulang untuk connector REST: kata yang tidak boleh hilang (`keeps`), kode yang tidak boleh ditambahkan ke pertanyaan "siapa" (`aboutEveryone`), dan pertanyaan baru yang mulai dari awal (`newQuestionsStartFresh`).
+- **Dibandingkan dengan kode lama:** teks untuk pengguna, pemilih, dan tulis ulang sama. Pemeriksaannya memberi masalah yang sama untuk 13.824 gabungan pertanyaan lama, pesan, dan hasil tulis ulang.
+- **Untuk Absensi, `newQuestionsStartFresh` mati,** jadi aturan R2c itu belum berlaku di sana sampai R2e.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 2053, integrasi 184.
+
+**Langkah 8 (2026-12-28): Absensi pindah ke file, kode lama dihapus**
+
+- **File yang menggantikannya:** `customers/demo/connectors/attendance.json`, `prompts/attendance-instructions.md`, dan `prompts/attendance-help.md`.
+- **Yang dihapus:** `PrivateAI.Sources/Attendance/` (13 file), `PrivateAI.Infrastructure/HrApi/` (5 file), section `Attendance` dan `HrApi` di appsettings, flag `useAttendance`, dan `lateAfter` di `customer.json`.
+- **Batas jam terlambat** sekarang ada di `attendance.json`, bersama kondisi `terlambat`.
+- **`NoVendorCodeTests` berjalan tanpa pengecualian,** kecuali migration, yang menyimpan nama data pada saat ditulis.
+- **Satu kunci baru yang belum ada di rancangan:** `source.dataName`.
+  - Aturan pemilih di sumber Dokumen menyebut "attendance or employee data", jadi nama dua sumber itu masih ada di kode.
+  - Sekarang setiap file menyebut nama datanya sendiri, dan kode hanya menggabungkannya. Untuk gudang isinya misalnya "stock data".
+  - Teks yang dibaca model tetap sama persis.
+- **Pengganti perbandingan dengan kode lama:** `AttendanceFileTests` menyimpan sidik jari teks alat, petunjuk memilih alat, petunjuk menjawab, bantuan, dan tulis ulang. Sidik jarinya dihitung dari kode lama di commit langkah 1, lalu dicocokkan dengan versi file.
+- **Dua perbedaan yang disengaja saat sistem HR mati:**
+  - Sistem dihubungi dua kali sebelum dinyatakan gagal, seperti Karyawan. Kode lama hanya sekali.
+  - Model diberi tahu "The HR system could not be asked", bukan alasan HTTP-nya.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`, dan urutan serta isi `GET /api/sources`.
+- **OpenAPI:** hilang `useAttendance`. Tiga kalimat penjelasan ikut berubah, karena menyebut Absensi.
+- **Dicoba dengan model asli:** tiga pertanyaan (karyawan, absensi, mesin) dijawab dari datanya, dan barisnya tercatat di `logs.tool_runs`.
+- **Test:** unit 1984, integrasi 183. Unit berkurang karena test perbandingan dan test kode lama dihapus. Waktunya turun dari sekitar 40 detik menjadi 4 detik.
+- **Yang harus dilakukan sebelum menjalankan aplikasi:** `scripts/set-connector-secrets.ps1`, lalu restart simulator dan API. Tanpa `Connectors:attendance:Token`, API menolak start dan menyebut nama setelannya.
+
+**Langkah 9 (2026-12-28): dokumen, quality test lengkap, dan uji UI**
+
+- **Dokumen:** bagian data per periode di panduan connector REST, cara membaca log di troubleshooting, cara kerja, ADR-0029, dan ADR-0030. Contoh di panduan dijaga `GuideExampleTests`.
+- **Quality test**, satu run dengan llama3.1:8b. Semua kelas memenuhi aturan section 2 di [rencana refactoring](../rencana/03-refactoring.md#2-use-case-yang-harus-tetap-jalan); hanya Connector yang diulang, sekali:
+
+| Test | R0 | R2c | R2d |
+|---|---|---|---|
+| Cari karyawan, cek gagal | 3–6 | 2 | 4 |
+| Skenario karyawan, cek gagal | 15–29 | 15 | 25 |
+| Cari absensi, cek gagal | 5–11 | 3 | 9 |
+| Pertanyaan lanjutan absensi, cek gagal | 6–9 | 3 | 4 |
+| Pilihan chart, cek gagal | 5–9 | 0 | 0 |
+| Pemilih sumber, benar dari 274 | 268 | 268 | 269 |
+| Skenario pemilih sumber, cek gagal | 2 | 2 | 0 |
+| Connector M1–M25, alat dan argumen | 18–21 | 25, ulangan 24 | 25, ulangan 25 |
+| Connector, angka yang tidak ada di data | 0 | 1, ulangan 0 | 1, ulangan 0 |
+| Connector, pertanyaan wajib yang gagal | 0 | 0 | 0, ulangan 0 |
+| Connector N1–N8, 3 ronde, benar dari 24 | – | 23, ulangan 24 | 24, ulangan 23 |
+| Dokumen (tiga test) | Lihat R0 | Sama | Sama |
+
+- **Absensi dan Karyawan lebih buruk dari R2c (42 cek gagal, dulu 23), tetapi di dalam rentang R0 (46, 46, dan 55).** Yang berbeda adalah jawaban modelnya, bukan datanya:
+  - dari 93 panggilan alat yang juga dibuat model di sembilan run sebelumnya, tidak satu pun memberi jumlah baris yang berbeda;
+  - teks dari alat Karyawan sama persis dengan `main` untuk 158 panggilan yang pernah dibuat model, termasuk "pendidikan per departemen", satu-satunya pertanyaan yang belum pernah gagal sebelumnya.
+- **Angka yang tidak ada di data** muncul di M8 ("pie work order per status"). Model menghitung persen sendiri, dan hitungannya benar (34 dari 42 = 81%). Test hanya mengenali angka yang tertulis di data. Di ulangan tidak terjadi.
+- **Kelas Connector sempat berhenti sebelum model ditanya.** Sejak langkah 8 folder demo berisi connector Absensi, dan test-nya belum memberi token untuk itu. Kesalahannya hanya di test.
+- **Uji UI menemukan satu bug lama di frontend.** Jawaban yang dihentikan atau terputus memakai key React yang sama dengan jawaban berikutnya di percakapan itu, jadi tampilannya bisa dobel atau hilang. Sekarang setiap jawaban memakai key dari pertanyaannya sendiri.
+- **Dua kelemahan test diperbaiki:**
+  - `TraceIdApiTests` memakai database sendiri. Sebelumnya baris log dari dokumen sisa test lain kadang ikut terbaca.
+  - PostgreSQL untuk test menerima 300 koneksi. Puncaknya 101, sedangkan batas bawaannya 100.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 1985, integrasi 183, simulator 82 dan 68, frontend 162.

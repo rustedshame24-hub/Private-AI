@@ -18,7 +18,6 @@ public sealed class ChatSource : IAnswerSource
         Examples:
         [
             new(50, "\"tolong buatkan ucapan selamat ulang tahun untuk rekan kerja\" -> biasa"),
-            new(70, "previous answer source absensi, \"oke makasih\" -> biasa", BuiltInSources.Attendance),
         ]);
 
     public Task<SourceAnswer> PrepareAsync(SourceQuestion question, CancellationToken cancellationToken)

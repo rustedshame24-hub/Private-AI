@@ -29,6 +29,8 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0026 – Satu folder konfigurasi per pelanggan](#adr-0026--satu-folder-konfigurasi-per-pelanggan)
 - [ADR-0027 – Connector diisi dengan kata pengguna, dan diterjemahkan kode](#adr-0027--connector-diisi-dengan-kata-pengguna-dan-diterjemahkan-kode)
 - [ADR-0028 – Sistem dengan REST API dijawab dari file connector](#adr-0028--sistem-dengan-rest-api-dijawab-dari-file-connector)
+- [ADR-0029 – Data per periode di connector REST](#adr-0029--data-per-periode-di-connector-rest)
+- [ADR-0030 – Log diagnostik dengan satu ID per pertanyaan](#adr-0030--log-diagnostik-dengan-satu-id-per-pertanyaan)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -492,7 +494,7 @@ Uji kualitas ujung ke ujung (`AttendanceAnswerQualityTests`, explicit) memakai A
 
 1. **Toggle `useAttendance`** (default mati), terpisah dari `useKnowledge`. Keduanya sekaligus → 400.
 2. **Dua alat tetap**: `cari_absensi` (baris per hari) dan `ringkasan_absensi` (hitungan per karyawan). Parameternya `karyawan`, `dept`, `dari`, `sampai`, dan semuanya **teks**. Model tidak pernah menulis query; server memvalidasi argumen, membuang nilai isian asal, membatasi rentang tanggal (`Attendance:MaxRangeDays`), lalu memanggil HR API dengan parameter yang di-*escape*.
-3. **Kode yang menghitung, bukan model**: terlambat (masuk setelah `Attendance:LateAfter`; sejak R2a `sources.attendance.lateAfter` di folder pelanggan, [ADR-0026](#adr-0026--satu-folder-konfigurasi-per-pelanggan)), tanpa absen pulang, dan jumlah per karyawan sudah tertulis di hasil.
+3. **Kode yang menghitung, bukan model**: terlambat (masuk setelah `Attendance:LateAfter`; sejak R2d batasnya ada di file connector Absensi, [ADR-0029](#adr-0029--data-per-periode-di-connector-rest)), tanpa absen pulang, dan jumlah per karyawan sudah tertulis di hasil.
 4. **Dua putaran per jawaban.**
    - Putaran 1 menawarkan alat (*function calling* Ollama).
    - Kalau model memanggil alat, server menjalankannya. Setiap panggilan dikirim ke pengguna sebagai event `toolCall` dan disimpan di pesan (`tool_calls` jsonb), tanpa isi hasilnya.
@@ -902,7 +904,7 @@ Masalah yang terukur atau terlihat:
 
 *Judul asli: ADR-0019: Absensi dari cache harian per bulan, dijawab oleh mesin query yang sama dengan karyawan*
 
-- **Status:** Diterima
+- **Status:** Diterima; field, alat, dan aturan grafik Absensi sekarang dari file connector, bukan kode ([ADR-0029](#adr-0029--data-per-periode-di-connector-rest), 2026-12-28)
 - **Tanggal:** 2026-12-23
 - **Menggantikan sebagian:** [ADR-0012](#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi) (nama dan isi alat) dan [ADR-0015](#adr-0015--grafik-absensi-angka-dihitung-kode-model-hanya-memilih-dan-menjelaskan) (pembuat grafik). Prinsipnya tetap: model memilih alat dan argumen, kode yang menghitung.
 - **Rancangan lengkap, skenario uji, dan hasil per batch:** [docs/arsitektur/03-hasil-ukur.md ("Query absensi")](03-hasil-ukur.md#query-absensi)
@@ -1375,4 +1377,70 @@ Sistem dengan server MCP cukup didaftarkan di folder pelanggan. Sistem yang hany
 - (+) Mutu yang sudah diukur untuk Karyawan tetap berlaku, karena teksnya sama persis. Sidik jarinya dikunci di `EmployeesFileTests`.
 - (−) File Karyawan panjang (sekitar 300 baris), dan teksnya butuh orang yang paham cara menulis instruksi untuk model kecil.
 - (−) Datanya paling baru sekali sehari, dan semuanya harus muat di memori API.
-- (−) Login selain API key, angka desimal, dan gabungan dua daftar belum bisa ditulis di file.
+- (−) Login selain API key dan angka desimal belum bisa ditulis di file. Gabungan dua daftar bisa sejak [ADR-0029](#adr-0029--data-per-periode-di-connector-rest).
+
+## ADR-0029 – Data per periode di connector REST
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-28
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R2d")](03-hasil-ukur.md#rancangan-r2d-absensi-dari-konfigurasi-dengan-log-diagnostik)
+- **Terkait:** ADR-0012 dan ADR-0019 (absensi), ADR-0015 (grafik), ADR-0028 (connector REST)
+
+### Konteks
+
+Connector REST dari ADR-0028 mengambil semua baris sekali sehari. Itu cukup untuk daftar seperti karyawan, tetapi tidak untuk data transaksi, yang bertambah setiap hari. Absensi masih dijawab kode sendiri, sekitar 1.800 baris C# yang hanya berlaku untuk satu sistem HR. Sebagian besar sistem pelanggan adalah data transaksi, jadi masing-masing akan butuh kode sebesar itu.
+
+### Keputusan
+
+1. **File connector bisa menjelaskan data per periode:** diminta per bulan kalender, disimpan per bulan selama sehari, dan setiap pertanyaan wajib menyebut periode.
+2. **Periode panjang dijawab dari rekap sistemnya** (`rollup`). Pertanyaan yang butuh rincian harian diminta mempersempit periode, bukan dijawab sebagian.
+3. **Dua daftar bisa digabung lewat satu kolom** (`join`). Daftar kedua hanya diambil untuk pertanyaan yang memakainya.
+4. **Jenis field, kondisi, dan aturan grafik baru dinamai menurut kerjanya.** Setiap kunci harus lolos uji gudang: berguna juga untuk pesanan barang, bukan hanya absensi. Test-nya memakai file pesanan gudang.
+5. **Tetap tanpa rumus di file,** dengan alasan yang sama seperti di ADR-0028.
+6. **Dibuktikan dengan memindahkan Absensi.** Kode lama baru dihapus setelah versi filenya memberi teks, grafik, dan permintaan ke model yang sama persis.
+
+### Alternatif yang dipertimbangkan
+
+- **Absensi tetap di kode** sebagai contoh cara ketiga. Tidak ada pekerjaan sekarang, tetapi pelanggan pertama dengan data transaksi berarti kode baru.
+- **Rumus atau skrip kecil di file.** Lebih bebas, tetapi file konfigurasi menjadi program yang tidak diuji.
+- **Mengambil persis periode yang ditanyakan.** Setiap pertanyaan lalu memanggil sistem pelanggan, dan salinannya hampir tidak pernah terpakai lagi.
+
+### Konsekuensi
+
+- (+) Sistem transaksi baru berarti satu file, dua file prompt, dan token, tanpa kode dan tanpa rilis.
+- (+) Tidak ada lagi nama sumber data di kode backend. `NoVendorCodeTests` menjaganya tanpa pengecualian selain migration.
+- (+) Teks yang mutunya sudah diukur dikunci sidik jarinya di `AttendanceFileTests`.
+- (−) File Absensi panjang, sekitar 400 baris. Orang yang mengubahnya harus paham cara menulis instruksi untuk model kecil.
+- (−) Kata untuk field karyawan (kota, pendidikan, umur) ditulis di dua file, karena Absensi dan Karyawan sama-sama memakainya.
+- (−) `charts.pieShows` dibuat untuk satu aturan Absensi. Diterima supaya permintaan ke model tidak berubah.
+- (−) Cara menghitung yang benar-benar baru tetap butuh kode, sekali, untuk semua pelanggan.
+
+## ADR-0030 – Log diagnostik dengan satu ID per pertanyaan
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-28
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R2d")](03-hasil-ukur.md#rancangan-r2d-absensi-dari-konfigurasi-dengan-log-diagnostik), section 4
+- **Terkait:** ADR-0024 (pemilik dan tenant), ADR-0025 (satu pelaksana alat), ADR-0029 (data per periode)
+
+### Konteks
+
+Dengan mesin umum dan file connector, jawaban yang salah tidak lagi bisa dilacak dari satu file kode. Yang perlu diketahui: alat mana yang dipilih model, apa yang diputuskan kode, dan apa yang dijawab sistem pelanggan. Datanya memuat nama dan status sakit, jadi isinya tidak boleh masuk log.
+
+### Keputusan
+
+1. **Setiap pertanyaan punya satu ID,** yaitu trace id W3C yang sudah dibuat ASP.NET Core. ID itu ada di header jawaban, di setiap baris log, di jawaban yang disimpan, dan di permintaan ke sistem pelanggan.
+2. **Panggilan alat dan panggilan ke sistem pelanggan disimpan di tabel** `logs.tool_runs` dan `logs.connector_calls`.
+3. **Yang dicatat hanya kode, nama field, angka, dan waktu.** Pertanyaan, jawaban, dan nilai argumen tidak pernah ditulis. Test menjalankan pertanyaan dengan nama dan NIK, lalu mencari keduanya di log.
+4. **Log ditulis di belakang layar** dari antrean terbatas. Gagal menyimpan log tidak pernah menggagalkan jawaban.
+
+### Alternatif yang dipertimbangkan
+
+- **Menyimpan isi permintaan dan jawaban setelah disamarkan.** Yang tersisa dari data absensi setelah disamarkan tidak berguna, dan risikonya tetap ada.
+- **Header ID buatan sendiri.** Trace id sudah ada, standar, dan langsung terpakai oleh OpenTelemetry di R7.
+- **Hanya log konsol.** Tidak bisa ditanya dengan SQL, dan hilang saat container diganti.
+
+### Konsekuensi
+
+- (+) Satu ID dari pengguna cukup untuk melihat semua yang terjadi pada pertanyaannya.
+- (−) Saat beban tinggi log ini boleh kehilangan baris, jadi bukan pengganti audit (R7).
+- (−) Baris lama belum dihapus otomatis.

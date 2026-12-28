@@ -6,7 +6,6 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
-using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Connectors.Rest;
@@ -149,7 +148,7 @@ public sealed class AnswerSourcePickerTests
         // and four more attendance and employee questions, to biasa (A2, 5 questions that were right without it).
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "absensi"}""");
 
-        await Picker(model).PickAsync("bikin pie", BuiltInSources.Attendance, documentsReady: true, [], Model, Ct);
+        await Picker(model).PickAsync("bikin pie", AttendanceFile.Id, documentsReady: true, [], Model, Ct);
 
         Assert.Equal("Previous answer source: absensi\nMessage: bikin pie", Assert.Single(model.Requests).Messages[^1].Content);
     }
@@ -220,9 +219,9 @@ public sealed class AnswerSourcePickerTests
     {
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "dokumen"}""");
 
-        var pick = await Picker(model).PickAsync("berapa hari cuti tahunan?", BuiltInSources.Attendance, documentsReady: false, Model, Ct);
+        var pick = await Picker(model).PickAsync("berapa hari cuti tahunan?", AttendanceFile.Id, documentsReady: false, Model, Ct);
 
-        Assert.Equal(new AnswerSourcePick(BuiltInSources.Attendance, AnswerSourceChosenBy.Fallback, Stats), pick);
+        Assert.Equal(new AnswerSourcePick(AttendanceFile.Id, AnswerSourceChosenBy.Fallback, Stats), pick);
     }
 
     [Fact]
@@ -352,7 +351,7 @@ public sealed class AnswerSourcePickerTests
             var documents = new DocumentsSource(new FixedDocuments(documentsReady, closestPassages ?? []), options);
             var sources = new AnswerSources(
             [
-                new ChatSource(), documents, new AttendanceSource(AttendanceTools.Empty()), EmployeesFile.Source(EmployeesFile.Toolbox(hr: null, clock)),
+                new ChatSource(), documents, AttendanceFile.Source(AttendanceTools.Empty()), EmployeesFile.Source(EmployeesFile.Toolbox(hr: null, clock)),
                 .. connectors.Select(connector => new ConnectorAnswerSource(connector, (_, _) => Task.FromResult<IChatToolbox?>(null))),
             ],
                 AnswerSourceSettings.Standard);

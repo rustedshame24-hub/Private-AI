@@ -1,4 +1,3 @@
-using System.Globalization;
 using PrivateAI.Chat.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Configuration;
@@ -12,15 +11,11 @@ internal sealed record CustomerFile(
     string Version,
     AnswerSourceSettings Sources,
     IReadOnlyDictionary<string, int?> NamedSources,
-    TimeOnly? LateAfter,
     CustomerModels? Models);
 
 /// <summary>Reads customer.json strictly.</summary>
 internal static class CustomerFileReader
 {
-    private const string TimeFormat = "HH:mm";
-
-    private static readonly string Attendance = BuiltInSources.Attendance.Value;
     private static readonly IReadOnlyList<string> AlwaysOn = [BuiltInSources.Chat.Value, BuiltInSources.Documents.Value];
 
     /// <exception cref="InvalidConfigurationException">The file cannot be used; the message says why, and on which line.</exception>
@@ -32,7 +27,6 @@ internal static class CustomerFileReader
         Require(read, "version", file.Version, "is required: raise it with every change, such as \"1\".");
         var named = file.Sources ?? [];
         var sources = Sources(read, named);
-        var lateAfter = LateAfter(read, named.GetValueOrDefault(Attendance));
         CheckModels(read, file.Models);
         read.ThrowIfRefused();
 
@@ -41,18 +35,11 @@ internal static class CustomerFileReader
             file.Version!.Trim(),
             sources,
             named.Keys.ToDictionary(id => id, id => read.LineOf($"sources.{id}"), StringComparer.Ordinal),
-            lateAfter,
             file.Models is { } models ? new CustomerModels(models.Default!, models.Allowed!, models.ThinkingOff ?? []) : null);
     }
 
     private static AnswerSourceSettings Sources(StrictJsonFile<FileContent> read, IReadOnlyDictionary<string, SourceContent?> sources)
     {
-        // Said and not guessed: a source without its system behind it would only answer that it cannot be reached.
-        if (sources.GetValueOrDefault(Attendance)?.Enabled is null)
-        {
-            read.Refuse($"sources.{Attendance}.enabled", "is required: true or false.");
-        }
-
         var labels = new Dictionary<SourceId, string>();
         var turnedOff = new HashSet<SourceId>();
         foreach (var (id, source) in sources)
@@ -88,33 +75,6 @@ internal static class CustomerFileReader
         {
             read.Refuse($"sources.{id}.enabled", "cannot be set: this source is always on.");
         }
-
-        if (source?.LateAfter is not null && id != Attendance)
-        {
-            read.Refuse($"sources.{id}.lateAfter", $"is only for '{Attendance}'.");
-        }
-    }
-
-    private static TimeOnly? LateAfter(StrictJsonFile<FileContent> read, SourceContent? attendance)
-    {
-        var field = $"sources.{Attendance}.lateAfter";
-        if (attendance?.LateAfter is not { } text)
-        {
-            if (attendance?.Enabled == true)
-            {
-                read.Refuse(field, "is required: clocking in after this time counts as late, such as \"08:00\".");
-            }
-
-            return null;
-        }
-
-        if (TimeOnly.TryParseExact(text, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
-        {
-            return time;
-        }
-
-        read.Refuse(field, "must be a time such as \"08:00\".");
-        return null;
     }
 
     private static void CheckModels(StrictJsonFile<FileContent> read, ModelsContent? models)
@@ -153,7 +113,7 @@ internal static class CustomerFileReader
     private sealed record FileContent(
         string? Name, string? Version, Dictionary<string, SourceContent?>? Sources, ModelsContent? Models);
 
-    private sealed record SourceContent(bool? Enabled, string? Label, string? LateAfter);
+    private sealed record SourceContent(bool? Enabled, string? Label);
 
     private sealed record ModelsContent(string? Default, List<string>? Allowed, List<string>? ThinkingOff);
 }

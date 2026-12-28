@@ -1,7 +1,6 @@
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Querying;
-using PrivateAI.Sources.Snapshots;
 
 namespace PrivateAI.Sources.Connectors.Rest;
 
@@ -14,13 +13,12 @@ namespace PrivateAI.Sources.Connectors.Rest;
 internal sealed class RestToolbox(
     RestConnectorDefinition definition, RestConnection system, IReadOnlyCollection<SourceId> offered, TimeProvider clock) : IChatToolbox
 {
-    // Said first when the system could not give today's rows; the answer round's instructions look for it.
-    private const string DataAsOf = "Data as of ";
-
     // Room for the notes and headings around the rows.
     private const int TokensForNotes = 300;
 
-    private readonly RestFieldCatalog _catalog = new(definition.Catalog);
+    private readonly RestQueries _queries = new(definition, system, clock);
+
+    private readonly string _help = string.Join('\n', [definition.Tools.Help.Text, .. Said(definition.Tools.Help.Lines, offered, bullet: string.Empty)]);
 
     public IReadOnlyList<ChatTool> Tools { get; } = ToolsOf(definition);
 
@@ -38,16 +36,17 @@ internal sealed class RestToolbox(
         Examples = definition.Texts.FollowUp.Examples,
     };
 
-    /// <summary>The tools as the model is offered them; no argument is required.</summary>
+    /// <summary>The tools as the model is offered them; only a period is required.</summary>
     public static IReadOnlyList<ChatTool> ToolsOf(RestConnectorDefinition definition)
     {
         var (list, count, help) = definition.Tools;
+        IReadOnlyList<ChatToolParameter> period = definition.Catalog.Period is { } asked ? RestPeriodArguments.Parameters(asked) : [];
         List<ChatToolParameter> fields =
             [.. definition.Catalog.Fields.Where(field => field.Description is not null).Select(field => Optional(field.Name, field.Description!))];
         return
         [
-            new(list.Name, list.Description, [.. fields, .. Arguments(list)]),
-            new(count.Name, count.Description, [.. Arguments(count), .. fields]),
+            new(list.Name, list.Description, [.. period, .. fields, .. Arguments(list)]),
+            new(count.Name, count.Description, [.. period, .. Arguments(count), .. fields]),
             new(help.Name, help.Description, []),
         ];
 
@@ -58,26 +57,32 @@ internal sealed class RestToolbox(
 
     public ChatToolCall? HelpCall(string message) => QueryTools.HelpCall(definition.Tools.Help.Name, message);
 
-    /// <summary>A month without a year is one still to come where anniversaries can be asked, and otherwise one that was.</summary>
-    public IReadOnlyList<RewriteProblem> RewriteProblems(FollowUpRewrite rewrite) =>
-    [
-        .. FollowUpCheck.Problems(rewrite, past: !definition.Catalog.Fields.Any(field => field is RestAnniversaryField)),
-        .. FollowUpCheck.AddedToNewQuestion(rewrite, [_catalog.Items.Singular, .. _catalog.AsksForAll]),
-    ];
+    public IReadOnlyList<RewriteProblem> RewriteProblems(FollowUpRewrite rewrite) => RestFollowUpCheck.Problems(definition, rewrite);
 
     public string Instructions(DateOnly today) =>
-        definition.Texts.Instructions.Write(name => name == RestTexts.Today ? RestFields.Written(today) : today.DayOfWeek.ToString());
+        definition.Texts.Instructions.Write(name => RestDates.Write(name, today));
 
     /// <summary>The system's answers in a block with the file's tag, with how to answer from them.</summary>
     public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results)
     {
         ArgumentNullException.ThrowIfNull(results);
 
-        var answer = definition.Texts.Answer;
-        List<string> rules = [.. Said(answer.Rules.Where(rule => Applies(rule.When, results)))];
-        if (results.Any(result => result.Content.Contains(DataAsOf, StringComparison.Ordinal)))
+        if (definition.Tools.Help.Answer is { } aboutHelp && results.Count > 0 && results.All(result => result.Content == _help))
         {
-            rules.Add($"- The data says from which day it is: tell the user that day, as {_catalog.Source} could not be reached today.");
+            return HelpInstructions(aboutHelp);
+        }
+
+        var answer = definition.Texts.Answer;
+        var subject = definition.Catalog.Subject;
+        List<string> rules = [.. Said(answer.Rules.Where(rule => Applies(rule.When, results)), offered)];
+        if (Says(results, RestQueries.DataAsOf))
+        {
+            rules.Add($"- The data says from which day it is: tell the user that day, as {_queries.Catalog.Source} could not be reached today.");
+        }
+
+        if (Says(results, RestQueries.DataThrough))
+        {
+            rules.Add($"- The data says through which day {subject} is complete: say so when the user asked about later days (today's {subject} is complete tomorrow).");
         }
 
         if (QueryTools.ChartRule(results, answer.ChartCounts ?? definition.Catalog.Items) is { } chartRule)
@@ -96,6 +101,16 @@ internal sealed class RestToolbox(
         ]);
     }
 
+    /// <summary>What can be asked, told as that and not as data: a model otherwise answers with data that is not there (measured).</summary>
+    private string HelpInstructions(RestHelpAnswer answer) => string.Join('\n',
+    [
+        $"{answer.Asked}. The list is in <{answer.Tag}> below. There is no {definition.Catalog.Subject} data in it.",
+        .. Said(answer.Rules, offered),
+        $"<{answer.Tag}>",
+        _help,
+        $"</{answer.Tag}>",
+    ]);
+
     public async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
@@ -105,7 +120,7 @@ internal sealed class RestToolbox(
         if (toolCall.Name == help.Name)
         {
             // Nothing to look up, so any arguments the model made up do not matter.
-            return new ChatToolResult(string.Join('\n', [help.Text, .. Said(help.Lines, bullet: string.Empty)]), Succeeded: true, RecordCount: 0);
+            return new ChatToolResult(_help, Succeeded: true, RecordCount: 0);
         }
 
         if (toolCall.Name != list.Name && toolCall.Name != count.Name)
@@ -116,71 +131,24 @@ internal sealed class RestToolbox(
         var context = new QueryContext(question.Today);
         var asked = AskedArguments.Of(toolCall.Arguments, question.Text);
         asked.NoteIn(context.Run);
-        var result = QuerySpecReader.TryRead(_catalog, asked.Values, out var error, context.Run) is { } spec
-            ? await AnswerAsync(spec, context, cancellationToken)
-            : QueryTools.Failed(error!);
-        return context.Run.AddedTo(asked.ToldIn(result));
-    }
-
-    private async Task<ChatToolResult> AnswerAsync(QuerySpec<RestRow> spec, QueryContext context, CancellationToken cancellationToken)
-    {
-        Snapshot<RestRow> rows;
-        try
-        {
-            rows = await system.RowsAsync(definition.Catalog.Data, cancellationToken);
-        }
-        catch (RemoteToolServerException)
-        {
-            // Why is logged where it happened; the model only learns that nothing was looked up.
-            context.Run.Decided(ToolDecisionCode.SystemUnavailable);
-            return QueryTools.Failed(
-                $"{char.ToUpperInvariant(_catalog.Source[0])}{_catalog.Source[1..]} could not be asked. " +
-                $"Tell the user that the {_catalog.Items.Singular} data is not available right now; do not guess.");
-        }
-
-        context.Run.RowsRead = rows.Items.Count;
-        var result = QueryEngine.Run(_catalog, spec, rows.Items, context);
-        if (result.Error is { } error)
-        {
-            return QueryTools.Failed(error);
-        }
-
-        var parts = new List<string>();
-        if (rows.IsStale)
-        {
-            var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(rows.FetchedAt, clock.LocalTimeZone).DateTime);
-            context.Run.DataAsOf = day;
-            parts.Add($"{DataAsOf}{RestFields.Written(day)}: {_catalog.Source} could not be reached today, so this is the last data it gave.");
-        }
-
-        var limits = definition.Catalog.Limits;
-        var (chart, chartNote) = QueryResultChart.Build(_catalog, result, limits.ChartCategories);
-        if (chartNote is not null)
-        {
-            parts.Add(chartNote);
-        }
-
-        if (chart is null && result.Spec.Chart is not null)
-        {
-            context.Run.Decided(ToolDecisionCode.ChartNotDrawn);
-        }
-
-        parts.Add(QueryResultWriter.Write(_catalog, result, context, limits.Rows));
-        var recordCount = result.Groups is null && result.Spec.Measure.IsCount ? result.Rows.Count : result.Matches.Count;
-        return new ChatToolResult(string.Join('\n', parts), Succeeded: true, recordCount, chart);
+        return context.Run.AddedTo(asked.ToldIn(await _queries.AnswerAsync(asked.Values, context, cancellationToken)));
     }
 
     /// <summary>Whether the results hold what a rule is about.</summary>
     private bool Applies(RestLineCondition condition, IReadOnlyList<ChatToolResult> results) => condition switch
     {
-        RestLineCondition.List => results.Any(result =>
-            result.RecordCount > 0 && result.Content.Contains(QueryResultWriter.ListHeading(_catalog), StringComparison.Ordinal)),
-        RestLineCondition.Count => results.Any(result => result.Content.Contains(QueryResultWriter.GroupHeading(_catalog), StringComparison.Ordinal)),
+        RestLineCondition.List => Says([.. results.Where(result => result.RecordCount > 0)], QueryResultWriter.ListHeading(_queries.Catalog)),
+        RestLineCondition.Count => _queries.Catalogs.Any(catalog => Says(results, QueryResultWriter.GroupHeading(catalog))),
+        RestLineCondition.Groups => Says(results, QueryResultWriter.GroupTotal),
+        RestLineCondition.ChartSplit => Says(results, definition.Catalog.Charts!.SplitNote!),
         _ => true,
     };
 
+    private static bool Says(IReadOnlyList<ChatToolResult> results, string text) =>
+        results.Any(result => result.Content.Contains(text, StringComparison.Ordinal));
+
     /// <summary>The lines that hold with the sources that can be asked now.</summary>
-    private IEnumerable<string> Said(IEnumerable<RestLine> lines, string bullet = "- ") =>
+    private static IEnumerable<string> Said(IEnumerable<RestLine> lines, IReadOnlyCollection<SourceId> offered, string bullet = "- ") =>
         lines.Where(line => line.OnlyWith.All(offered.Contains) && !line.OnlyWithout.Any(offered.Contains)).Select(line => bullet + line.Text);
 
     // The block ends where this application ends it, whatever the system wrote.

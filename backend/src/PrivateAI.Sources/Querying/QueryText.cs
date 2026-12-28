@@ -9,7 +9,7 @@ internal static partial class QueryText
     // Words that turn a filter into "everything except": "bukan Produksi", "selain Gudang".
     private static readonly string[] NotWords = ["bukan ", "selain ", "kecuali ", "tidak ", "non ", "not ", "except ", "!"];
 
-    // Small models fill every argument they are offered, often with a made-up value (measured with the attendance tools).
+    // Small models fill every argument they are offered, often with a made-up value (measured).
     private static readonly HashSet<string> Placeholders = new(StringComparer.Ordinal)
     {
         "-", "*", "?", "unknown", "none", "null", "n/a", "na", "all", "any", "semua", "default", "tidak ada", "tidak diketahui",

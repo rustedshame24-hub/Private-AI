@@ -1,14 +1,33 @@
-using PrivateAI.Infrastructure.Snapshots;
-using PrivateAI.Sources.Attendance;
-using PrivateAI.Sources.Snapshots;
+using PrivateAI.SharedKernel.Chat;
+using PrivateAI.Sources.Connectors.Rest;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
+
+/// <summary>What the fake HR system says about one day of one employee.</summary>
+internal enum AttendanceStatus
+{
+    Present,
+    Sick,
+    Leave,
+}
+
+/// <summary>One day of one employee; <c>null</c> times were not recorded.</summary>
+internal sealed record AttendanceRecord(
+    string EmployeeNumber, string EmployeeName, string Department, DateOnly Date, TimeOnly? ClockIn, TimeOnly? ClockOut, AttendanceStatus Status);
+
+/// <summary>How many days one department had with one status in one month.</summary>
+/// <param name="Month">Its first day.</param>
+internal sealed record AttendanceSummaryRow(DateOnly Month, string Department, AttendanceStatus Status, int Days);
+
+/// <summary>One employee.</summary>
+internal sealed record Employee(
+    string EmployeeNumber, string Name, string Department, string? Education, DateOnly? JoinDate, string? Address, DateOnly? BirthDate, string? City, string? EducationLevel);
 
 /// <summary>
 /// The HR system's attendance as whole periods, in memory: answers from fixed lists, remembers every period asked for,
 /// and can be told to fail (fictional people).
 /// </summary>
-internal sealed class FakeAttendanceFeed : IAttendanceFeed
+internal sealed class FakeAttendanceFeed
 {
     private readonly Lock _gate = new();
 
@@ -50,7 +69,7 @@ internal sealed class FakeAttendanceFeed : IAttendanceFeed
 }
 
 /// <summary>The HR system's employees in memory: counts the fetches and can be told to fail (fictional people).</summary>
-internal sealed class FakeEmployeeFeed : IEmployeeFeed
+internal sealed class FakeEmployeeFeed
 {
     public List<Employee> Employees { get; } = [];
 
@@ -67,19 +86,23 @@ internal sealed class FakeEmployeeFeed : IEmployeeFeed
     }
 }
 
-/// <summary>The attendance tools over a fake HR system, with the real daily cache, attendance service and query engine.</summary>
+/// <summary>The attendance tools of the file over a fake HR system, with the real daily cache and query engine.</summary>
 internal static class AttendanceTools
 {
-    public static AttendanceToolbox Create(
-        FakeAttendanceFeed feed, FakeEmployeeFeed employees, TimeProvider clock, AttendanceOptions? options = null, RecordingConnectorCallLog? calls = null)
-    {
-        options ??= new AttendanceOptions();
-        var cache = new SnapshotCache(new InMemorySnapshotStore(), new SnapshotOptions(), clock);
-        return new AttendanceToolbox(new AttendanceService(feed, employees, cache, options, calls ?? new RecordingConnectorCallLog(), clock), options);
-    }
+    public const string DataTool = "data_absensi";
+    public const string CountTool = "jumlah_absensi";
+    public const string HelpTool = "bantuan_absensi";
+
+    /// <summary>What the model is told when a pie was asked per employee: 14 days present each would say nothing.</summary>
+    public const string SplitByStatusNote = "A pie chart of all days can only be split by status or by department, so the split by status was drawn.";
+
+    /// <param name="definition">The file with something else in it, such as other limits; <c>null</c> for the file as it is.</param>
+    public static RestToolbox Create(
+        FakeAttendanceFeed feed, FakeEmployeeFeed employees, TimeProvider clock, RestConnectorDefinition? definition = null, RecordingConnectorCallLog? calls = null) =>
+        new(definition ?? AttendanceFile.Definition, AttendanceFile.Connection(feed, employees, clock, definition, calls), [AttendanceFile.Id, new SourceId("employees")], clock);
 
     /// <summary>The tools over an HR system without any attendance or employees.</summary>
-    public static AttendanceToolbox Empty(TimeProvider? clock = null) =>
+    public static RestToolbox Empty(TimeProvider? clock = null) =>
         Create(new FakeAttendanceFeed(), new FakeEmployeeFeed(), clock ?? TimeProvider.System);
 }
 

@@ -203,14 +203,14 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
     }
 
     /// <summary>
-    /// What the UI needs to show a source; a connector is one more, without a change to the UI. The employees come before
-    /// it, as when they were code: their file says where they go.
+    /// What the UI needs to show a source; a connector is one more, without a change to the UI. Those of the HR
+    /// system come before it: their files say where they go.
     /// </summary>
     [Fact]
     public async Task The_sources_are_listed_for_the_ui_in_the_order_they_ask_for()
     {
         postgres.SkipIfUnavailable();
-        _customer.WithDemoConnector("employees");
+        _customer.WithDemoConnector("attendance").WithDemoConnector("employees");
         await using var api = CreateApi(new ScriptedToolServer([StockTool], StockResult), ScriptedChatModel.Replying(Stats, "-"));
         using var client = api.CreateClient();
 
@@ -256,6 +256,7 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
             {
                 ["Customer:Folder"] = _customer.Folder,
                 ["Connectors:gudang:Token"] = TestToken,
+                ["Connectors:attendance:Token"] = "an-attendance-key-for-tests-only",
                 ["Connectors:employees:Token"] = "an-employees-key-for-tests-only",
             },
             configureServices: services => services

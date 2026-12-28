@@ -1,6 +1,5 @@
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
-using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Attendance;
@@ -36,7 +35,7 @@ internal static class EmployeesFile
     {
         var limits = Definition.Catalog.Limits;
         var definition = Definition with { Catalog = Definition.Catalog with { Limits = limits with { Rows = listed ?? limits.Rows } } };
-        IReadOnlyList<SourceId> offered = attendanceIsOffered ? [BuiltInSources.Attendance, Id] : [Id];
+        IReadOnlyList<SourceId> offered = attendanceIsOffered ? [AttendanceFile.Id, Id] : [Id];
         return new RestToolbox(
             definition,
             new RestConnection(definition, new HrRows(hr ?? new FakeEmployeeFeed()), TestConnectors.DailyCopies(clock), new RecordingConnectorCallLog(), clock),
@@ -46,38 +45,4 @@ internal static class EmployeesFile
 
     private static string? PromptFile(string path) =>
         Path.Combine(Repository.DemoCustomer, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null;
-
-    private static RestRow Row(Employee employee)
-    {
-        var texts = new Dictionary<string, string?>
-        {
-            ["nik"] = employee.EmployeeNumber,
-            ["nama"] = employee.Name,
-            ["dept"] = employee.Department,
-            ["lulusan"] = employee.Education,
-            ["alamat"] = employee.Address,
-            ["kota"] = employee.City,
-            ["pendidikan"] = employee.EducationLevel,
-        };
-        var dates = new Dictionary<string, DateOnly?> { ["tglMasuk"] = employee.JoinDate, ["tglLahir"] = employee.BirthDate };
-        return new RestRow(
-            texts.Where(text => text.Value is not null).ToDictionary(text => text.Key, text => text.Value!),
-            dates.Where(date => date.Value is not null).ToDictionary(date => date.Key, date => date.Value!.Value));
-    }
-
-    /// <summary>The employees attendance is asked with, as the REST API gives them; down when that feed is.</summary>
-    private sealed class HrRows(FakeEmployeeFeed hr) : IRestRowFeed
-    {
-        public async Task<FetchedRows> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
-        {
-            try
-            {
-                return new FetchedRows([.. (await hr.FetchAllAsync(cancellationToken)).Select(Row)], PageCount: 1);
-            }
-            catch (AttendanceSourceException exception)
-            {
-                throw new RemoteToolServerException(RemoteToolServerError.Unreachable, exception.Message);
-            }
-        }
-    }
 }

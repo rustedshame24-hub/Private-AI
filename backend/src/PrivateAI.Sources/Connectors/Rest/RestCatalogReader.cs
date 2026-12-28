@@ -8,6 +8,9 @@ internal static class RestCatalogReader
     private const int MaxRows = 500;
     private const int MaxTokensPerRow = 1000;
 
+    // How a text names the limit of a field: "{terlambat.limit}".
+    private const string LimitName = ".limit";
+
     public static void Check(CatalogContent? catalog, OrderedDictionary<string, DataContent?>? data, Action<string, string> refuse)
     {
         if (catalog is null)
@@ -29,36 +32,60 @@ internal static class RestCatalogReader
             refuse("catalog.itemField", $"names '{itemField}', which is not one of 'catalog.fields'.");
         }
 
-        RestFieldReader.CheckMeanings(fields, refuse);
         if (catalog.Data is null || data?.TryGetValue(catalog.Data, out var rows) != true)
         {
             refuse("catalog.data", $"must be one of 'data': {string.Join(", ", data?.Keys.ToArray() ?? [])}.");
             return;
         }
 
+        var reader = new RestFieldReader(catalog, data!, refuse);
+        reader.CheckMeanings();
+        reader.Check();
+        new RestPeriodReader(catalog, data!, refuse).Check();
+
         // Without columns nothing below can be checked, and that was refused with the data.
         if (rows?.Columns is { Count: > 0 } columns)
         {
             CheckAgainst(columns, catalog, fields, refuse);
+            new RestCountingReader(catalog, columns, refuse).Check();
         }
     }
 
-    public static RestCatalog Build(CatalogContent catalog) => new(
+    public static RestCatalog Build(CatalogContent catalog, OrderedDictionary<string, DataContent?> data) =>
+        RestPeriodReader.WithPeriod(RestCountingReader.WithCounting(Rows(catalog, data), catalog), catalog, data);
+
+    private static RestCatalog Rows(CatalogContent catalog, OrderedDictionary<string, DataContent?> data) => new(
         catalog.Data!,
         catalog.Noun!.Trim(),
         catalog.Item!.Trim(),
         catalog.Items!.Trim(),
         catalog.System!.Trim(),
-        catalog.ListNote?.Trim(),
+        ListNote(catalog),
         Template(catalog.Name),
         Template(catalog.Identify),
         [.. catalog.Order!.OfType<string>()],
         catalog.Missing!.Trim(),
-        [.. catalog.Line!.Select(part => new RestLinePart(Template(part!.Text), part.Else is null ? null : Template(part.Else)))],
+        [.. catalog.Line!.Select(part => Part(part!))],
         new RestLimits(catalog.Limits!.Rows!.Value, catalog.Limits.ChartCategories!.Value, catalog.Limits.TokensPerRow!.Value),
         Trimmed(catalog.AsksForAll),
         catalog.ItemField,
-        [.. catalog.Fields!.Select(field => RestFieldReader.Build(field.Key, field.Value!, catalog.WordLists))]);
+        new RestFieldBuilder(catalog, data).Build())
+    {
+        Subject = (catalog.Subject ?? catalog.Item!).Trim(),
+    };
+
+    private static RestLinePart Part(LinePartContent part)
+    {
+        var built = new RestLinePart(Template(part.Text), part.Else is null ? null : Template(part.Else)) { When = [.. (part.When ?? []).OfType<string>()] };
+        return part.Separator is { } separator ? built with { Separator = separator } : built;
+    }
+
+    /// <summary>The note with the limits it names, so each is written in one place: "sent after {terlambat.limit}".</summary>
+    private static string? ListNote(CatalogContent catalog) =>
+        catalog.ListNote is null ? null : Template(catalog.ListNote).Write(name => catalog.Fields![name[..^LimitName.Length]]!.Limit!);
+
+    private static IEnumerable<string> LimitNames(CatalogContent catalog) =>
+        (catalog.Fields ?? []).Where(field => field.Value?.Kind == RestFieldReader.After).Select(field => field.Key + LimitName);
 
     private static void CheckWords(CatalogContent catalog, Action<string, string> refuse)
     {
@@ -67,9 +94,14 @@ internal static class RestCatalogReader
         Require("catalog.items", catalog.Items, "several rows, in English, such as \"items\".", refuse);
         Require("catalog.system", catalog.System, "where the data is from, in English, such as \"the warehouse system\".", refuse);
         Require("catalog.missing", catalog.Missing, "what is written for a value a row does not have.", refuse);
-        if (catalog.ListNote is not null && string.IsNullOrWhiteSpace(catalog.ListNote))
+        if (catalog.ListNote is not null)
         {
-            refuse("catalog.listNote", "must not be empty. Leave it out to say nothing.");
+            CheckTemplate("catalog.listNote", catalog.ListNote, "what is said once before a list. Leave it out to say nothing", [.. LimitNames(catalog)], refuse);
+        }
+
+        if (catalog.Subject is not null && string.IsNullOrWhiteSpace(catalog.Subject))
+        {
+            refuse("catalog.subject", "must not be empty. Leave it out when 'item' says what the rows are about.");
         }
 
         CheckList("catalog.asksForAll", catalog.AsksForAll, refuse);
@@ -109,13 +141,8 @@ internal static class RestCatalogReader
 
     /// <summary>What names a column, checked against the columns the data has.</summary>
     private static void CheckAgainst(
-        OrderedDictionary<string, string?> columns, CatalogContent catalog, OrderedDictionary<string, FieldContent?> fields, Action<string, string> refuse)
+        OrderedDictionary<string, ColumnContent?> columns, CatalogContent catalog, OrderedDictionary<string, FieldContent?> fields, Action<string, string> refuse)
     {
-        foreach (var (name, field) in fields)
-        {
-            RestFieldReader.Check(name, field, columns, catalog.WordLists, refuse);
-        }
-
         if (catalog.Order is not { Count: > 0 })
         {
             refuse("catalog.order", "must name at least one column the rows are ordered by.");
@@ -127,7 +154,7 @@ internal static class RestCatalogReader
         }
 
         // A row is written from its columns and from what is worked out from them.
-        string[] values = [.. columns.Keys.Union(fields.Where(field => RestFieldReader.IsWorkedOut(field.Value)).Select(field => field.Key))];
+        string[] values = [.. columns.Keys.Union(fields.Where(field => field.Value?.From is null && RestFieldReader.IsWorkedOut(field.Value)).Select(field => field.Key))];
         CheckTemplate("catalog.name", catalog.Name, "a row's name, such as \"{nama}\"", [.. columns.Keys], refuse);
         CheckTemplate("catalog.identify", catalog.Identify, "a row in a count line, such as \"{nama}, kode {kode}\"", [.. columns.Keys], refuse);
         if (catalog.Line is not { Count: > 0 })

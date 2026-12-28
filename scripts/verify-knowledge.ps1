@@ -312,9 +312,9 @@ try {
     }
 
     Test-Check 'Dokumen dan absensi sekaligus ditolak (400)' {
-        $problem = Get-Json (Invoke-Api POST '/api/chat' @{ message = 'Halo'; useKnowledge = $true; useAttendance = $true }) 400
-        if ($null -eq (Get-Property (Get-Property $problem 'errors') 'useAttendance')) { throw 'tidak ditolak dengan error di field "useAttendance"' }
-        'errors.useAttendance'
+        $problem = Get-Json (Invoke-Api POST '/api/chat' @{ message = 'Halo'; useKnowledge = $true; source = 'attendance' }) 400
+        if ($null -eq (Get-Property (Get-Property $problem 'errors') 'source')) { throw 'tidak ditolak dengan error di field "source"' }
+        'errors.source'
     }
 
     if ($SkipAttendance) {
@@ -322,7 +322,7 @@ try {
     }
     else {
         Test-Check 'AI menjawab absensi dari HR API, dan panggilannya terlihat' {
-            $reply = Send-ChatMessage $AttendanceQuestion @{ useAttendance = $true }
+            $reply = Send-ChatMessage $AttendanceQuestion @{ source = 'attendance' }
             $state.AttendanceConversation = $reply.ConversationId
             if ($reply.ToolCalls.Count -eq 0) { throw "model tidak memanggil alat: $(Format-Snippet $reply.Reply 120)" }
             $failed = @($reply.ToolCalls | Where-Object { -not $_.succeeded })
@@ -343,7 +343,7 @@ try {
         }
 
         Test-Check 'AI mengaku kalau data absensinya tidak ada' {
-            $reply = Send-ChatMessage $NoEmployeeQuestion @{ useAttendance = $true }
+            $reply = Send-ChatMessage $NoEmployeeQuestion @{ source = 'attendance' }
             if ($reply.ToolCalls.Count -eq 0) { throw "model tidak memanggil alat: $(Format-Snippet $reply.Reply 120)" }
             # "Not available" after a failed call would also match the pattern; only an answered lookup proves it.
             if (@($reply.ToolCalls | Where-Object { -not $_.succeeded }).Count -gt 0) { throw 'HR API gagal dipanggil. Jalankan: dotnet run --project simulators/HrSimulator/src/HrSimulator. Kalau sudah jalan, samakan API key-nya: scripts\set-connector-secrets.ps1' }

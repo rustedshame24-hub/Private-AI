@@ -3,14 +3,12 @@
   // environment. Every mistake in this folder stops the API at the start, with the file and the line.
   "name": "Demo",
   // Written to the log at the start. Raise it with every change.
-  "version": "3",
+  "version": "4",
   // Every source by its id. A system in the folder "connectors" is on; to turn one off without removing its file, add
   // "maintenance": { "enabled": false } here. A "label" here replaces the name in its file.
   "sources": {
     "chat": { "label": "Biasa" },
-    "documents": { "label": "Dokumen" },
-    // Clocking in after "lateAfter" counts as late (exactly that time is not late).
-    "attendance": { "enabled": true, "label": "Absensi", "lateAfter": "08:00" }
+    "documents": { "label": "Dokumen" }
   }
   // Optional: "models": { "default": "...", "allowed": ["..."], "thinkingOff": ["..."] } replaces the models of the
   // environment (appsettings.Development.json, appsettings.Production.json) as a whole.

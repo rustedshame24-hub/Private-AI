@@ -1,0 +1,413 @@
+{
+  // The attendance of the HR simulator (simulators/HrSimulator), reached over its REST API. The key is in
+  // Connectors:attendance:Token (scripts/set-connector-secrets.ps1); Connectors:attendance:Url overrides the address.
+  // The texts for the model are measured: change one, and run the quality tests before and after.
+  "id": "attendance",
+  "type": "rest",
+  "url": "http://localhost:5090/",
+  "timeoutSeconds": 10,
+  "auth": { "type": "apiKey", "header": "X-Api-Key" },
+  "source": {
+    "label": "Absensi",
+    "system": "sistem HR",
+    // With the charts: asked "ada pilihan chart apa aja?", llama3.1:8b said it could not know (measured).
+    "about": "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, atau batang per karyawan, departemen, atau tanggal.",
+    "name": "absensi",
+    "order": 10,
+    "description": "attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times, and counts, percentages and charts of attendance.",
+    // What the rules of other sources call this data.
+    "dataName": "attendance",
+    "examples": [
+      "siapa yang izin sakit hari Senin?",
+      "grafik keterlambatan per departemen bulan lalu"
+    ],
+    "exampleLines": [{ "order": 70, "text": "previous answer source absensi, \"oke makasih\" -> biasa" }],
+    "rules": [
+      {
+        "order": 10,
+        "text": "Leave or absence of employees on dates is absensi; how many leave days the rules give is dokumen.",
+        "onlyWith": ["documents"]
+      },
+      {
+        "order": 20,
+        "text": "Attendance is absensi even when the message says karyawan or pegawai: who was present, sick, on leave, absent or late, and lists, counts and charts of that."
+      }
+    ],
+    "capability": {
+      "order": 20,
+      "text": "Attendance (absensi): who was present, sick, on leave, absent or late on which dates, clock-in and clock-out times, and counts and percentages.",
+      "charts": "attendance"
+    }
+  },
+  "data": {
+    // Every employee's days, one calendar month at a time, each kept for the day. The day it is fetched on is not over, so
+    // its rows are left out.
+    "days": {
+      "path": "api/attendance",
+      "rows": "records",
+      "period": { "column": "tgl", "fromParameter": "from", "toParameter": "to", "per": "month", "skipsFetchDay": true },
+      "columns": {
+        "nik": "text",
+        "nama": "text",
+        "dept": "text",
+        "tgl": "date",
+        "in": "time",
+        "out": "time",
+        "status": { "type": "text", "oneOf": ["Hadir", "Sakit", "Cuti"] }
+      },
+      "required": ["nik", "nama", "dept", "tgl", "status"]
+    },
+    // The HR system's own counts, for long periods.
+    "monthly": {
+      "path": "api/attendance/summary",
+      "rows": "rows",
+      "period": { "column": "bulan", "fromParameter": "from", "toParameter": "to", "per": "month" },
+      "columns": {
+        "bulan": "month",
+        "dept": "text",
+        "status": { "type": "text", "oneOf": ["Hadir", "Sakit", "Cuti"] },
+        "jumlahHari": "number"
+      },
+      "required": ["bulan", "dept", "status", "jumlahHari"]
+    },
+    // Only fetched for a question that uses one of the employee's details.
+    "employees": {
+      "path": "api/employees",
+      "paging": { "pageParameter": "page", "sizeParameter": "pageSize", "rowsPerPage": 100 },
+      "columns": {
+        "nik": "text",
+        "lulusan": "text",
+        "tglMasuk": "date",
+        "tglLahir": "date",
+        "kota": "text",
+        "pendidikan": "text"
+      },
+      "required": ["nik"]
+    }
+  },
+  "catalog": {
+    "data": "days",
+    "subject": "attendance",
+    "noun": "hari",
+    "item": "attendance record",
+    "items": "attendance records",
+    "system": "the HR system",
+    "listNote": "(terlambat = clocking in after {terlambat.limit})",
+    "name": "{nama}",
+    "identify": "{nama} ({nik}) {tgl}",
+    "order": ["tgl", "nik"],
+    "missing": "tidak tercatat",
+    // "2026-12-02: Budi Santoso (K-001, Produksi) Hadir, terlambat; masuk 08:25, pulang 17:20"
+    "line": [
+      { "text": "{tgl}: {nama} ({nik}, {dept}) {status}" },
+      { "text": "terlambat", "when": ["terlambat"], "separator": ", " },
+      { "text": "tanpa absen pulang", "when": ["tanpa absen pulang"], "separator": ", " },
+      { "text": "masuk {in}", "else": "jam masuk {in}", "when": ["hadir", "in"] },
+      { "text": "pulang {out}", "else": "jam pulang {out}", "when": ["hadir", "in"], "separator": ", " }
+    ],
+    "limits": { "rows": 40, "chartCategories": 40, "tokensPerRow": 40 },
+    // Words that are never a name. Measured: "saya mau data employeenya nik,nama" was sent as a name, and nobody was found.
+    "wordLists": {
+      "request": [
+        "nik", "nama", "name", "data", "karyawan", "karyawannya", "pegawai", "employee", "employees", "employeenya",
+        "dept", "departemen", "department", "semua", "all", "daftar", "list"
+      ]
+    },
+    "asksForAll": ["semua karyawan", "seluruh karyawan", "karyawan", "pegawai", "employee", "employees"],
+    "itemField": "karyawan",
+    "period": { "field": "tanggal", "from": "dari", "to": "sampai", "maxMonths": 24 },
+    "join": { "data": "employees", "on": "nik" },
+    // A year of every employee's days is too much to fetch for one question.
+    "rollup": {
+      "fromMonths": 4,
+      "data": "monthly",
+      "weight": "jumlahHari",
+      "item": "day",
+      "items": "days",
+      "identify": "{bulan} {dept} {status}: {jumlahHari} hari",
+      "order": ["bulan", "dept", "status"],
+      "countedFrom": "days per month, department and status",
+      "onlyCounts": "the days per bulan, departemen and status",
+      "fields": { "dept": "dept", "status": "status", "bulan": "bulan" }
+    },
+    "distinct": {
+      "noun": "karyawan",
+      "column": "nik",
+      "name": "{nama} ({nik})",
+      "words": [
+        "jumlah karyawan", "berapa karyawan", "jumlah orang", "berapa orang", "jumlah pegawai", "karyawan", "orang", "pegawai", "employees"
+      ],
+      // "berapa orang tidak hadir tiap hari"
+      "perDayWhenNarrowed": true
+    },
+    "conditions": {
+      "hadir": { "field": "status", "value": "Hadir", "words": ["kehadiran", "present", "presence"] },
+      "sakit": { "field": "status", "value": "Sakit", "words": ["sick"] },
+      "cuti": { "field": "status", "value": "Cuti", "words": ["leave"] },
+      "tidak hadir": {
+        "field": "status",
+        "value": "tidak hadir",
+        "words": ["absen", "tidak masuk", "absent", "ketidakhadiran", "sakit dan cuti", "sakit atau cuti"]
+      },
+      "terlambat": { "field": "terlambat", "value": "ya", "words": ["telat", "late", "keterlambatan"] },
+      "tanpa absen pulang": {
+        "field": "tanpa_absen_pulang",
+        "value": "ya",
+        "words": ["lupa absen pulang", "tidak absen pulang", "no clock out"]
+      }
+    },
+    "charts": {
+      "splitBy": "status",
+      "splitNote": "A pie chart of all days can only be split by status or by department, so the split by status was drawn.",
+      "narrowedBy": ["status", "terlambat", "tanpa_absen_pulang"],
+      "foldsSmallSlices": true,
+      "pieShows": {
+        "per": "dept",
+        "counts": "hadir",
+        "note": "The pie chart shows the days present (hadir) per departemen: a pie of all days mostly shows how large each departemen is."
+      }
+    },
+    // "hadir 14; terlambat 2 (2026-12-02 08:25, 2026-12-09 08:12); tanpa absen pulang 0; sakit 0; cuti 0"
+    "groupDetail": [
+      { "condition": "hadir" },
+      { "condition": "terlambat", "lists": true, "with": "jam_masuk" },
+      { "condition": "tanpa absen pulang", "lists": true },
+      { "condition": "sakit", "lists": true },
+      { "condition": "cuti", "lists": true }
+    ],
+    // No sample values in the descriptions: a small model copies them into questions about everyone (measured).
+    "fields": {
+      "karyawan": {
+        "kind": "text",
+        "label": "karyawan",
+        "column": "nama",
+        "codeColumn": "nik",
+        "words": ["nik", "nama", "name", "nama karyawan", "employee", "pegawai"],
+        "several": true,
+        "ignoresAny": ["request"],
+        "groupLabel": "{nama} ({nik})",
+        "description": "Employee number (NIK) or name, exactly as the user wrote it, keeping leading zeros."
+      },
+      "dept": {
+        "kind": "category",
+        "label": "departemen",
+        "column": "dept",
+        "words": ["departemen", "department", "departement", "divisi", "bagian", "unit"],
+        "description": "Department(s) as the user wrote them; \"bukan ...\" for every other department."
+      },
+      // Without a description a field is understood, for example to count by, but not offered as an argument.
+      "tanggal": {
+        "kind": "date",
+        "label": "tanggal",
+        "column": "tgl",
+        "words": ["tgl", "date", "harian", "per hari"],
+        "perDay": true
+      },
+      "status": {
+        "kind": "category",
+        "label": "status",
+        "column": "status",
+        "words": ["status kehadiran", "status absensi", "keterangan", "attendance status"],
+        "ladder": ["Hadir", "Sakit", "Cuti"],
+        "dropsPrefix": ["yang", "yng", "hari", "status"],
+        "aliases": {
+          "masuk": ["Hadir"],
+          "present": ["Hadir"],
+          "sick": ["Sakit"],
+          "leave": ["Cuti"],
+          "tidak hadir": ["Sakit", "Cuti"],
+          "tidak masuk": ["Sakit", "Cuti"],
+          "absen": ["Sakit", "Cuti"],
+          "absent": ["Sakit", "Cuti"],
+          "ketidakhadiran": ["Sakit", "Cuti"],
+          "sakit dan cuti": ["Sakit", "Cuti"],
+          "sakit atau cuti": ["Sakit", "Cuti"]
+        },
+        // Attendance in general: it asks for every status, not for the days present.
+        "everyValue": ["kehadiran", "status kehadiran", "absensi", "status absensi", "attendance", "presensi", "semua status"],
+        "description": "Only days with this status, as the user wrote it: hadir, sakit, cuti or tidak hadir (Sakit and Cuti)."
+      },
+      "terlambat": {
+        "kind": "after",
+        "label": "terlambat",
+        "column": "in",
+        // Clocking in exactly at this time is not late.
+        "limit": "08:00",
+        "onlyWhere": { "status": "Hadir" },
+        "words": ["telat", "late", "datang terlambat"],
+        "description": "ya for only the days clocked in late (terlambat), tidak for the days on time."
+      },
+      "tanpa_absen_pulang": {
+        "kind": "missing",
+        "label": "tanpa absen pulang",
+        "column": "out",
+        "onlyWhere": { "status": "Hadir" },
+        "words": ["lupa absen pulang", "tidak absen pulang", "tanpa jam pulang", "no clock out"],
+        "description": "ya for only the days without a clock-out (tanpa absen pulang)."
+      },
+      "jam_masuk": { "kind": "timeOfDay", "label": "jam masuk", "column": "in", "words": ["clock in", "jam datang", "datang"] },
+      "jam_pulang": { "kind": "timeOfDay", "label": "jam pulang", "column": "out", "words": ["clock out", "jam keluar"] },
+      "menit_terlambat": {
+        "kind": "minutesPast",
+        "label": "menit terlambat",
+        "flag": "terlambat",
+        "unit": "menit",
+        "words": ["lama terlambat", "minutes late", "menit telat"]
+      },
+      "hari": {
+        "kind": "weekday",
+        "label": "hari",
+        "column": "tgl",
+        "names": ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"],
+        "words": ["nama hari", "day", "weekday"],
+        "description": "Day(s) of the week (hari), as the user wrote them."
+      },
+      "minggu": { "kind": "weekOf", "label": "minggu", "column": "tgl", "words": ["pekan", "week", "mingguan", "weekly"] },
+      "bulan": { "kind": "monthOf", "label": "bulan", "column": "tgl", "words": ["month", "bulanan", "monthly"] },
+      "pendidikan": {
+        "kind": "category",
+        "label": "pendidikan",
+        "from": "employees",
+        "column": "pendidikan",
+        "words": ["jenjang", "jenjang pendidikan", "tingkat pendidikan", "pendidikan terakhir", "education", "ijazah"],
+        "ladder": ["SD", "SMP", "SMA", "SMK", "MA", "D1", "D2", "D3", "D4", "S1", "S2", "S3"],
+        "description": "Education level(s) (pendidikan) of the employees, as the user wrote them."
+      },
+      "kota": {
+        "kind": "category",
+        "label": "kota",
+        "from": "employees",
+        "column": "kota",
+        "words": ["city", "domisili", "tempat tinggal", "tinggal"],
+        "dropsPrefix": ["kota"],
+        "description": "City or cities the employees live in (kota), as the user wrote them."
+      },
+      "lulusan": {
+        "kind": "text",
+        "label": "lulusan",
+        "from": "employees",
+        "column": "lulusan",
+        "words": ["almamater", "kampus", "universitas", "sekolah", "jurusan"]
+      },
+      "umur": {
+        "kind": "yearsSince",
+        "label": "umur",
+        "from": "employees",
+        "column": "tglLahir",
+        "words": ["usia", "age", "kelompok umur", "kelompok usia"],
+        "unit": "tahun",
+        // Per single year, most bars of a chart would hold one person or none.
+        "groupSize": 10,
+        "explain": "whole years on {today}, in groups of 10 years",
+        "description": "Age (umur) of the employees in whole years as the user compared it, with >, <, >=, <= or a range from-to."
+      },
+      "masa_kerja": {
+        "kind": "yearsSince",
+        "label": "masa kerja",
+        "from": "employees",
+        "column": "tglMasuk",
+        "words": ["lama kerja", "lama bekerja", "masa bakti", "service"],
+        "unit": "tahun",
+        "firstGroup": 0,
+        "explain": "whole years since the join date, on {today}"
+      }
+    }
+  },
+  "tools": {
+    "list": {
+      "name": "data_absensi",
+      "description": "List employees' attendance day by day from the HR system: clock-in and clock-out times and status (Hadir, Sakit or Cuti), with late days and missing clock-outs marked. Use it for who, when, what time, and the attendance of an employee or a department.",
+      "arguments": {
+        "urut": "What to sort by and which way, in the user's words; only when the user asks for an order.",
+        "teratas": "How many to list, only when the user asks for a number of them."
+      }
+    },
+    "count": {
+      "name": "jumlah_absensi",
+      "description": "Count attendance days from the HR system per group, with percentages and names, or work out how many were late or absent, the share present or the average clock-in; use it for how many, how often, most often, per, average, percent, and for every chart of attendance.",
+      "arguments": {
+        "per": "What to count by: one or two of karyawan, dept, status, tanggal, hari, minggu, bulan, pendidikan, kota, umur.",
+        "hitung": "What to work out instead of the days: jumlah terlambat, jumlah tidak hadir, jumlah sakit, jumlah cuti, jumlah tanpa absen pulang, persen hadir, rata-rata jam masuk, jumlah karyawan.",
+        "urut": "terbanyak or tersedikit, only when the user asks who or what has the most or the least.",
+        "teratas": "How many groups to give, only when the user asks for a number of them, or for the one with the most.",
+        "jenis": "Chart type, only when the user asks for a chart, graph or diagram: pie, bar."
+      }
+    },
+    "help": {
+      "name": "bantuan_absensi",
+      "description": "List what can be asked about attendance and which charts can be drawn. Use it when the user asks what you can do, what is possible, or which charts or graphs are available.",
+      "text": "prompts/attendance-help.md",
+      // Measured with the list told as attendance data: "ada pilihan chart apa aja?" after an attendance answer began with
+      // attendance the model made up, including an employee who does not exist.
+      "answer": {
+        "asked": "The user asked what can be asked about attendance or which charts there are",
+        "tag": "attendance_help",
+        "rules": [
+          { "text": "Answer from this list only, in the user's language. Do not show attendance data, employees, dates or times, and do not make any up." }
+        ]
+      }
+    }
+  },
+  "texts": {
+    "instructions": "prompts/attendance-instructions.md",
+    "answer": {
+      "asked": "The company's HR system was asked for attendance data to answer the user's question",
+      "tag": "attendance_data",
+      "chartCounts": "days or employees",
+      "rules": [
+        { "text": "Answer only from this data, in the user's language. Copy names, dates, times, statuses, numbers and percentages exactly; do not add employees, dates or times that are not in it." },
+        { "text": "If the data says nothing was found, nothing matches, or the HR system could not be asked, tell the user so; do not guess. If it says a value does not exist, say so and name the values the data lists instead. If it asks to narrow the period, ask the user to." },
+        // Measured with qwen3:8b for the employee counts: groups without anyone and the last group were left out.
+        {
+          "text": "For counts per group, give every group listed in the data with its numbers, including the last one. Do not add other groups, and do not calculate other numbers or percentages.",
+          "when": "groups"
+        },
+        // Only when it happened: measured, under a pie drawn as asked the model copied the example sentence (2 of 2).
+        {
+          "text": "The data says the chart is split by status instead of the way the user asked: say that in one short sentence and suggest a bar chart (grafik batang) for that split, such as \"Pie chart hanya bisa dibagi per status atau per departemen, jadi grafik di atas dibagi per status. Untuk per karyawan, minta grafik batang.\"; never apologise or say that you cannot show the data.",
+          "when": "chartSplit"
+        }
+      ]
+    },
+    // The examples use values that are not in the data (K-123, Logistik, March 2025): a small model copies examples, and a
+    // copied value then shows in the quality test instead of passing unnoticed.
+    "followUp": {
+      "about": "employee attendance",
+      "topic": "attendance",
+      "rules": [
+        "A question that asks who (siapa) or is about everyone (semua karyawan) stays about everyone: never add an employee or an employee number to it.",
+        "Otherwise, who (an employee, an employee number or a department) and when (dates or a period) are separate. If the last message does not say who, add who from the earlier messages. If it does not say when, add when from the earlier messages.",
+        "What the last message says itself is kept: a new name, department, month or date replaces the earlier one, and what it asks to count (tidak hadir, sakit, cuti, terlambat) stays in."
+      ],
+      "examples": [
+        "\"absensi K-123 minggu lalu\" / \"buatkan grafiknya\" -> \"buatkan grafik absensi K-123 minggu lalu\"",
+        "\"data absensi K-123 Maret 2025\" / \"diagram lingkaran bulan Mei 2025 dong\" -> \"diagram lingkaran absensi K-123 bulan Mei 2025 dong\"",
+        "\"absensi departemen Logistik 3 Maret 2025\" / \"bagaimana dengan Keuangan?\" -> \"bagaimana absensi departemen Keuangan 3 Maret 2025?\"",
+        "\"pie absensi per departemen Maret 2025\" / \"maksudnya yang tidak hadir\" -> \"pie absensi per departemen yang tidak hadir Maret 2025\"",
+        "\"data absensi K-123 Maret 2025\" / \"siapa yang terlambat tanggal 4 Maret 2025?\" -> \"siapa yang terlambat tanggal 4 Maret 2025?\"",
+        "\"data absensi K-123 Maret 2025\" / \"oke makasih\" -> \"oke makasih\"",
+        "\"data absensi K-123 Maret 2025\" / \"bisa bikin grafik apa saja?\" -> \"bisa bikin grafik apa saja?\""
+      ],
+      // Measured once: "mksdnya per status kehadiran perdepartment yng tidak hadir" came back without "tidak hadir", so the
+      // chart counted the wrong days.
+      "keeps": ["tidak hadir", "tidak masuk", "hadir", "sakit", "cuti", "terlambat", "telat"],
+      // Measured with qwen3:8b (2 of 2): "siapa yang cuti tanggal 10 sampai 11 Desember" got the K-002 of an earlier message,
+      // and the one who was on leave was missed.
+      "aboutEveryone": { "words": ["siapa", "who"], "neverAdds": "employee number" },
+      // The period of an earlier question is often still meant.
+      "newQuestionsStartFresh": false
+    }
+  },
+  "testQuestions": [
+    {
+      "question": "absensi K-001 tanggal 2 Desember 2026",
+      "tool": "data_absensi",
+      "arguments": { "karyawan": "K-001", "dari": "2026-12-02", "sampai": "2026-12-02" }
+    },
+    {
+      "question": "persen hadir per departemen Desember 2026",
+      "tool": "jumlah_absensi",
+      "arguments": { "dari": "2026-12-01", "sampai": "2026-12-31", "per": "dept", "hitung": "persen hadir" }
+    }
+  ]
+}

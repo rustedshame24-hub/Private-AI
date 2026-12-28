@@ -22,17 +22,31 @@ internal static class PickerInstructions
         var guides = offered.Select(source => source.Guide).ToList();
         var absent = all.Where(source => !ids.Contains(source.Info.Id)).Select(source => source.Guide.WhenNotOffered).OfType<PickerLine>();
         var descriptions = guides.Select(guide => new PickerLine(guide.Order, $"{guide.Name}: {guide.Description}"));
+        var dataNames = Either([.. guides.OrderBy(guide => guide.Order).Select(guide => guide.DataName).OfType<string>()]);
         return $"""
             You choose where a company assistant gets the answer to the user's message. Reply with JSON only, such as {$"{{\"{field}\": \"{guides[0].Name}\"}}"}; "{field}" is one of: {string.Join(", ", guides.Select(guide => guide.Name))}.
             {WithOptional(descriptions)}
             Rules:
-            {Lines(guides.SelectMany(guide => guide.Rules).Concat(absent).Where(Said))}
+            {Lines(guides.SelectMany(guide => guide.Rules).Concat(absent).Where(Said).Select(line => WithData(line, dataNames)))}
             Examples:
             {WithOptional(guides.SelectMany(guide => guide.Examples).Where(Said))}
             """;
 
         bool Said(PickerLine line) => line.AlsoNames.All(ids.Contains);
     }
+
+    private static PickerLine WithData(PickerLine line, string? names) =>
+        line.AboutData is { } sentence && names is not null
+            ? line with { Text = $"{line.Text} {sentence.Replace(PickerLine.DataNames, names, StringComparison.Ordinal)}" }
+            : line;
+
+    /// <summary>"orders", "orders or stock data", "orders, stock data or suppliers"; <c>null</c> without a name.</summary>
+    private static string? Either(string[] names) => names switch
+    {
+        [] => null,
+        [var only] => only,
+        [.. var first, var last] => $"{string.Join(", ", first)} or {last}",
+    };
 
     private static string WithOptional(IEnumerable<PickerLine> lines)
     {
