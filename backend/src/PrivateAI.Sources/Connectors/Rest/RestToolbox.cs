@@ -57,12 +57,7 @@ internal sealed class RestToolbox(
 
     public ChatToolCall? HelpCall(string message) => QueryTools.HelpCall(definition.Tools.Help.Name, message);
 
-    /// <summary>A month without a year is one still to come where anniversaries can be asked, and otherwise one that was.</summary>
-    public IReadOnlyList<RewriteProblem> RewriteProblems(FollowUpRewrite rewrite) =>
-    [
-        .. FollowUpCheck.Problems(rewrite, past: !definition.Catalog.Fields.Any(field => field is RestAnniversaryField)),
-        .. FollowUpCheck.AddedToNewQuestion(rewrite, [_queries.Catalog.Items.Singular, .. _queries.Catalog.AsksForAll]),
-    ];
+    public IReadOnlyList<RewriteProblem> RewriteProblems(FollowUpRewrite rewrite) => RestFollowUpCheck.Problems(definition, rewrite);
 
     public string Instructions(DateOnly today) =>
         definition.Texts.Instructions.Write(name => RestDates.Write(name, today));

@@ -2759,3 +2759,11 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
 - **Risiko urutan aturan dari section 11 tidak terjadi,** karena aturan data yang belum lengkap ditulis kode, bukan file.
 - **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
 - **Test:** unit 2039, integrasi 184.
+
+**Langkah 7 (2026-12-28): sumber dan pertanyaan lanjutan dari file**
+
+- **`RestFollowUpCheck`** berisi pemeriksaan tulis ulang untuk connector REST: kata yang tidak boleh hilang (`keeps`), kode yang tidak boleh ditambahkan ke pertanyaan "siapa" (`aboutEveryone`), dan pertanyaan baru yang mulai dari awal (`newQuestionsStartFresh`).
+- **Dibandingkan dengan kode lama:** teks untuk pengguna, pemilih, dan tulis ulang sama. Pemeriksaannya memberi masalah yang sama untuk 13.824 gabungan pertanyaan lama, pesan, dan hasil tulis ulang.
+- **Untuk Absensi, `newQuestionsStartFresh` mati,** jadi aturan R2c itu belum berlaku di sana sampai R2e.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 2053, integrasi 184.
