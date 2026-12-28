@@ -120,7 +120,7 @@ public sealed class ConnectorToolbox(
     /// What any rewrite must keep, and the values of the file's word lists the user named: "yang prioritas tinggi aja" keeps
     /// its priority, and "yang belum selesai" stays denied.
     /// </summary>
-    public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite)
+    public IReadOnlyList<RewriteProblem> RewriteProblems(FollowUpRewrite rewrite)
     {
         ArgumentNullException.ThrowIfNull(rewrite);
 
@@ -129,8 +129,8 @@ public sealed class ConnectorToolbox(
         return
         [
             .. FollowUpCheck.Problems(rewrite, past: true)
-                .Concat(_wordLists.Select(list => LostValue(list, message, rewritten)).OfType<string>())
-                .Distinct(StringComparer.Ordinal),
+                .Concat(_wordLists.Select(list => LostValue(list, message, rewritten)).OfType<RewriteProblem>())
+                .Distinct(),
         ];
     }
 
@@ -139,9 +139,16 @@ public sealed class ConnectorToolbox(
         ArgumentNullException.ThrowIfNull(toolCall);
         ArgumentNullException.ThrowIfNull(question);
 
+        var run = new RunNotes();
+        return run.AddedTo(await RunAsync(toolCall, question, run, cancellationToken));
+    }
+
+    private async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, RunNotes run, CancellationToken cancellationToken)
+    {
         // Before anything else: the model picks some tool for it, and takes what that tool returns for the answer.
         if (NotAvailableIn(question.Text) is { Count: > 0 } missing)
         {
+            run.Decided(ToolDecisionCode.DataNotKept);
             return Failed(
                 toolCall,
                 $"The {definition.Source.Label} system has no data about {string.Join(", ", missing.Select(word => $"'{word}'"))}. " +
@@ -153,19 +160,19 @@ public sealed class ConnectorToolbox(
             return Failed(toolCall, $"There is no tool '{toolCall.Name}'. The tools are: {string.Join(", ", Tools.Select(offered => offered.Name))}.");
         }
 
-        var check = ArgumentCheck.Check(tool, toolCall.Arguments, question);
+        var check = ArgumentCheck.Check(tool, toolCall.Arguments, question, run);
         if (check.Refusal is { } refusal)
         {
             return Failed(toolCall, refusal);
         }
 
         var asked = toolCall with { Arguments = check.Arguments };
-        var result = await AskAsync(tool, asked, cancellationToken);
+        var result = await AskAsync(tool, asked, run, cancellationToken);
         return result with { Arguments = asked.Arguments, LeftOut = check.LeftOut };
     }
 
     /// <summary>The words of the message one list explains, when the rewrite no longer names or denies the same values.</summary>
-    private static string? LostValue(ConnectorWordList list, QuestionText message, QuestionText rewritten)
+    private static RewriteProblem? LostValue(ConnectorWordList list, QuestionText message, QuestionText rewritten)
     {
         var said = WordMentions.Find(list, message);
         if (said.Values.Count == 0)
@@ -195,12 +202,13 @@ public sealed class ConnectorToolbox(
     }
 
     /// <summary>Asks the remote system, with the arguments as it knows them.</summary>
-    private async Task<ChatToolResult> AskAsync(ActiveTool tool, ChatToolCall toolCall, CancellationToken cancellationToken)
+    private async Task<ChatToolResult> AskAsync(ActiveTool tool, ChatToolCall toolCall, RunNotes run, CancellationToken cancellationToken)
     {
         var (given, chartKind) = SplitChart(tool, toolCall.Arguments);
         var (arguments, problem) = ToolParameters.Convert(tool.Parameters, given);
         if (arguments is null)
         {
+            run.Decided(ToolDecisionCode.UnreadableValue);
             return Failed(toolCall, problem!);
         }
 
@@ -212,6 +220,7 @@ public sealed class ConnectorToolbox(
         catch (RemoteToolServerException)
         {
             // Why it failed is logged where it happened; the model only learns that nothing was looked up.
+            run.Decided(ToolDecisionCode.SystemUnavailable);
             return Failed(toolCall, $"The {definition.Source.Label} system could not be reached. Nothing was looked up.");
         }
 
@@ -221,6 +230,11 @@ public sealed class ConnectorToolbox(
         }
 
         var (chart, chartNote) = chartKind is null ? (null, null) : ConnectorChart.Build(tool.Settings.Chart!, chartKind, result.Structured);
+        if (chartKind is not null && chart is null)
+        {
+            run.Decided(ToolDecisionCode.ChartNotDrawn);
+        }
+
         var content = $"{Call(toolCall)} returned:\n{Cut(result.Text)}";
         return new ChatToolResult(
             chartNote is null ? content : $"{content}\n{chartNote}", Succeeded: true, RecordCount(result.Structured), chart);

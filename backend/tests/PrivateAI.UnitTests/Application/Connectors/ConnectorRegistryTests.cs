@@ -281,7 +281,7 @@ public sealed class ConnectorRegistryTests
         var rest = WarehouseFile.Read() with { Id = "gudang-rest" };
         var rows = new FakeRowFeed(WarehouseFile.Item("B-01", "Kardus", "A"));
         var servers = new FakeToolServerFactory(Server(Pinned));
-        await using var registry = new ConnectorRegistry([Definition(), rest], servers, rows, TestConnectors.DailyCopies(_clock), _clock);
+        await using var registry = new ConnectorRegistry([Definition(), rest], servers, rows, TestConnectors.DailyCopies(_clock), new RecordingConnectorCallLog(), _clock);
 
         await registry.ConnectAsync("gudang-rest", Ct);
         Assert.Equal([("gudang", "mcp", false), ("gudang-rest", "rest", true)], registry.Statuses.Select(status => (status.Id, status.Type, status.Connected)));
@@ -292,6 +292,43 @@ public sealed class ConnectorRegistryTests
         Assert.IsType<ConnectorToolbox>(await registry.ToolboxAsync("gudang", Ct));
         Assert.IsType<RestToolbox>(await registry.ToolboxAsync("gudang-rest", Ct));
         Assert.Single(rows.Asked);
+    }
+
+    /// <summary>Each with the attempt it was, so the log shows what the user never saw.</summary>
+    [Fact]
+    public async Task Every_call_to_the_system_is_written_down()
+    {
+        var calls = new RecordingConnectorCallLog();
+        var (hiccup, well) = (Server(Pinned), Server(Pinned));
+        hiccup.CallFailure = new RemoteToolServerException(RemoteToolServerError.Failed, "Bad gateway.") { HttpStatus = 502 };
+        await using var registry = TestConnectors.Registry([Definition()], new FakeToolServerFactory(hiccup, well), _clock, calls);
+        var toolbox = await registry.ToolboxAsync("gudang", Ct);
+
+        await toolbox!.RunAsync(new ChatToolCall("cek_stok", new Dictionary<string, string>()), new AskedQuestion("stok?", new DateOnly(2026, 12, 24)), Ct);
+
+        Assert.All(calls.Calls, call => Assert.Equal(("gudang", "mcp"), (call.ConnectorId, call.Type)));
+        Assert.Equal(
+            [
+                ("tools/list", ConnectorCallOutcome.Answered, null, 1),
+                ("cek_stok", ConnectorCallOutcome.Failed, 502, 1),
+                ("tools/list", ConnectorCallOutcome.Answered, null, 1),
+                ("cek_stok", ConnectorCallOutcome.Answered, (int?)null, 2),
+            ],
+            calls.Calls.Select(call => (call.Operation, call.Outcome, call.HttpStatus, call.Attempt)));
+    }
+
+    [Fact]
+    public async Task A_call_the_system_turns_down_is_written_down_as_refused()
+    {
+        var calls = new RecordingConnectorCallLog();
+        var server = Server(Pinned);
+        server.Result = new RemoteToolResult("There is no such item.", null, IsError: true);
+        await using var registry = TestConnectors.Registry([Definition()], new FakeToolServerFactory(server), _clock, calls);
+        var toolbox = await registry.ToolboxAsync("gudang", Ct);
+
+        await toolbox!.RunAsync(new ChatToolCall("cek_stok", new Dictionary<string, string>()), new AskedQuestion("stok?", new DateOnly(2026, 12, 24)), Ct);
+
+        Assert.Equal(ConnectorCallOutcome.Refused, calls.Calls[^1].Outcome);
     }
 
     private static readonly ConnectorWordList Prices = new("harga", [new KnownValue("mahal", ["premium"])]);

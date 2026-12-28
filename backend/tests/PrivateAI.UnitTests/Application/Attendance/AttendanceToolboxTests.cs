@@ -1,6 +1,7 @@
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Attendance;
+using PrivateAI.Sources.Connectors;
 using Staff = PrivateAI.UnitTests.Application.Attendance.Employees;
 
 namespace PrivateAI.UnitTests.Application.Attendance;
@@ -639,7 +640,7 @@ public sealed class AttendanceToolboxTests
         "bar absensi per departemen minggu ini",
         "it changes the period: the last message names none, so the period stays exactly as the earlier message wrote it")]
     public void A_rewrite_must_keep_the_status_and_the_period_and_add_no_employee_to_a_question_about_who(string message, string rewritten, string problem) =>
-        Assert.Equal([problem], Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, ["pie absensi per departemen Desember 2026"], Today)));
+        Assert.Equal([problem], Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, ["pie absensi per departemen Desember 2026"], Today)).Select(problem => problem.Clause));
 
     [Theory]
     [InlineData("yang sakit saja", "pie absensi per departemen yang Sakit Desember 2026")]
@@ -648,6 +649,74 @@ public sealed class AttendanceToolboxTests
     [InlineData("kalau November 2026?", "pie absensi per departemen November 2026")]
     public void A_rewrite_that_keeps_them_has_no_problems(string message, string rewritten) =>
         Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, ["pie absensi per departemen Desember 2026"], Today)));
+
+    // --- What the log is told ---
+
+    /// <summary>Codes and field names only: who was looked for, and that somebody was sick, are not for the log.</summary>
+    [Theory]
+    [InlineData("2026-12-01", "2026-12-05", "karyawan", "K-002", "")]
+    [InlineData("2026-12-01", "2026-12-31", "karyawan", "K-002", "DataIncomplete")]
+    [InlineData("2026-12-01", "2026-12-05", "kota", "Gudang", "ReadAsOtherField:kota>dept")]
+    [InlineData("2026-08-01", "2026-12-31", "dept", "Gudang", "SummaryUsed")]
+    [InlineData("2026-08-01", "2026-12-31", "karyawan", "K-002", "PeriodTooLong")]
+    [InlineData("2020-01-01", "2026-12-31", "dept", "Gudang", "PeriodTooLong")]
+    [InlineData("besok lusa", "2026-12-31", "dept", "Gudang", "UnreadableValue:dari")]
+    [InlineData("", "", "dept", "Gudang", "PeriodMissing")]
+    public async Task What_was_decided_is_written_down_by_code(string from, string to, string argument, string value, string decision)
+    {
+        var result = await DataAsync(("dari", from), ("sampai", to), (argument, value));
+
+        Assert.Equal(decision.Length == 0 ? [] : [decision], result.Details.Decisions.Select(one => one.ToString()));
+    }
+
+    [Fact]
+    public async Task The_period_and_the_rows_read_are_written_down()
+    {
+        var details = (await DataAsync(("dari", "2026-12-01"), ("sampai", "2026-12-05"), ("karyawan", "K-002"))).Details;
+
+        Assert.Equal((new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 5)), (details.PeriodFrom, details.PeriodTo));
+        Assert.Equal(DummyAttendance.Records.Count(record => record.Date <= new DateOnly(2026, 12, 5)), details.RowsRead);
+        Assert.Null(details.DataAsOf);
+    }
+
+    /// <summary>A pie of days present and not: per department the slices would only show how large each department is.</summary>
+    [Fact]
+    public async Task A_pie_that_is_split_another_way_is_written_down()
+    {
+        var result = await CountAsync(("dari", "2026-12-01"), ("sampai", "2026-12-05"), ("per", "karyawan"), ("jenis", "pie"));
+
+        Assert.Equal(["ChartAdjusted:status"], result.Details.Decisions.Select(one => one.ToString()));
+    }
+
+    [Fact]
+    public async Task Every_month_asked_for_is_written_down_as_a_call()
+    {
+        var calls = new RecordingConnectorCallLog();
+        var toolbox = AttendanceTools.Create(_hr, _employees, _clock, _options, calls);
+
+        await toolbox.RunAsync(
+            new ChatToolCall(AttendanceToolbox.DataToolName, new Dictionary<string, string> { ["dari"] = "2026-11-20", ["sampai"] = "2026-12-05", ["kota"] = "Bekasi" }), Question, Ct);
+
+        Assert.All(calls.Calls, call => Assert.Equal(("attendance", "rest", ConnectorCallOutcome.Answered), (call.ConnectorId, call.Type, call.Outcome)));
+        Assert.Equal(
+            [("attendance", new DateOnly(2026, 11, 1)), ("attendance", new DateOnly(2026, 12, 1)), ("employees", null)],
+            calls.Calls.Select(call => (call.Operation, call.Period?.First)).OrderBy(call => call.Operation).ThenBy(call => call.First));
+        Assert.Equal(Staff.All.Count, calls.Calls.Single(call => call.Operation == "employees").RowCount);
+    }
+
+    [Fact]
+    public async Task An_hr_system_that_is_down_is_written_down()
+    {
+        _hr.Failure = new AttendanceSourceException(AttendanceSourceError.Unavailable, "down");
+        var calls = new RecordingConnectorCallLog();
+        var toolbox = AttendanceTools.Create(_hr, _employees, _clock, _options, calls);
+
+        var result = await toolbox.RunAsync(
+            new ChatToolCall(AttendanceToolbox.DataToolName, new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-05" }), Question, Ct);
+
+        Assert.Equal(["SystemUnavailable"], result.Details.Decisions.Select(one => one.ToString()));
+        Assert.Equal(ConnectorCallOutcome.Failed, Assert.Single(calls.Calls).Outcome);
+    }
 
     private Task<ChatToolResult> DataAsync(params (string Name, string Value)[] arguments) => RunAsync(AttendanceToolbox.DataToolName, arguments);
 

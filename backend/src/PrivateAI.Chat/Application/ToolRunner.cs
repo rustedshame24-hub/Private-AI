@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 
@@ -25,8 +26,16 @@ public enum ToolRunOutcome
 /// <param name="Tool">The tool in the catalogue; <c>null</c> for a name the model made up, which may hold anything.</param>
 public sealed record ToolRun(SourceId Source, CatalogTool? Tool, TimeSpan Duration, ToolRunOutcome Outcome)
 {
+    /// <summary>The names of the arguments it ran with; "(other)" for one the model made up that does not look like a name.</summary>
+    public IReadOnlyList<string> Arguments { get; init; } = [];
+
     /// <summary>The names of the arguments that were left out because the question does not mention them.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];
+
+    /// <summary>How many records it found.</summary>
+    public int RecordCount { get; init; }
+
+    public ToolRunDetails Details { get; init; } = ToolRunDetails.None;
 }
 
 /// <summary>Where every tool call is written down.</summary>
@@ -39,8 +48,10 @@ public interface IToolRunLog
 /// Runs every tool call of every answer source, so checking a tool and logging its use is in one place (ADR-0025).
 /// Only tools that read data run.
 /// </summary>
-public sealed class ToolRunner(IToolRunLog log, TimeProvider timeProvider)
+public sealed partial class ToolRunner(IEnumerable<IToolRunLog> logs, TimeProvider timeProvider)
 {
+    private const string OtherName = "(other)";
+
     /// <inheritdoc cref="IChatToolbox.RunAsync"/>
     public async Task<ChatToolResult> RunAsync(
         SourceId source, IChatToolbox toolbox, ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
@@ -51,25 +62,57 @@ public sealed class ToolRunner(IToolRunLog log, TimeProvider timeProvider)
         var tool = toolbox.Catalog.FirstOrDefault(known => known.Tool.Name == toolCall.Name);
         if (tool is { NeedsApproval: true })
         {
-            log.Write(new ToolRun(source, tool, TimeSpan.Zero, ToolRunOutcome.Refused));
+            Write(new ToolRun(source, tool, TimeSpan.Zero, ToolRunOutcome.Refused));
             return new ChatToolResult(
                 $"{toolCall.Name} was not run: it changes data, and this application only reads data. Tell the user so.", Succeeded: false, RecordCount: 0);
         }
 
         var started = timeProvider.GetTimestamp();
         var outcome = ToolRunOutcome.Stopped;
-        IReadOnlyList<string> leftOut = [];
+        ChatToolResult? result = null;
         try
         {
             // A name that is not in the catalogue still goes to the toolbox: it runs nothing and says which tools there are.
-            var result = await toolbox.RunAsync(toolCall, question, cancellationToken);
+            result = await toolbox.RunAsync(toolCall, question, cancellationToken);
             outcome = tool is null ? ToolRunOutcome.UnknownTool : result.Succeeded ? ToolRunOutcome.Succeeded : ToolRunOutcome.Failed;
-            leftOut = result.LeftOut;
             return result;
         }
         finally
         {
-            log.Write(new ToolRun(source, tool, timeProvider.GetElapsedTime(started), outcome) { LeftOut = leftOut });
+            Write(Described(new ToolRun(source, tool, timeProvider.GetElapsedTime(started), outcome), toolCall, result));
+        }
+    }
+
+    /// <summary>The run with what the result says about it, and no name the model may have put a value in.</summary>
+    private static ToolRun Described(ToolRun run, ChatToolCall toolCall, ChatToolResult? result)
+    {
+        var known = run.Tool?.Tool.Parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.Ordinal) ?? [];
+
+        // A name that is not in the model's call was put there by the code or the connector file.
+        string Safe(string name) => known.Contains(name) || !toolCall.Arguments.ContainsKey(name) || FieldName().IsMatch(name) ? name : OtherName;
+
+        var details = result?.Details ?? ToolRunDetails.None;
+        return run with
+        {
+            Arguments = [.. (result?.Arguments ?? toolCall.Arguments).Keys.Select(Safe)],
+            LeftOut = [.. (result?.LeftOut ?? []).Select(Safe)],
+            RecordCount = result?.RecordCount ?? 0,
+            Details = details with
+            {
+                Decisions = [.. details.Decisions.Select(decision => decision.Name is { } name ? decision with { Name = Safe(name) } : decision)],
+            },
+        };
+    }
+
+    /// <summary>How a field is named: "tanggal_masuk". Not "Siti", "siti aminah" or "K-002".</summary>
+    [GeneratedRegex("^[a-z][a-z_]{0,29}$")]
+    private static partial Regex FieldName();
+
+    private void Write(ToolRun run)
+    {
+        foreach (var log in logs)
+        {
+            log.Write(run);
         }
     }
 }

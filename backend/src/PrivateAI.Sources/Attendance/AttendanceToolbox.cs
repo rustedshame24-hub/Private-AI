@@ -115,7 +115,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
 
     public FollowUpGuide FollowUp => AttendanceFollowUp.Guide;
 
-    public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite) => AttendanceFollowUp.Problems(rewrite);
+    public IReadOnlyList<RewriteProblem> RewriteProblems(FollowUpRewrite rewrite) => AttendanceFollowUp.Problems(rewrite);
 
     public int ReservedTokens =>
         QueryTools.DefinitionTokens(AttendanceTools)
@@ -234,14 +234,18 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
                 return new ChatToolResult(HelpText, Succeeded: true, RecordCount: 0);
 
             case DataToolName or CountToolName:
+                var context = new QueryContext(attendance.Today);
                 try
                 {
                     var asked = AskedArguments.Of(toolCall.Arguments, question.Text);
-                    return asked.ToldIn(await AnswerAsync(asked.Values, cancellationToken));
+                    asked.NoteIn(context.Run);
+                    return context.Run.AddedTo(asked.ToldIn(await AnswerAsync(asked.Values, context, cancellationToken)));
                 }
                 catch (AttendanceSourceException exception)
                 {
-                    return QueryTools.Failed($"{exception.Message} Tell the user that the attendance data is not available right now; do not guess.");
+                    context.Run.Decided(ToolDecisionCode.SystemUnavailable);
+                    return context.Run.AddedTo(
+                        QueryTools.Failed($"{exception.Message} Tell the user that the attendance data is not available right now; do not guess."));
                 }
 
             default:
@@ -249,30 +253,31 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         }
     }
 
-    private async Task<ChatToolResult> AnswerAsync(IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    private async Task<ChatToolResult> AnswerAsync(
+        IReadOnlyDictionary<string, string> arguments, QueryContext context, CancellationToken cancellationToken)
     {
-        var today = attendance.Today;
-        if (ReadPeriod(arguments, today, out var error) is not { } period)
+        if (ReadPeriod(arguments, context, out var error) is not { } period)
         {
             return QueryTools.Failed(error!);
         }
 
         var (first, last) = period;
+        context.Run.Period = period;
         var asked = arguments.Where(argument => argument.Key is not (FromArgument or ToArgument)).ToDictionary();
         var kind = attendance.Kind(first, last);
         if (kind == AttendancePeriodKind.TooLong)
         {
+            context.Run.Decided(ToolDecisionCode.PeriodTooLong);
             return QueryTools.Failed(string.Create(CultureInfo.InvariantCulture,
                 $"From {first:yyyy-MM-dd} to {last:yyyy-MM-dd} is {Months(first, last)} months; ask for at most {options.MaxRangeMonths} months. " +
                 $"Tell the user so and ask them to {NarrowThePeriod}."));
         }
 
-        if (QuerySpecReader.TryRead(_catalog, asked, out error) is not { } spec)
+        if (QuerySpecReader.TryRead(_catalog, asked, out error, context.Run) is not { } spec)
         {
             return QueryTools.Failed(error!);
         }
 
-        var context = new QueryContext(today);
         return kind == AttendancePeriodKind.Summary
             ? await SummaryAsync(spec, asked, first, last, context, cancellationToken)
             : await DaysAsync(spec, first, last, context, cancellationToken);
@@ -283,6 +288,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
         QuerySpec<AttendanceRow> spec, DateOnly first, DateOnly last, QueryContext context, CancellationToken cancellationToken)
     {
         var days = await attendance.RowsAsync(first, last, _catalog.NeedsEmployees(spec), cancellationToken);
+        (context.Run.RowsRead, context.Run.DataAsOf) = (days.Rows.Count, days.DataAsOf);
         var result = QueryEngine.Run(_catalog, spec with { Filters = [.. spec.Filters, _catalog.Period(first, last)] }, days.Rows, context);
         if (result.Error is { } error)
         {
@@ -298,6 +304,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
 
         if (days.DataThrough is { } through)
         {
+            context.Run.Decided(ToolDecisionCode.DataIncomplete);
             notes.Add(string.Create(CultureInfo.InvariantCulture,
                 $"{DataThrough}{through:yyyy-MM-dd}: the days after it are not complete yet, so they are not in the data."));
         }
@@ -323,18 +330,21 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
     {
         if (Unanswerable(spec) is { Count: > 0 } needsDays)
         {
+            context.Run.Decided(ToolDecisionCode.PeriodTooLong);
             return QueryTools.Failed(string.Create(CultureInfo.InvariantCulture,
                 $"From {first:yyyy-MM-dd} to {last:yyyy-MM-dd} is {Months(first, last)} months. For {options.SummaryFromMonths} months or more the HR system only counts " +
                 $"the days per bulan, departemen and status, so {QueryText.Either(needsDays)} needs a period of at most {options.SummaryFromMonths - 1} months. " +
                 $"Tell the user so and ask them to {NarrowThePeriod}; do not guess."));
         }
 
-        if (QuerySpecReader.TryRead(SummaryCatalog, asked, out var error) is not { } summarySpec)
+        if (QuerySpecReader.TryRead(SummaryCatalog, asked, out var error, context.Run) is not { } summarySpec)
         {
             return QueryTools.Failed(error!);
         }
 
+        context.Run.Decided(ToolDecisionCode.SummaryUsed);
         var summary = await attendance.SummaryAsync(first, last, cancellationToken);
+        (context.Run.RowsRead, context.Run.DataAsOf) = (summary.Rows.Count, summary.DataAsOf);
         var result = QueryEngine.Run(SummaryCatalog, summarySpec, summary.Rows, context);
         if (result.Error is { } failed)
         {
@@ -363,6 +373,11 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
             notes.Add(chartNote);
         }
 
+        if (chart is null && result.Spec.Chart is not null)
+        {
+            context.Run.Decided(ToolDecisionCode.ChartNotDrawn);
+        }
+
         notes.Add(QueryResultWriter.Write(catalog, result, context, options.MaxRecordsForModel));
         var recordCount = result.Groups is null && result.Spec.Measure.IsCount ? result.Rows.Count : result.Total;
         return new ChatToolResult(string.Join("\n", notes), Succeeded: true, recordCount, chart);
@@ -373,15 +388,16 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
     /// words ("bulan ini", "Desember 2026"): from the first day of dari to the last of sampai. One alone is its period;
     /// dates in the wrong order are swapped.
     /// </summary>
-    private static (DateOnly First, DateOnly Last)? ReadPeriod(IReadOnlyDictionary<string, string> arguments, DateOnly today, out string? error)
+    private static (DateOnly First, DateOnly Last)? ReadPeriod(IReadOnlyDictionary<string, string> arguments, QueryContext context, out string? error)
     {
-        if (!TryReadOne(arguments, FromArgument, today, out var from, out error) || !TryReadOne(arguments, ToArgument, today, out var to, out error))
+        if (!TryReadOne(arguments, FromArgument, context, out var from, out error) || !TryReadOne(arguments, ToArgument, context, out var to, out error))
         {
             return null;
         }
 
         if (from is null && to is null)
         {
+            context.Run.Decided(ToolDecisionCode.PeriodMissing);
             error = $"Give the period: '{FromArgument}' and '{ToArgument}' as yyyy-MM-dd (the same date for a single day). Ask the user for the period; do not guess.";
             return null;
         }
@@ -392,7 +408,7 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
 
     /// <summary>The period one argument names; false with the reason when it names none. Not given is null.</summary>
     private static bool TryReadOne(
-        IReadOnlyDictionary<string, string> arguments, string name, DateOnly today, out (DateOnly First, DateOnly Last)? period, out string? error)
+        IReadOnlyDictionary<string, string> arguments, string name, QueryContext context, out (DateOnly First, DateOnly Last)? period, out string? error)
     {
         (period, error) = (null, null);
         if (!arguments.TryGetValue(name, out var text) || text.Trim() is not { Length: > 0 } given || QueryText.IsPlaceholder(given, EmployeeParts.EveryEmployee))
@@ -400,9 +416,10 @@ public sealed class AttendanceToolbox(AttendanceService attendance, AttendanceOp
             return true;
         }
 
-        period = PeriodReader.Read(given, today, past: true);
+        period = PeriodReader.Read(given, context.Today, past: true);
         if (period is null)
         {
+            context.Run.Decided(ToolDecisionCode.UnreadableValue, name);
             error = $"'{name}' must be a date written as yyyy-MM-dd, for example 2026-12-01 (got '{given}').";
         }
 

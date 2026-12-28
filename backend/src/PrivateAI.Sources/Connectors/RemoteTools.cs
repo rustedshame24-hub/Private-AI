@@ -39,6 +39,9 @@ public sealed class RemoteToolServerException(RemoteToolServerError error, strin
     : Exception(message, innerException)
 {
     public RemoteToolServerError Error { get; } = error;
+
+    /// <summary>What the system refused with, for the log; <c>null</c> when it did not answer.</summary>
+    public int? HttpStatus { get; init; }
 }
 
 /// <summary>Calls the tools of a remote system.</summary>

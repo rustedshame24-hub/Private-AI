@@ -39,7 +39,7 @@ internal static class EmployeesFile
         IReadOnlyList<SourceId> offered = attendanceIsOffered ? [BuiltInSources.Attendance, Id] : [Id];
         return new RestToolbox(
             definition,
-            new RestConnection(definition, new HrRows(hr ?? new FakeEmployeeFeed()), TestConnectors.DailyCopies(clock), clock),
+            new RestConnection(definition, new HrRows(hr ?? new FakeEmployeeFeed()), TestConnectors.DailyCopies(clock), new RecordingConnectorCallLog(), clock),
             offered,
             clock);
     }
@@ -68,11 +68,11 @@ internal static class EmployeesFile
     /// <summary>The employees attendance is asked with, as the REST API gives them; down when that feed is.</summary>
     private sealed class HrRows(FakeEmployeeFeed hr) : IRestRowFeed
     {
-        public async Task<IReadOnlyList<RestRow>> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
+        public async Task<FetchedRows> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
         {
             try
             {
-                return [.. (await hr.FetchAllAsync(cancellationToken)).Select(Row)];
+                return new FetchedRows([.. (await hr.FetchAllAsync(cancellationToken)).Select(Row)], PageCount: 1);
             }
             catch (AttendanceSourceException exception)
             {

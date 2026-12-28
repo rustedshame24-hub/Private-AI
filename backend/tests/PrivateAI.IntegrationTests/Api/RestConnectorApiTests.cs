@@ -211,7 +211,7 @@ public sealed class RestConnectorApiTests(PostgresFixture postgres) : IDisposabl
         }
     }
 
-    private const string ConnectorFile = $$"""
+    internal const string ConnectorFile = $$"""
         {
           "id": "gudang",
           "type": "rest",

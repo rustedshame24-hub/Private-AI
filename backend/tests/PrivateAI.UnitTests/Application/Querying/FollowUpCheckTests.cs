@@ -124,6 +124,19 @@ public sealed class FollowUpCheckTests
         Assert.Equal(["it lost \"R-12\" of the last message", "it lost \"pie\" of the last message"], problems);
     }
 
+    /// <summary>The kind is what the log gets, as the clause has words of the question.</summary>
+    [Theory]
+    [InlineData("pesanan rak R-07 minggu lalu", "kalau rak R-12?", "pesanan rak R-07 minggu lalu", RewriteProblemKind.LostWords)]
+    [InlineData("pesanan rak R-07 minggu lalu", "yang tertunda?", "pesanan rak R-07 minggu lalu yang tertunda", null)]
+    [InlineData("pesanan mana yang tertunda?", "kalau yang besar?", "kalau yang besar?", RewriteProblemKind.Unfinished)]
+    [InlineData("pesanan rak R-07 minggu lalu", "bikin pie", "bikin pie pesanan rak R-07 bulan ini", RewriteProblemKind.ChangedPeriod)]
+    [InlineData("pesanan rak R-07", "bikin pie", "bikin pie pesanan rak R-07 bulan ini", RewriteProblemKind.AddedPeriod)]
+    [InlineData("pesanan rak R-07 minggu lalu", "bikin pie bulan ini", "bikin pie pesanan rak R-07 minggu lalu", RewriteProblemKind.LostPeriod)]
+    public void A_problem_has_a_kind(string earlier, string message, string rewritten, RewriteProblemKind? kind) =>
+        Assert.Equal(
+            kind is { } one ? [one] : [],
+            FollowUpCheck.Problems(new FollowUpRewrite(message, rewritten, [earlier], Today), past: true).Select(problem => problem.Kind));
+
     private static List<string> Problems(string earlier, string message, string rewritten) =>
-        FollowUpCheck.Problems(new FollowUpRewrite(message, rewritten, [earlier], Today), past: true);
+        [.. FollowUpCheck.Problems(new FollowUpRewrite(message, rewritten, [earlier], Today), past: true).Select(problem => problem.Clause)];
 }

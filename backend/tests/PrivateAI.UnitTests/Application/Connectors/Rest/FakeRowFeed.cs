@@ -10,21 +10,23 @@ internal sealed class FakeRowFeed(params IReadOnlyList<RestRow> rows) : IRestRow
     public const string Reason = "http://gudang.internal refused the connection";
 
     private RemoteToolServerError _error;
+    private int? _httpStatus;
     private int _failuresLeft;
 
     /// <summary>The path of every list asked for.</summary>
     public List<string> Asked { get; } = [];
 
-    public void Fail(RemoteToolServerError error, int times = int.MaxValue) => (_error, _failuresLeft) = (error, times);
+    public void Fail(RemoteToolServerError error, int times = int.MaxValue, int? httpStatus = null) =>
+        (_error, _failuresLeft, _httpStatus) = (error, times, httpStatus);
 
     public void Recover() => _failuresLeft = 0;
 
-    public Task<IReadOnlyList<RestRow>> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
+    public Task<FetchedRows> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Asked.Add(data.Path);
         return _failuresLeft-- > 0
-            ? Task.FromException<IReadOnlyList<RestRow>>(new RemoteToolServerException(_error, Reason))
-            : Task.FromResult(rows);
+            ? Task.FromException<FetchedRows>(new RemoteToolServerException(_error, Reason) { HttpStatus = _httpStatus })
+            : Task.FromResult(new FetchedRows(rows, PageCount: 1));
     }
 }

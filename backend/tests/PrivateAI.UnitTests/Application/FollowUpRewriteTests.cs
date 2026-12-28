@@ -27,6 +27,7 @@ public sealed class FollowUpRewriteTests
 
     private readonly InMemoryConversationRepository _conversations = new();
     private readonly FixedTimeProvider _clock = new(Now);
+    private RecordingRewriteLog? _rewrites;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -118,6 +119,9 @@ public sealed class FollowUpRewriteTests
         Assert.Equal("bagaimana cuaca Garut lusa?", model.Requests[2].Messages[^1].Content);
         Assert.Equal(["Hujan."], updates.OfType<ReplyText>().Select(text => text.Text));
         Assert.Equal(900, _conversations.Conversations.Single().Messages[^1].Stats!.PromptTokens);
+
+        // For the log, without the words of the question.
+        Assert.Equal("UsedAfterRefusal [LostWords]", Logged);
     }
 
     [Fact]
@@ -132,6 +136,7 @@ public sealed class FollowUpRewriteTests
 
         Assert.Equal(3, model.Requests.Count);
         Assert.Equal(FollowUp, model.Requests[2].Messages[^1].Content);
+        Assert.Equal("RefusedTwice [LostWords]", Logged);
     }
 
     [Theory]
@@ -148,6 +153,7 @@ public sealed class FollowUpRewriteTests
         Assert.Equal(2, model.Requests.Count);
         Assert.Empty(tools.Rewrites);
         Assert.Equal(FollowUp, model.Requests[1].Messages[^1].Content);
+        Assert.Equal("None []", Logged);
     }
 
     [Fact]
@@ -160,7 +166,19 @@ public sealed class FollowUpRewriteTests
         await AskAsync(model, tools);
 
         Assert.Equal(FollowUp, model.Requests[2].Messages[^1].Content);
+        Assert.Equal("RefusedTwice [LostWords]", Logged);
     }
+
+    [Fact]
+    public async Task A_rewrite_that_is_used_at_once_is_logged_without_a_problem()
+    {
+        await AskAsync(ScriptedChatModel.Rounds(Says("bagaimana cuaca Garut lusa?"), Says("Hujan.")), new StubToolbox(ToolName, "lusa hujan"));
+
+        Assert.Equal("Used []", Logged);
+    }
+
+    /// <summary>The one rewrite of the turn, as the log got it.</summary>
+    private string Logged => Assert.Single(_rewrites!.Runs) is var run ? $"{run.Outcome} [{string.Join(", ", run.Problems)}]" : string.Empty;
 
     // Records compare their lists by reference.
     private static bool Same(FollowUpRewrite expected, FollowUpRewrite actual) =>
@@ -187,6 +205,7 @@ public sealed class FollowUpRewriteTests
             new ChatOptions { DefaultModel = Model, AllowedModels = [Model], SystemPrompt = "Kamu asisten." },
             _clock,
             new MadeUpSource("cuaca", toolbox: tools));
+        _rewrites = turns.Rewrites;
         var updates = new List<ReplyUpdate>();
         await foreach (var update in (await turns.StartAsync(new SendChatMessageCommand(conversation.Id, FollowUp, null, "cuaca"), Ct)).Reply.StreamAsync(Ct))
         {

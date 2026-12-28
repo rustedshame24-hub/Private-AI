@@ -1577,6 +1577,7 @@ Jawaban mengalir sebagai event `delta`:
 | `answer_source` | `maintenance`: id sumbernya. Sampai R2a isinya nama enum, dan id connector ada di kolom sendiri (migration `AnswerSourceId`) |
 | `tool_calls` (jsonb) | `[{"name":"downtime_summary","arguments":{…},"succeeded":true,"recordCount":3,"chart":{"kind":"bar",…}}]` |
 | `sources` | kosong (hanya untuk dokumen) |
+| `trace_id` | ID yang sama dengan di log dan di header `X-Trace-Id` (sejak R2d); kosong di pesan pengguna dan jawaban lama |
 
 Event terakhir:
 
@@ -1655,7 +1656,8 @@ curl -N http://localhost:5080/api/chat -H 'Content-Type: application/json' \
 **Baris yang tersimpan:**
 
 ```powershell
-docker exec privateai-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d privateai -c "select sequence, role, answer_source, jsonb_pretty(tool_calls) from messages order by created_at desc limit 2;"'
+"select sequence, role, answer_source, jsonb_pretty(tool_calls) from messages order by created_at desc limit 2" |
+  docker exec -i privateai-postgres-1 sh -c 'psql -U $POSTGRES_USER -d privateai'
 ```
 
 ---

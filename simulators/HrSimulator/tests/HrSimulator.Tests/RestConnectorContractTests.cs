@@ -48,13 +48,13 @@ public sealed class RestConnectorContractTests(SimulatorFactory factory) : IClas
         Assert.Equal(RemoteToolServerError.Unauthorized, error.Error);
     }
 
-    private static Task<IReadOnlyList<RestRow>> FetchAsync(ServiceProvider provider, int rowsPerPage)
+    private static async Task<IReadOnlyList<RestRow>> FetchAsync(ServiceProvider provider, int rowsPerPage)
     {
         var definition = RestConnectorReader.Read(
             FileName, File.ReadAllText(Path.Combine(CustomerFolder, "connectors", FileName)), path => File.ReadAllText(Path.Combine(CustomerFolder, path)));
         var data = definition.Data[definition.Catalog.Data];
-        return provider.GetRequiredService<IRestRowFeed>().FetchAllAsync(
-            definition, data with { Paging = data.Paging! with { RowsPerPage = rowsPerPage } }, Ct);
+        return (await provider.GetRequiredService<IRestRowFeed>().FetchAllAsync(
+            definition, data with { Paging = data.Paging! with { RowsPerPage = rowsPerPage } }, Ct)).Rows;
     }
 
     private ServiceProvider BuildServices(string key)

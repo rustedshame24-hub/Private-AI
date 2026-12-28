@@ -99,6 +99,7 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | `Connection string 'ConnectionStrings:ChatDb' is missing` | Jalankan `scripts\set-api-secrets.ps1` |
 | `password authentication failed for user "privateai_app"` | Password di `.env` berbeda dengan yang dipakai saat database pertama dibuat. Jalankan ulang script. Kalau `.env` sempat dibuat ulang, password lama di database tidak ikut berubah (lihat step 06) |
 | `dotnet ef: command not found` / `Could not execute because the specified command or file was not found` | Jalankan `dotnet tool restore` dari `D:\Development\Private-AI` |
+| `More than one DbContext was found` | Tambahkan `--context ChatDbContext`, atau `--context LogsDbContext` untuk tabel log |
 | `dotnet ef migrations script --no-build` tidak berisi tabel | DLL lama belum berisi migration terbaru. Jalankan tanpa `--no-build`, atau `dotnet build` dulu |
 | Baris `fail: ... __EFMigrationsHistory` saat start pertama | Normal, lihat bagian Migration |
 | Test database **Skipped** | Docker Desktop tidak jalan |
@@ -341,3 +342,36 @@ Semua kesalahan disebut sekaligus, dengan file dan nomor barisnya. Untuk memerik
 | Argumen salah (periode, kode mesin) | Model 8B salah membaca deskripsi vendor | Tambah petunjuk di `instructions` di file connector, lalu ukur ulang dengan `ConnectorAnswerQualityTests` |
 | Grafik tidak muncul padahal diminta | `chart` tidak diisi model, atau hasilnya kosong / lebih dari 40 batang | Baris "Data dari Maintenance": ada `chart pie/bar`? Jawaban model menyebut alasannya |
 | API gagal start setelah eksperimen | Dua file dengan `id` sama, atau token `maintenance-b` belum ada | Pesan error menyebut file dan setelannya |
+
+## Melacak satu jawaban yang salah
+
+Setiap pertanyaan punya satu ID. ID itu ada di header jawaban `X-Trace-Id`, di kolom `messages.trace_id`, dan di setiap baris log
+konsol (`TraceId:…`).
+
+| Masalah | Solusi |
+|---|---|
+| Jawaban salah, dan yang tersisa hanya percakapannya | Ambil ID-nya dari database dengan perintah di bawah, lalu cari ID itu di log |
+| Ingin mencocokkan dengan log sistem pelanggan | ID yang sama dikirim ke sistem itu di header `traceparent`, di antara tanda `-` pertama dan kedua |
+| `trace_id` kosong | Normal untuk pesan pengguna dan untuk jawaban dari sebelum R2d |
+
+```powershell
+"select created_at, answer_source, trace_id from messages where trace_id is not null order by created_at desc limit 5" |
+  docker exec -i privateai-postgres-1 sh -c 'psql -U $POSTGRES_USER -d privateai'
+```
+
+Yang dilakukan untuk satu pertanyaan ada di dua tabel. Isi pertanyaan dan jawaban tidak ada di sana.
+
+```powershell
+$id = "<ID dari X-Trace-Id>"
+"select * from logs.tool_runs where trace_id = '$id'; select * from logs.connector_calls where trace_id = '$id'" |
+  docker exec -i privateai-postgres-1 sh -c 'psql -U $POSTGRES_USER -d privateai -x'
+```
+
+| Yang terlihat | Artinya |
+|---|---|
+| `decisions` berisi `ReadAsOtherField:kota>dept` | Model mengisi `kota`, tetapi nilainya ditemukan di `dept`, jadi dicari di sana |
+| `left_out` berisi nama argumen | Model mengisinya padahal pertanyaannya tidak menyebutnya, jadi tidak dipakai |
+| `decisions` berisi `SystemUnavailable` | Tidak ada data untuk menjawab; sebabnya di `connector_calls`, kolom `outcome` dan `http_status` |
+| `connector_calls` kosong | Jawabannya dari salinan data hari itu, jadi sistem pelanggan tidak ditanya lagi |
+| `data_as_of` terisi | Sistem pelanggan sedang tidak bisa dihubungi, dan jawabannya memakai data tanggal itu |
+| `arguments` berisi `(other)` | Model membuat nama argumen yang bentuknya bukan nama field; isinya tidak dicatat |

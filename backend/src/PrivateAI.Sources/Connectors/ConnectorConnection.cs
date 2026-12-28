@@ -8,9 +8,13 @@ namespace PrivateAI.Sources.Connectors;
 /// failing (<see cref="ConnectorFailurePolicy"/>). Every new connection lists the tools and reviews them again, so a
 /// definition that changed meanwhile is noticed.
 /// </summary>
-internal sealed class ConnectorConnection(McpConnectorDefinition definition, IRemoteToolServerFactory servers, TimeProvider clock)
+internal sealed class ConnectorConnection(
+    McpConnectorDefinition definition, IRemoteToolServerFactory servers, IConnectorCallLog calls, TimeProvider clock)
     : IConnectorConnection, IRemoteToolCaller, IAsyncDisposable
 {
+    // How the log names asking which tools there are.
+    private const string ListOperation = "tools/list";
+
     // One connection attempt at a time.
     private readonly SemaphoreSlim _connecting = new(1, 1);
 
@@ -47,7 +51,11 @@ internal sealed class ConnectorConnection(McpConnectorDefinition definition, IRe
             var server = await ServerOfferingAsync(name, cancellationToken);
             try
             {
-                var result = await server.CallAsync(name, arguments, cancellationToken);
+                var result = await calls.MakeAsync(
+                    new ConnectorCall(definition.Id, definition.Type, name) { Attempt = attempt + 1 },
+                    clock,
+                    () => server.CallAsync(name, arguments, cancellationToken),
+                    (call, answer) => answer.IsError ? call with { Outcome = ConnectorCallOutcome.Refused } : call);
                 Volatile.Write(ref _failedCalls, 0);
                 return result;
             }
@@ -119,7 +127,12 @@ internal sealed class ConnectorConnection(McpConnectorDefinition definition, IRe
             var server = servers.Create(definition);
             try
             {
-                var (active, statuses) = ConnectorToolReview.Review(definition, await server.ListToolsAsync(cancellationToken));
+                var offered = await calls.MakeAsync(
+                    new ConnectorCall(definition.Id, definition.Type, ListOperation) { Attempt = attempt + 1 },
+                    clock,
+                    () => server.ListToolsAsync(cancellationToken),
+                    (call, _) => call);
+                var (active, statuses) = ConnectorToolReview.Review(definition, offered);
                 return new State(
                     server, active.Count > 0 ? new ConnectorToolbox(definition, active, this) : null, statuses, PausedUntil: null, Failure: null);
             }

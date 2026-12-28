@@ -124,6 +124,8 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
 
     public IReadOnlyList<string> LeavesOut { get; init; } = [];
 
+    public ToolRunDetails Details { get; init; } = ToolRunDetails.None;
+
     public ToolEffect Effect { get; init; } = ToolEffect.ReadsData;
 
     public IReadOnlyList<ChatTool> Tools { get; } = [new(toolName, "Looks something up.", [new("barang", "What to look up.", Required: false)])];
@@ -147,10 +149,10 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
     /// <summary>Every rewrite it was asked about.</summary>
     public List<FollowUpRewrite> Rewrites { get; } = [];
 
-    public IReadOnlyList<string> RewriteProblems(FollowUpRewrite rewrite)
+    public IReadOnlyList<RewriteProblem> RewriteProblems(FollowUpRewrite rewrite)
     {
         Rewrites.Add(rewrite);
-        return Refuses.GetValueOrDefault(rewrite.Rewritten, []);
+        return [.. Refuses.GetValueOrDefault(rewrite.Rewritten, []).Select(clause => new RewriteProblem(RewriteProblemKind.LostWords, clause))];
     }
 
     public Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
@@ -158,7 +160,7 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
         cancellationToken.ThrowIfCancellationRequested();
         Calls.Add(toolCall);
         Questions.Add(question);
-        return Task.FromResult(new ChatToolResult(result, Succeeds, RecordCount: 1) { Arguments = RanWith, LeftOut = LeavesOut });
+        return Task.FromResult(new ChatToolResult(result, Succeeds, RecordCount: 1) { Arguments = RanWith, LeftOut = LeavesOut, Details = Details });
     }
 }
 
@@ -223,12 +225,13 @@ internal sealed class FakeToolServerFactory(params FakeToolServer[] servers) : I
 internal static class TestConnectors
 {
     /// <summary>Connectors of systems that speak MCP.</summary>
-    public static ConnectorRegistry Registry(IReadOnlyList<ConnectorDefinition> definitions, FakeToolServerFactory servers, TimeProvider clock) =>
-        new(definitions, servers, new FakeRowFeed(), DailyCopies(clock), clock);
+    public static ConnectorRegistry Registry(
+        IReadOnlyList<ConnectorDefinition> definitions, FakeToolServerFactory servers, TimeProvider clock, RecordingConnectorCallLog? calls = null) =>
+        new(definitions, servers, new FakeRowFeed(), DailyCopies(clock), calls ?? new RecordingConnectorCallLog(), clock);
 
     /// <summary>Connectors of systems with a REST API.</summary>
     public static ConnectorRegistry Registry(IReadOnlyList<ConnectorDefinition> definitions, FakeRowFeed rows, TimeProvider clock) =>
-        new(definitions, new FakeToolServerFactory(new FakeToolServer()), rows, DailyCopies(clock), clock);
+        new(definitions, new FakeToolServerFactory(new FakeToolServer()), rows, DailyCopies(clock), new RecordingConnectorCallLog(), clock);
 
     public static SnapshotCache DailyCopies(TimeProvider clock) => new(new InMemorySnapshotStore(), new SnapshotOptions(), clock);
 

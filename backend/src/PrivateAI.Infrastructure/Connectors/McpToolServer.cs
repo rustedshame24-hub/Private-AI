@@ -141,10 +141,10 @@ public sealed partial class McpToolServer : IRemoteToolServer
         OperationCanceledException when cancellationToken.IsCancellationRequested => null,
         OperationCanceledException when timedOut =>
             new RemoteToolServerException(RemoteToolServerError.TimedOut, "The system did not answer in time.", exception),
-        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } =>
-            new RemoteToolServerException(RemoteToolServerError.Unauthorized, "The system refused the token.", exception),
-        HttpRequestException =>
-            new RemoteToolServerException(RemoteToolServerError.Unreachable, "The system could not be reached.", exception),
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } refused =>
+            new RemoteToolServerException(RemoteToolServerError.Unauthorized, "The system refused the token.", exception) { HttpStatus = (int?)refused.StatusCode },
+        HttpRequestException failed =>
+            new RemoteToolServerException(RemoteToolServerError.Unreachable, "The system could not be reached.", exception) { HttpStatus = (int?)failed.StatusCode },
         // Cancelled or disposed without a timeout: another request gave this connection up while this one was waiting.
         McpException or JsonException or IOException or OperationCanceledException or ObjectDisposedException =>
             new RemoteToolServerException(RemoteToolServerError.Failed, "The system answered in a way that could not be used.", exception),

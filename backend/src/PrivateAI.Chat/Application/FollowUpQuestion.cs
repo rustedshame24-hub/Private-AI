@@ -171,14 +171,14 @@ internal static class FollowUpQuestion
     /// The request that asks for the rewrite once more: the first request, what the model wrote, and what is wrong with it.
     /// </summary>
     /// <param name="problems">Clauses such as <c>it lost "pie" of the last message</c>, from the toolbox.</param>
-    public static ChatRequest Retry(ChatRequest rewrite, string refused, IReadOnlyList<string> problems) =>
+    public static ChatRequest Retry(ChatRequest rewrite, string refused, IReadOnlyList<RewriteProblem> problems) =>
         rewrite.Continue(
             [
                 .. rewrite.Messages,
                 new ChatTurn(ChatRole.Assistant, refused),
                 new ChatTurn(
                     ChatRole.User,
-                    $"That rewrite cannot be used: {string.Join("; ", problems)}. Rewrite the last message again without that mistake. Reply with the rewritten message only."),
+                    $"That rewrite cannot be used: {string.Join("; ", problems.Select(problem => problem.Clause))}. Rewrite the last message again without that mistake. Reply with the rewritten message only."),
             ],
             tools: null);
 

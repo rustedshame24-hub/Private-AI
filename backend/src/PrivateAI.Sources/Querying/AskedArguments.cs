@@ -18,6 +18,9 @@ internal sealed record AskedArguments(IReadOnlyDictionary<string, string> Values
 {
     private static readonly string[] Exceptions = ["bukan ", "selain ", "kecuali "];
 
+    /// <summary>The arguments that kept their value without its "bukan", by name.</summary>
+    public IReadOnlyList<string> ExceptionsDropped { get; private init; } = [];
+
     // Besides the negations: "di luar Gudang", "departemen lainnya", and how "bukan" is typed.
     private static readonly HashSet<string> OtherDenials = new(StringComparer.Ordinal)
     {
@@ -39,6 +42,7 @@ internal sealed record AskedArguments(IReadOnlyDictionary<string, string> Values
 
         var values = new Dictionary<string, string>();
         var leftOut = new List<string>();
+        var dropped = new List<string>();
         foreach (var (name, value) in given)
         {
             if (ExceptionIn(value) is not { } excepted)
@@ -48,6 +52,7 @@ internal sealed record AskedArguments(IReadOnlyDictionary<string, string> Values
             else if (Names(asked, excepted))
             {
                 values[name] = excepted;
+                dropped.Add(name);
             }
             else
             {
@@ -55,11 +60,20 @@ internal sealed record AskedArguments(IReadOnlyDictionary<string, string> Values
             }
         }
 
-        return new AskedArguments(values, leftOut, Changed: true);
+        return new AskedArguments(values, leftOut, Changed: true) { ExceptionsDropped = dropped };
     }
 
     /// <summary>The result with what the tool was really run with, for the user to see.</summary>
     public ChatToolResult ToldIn(ChatToolResult result) => Changed ? result with { Arguments = Values, LeftOut = LeftOut } : result;
+
+    /// <summary>Tells the log what was changed; what was left out it gets from the result.</summary>
+    public void NoteIn(RunNotes run)
+    {
+        foreach (var name in ExceptionsDropped)
+        {
+            run.Decided(ToolDecisionCode.ExceptionDropped, name);
+        }
+    }
 
     /// <summary>"Gudang" of "bukan Gudang"; null for any other value.</summary>
     private static string? ExceptionIn(string value)

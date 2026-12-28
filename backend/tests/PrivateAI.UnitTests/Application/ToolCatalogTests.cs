@@ -96,7 +96,7 @@ public sealed class ToolCatalogTests
         "attendance" => AttendanceTools.Empty(Clock),
         "employees" => EmployeesFile.Toolbox(hr: null, Clock),
         "rest" => new RestToolbox(
-            WarehouseFile.Read(), new RestConnection(WarehouseFile.Read(), new FakeRowFeed(), TestConnectors.DailyCopies(Clock), Clock), [], Clock),
+            WarehouseFile.Read(), new RestConnection(WarehouseFile.Read(), new FakeRowFeed(), TestConnectors.DailyCopies(Clock), new RecordingConnectorCallLog(), Clock), [], Clock),
         _ => Connector(),
     };
 

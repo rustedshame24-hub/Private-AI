@@ -10,6 +10,7 @@ public sealed class RestConnectionTests
 
     private readonly FixedTimeProvider _clock = new(new(2026, 12, 26, 9, 0, 0, TimeSpan.Zero));
     private readonly FakeRowFeed _system = new(WarehouseFile.Item("B-01", "Kardus", "A", new DateOnly(2019, 3, 1)));
+    private readonly RecordingConnectorCallLog _calls = new();
     private RestConnection? _connection;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -19,6 +20,7 @@ public sealed class RestConnectionTests
         WarehouseFile.Read() with { FailurePolicy = new ConnectorFailurePolicy(Retries: 2, FailuresBeforePause: 2, Pause: TimeSpan.FromMinutes(1)) },
         _system,
         TestConnectors.DailyCopies(_clock),
+        _calls,
         _clock);
 
     [Fact]
@@ -34,6 +36,54 @@ public sealed class RestConnectionTests
         await Connection.RowsAsync(Items, Ct);
 
         Assert.Equal(2, _system.Asked.Count);
+    }
+
+    [Fact]
+    public async Task Every_time_it_is_asked_is_written_down_with_the_attempt_it_was()
+    {
+        _system.Fail(RemoteToolServerError.Failed, times: 1, httpStatus: 503);
+
+        await Connection.RowsAsync(Items, Ct);
+        await Connection.RowsAsync(Items, Ct); // the day's copy: nothing was asked
+
+        Assert.All(_calls.Calls, call => Assert.Equal(("gudang", "rest", "barang"), (call.ConnectorId, call.Type, call.Operation)));
+        Assert.Equal(
+            [(ConnectorCallOutcome.Failed, 503, null, null, 1), (ConnectorCallOutcome.Answered, null, 1, 1, 2)],
+            _calls.Calls.Select(call => (call.Outcome, call.HttpStatus, call.RowCount, call.PageCount, call.Attempt)));
+    }
+
+    /// <summary>Nothing went to the system, so there is no call to write down.</summary>
+    [Fact]
+    public async Task While_it_is_left_alone_nothing_is_written_down()
+    {
+        _system.Fail(RemoteToolServerError.TimedOut);
+        await FailedAsync();
+        await FailedAsync();
+        Assert.Equal([ConnectorCallOutcome.TimedOut, ConnectorCallOutcome.TimedOut], _calls.Calls.Select(call => call.Outcome));
+
+        await FailedAsync();
+
+        Assert.Equal(2, _calls.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_question_that_is_cancelled_is_written_down_as_stopped()
+    {
+        using var stopped = new CancellationTokenSource();
+        var log = new RecordingConnectorCallLog();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => log.MakeAsync(
+            new ConnectorCall("gudang", "rest", Items),
+            _clock,
+            async () =>
+            {
+                await stopped.CancelAsync();
+                stopped.Token.ThrowIfCancellationRequested();
+                return 0;
+            },
+            (call, _) => call));
+
+        Assert.Equal(ConnectorCallOutcome.Stopped, Assert.Single(log.Calls).Outcome);
     }
 
     [Fact]

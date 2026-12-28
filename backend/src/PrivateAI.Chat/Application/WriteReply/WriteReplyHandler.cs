@@ -4,6 +4,7 @@ using Mediator;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Diagnostics;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application.WriteReply;
@@ -20,6 +21,7 @@ public sealed class WriteReplyHandler(
     ReplyRequests requests,
     AnswerSourcePicker picker,
     ToolRunner toolRunner,
+    IRewriteLog rewriteLog,
     TimeProvider timeProvider) : IStreamCommandHandler<WriteReplyCommand, ReplyUpdate>
 {
     /// <summary>
@@ -215,17 +217,23 @@ public sealed class WriteReplyHandler(
     {
         if (FollowUpQuestion.Read(await ReplyAsync(ask, rounds, cancellationToken)) is not { } first)
         {
+            rewriteLog.Write(new RewriteRun(RewriteOutcome.None, []));
             return null;
         }
 
         var problems = toolbox.RewriteProblems(rewrite with { Rewritten = first });
         if (problems.Count == 0)
         {
+            rewriteLog.Write(new RewriteRun(RewriteOutcome.Used, []));
             return first;
         }
 
         var again = FollowUpQuestion.Read(await ReplyAsync(FollowUpQuestion.Retry(ask, first, problems), rounds, cancellationToken));
-        return again is not null && toolbox.RewriteProblems(rewrite with { Rewritten = again }).Count == 0 ? again : null;
+        var problemsAgain = again is null ? [] : toolbox.RewriteProblems(rewrite with { Rewritten = again });
+        var isUsed = again is not null && problemsAgain.Count == 0;
+        rewriteLog.Write(new RewriteRun(
+            isUsed ? RewriteOutcome.UsedAfterRefusal : RewriteOutcome.RefusedTwice, [.. problems.Concat(problemsAgain).Select(problem => problem.Kind).Distinct()]));
+        return isUsed ? again : null;
     }
 
     /// <summary>The model's whole reply to a request that is not shown; its cost is counted.</summary>
@@ -283,7 +291,7 @@ public sealed class WriteReplyHandler(
         }
 
         var message = reply.Conversation.AddAssistantMessage(
-            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource);
+            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource, CurrentTrace.Id);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await unitOfWork.SaveChangesAsync(CancellationToken.None);

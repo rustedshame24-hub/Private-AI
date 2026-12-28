@@ -8,9 +8,11 @@ using PrivateAI.Chat.Application;
 using PrivateAI.Infrastructure.Connectors;
 using PrivateAI.Infrastructure.HrApi;
 using PrivateAI.Infrastructure.Persistence;
+using PrivateAI.Infrastructure.Persistence.Logs;
 using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Identity;
 using PrivateAI.Sources.Attendance;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
@@ -45,12 +47,35 @@ public static class InfrastructureServiceCollectionExtensions
         }
 
         services.AddDbContext<ChatDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContextFactory<LogsDbContext>(options => LogsDbContext.Use(options, connectionString));
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IConversationReadOnlyRepository, ConversationReadOnlyRepository>();
         services.AddScoped<IChatUnitOfWork, ChatUnitOfWork>();
         services.AddScoped<IKnowledgeDocumentRepository, KnowledgeDocumentRepository>();
         services.AddScoped<IKnowledgeDocumentReadOnlyRepository, KnowledgeDocumentReadOnlyRepository>();
         services.AddScoped<IKnowledgeUnitOfWork, KnowledgeUnitOfWork>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the diagnostic log: every tool call and every call to a customer's system, as a row of the tables in the
+    /// schema "logs". The rows wait in a <see cref="LogBuffer"/>, which the host saves to the <see cref="ILogStore"/>.
+    /// Call with AddChatDatabase.
+    /// </summary>
+    /// <param name="configurationVersion">The version the customer's folder gives itself, kept with every tool call.</param>
+    public static IServiceCollection AddDiagnosticLog(this IServiceCollection services, string configurationVersion)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(_ => new LogBuffer());
+        services.AddSingleton<ILogStore, LogStore>();
+        services.AddSingleton<IConnectorCallLog, StoredConnectorCallLog>();
+        services.AddScoped<IToolRunLog>(provider => new StoredToolRunLog(
+            provider.GetRequiredService<LogBuffer>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            configurationVersion,
+            provider.GetRequiredService<TimeProvider>()));
         return services;
     }
 
@@ -122,6 +147,7 @@ public static class InfrastructureServiceCollectionExtensions
             provider.GetRequiredService<IRemoteToolServerFactory>(),
             provider.GetRequiredService<IRestRowFeed>(),
             provider.GetRequiredService<SnapshotCache>(),
+            provider.GetRequiredService<IConnectorCallLog>(),
             provider.GetRequiredService<TimeProvider>()));
         foreach (var definition in definitions)
         {
@@ -148,11 +174,14 @@ public static class InfrastructureServiceCollectionExtensions
     public static IHealthChecksBuilder AddChatDatabase(this IHealthChecksBuilder builder) =>
         builder.AddCheck<ChatDatabaseHealthCheck>("postgres", HealthStatus.Unhealthy, tags: [], timeout: HealthCheckTimeout);
 
-    /// <summary>Creates or upgrades the chat tables to the latest migration. Safe to run repeatedly.</summary>
+    /// <summary>Creates or upgrades every table, those of the diagnostic log too, to the latest migration. Safe to run repeatedly.</summary>
     public static async Task MigrateChatDatabaseAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
         await db.Database.MigrateAsync(cancellationToken);
+
+        await using var logs = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<LogsDbContext>>().CreateDbContextAsync(cancellationToken);
+        await logs.Database.MigrateAsync(cancellationToken);
     }
 }

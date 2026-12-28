@@ -22,7 +22,8 @@ public sealed class Message
         DateTimeOffset createdAt,
         IReadOnlyList<MessageSource>? sources,
         IReadOnlyList<MessageToolCall>? toolCalls,
-        SourceId? answerSource)
+        SourceId? answerSource,
+        string? traceId)
     {
         Id = Guid.CreateVersion7(createdAt);
         ConversationId = conversationId;
@@ -35,6 +36,7 @@ public sealed class Message
         Sources = sources;
         ToolCalls = toolCalls;
         AnswerSource = answerSource;
+        TraceId = traceId;
     }
 
     public Guid Id { get; private set; }
@@ -74,4 +76,10 @@ public sealed class Message
     /// <see cref="Sources"/> and <see cref="ToolCalls"/>: tools offered but unused leave no trace of whose tools they were.
     /// </summary>
     public SourceId? AnswerSource { get; private set; }
+
+    /// <summary>
+    /// The id everything done for a reply was logged with, so the log can be searched for an answer that went wrong;
+    /// <c>null</c> for user messages and replies saved before it was stored.
+    /// </summary>
+    public string? TraceId { get; private set; }
 }

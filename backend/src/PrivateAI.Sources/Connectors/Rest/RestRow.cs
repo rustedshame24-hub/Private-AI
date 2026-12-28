@@ -15,8 +15,13 @@ public sealed class RestRow(IReadOnlyDictionary<string, string> texts, IReadOnly
 /// <summary>Asks systems with a REST API for their rows (implemented in Infrastructure by an HTTP client).</summary>
 public interface IRestRowFeed
 {
-    /// <summary>Every row of one of the system's lists, all pages together, in the system's order.</summary>
+    /// <summary>Every row of one of the system's lists.</summary>
     /// <remarks>The feed logs a failure, as an earlier copy of the rows may be used instead and hide it.</remarks>
     /// <exception cref="RemoteToolServerException">The system could not be asked, or its rows cannot be used.</exception>
-    Task<IReadOnlyList<RestRow>> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken);
+    Task<FetchedRows> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken);
 }
+
+/// <summary>What a system gave for one of its lists.</summary>
+/// <param name="Rows">All pages together, in the system's order.</param>
+/// <param name="PageCount">How many times it was asked for them.</param>
+public sealed record FetchedRows(IReadOnlyList<RestRow> Rows, int PageCount);

@@ -157,6 +157,16 @@ public sealed class RestRowFeedTests
         var error = await FailedAsync(handler, Pages(1));
 
         Assert.Contains("HTTP 500", error.Message, StringComparison.Ordinal);
+        Assert.Equal(500, error.HttpStatus);
+    }
+
+    [Fact]
+    public async Task It_says_how_often_the_system_was_asked()
+    {
+        var list = await Feed(Replying(OneItem)).FetchAllAsync(Warehouse, WholeList, Ct);
+        var pages = await Feed(Paged(size: 2, "B-01", "B-02", "B-03")).FetchAllAsync(Warehouse, Pages(2), Ct);
+
+        Assert.Equal((1, 3), (list.PageCount, pages.PageCount)); // two pages with rows, and the empty one that ends them
     }
 
     // --- Failures ---
@@ -199,7 +209,7 @@ public sealed class RestRowFeedTests
     {
         var error = await FailedAsync(FakeHttpMessageHandler.Returning(status, $"no access with {Key}"));
 
-        Assert.Equal(RemoteToolServerError.Unauthorized, error.Error);
+        Assert.Equal((RemoteToolServerError.Unauthorized, (int)status), (error.Error, error.HttpStatus));
         Assert.Contains("Connectors:gudang:Token", error.Message, StringComparison.Ordinal);
         Assert.All([error.ToString(), .. _logger.Warnings], text => Assert.DoesNotContain(Key, text, StringComparison.Ordinal));
     }
@@ -283,8 +293,8 @@ public sealed class RestRowFeedTests
 
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body) };
 
-    private Task<IReadOnlyList<RestRow>> FetchAsync(FakeHttpMessageHandler handler, RestData? data = null, RestConnectorDefinition? definition = null) =>
-        Feed(handler).FetchAllAsync(definition ?? Warehouse, data ?? WholeList, Ct);
+    private async Task<IReadOnlyList<RestRow>> FetchAsync(FakeHttpMessageHandler handler, RestData? data = null, RestConnectorDefinition? definition = null) =>
+        (await Feed(handler).FetchAllAsync(definition ?? Warehouse, data ?? WholeList, Ct)).Rows;
 
     private Task<RemoteToolServerException> FailedAsync(FakeHttpMessageHandler handler, RestData? data = null, RestConnectorDefinition? definition = null) =>
         Assert.ThrowsAsync<RemoteToolServerException>(() => FetchAsync(handler, data, definition));

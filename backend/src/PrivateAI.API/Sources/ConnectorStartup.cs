@@ -1,3 +1,4 @@
+using PrivateAI.SharedKernel.Diagnostics;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.API.Sources;
@@ -10,6 +11,7 @@ internal sealed partial class ConnectorStartup(ConnectorRegistry registry, ILogg
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        using var trace = CurrentTrace.Begin("connect at the start");
         try
         {
             await registry.ConnectAllAsync(stoppingToken);

@@ -74,6 +74,8 @@ public sealed class CorsTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(ChatUi, AllowedOrigin(response));
+        // A browser hides every other header from a page of another origin.
+        Assert.Equal(["X-Trace-Id"], HeaderList(response, "Access-Control-Expose-Headers"));
     }
 
     [Theory]
