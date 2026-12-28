@@ -25,6 +25,11 @@ public sealed class RestRowFeedTests
     private static readonly RestConnectorDefinition Warehouse = WarehouseFile.Read();
     private static readonly RestData WholeList = Warehouse.Data["barang"] with { Paging = null };
 
+    private const string OneOrder =
+        """{"items":[{"nomor":"1","kode":"B-01","nama":"Kardus","rak":"A","tanggal":"2026-12-02","dikirim":"15:30","diterima":null,"status":"tertunda"}]}""";
+
+    private static readonly RestConnectorDefinition Orders = OrdersFile.Read();
+
     private readonly RecordingLogger _logger = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -163,8 +168,8 @@ public sealed class RestRowFeedTests
     [Fact]
     public async Task It_says_how_often_the_system_was_asked()
     {
-        var list = await Feed(Replying(OneItem)).FetchAllAsync(Warehouse, WholeList, Ct);
-        var pages = await Feed(Paged(size: 2, "B-01", "B-02", "B-03")).FetchAllAsync(Warehouse, Pages(2), Ct);
+        var list = await Feed(Replying(OneItem)).FetchAllAsync(Warehouse, WholeList, period: null, Ct);
+        var pages = await Feed(Paged(size: 2, "B-01", "B-02", "B-03")).FetchAllAsync(Warehouse, Pages(2), period: null, Ct);
 
         Assert.Equal((1, 3), (list.PageCount, pages.PageCount)); // two pages with rows, and the empty one that ends them
     }
@@ -251,12 +256,72 @@ public sealed class RestRowFeedTests
     {
         using var cancelled = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Feed(Hanging()).FetchAllAsync(Warehouse, WholeList, cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Feed(Hanging()).FetchAllAsync(Warehouse, WholeList, period: null, cancelled.Token));
 
         Assert.Empty(_logger.Warnings);
     }
 
     /// <summary>A redirect would send the key to an address nobody configured.</summary>
+    // --- A list that is asked for by period ---
+
+    [Fact]
+    public async Task A_month_is_asked_for_with_the_parameters_the_file_names()
+    {
+        var handler = Replying("""{"items":[]}""");
+
+        await OrdersAsync(handler);
+
+        Assert.Equal("http://localhost:5097/api/pesanan?mulai=2026-12-01&akhir=2026-12-31", Assert.Single(handler.Requests).Uri?.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task The_period_is_asked_for_with_every_page()
+    {
+        var handler = Replying("""{"items":[]}""");
+
+        await OrdersAsync(handler, Orders.Data["orders"] with { Paging = new RestPaging("page", "size", 50) });
+
+        Assert.Equal("?mulai=2026-12-01&akhir=2026-12-31&page=1&size=50", Assert.Single(handler.Requests).Uri?.Query);
+    }
+
+    [Fact]
+    public async Task Times_months_numbers_and_values_from_a_list_are_read()
+    {
+        var order = Assert.Single(await OrdersAsync(Replying(OneOrder)));
+        var count = Assert.Single(await OrdersAsync(Replying("""[{"bulan":"2026-12","rak":"A","status":"Batal","jumlah":12}]"""), Orders.Data["monthly"]));
+
+        Assert.Equal((new DateOnly(2026, 12, 2), new TimeOnly(15, 30), null), (order.Date("tanggal"), order.Time("dikirim"), order.Time("diterima")));
+        Assert.Equal("Tertunda", order.Text("status")); // as the file writes it, not the system's "tertunda"
+        Assert.Equal(("2026-12", 12), (count.Text("bulan"), count.Number("jumlah")));
+    }
+
+    [Theory]
+    [InlineData("\"dikirim\":\"15:30\"", "\"dikirim\":\"3 sore\"", "'dikirim' that is not a time as HH:mm")]
+    [InlineData("\"status\":\"tertunda\"", "\"status\":\"hilang\"", "'status' that is not one of Selesai, Tertunda, Batal")]
+    [InlineData("\"tanggal\":\"2026-12-02\"", "\"tanggal\":\"2026-11-02\"", "rows outside the period it was asked for. Are 'mulai' and 'akhir'")]
+    [InlineData("\"tanggal\":\"2026-12-02\"", "\"tanggal\":null", "without 'tanggal'")]
+    public async Task A_row_that_cannot_be_used_fails_the_month(string original, string replacement, string reason)
+    {
+        var error = await Assert.ThrowsAsync<RemoteToolServerException>(() => OrdersAsync(Replying(OneOrder.Replace(original, replacement, StringComparison.Ordinal))));
+
+        Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("hilang", error.Message, StringComparison.Ordinal); // what is in the rows is never in a message
+    }
+
+    [Theory]
+    [InlineData("\"bulan\":\"12-2026\",\"jumlah\":1", "'bulan' that is not a month as yyyy-MM")]
+    [InlineData("\"bulan\":\"2026-11\",\"jumlah\":1", "rows outside the period")]
+    [InlineData("\"bulan\":\"2026-12\",\"jumlah\":-1", "'jumlah' that is not a whole number, 0 or more")]
+    [InlineData("\"bulan\":\"2026-12\",\"jumlah\":1.5", "'jumlah' that is not a whole number, 0 or more")]
+    public async Task A_count_that_cannot_be_used_fails_the_month(string values, string reason)
+    {
+        var body = "[{\"rak\":\"A\",\"status\":\"Batal\"," + values + "}]";
+
+        var error = await Assert.ThrowsAsync<RemoteToolServerException>(() => OrdersAsync(Replying(body), Orders.Data["monthly"]));
+
+        Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Redirects_are_not_followed()
     {
@@ -294,7 +359,11 @@ public sealed class RestRowFeedTests
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body) };
 
     private async Task<IReadOnlyList<RestRow>> FetchAsync(FakeHttpMessageHandler handler, RestData? data = null, RestConnectorDefinition? definition = null) =>
-        (await Feed(handler).FetchAllAsync(definition ?? Warehouse, data ?? WholeList, Ct)).Rows;
+        (await Feed(handler).FetchAllAsync(definition ?? Warehouse, data ?? WholeList, period: null, Ct)).Rows;
+
+    /// <summary>December 2026 of a list of <see cref="OrdersFile"/>.</summary>
+    private async Task<IReadOnlyList<RestRow>> OrdersAsync(FakeHttpMessageHandler handler, RestData? data = null) =>
+        (await Feed(handler).FetchAllAsync(Orders, data ?? Orders.Data["orders"], (new(2026, 12, 1), new(2026, 12, 31)), Ct)).Rows;
 
     private Task<RemoteToolServerException> FailedAsync(FakeHttpMessageHandler handler, RestData? data = null, RestConnectorDefinition? definition = null) =>
         Assert.ThrowsAsync<RemoteToolServerException>(() => FetchAsync(handler, data, definition));

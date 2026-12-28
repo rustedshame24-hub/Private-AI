@@ -2725,3 +2725,14 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
   - aturan menjawab untuk data yang belum lengkap ditulis kode, bukan pilihan `when`, supaya urutannya sama seperti sekarang.
 - **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
 - **Test:** unit 1930, integrasi 184.
+
+**Langkah 4 (2026-12-28): data per periode, rekap, dan gabungan**
+
+- **`RestPeriodRows`** memilih sumber sebuah periode (baris per bulan, rekap, atau ditolak karena terlalu panjang), membuang hari yang belum lengkap, dan menggabungkan daftar lain. Salinannya tetap lewat `SnapshotCache`, satu kunci per connector, daftar, dan bulan.
+- **Dibandingkan langsung dengan `AttendanceService`:** HR tiruan yang sama, 12 periode, dengan dan tanpa data karyawan, dalam empat keadaan (HR hidup, mati, mati besoknya, hidup lagi). Baris, tanggal data, dan panggilan ke HR sama di semua 96 kombinasi.
+- **File Absensi sudah ditulis lengkap,** untuk sementara di folder unit test. Prompt-nya diambil dari kode lama dengan skrip, bukan disalin tangan.
+- **Baris di luar periode yang diminta ditolak.** Kalau nama parameter di file salah, banyak sistem mengabaikannya dan memberi semua data untuk setiap bulan. Tanpa pemeriksaan ini, baris yang sama terhitung berkali-kali.
+- **Bulan yang gagal bersamaan dihitung satu kegagalan.** Kalau tidak, satu pertanyaan tiga bulan sudah cukup untuk membuat sistemnya dibiarkan satu menit.
+- **Saat API start,** bulan berjalan diambil, jadi status connector-nya diketahui.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 1966, integrasi 184.

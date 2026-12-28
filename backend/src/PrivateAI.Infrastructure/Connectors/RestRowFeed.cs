@@ -24,11 +24,14 @@ public sealed partial class RestRowFeed(IHttpClientFactory clients, IConfigurati
     public const string HttpClientName = "rest-connector";
 
     private const string DateFormat = "yyyy-MM-dd";
+    private const string TimeFormat = "HH:mm";
+    private const string MonthFormat = "yyyy-MM";
 
     // Only reached by a system that gives other rows for every page, however many are asked for.
     private const int MaxPages = 10_000;
 
-    public async Task<FetchedRows> FetchAllAsync(RestConnectorDefinition definition, RestData data, CancellationToken cancellationToken)
+    public async Task<FetchedRows> FetchAllAsync(
+        RestConnectorDefinition definition, RestData data, (DateOnly First, DateOnly Last)? period, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(data);
@@ -38,10 +41,12 @@ public sealed partial class RestRowFeed(IHttpClientFactory clients, IConfigurati
         {
             using var http = clients.CreateClient(HttpClientName);
             http.Timeout = definition.Timeout; // per request, the answer's body included
+            var asked = Period(data, period);
             var fetched = data.Paging is { } paging
-                ? await FetchPagesAsync(http, definition, data, paging, cancellationToken)
-                : new FetchedRows(ReadRows(await GetAsync(http, definition, data, query: string.Empty, cancellationToken), data, rowsBefore: 0), PageCount: 1);
+                ? await FetchPagesAsync(http, definition, data, paging, asked, cancellationToken)
+                : new FetchedRows(ReadRows(await GetAsync(http, definition, data, Query(asked), cancellationToken), data, rowsBefore: 0), PageCount: 1);
             var rows = fetched.Rows;
+            CheckPeriod(rows, data, period);
             LogFetched(logger, definition.Id, data.Path, rows.Count, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             foreach (var column in data.Columns.Where(column => rows.Count > 0 && !rows.Any(row => row.HasValue(column.Name))))
             {
@@ -62,13 +67,13 @@ public sealed partial class RestRowFeed(IHttpClientFactory clients, IConfigurati
     /// may give smaller pages than it was asked for, and the rest would quietly be missing.
     /// </summary>
     private async Task<FetchedRows> FetchPagesAsync(
-        HttpClient http, RestConnectorDefinition definition, RestData data, RestPaging paging, CancellationToken cancellationToken)
+        HttpClient http, RestConnectorDefinition definition, RestData data, RestPaging paging, IReadOnlyList<string> asked, CancellationToken cancellationToken)
     {
         var rows = new List<RestRow>();
         var previous = string.Empty;
         for (var number = 1; number <= MaxPages; number++)
         {
-            var query = string.Create(CultureInfo.InvariantCulture, $"?{paging.PageParameter}={number}&{paging.SizeParameter}={paging.RowsPerPage}");
+            var query = Query([.. asked, .. Page(paging, number)]);
             var list = await GetAsync(http, definition, data, query, cancellationToken);
             if (list.GetArrayLength() == 0)
             {
@@ -87,6 +92,42 @@ public sealed partial class RestRowFeed(IHttpClientFactory clients, IConfigurati
         }
 
         throw Unusable(data, $"still gave rows after {MaxPages} pages. Ask for more rows per page in the connector file.");
+    }
+
+    /// <summary>The parameters of a period, as "from=2026-12-01"; none for a list that is asked for as a whole.</summary>
+    private static IReadOnlyList<string> Period(RestData data, (DateOnly First, DateOnly Last)? period) =>
+        data.Period is { } parameters && period is var (first, last)
+            ? [$"{parameters.FromParameter}={Written(first)}", $"{parameters.ToParameter}={Written(last)}"]
+            : [];
+
+    private static IEnumerable<string> Page(RestPaging paging, int number) =>
+    [
+        string.Create(CultureInfo.InvariantCulture, $"{paging.PageParameter}={number}"),
+        string.Create(CultureInfo.InvariantCulture, $"{paging.SizeParameter}={paging.RowsPerPage}"),
+    ];
+
+    private static string Query(IReadOnlyList<string> parameters) => parameters.Count == 0 ? string.Empty : $"?{string.Join('&', parameters)}";
+
+    private static string Written(DateOnly day) => day.ToString(DateFormat, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A system that does not know the parameters gives everything for every month, and the same rows would be counted once per
+    /// month.
+    /// </summary>
+    private static void CheckPeriod(IReadOnlyList<RestRow> rows, RestData data, (DateOnly First, DateOnly Last)? period)
+    {
+        if (data.Period is not { } asked || period is not var (first, last))
+        {
+            return;
+        }
+
+        var isMonth = data.Columns.Single(column => column.Name == asked.Column).Type == RestColumnType.Month;
+        var (from, to) = isMonth ? (Written(first)[..MonthFormat.Length], Written(last)[..MonthFormat.Length]) : (Written(first), Written(last));
+        if (rows.Any(row => (row.Text(asked.Column) ?? Written(row.Date(asked.Column)!.Value)) is var day
+                && (string.CompareOrdinal(day, from) < 0 || string.CompareOrdinal(day, to) > 0)))
+        {
+            throw Unusable(data, $"gave rows outside the period it was asked for. Are '{asked.FromParameter}' and '{asked.ToParameter}' its parameters for the first and the last day?");
+        }
     }
 
     /// <summary>The list in the system's answer, not yet read as rows.</summary>
@@ -165,31 +206,34 @@ public sealed partial class RestRowFeed(IHttpClientFactory clients, IConfigurati
             throw Unusable(data, $"gave a list in which row {number} is not an object.");
         }
 
-        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
-        var dates = new Dictionary<string, DateOnly>(StringComparer.Ordinal);
+        var values = new Dictionary<string, object>(StringComparer.Ordinal);
         foreach (var column in data.Columns)
         {
-            if (TextOf(row, number, column.Name, data) is not { } text)
+            if (TextOf(row, number, column.Name, data) is { } text)
             {
-                if (column.IsRequired)
-                {
-                    throw Unusable(data, $"gave row {number} without '{column.Name}', which every row must have.");
-                }
+                var (value, expected) = ValueOf(column, text);
+                values.Add(column.Name, value ?? throw Unusable(data, $"gave row {number} with a '{column.Name}' that is not {expected}."));
             }
-            else if (column.Type == RestColumnType.Text)
+            else if (column.IsRequired)
             {
-                texts.Add(column.Name, text);
-            }
-            else
-            {
-                dates.Add(column.Name, DateOnly.TryParseExact(text, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-                    ? date
-                    : throw Unusable(data, $"gave row {number} with a '{column.Name}' that is not a date as {DateFormat}."));
+                throw Unusable(data, $"gave row {number} without '{column.Name}', which every row must have.");
             }
         }
 
-        return new RestRow(texts, dates);
+        return new RestRow(values);
     }
+
+    /// <summary>What a column's text stands for, and what it should have been when that is <c>null</c>.</summary>
+    private static (object? Value, string Expected) ValueOf(RestColumn column, string text) => column.Type switch
+    {
+        RestColumnType.Date => (DateOnly.TryParseExact(text, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null, $"a date as {DateFormat}"),
+        RestColumnType.Time => (TimeOnly.TryParseExact(text, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null, $"a time as {TimeFormat}"),
+        RestColumnType.Month => (DateOnly.TryParseExact(text, MonthFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ? text : null, $"a month as {MonthFormat}"),
+        RestColumnType.Number => (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null, "a whole number, 0 or more"),
+        _ when column.OneOf.Count > 0 => (
+            column.OneOf.FirstOrDefault(known => string.Equals(known, text.Trim(), StringComparison.OrdinalIgnoreCase)), $"one of {string.Join(", ", column.OneOf)}"),
+        _ => (text, "text"),
+    };
 
     /// <summary>The value as text; <c>null</c> when the row has none. A code may be written as a number.</summary>
     private static string? TextOf(JsonElement row, int number, string column, RestData data)

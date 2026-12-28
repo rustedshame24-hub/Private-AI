@@ -39,12 +39,16 @@ internal sealed class RestConnection(
         }
     }
 
-    /// <summary>Fetches the day's rows, so the first question finds them.</summary>
+    /// <summary>Fetches the day's rows, of the current month where they are asked for by month, so the first question finds them.</summary>
     public async Task ConnectAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await RowsAsync(definition.Catalog.Data, cancellationToken);
+            var data = definition.Catalog.Data;
+            var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+            await (definition.Data[data].Period is null
+                ? RowsAsync(data, cancellationToken)
+                : MonthAsync(data, new DateOnly(today.Year, today.Month, 1), cancellationToken));
         }
         catch (RemoteToolServerException)
         {
@@ -59,23 +63,34 @@ internal sealed class RestConnection(
     /// <summary>Today's rows of a list the file names, or the last ones the system gave.</summary>
     /// <exception cref="RemoteToolServerException">The system cannot be asked, and there are no earlier rows.</exception>
     public Task<Snapshot<RestRow>> RowsAsync(string data, CancellationToken cancellationToken) =>
-        cache.GetAsync($"{definition.Id}/{data}", limited => FetchAsync(data, limited), cancellationToken);
+        cache.GetAsync($"{definition.Id}/{data}", limited => FetchAsync(data, month: null, limited), cancellationToken);
 
-    private async Task<IReadOnlyList<RestRow>> FetchAsync(string data, CancellationToken cancellationToken)
+    /// <summary>Today's rows of one month of a list that is asked for by period, or the last ones the system gave.</summary>
+    /// <param name="month">Its first day.</param>
+    /// <exception cref="RemoteToolServerException">The system cannot be asked, and there are no earlier rows.</exception>
+    public Task<Snapshot<RestRow>> MonthAsync(string data, DateOnly month, CancellationToken cancellationToken) =>
+        cache.GetAsync($"{definition.Id}/{data}/{RestFields.Month(month)}", limited => FetchAsync(data, month, limited), cancellationToken);
+
+    public static DateOnly LastDay(DateOnly month) => month.AddMonths(1).AddDays(-1);
+
+    private async Task<IReadOnlyList<RestRow>> FetchAsync(string data, DateOnly? month, CancellationToken cancellationToken)
     {
-        if (Volatile.Read(ref _state) is { Failure: { } last } state && clock.GetUtcNow() < state.PausedUntil)
+        var atStart = Volatile.Read(ref _state);
+        if (atStart.Failure is { } last && clock.GetUtcNow() < atStart.PausedUntil)
         {
             throw new RemoteToolServerException(last.Error, "The system keeps failing and is left alone for a while.", last);
         }
+
+        (DateOnly First, DateOnly Last)? period = month is { } first ? (first, LastDay(first)) : null;
 
         for (var attempt = 0; ; attempt++)
         {
             try
             {
                 var fetched = await calls.MakeAsync(
-                    new ConnectorCall(definition.Id, definition.Type, data) { Attempt = attempt + 1 },
+                    new ConnectorCall(definition.Id, definition.Type, data) { Attempt = attempt + 1, Period = period },
                     clock,
-                    () => feed.FetchAllAsync(definition, definition.Data[data], cancellationToken),
+                    () => feed.FetchAllAsync(definition, definition.Data[data], period, cancellationToken),
                     (call, answer) => call with { RowCount = answer.Rows.Count, PageCount = answer.PageCount });
                 Change(_ => new State(HasAnswered: true, FailedFetches: 0, PausedUntil: null, Failure: null));
                 return fetched.Rows;
@@ -85,19 +100,26 @@ internal sealed class RestConnection(
                 // Why is logged by the feed.
                 if (attempt == definition.FailurePolicy.Retries || !ConnectorFailurePolicy.IsWorthRepeating(exception.Error))
                 {
-                    Change(before => Failed(before, exception));
+                    Change(now => Failed(now, atStart, exception));
                     throw;
                 }
             }
         }
     }
 
-    // The failures are not set back by the pause: after it, one more is enough for the next.
-    private State Failed(State before, RemoteToolServerException failure) => new(
-        HasAnswered: false,
-        before.FailedFetches + 1,
-        before.FailedFetches + 1 >= definition.FailurePolicy.FailuresBeforePause ? clock.GetUtcNow() + definition.FailurePolicy.Pause : null,
-        failure);
+    /// <summary>
+    /// The failures are not set back by the pause: after it, one more is enough for the next. The months of one question are
+    /// fetched together, so those that fail together are counted once.
+    /// </summary>
+    private State Failed(State now, State atStart, RemoteToolServerException failure)
+    {
+        var failed = Math.Max(now.FailedFetches, atStart.FailedFetches + 1);
+        return new State(
+            HasAnswered: false,
+            failed,
+            failed >= definition.FailurePolicy.FailuresBeforePause ? clock.GetUtcNow() + definition.FailurePolicy.Pause : null,
+            failure);
+    }
 
     private void Change(Func<State, State> change)
     {

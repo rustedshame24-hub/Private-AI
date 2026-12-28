@@ -54,7 +54,7 @@ public sealed class RestConnectorContractTests(SimulatorFactory factory) : IClas
             FileName, File.ReadAllText(Path.Combine(CustomerFolder, "connectors", FileName)), path => File.ReadAllText(Path.Combine(CustomerFolder, path)));
         var data = definition.Data[definition.Catalog.Data];
         return (await provider.GetRequiredService<IRestRowFeed>().FetchAllAsync(
-            definition, data with { Paging = data.Paging! with { RowsPerPage = rowsPerPage } }, Ct)).Rows;
+            definition, data with { Paging = data.Paging! with { RowsPerPage = rowsPerPage } }, period: null, Ct)).Rows;
     }
 
     private ServiceProvider BuildServices(string key)

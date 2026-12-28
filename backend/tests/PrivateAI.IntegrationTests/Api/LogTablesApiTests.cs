@@ -197,7 +197,7 @@ public sealed class LogTablesApiTests(PostgresFixture postgres) : IDisposable
             services.RemoveAll<IEmployeeFeed>();
             services.AddSingleton<IEmployeeFeed>(new NoEmployees());
             services.Replace(ServiceDescriptor.Singleton<IRestRowFeed>(new FixedRowFeed(
-                new RestRow(new Dictionary<string, string> { ["kode"] = "B-01", ["nama"] = "Kardus", ["rak"] = "A" }, new Dictionary<string, DateOnly>()))));
+                new RestRow(new Dictionary<string, object> { ["kode"] = "B-01", ["nama"] = "Kardus", ["rak"] = "A" }))));
             services.Replace(ServiceDescriptor.Singleton<IRemoteToolServerFactory>(
                 new ScriptedToolServer([Stock], new RemoteToolResult("""{"rows":[{"stok":40}]}""", null, IsError: false))));
             services.AddSingleton<ILoggerProvider>(_log);

@@ -129,16 +129,8 @@ internal static class WarehouseFile
     };
 
     /// <summary>A row as the system gives it.</summary>
-    public static RestRow Item(string code, string name, string shelf, DateOnly? bought = null, string? note = null)
-    {
-        var texts = new Dictionary<string, string> { ["kode"] = code, ["nama"] = name, ["rak"] = shelf };
-        if (note is not null)
-        {
-            texts.Add("catatan", note);
-        }
-
-        return new RestRow(texts, bought is { } day ? new Dictionary<string, DateOnly> { ["tglBeli"] = day } : new Dictionary<string, DateOnly>());
-    }
+    public static RestRow Item(string code, string name, string shelf, DateOnly? bought = null, string? note = null) =>
+        FakePeriodFeed.Row(("kode", code), ("nama", name), ("rak", shelf), ("catatan", note), ("tglBeli", bought));
 
     public static RestConnectorDefinition Read(string json = Complete) => RestConnectorReader.Read(Name, json, Text);
 

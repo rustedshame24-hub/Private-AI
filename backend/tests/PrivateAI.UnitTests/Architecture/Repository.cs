@@ -12,6 +12,9 @@ internal static class Repository
     /// <summary>The example customer: <c>customers/demo</c>.</summary>
     public static string DemoCustomer { get; } = Path.Combine(Root(), "customers", "demo");
 
+    /// <summary>The project of these tests.</summary>
+    public static string UnitTests { get; } = Path.Combine(Root(), "backend", "tests", "PrivateAI.UnitTests");
+
     /// <summary>The guide for connector files, whose example is tried by a test.</summary>
     public static string ConnectorGuide { get; } = Path.Combine(Root(), "docs", "panduan", "02-connector-mcp.md");
 

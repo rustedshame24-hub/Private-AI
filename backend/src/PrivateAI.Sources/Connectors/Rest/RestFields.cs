@@ -8,6 +8,7 @@ namespace PrivateAI.Sources.Connectors.Rest;
 internal static partial class RestFields
 {
     private const string DateFormat = "yyyy-MM-dd";
+    private const string MonthFormat = "yyyy-MM";
 
     public static Field<RestRow> Build(RestField field) => field switch
     {
@@ -29,6 +30,9 @@ internal static partial class RestFields
     public static string? Written(DateOnly? date) => date is { } day ? Written(day) : null;
 
     public static string Written(DateOnly day) => day.ToString(DateFormat, CultureInfo.InvariantCulture);
+
+    /// <summary>The month of a day as the data names it, "2026-12", so months sort in time order.</summary>
+    public static string Month(DateOnly day) => day.ToString(MonthFormat, CultureInfo.InvariantCulture);
 
     /// <summary>How a row matches when a column has its code; <c>null</c> to only look in the text.</summary>
     private static Func<RestRow, string, bool>? Matching(RestTextField field) => field.CodeColumn is { } code
