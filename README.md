@@ -80,7 +80,7 @@ flowchart TD
     RAG["PrivateAI.RAG<br/>baca PDF/DOCX/TXT/MD, chunking, adapter Qdrant"]
     Chat["PrivateAI.Chat<br/>percakapan dan jawaban (Domain + Application)"]
     Knowledge["PrivateAI.Knowledge<br/>dokumen perusahaan (Domain + Application)"]
-    Sources["PrivateAI.Sources<br/>absensi, connector, mesin query"]
+    Sources["PrivateAI.Sources<br/>connector, mesin query"]
     Contracts["PrivateAI.Knowledge.Contracts<br/>query yang boleh dipakai modul lain"]
     Kernel["PrivateAI.SharedKernel<br/>tipe yang dipakai semua modul: alat, chart, kontrak sumber jawaban"]
 
@@ -258,7 +258,7 @@ powershell -ExecutionPolicy Bypass -File scripts\set-connector-secrets.ps1
 Script ini membuat dua nilai acak dan menyimpannya di user-secrets, tanpa menampilkannya:
 
 - token maintenance, di simulator maintenance (`Maintenance:ApiToken`) dan API (`Connectors:maintenance:Token`). **Tanpa token ini API menolak start**, karena ada file connector `maintenance.json`;
-- API key HR, di simulator HR (`Hr:ApiKey`) dan API, untuk Karyawan (`Connectors:employees:Token`) dan Absensi (`HrApi:ApiKey`). Tanpa key ini simulator HR dan API menolak start, karena ada file connector `employees.json`.
+- API key HR, di simulator HR (`Hr:ApiKey`) dan API, untuk Absensi (`Connectors:attendance:Token`) dan Karyawan (`Connectors:employees:Token`). Tanpa key ini simulator HR dan API menolak start, karena ada file connector `attendance.json` dan `employees.json`.
 
 ### 10. Jalankan aplikasi (empat terminal)
 
@@ -385,7 +385,7 @@ Private-AI/
 │   │   ├── PrivateAI.Chat/             modul chat: Conversation, Message (Domain); kirim pesan, pemilih sumber (Application)
 │   │   ├── PrivateAI.Knowledge/        modul dokumen: KnowledgeDocument (Domain); unggah, proses, cari, hapus (Application)
 │   │   ├── PrivateAI.Knowledge.Contracts/  query dan exception dokumen yang boleh dipakai modul lain
-│   │   ├── PrivateAI.Sources/          modul sumber data: Attendance, Connectors (MCP dan REST), Querying, Snapshots
+│   │   ├── PrivateAI.Sources/          modul sumber data: Connectors (MCP dan REST), Querying, Snapshots
 │   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work), adapter HR API, client MCP dan REST, pembaca folder pelanggan
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant

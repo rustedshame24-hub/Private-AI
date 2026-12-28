@@ -70,7 +70,7 @@ Hanya nama dan tempatnya; nilainya tidak pernah ditulis di repo, log, atau dokum
 | `Connectors:maintenance:Token` | user-secrets API | `Connectors__maintenance__Token` | `scripts/set-connector-secrets.ps1` | API → MCP maintenance (`Authorization: Bearer`) |
 | `Maintenance:ApiToken` | user-secrets simulator maintenance | (hanya simulator, tidak dideploy) | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | Pintu `/mcp` simulator |
 | `Connectors:employees:Token` | user-secrets API | `Connectors__employees__Token` | `scripts/set-connector-secrets.ps1` | API → sistem HR untuk Karyawan (header `X-Api-Key`) |
-| `HrApi:ApiKey` | user-secrets API | `HrApi__ApiKey` | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | API → sistem HR untuk Absensi (header `X-Api-Key`) |
+| `Connectors:attendance:Token` | user-secrets API | `Connectors__attendance__Token` | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | API → sistem HR untuk Absensi (header `X-Api-Key`) |
 | `Hr:ApiKey` | user-secrets simulator HR | (hanya simulator, tidak dideploy) | `scripts/set-connector-secrets.ps1` (nilai sama dengan di atas) | Semua endpoint `/api` simulator HR |
 
 - Setiap connector butuh `Connectors:<id>:Token`. Tanpa itu, API menolak start, kecuali connector itu dimatikan di `customer.json`.

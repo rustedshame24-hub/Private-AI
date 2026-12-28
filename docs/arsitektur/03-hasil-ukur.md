@@ -2787,3 +2787,35 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
 - **Dicoba dengan model asli:** tiga pertanyaan (karyawan, absensi, mesin) dijawab dari datanya, dan barisnya tercatat di `logs.tool_runs`.
 - **Test:** unit 1984, integrasi 183. Unit berkurang karena test perbandingan dan test kode lama dihapus. Waktunya turun dari sekitar 40 detik menjadi 4 detik.
 - **Yang harus dilakukan sebelum menjalankan aplikasi:** `scripts/set-connector-secrets.ps1`, lalu restart simulator dan API. Tanpa `Connectors:attendance:Token`, API menolak start dan menyebut nama setelannya.
+
+**Langkah 9 (2026-12-28): dokumen, quality test lengkap, dan uji UI**
+
+- **Dokumen:** bagian data per periode di panduan connector REST, cara membaca log di troubleshooting, cara kerja, ADR-0029, dan ADR-0030. Contoh di panduan dijaga `GuideExampleTests`.
+- **Quality test**, satu run dengan llama3.1:8b. Semua kelas memenuhi aturan section 2 di [rencana refactoring](../rencana/03-refactoring.md#2-use-case-yang-harus-tetap-jalan); hanya Connector yang diulang, sekali:
+
+| Test | R0 | R2c | R2d |
+|---|---|---|---|
+| Cari karyawan, cek gagal | 3–6 | 2 | 4 |
+| Skenario karyawan, cek gagal | 15–29 | 15 | 25 |
+| Cari absensi, cek gagal | 5–11 | 3 | 9 |
+| Pertanyaan lanjutan absensi, cek gagal | 6–9 | 3 | 4 |
+| Pilihan chart, cek gagal | 5–9 | 0 | 0 |
+| Pemilih sumber, benar dari 274 | 268 | 268 | 269 |
+| Skenario pemilih sumber, cek gagal | 2 | 2 | 0 |
+| Connector M1–M25, alat dan argumen | 18–21 | 25, ulangan 24 | 25, ulangan 25 |
+| Connector, angka yang tidak ada di data | 0 | 1, ulangan 0 | 1, ulangan 0 |
+| Connector, pertanyaan wajib yang gagal | 0 | 0 | 0, ulangan 0 |
+| Connector N1–N8, 3 ronde, benar dari 24 | – | 23, ulangan 24 | 24, ulangan 23 |
+| Dokumen (tiga test) | Lihat R0 | Sama | Sama |
+
+- **Absensi dan Karyawan lebih buruk dari R2c (42 cek gagal, dulu 23), tetapi di dalam rentang R0 (46, 46, dan 55).** Yang berbeda adalah jawaban modelnya, bukan datanya:
+  - dari 93 panggilan alat yang juga dibuat model di sembilan run sebelumnya, tidak satu pun memberi jumlah baris yang berbeda;
+  - teks dari alat Karyawan sama persis dengan `main` untuk 158 panggilan yang pernah dibuat model, termasuk "pendidikan per departemen", satu-satunya pertanyaan yang belum pernah gagal sebelumnya.
+- **Angka yang tidak ada di data** muncul di M8 ("pie work order per status"). Model menghitung persen sendiri, dan hitungannya benar (34 dari 42 = 81%). Test hanya mengenali angka yang tertulis di data. Di ulangan tidak terjadi.
+- **Kelas Connector sempat berhenti sebelum model ditanya.** Sejak langkah 8 folder demo berisi connector Absensi, dan test-nya belum memberi token untuk itu. Kesalahannya hanya di test.
+- **Uji UI menemukan satu bug lama di frontend.** Jawaban yang dihentikan atau terputus memakai key React yang sama dengan jawaban berikutnya di percakapan itu, jadi tampilannya bisa dobel atau hilang. Sekarang setiap jawaban memakai key dari pertanyaannya sendiri.
+- **Dua kelemahan test diperbaiki:**
+  - `TraceIdApiTests` memakai database sendiri. Sebelumnya baris log dari dokumen sisa test lain kadang ikut terbaca.
+  - PostgreSQL untuk test menerima 300 koneksi. Puncaknya 101, sedangkan batas bawaannya 100.
+- **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
+- **Test:** unit 1985, integrasi 183, simulator 82 dan 68, frontend 162.

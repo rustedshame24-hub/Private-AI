@@ -234,14 +234,14 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 
 | Masalah | Penyebab dan solusi |
 |---|---|
-| `toolCall` dengan `succeeded: false`, jawaban "data tidak tersedia" | HR API tiruan tidak jalan, `HrApi:BaseUrl` salah, atau API key-nya berbeda (log simulator menulis 401). Jalankan `dotnet run --project simulators/HrSimulator/src/HrSimulator` |
-| 400 `useAttendance` | `useKnowledge` dan `useAttendance` dinyalakan bersamaan. Pilih salah satu |
+| `toolCall` dengan `succeeded: false`, jawaban "data tidak tersedia" | HR API tiruan tidak jalan, `url` di `attendance.json` (atau `Connectors:attendance:Url`) salah, atau API key-nya berbeda (log simulator menulis 401). Jalankan `dotnet run --project simulators/HrSimulator/src/HrSimulator` |
+| 400 "source and useKnowledge name different answer sources" | `useKnowledge` dikirim bersama `source` yang lain. Kirim `source` saja |
 | `recordCount: 0` padahal yakin ada | Data tiruan hanya ada untuk 1–18 Desember 2026 (hari kerja), NIK `K-001` sampai `K-006`. Periksa juga argumen di event `toolCall`: tanggal apa yang dipilih model? |
-| Tidak ada `toolCall`, model menjawab sendiri | Toggle tidak terkirim (`useAttendance: true`), atau pertanyaannya tidak jelas soal absensi. Sebut NIK, nama, atau departemen dan tanggalnya |
+| Tidak ada `toolCall`, model menjawab sendiri | Pertanyaannya tidak jelas soal absensi. Sebut NIK, nama, atau departemen dan tanggalnya |
 | Jawaban kadang tidak lengkap (misalnya hanya satu dari dua tanggal) | Model 8B sesekali melewatkan baris. Data lengkap ada di HR API; tanyakan lebih sempit (per orang atau per tanggal) |
 | Model memanggil alat untuk pertanyaan non-absensi | Template llama3.1 mendorong panggilan alat setiap kali alat ditawarkan. Matikan toggle untuk chat biasa |
 | Jawaban pertama lambat (15–30 detik) | Model baru dimuat ke GPU, atau ada proses lain yang berat (indexing dokumen, build). Coba lagi; normalnya 4–12 detik untuk dua putaran |
-| API tidak mau start: error validasi `HrApi` / `Attendance` | Nilai setelan di luar batas, misalnya `RequestTimeout` lebih dari 2 menit atau `MaxRangeMonths` lebih dari 120 |
+| API tidak mau start: "'Connectors:attendance:Token' …" | Key untuk Absensi belum ada. Sejak R2d Absensi memakai key connector, bukan `HrApi:ApiKey` lagi. Jalankan `scripts/set-connector-secrets.ps1`, lalu restart simulator dan API |
 
 ## UI Pengetahuan + Absensi
 
@@ -253,7 +253,7 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Sumber jawaban tidak pindah ke Dokumen setelah unggah | Default hanya dihitung saat halaman chat dibuka dan selama Anda belum memilih sendiri. Pilih Dokumen, atau muat ulang halaman |
 | Jawaban dokumen tanpa `[n]` | Model 8B kadang lupa menulis nomor kutipan. Daftar Sumber tetap tampil, jadi Anda masih bisa memeriksa potongannya |
 | Daftar Sumber "Tidak ada bagian dokumen yang cukup relevan…" | Pertanyaannya memang tidak dibahas di dokumen, atau kata-katanya terlalu jauh. Coba pakai istilah yang ada di dokumen |
-| Baris HR "gagal diambil" | HR API tiruan tidak jalan (terminal 1) atau `HrApi:BaseUrl` salah |
+| Baris HR "gagal diambil" | HR API tiruan tidak jalan (terminal 1) atau `url` di file connector-nya salah |
 | Baris HR "tidak ada catatan" padahal yakin ada | Data tiruan hanya 1–18 Desember 2026 (hari kerja), NIK `K-001` sampai `K-006`. Baca tanggal dan nama di baris HR: itulah yang dipilih model |
 | File ditolak sebelum diunggah | Jenis file di luar `.pdf .docx .txt .md .markdown`, atau lebih dari 20 MB |
 | `npm run dev` gagal "port in use" atau pindah ke 3001 | Ada aplikasi lain di port 3000. Hentikan aplikasi itu, atau pakai catatan port di Hands-on 1 |
@@ -268,7 +268,7 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Pemeriksaan 5 GAGAL "masih processing" | Model embedding belum ada atau lambat. `docker exec privateai-ollama-1 ollama list` harus memuat `bge-m3:567m`. Laptop yang RAM-nya hampir penuh bisa butuh lebih dari 300 detik; tambah `-ProcessingTimeoutSeconds 600` |
 | Pemeriksaan 8 GAGAL "jawaban tidak memuat 24" atau "tanpa nomor sumber" | Model 8B sesekali melewatkan angka atau nomor kutipan. Jalankan lagi; kalau sering terjadi, lihat jawaban lengkap di riwayat UI |
 | Pemeriksaan 10 GAGAL | Ada dokumen lain di knowledge base yang membahas kapal selam, atau model mengarang. Lihat jumlah sumber di kolom Detail |
-| Pemeriksaan 12–14 GAGAL "HR API gagal dipanggil" | HR API tiruan tidak jalan (terminal 1), atau `HrApi:BaseUrl` salah. Atau jalankan dengan `-SkipAttendance` |
+| Pemeriksaan 12–14 GAGAL "HR API gagal dipanggil" | HR API tiruan tidak jalan (terminal 1), atau `url` di `attendance.json` salah. Atau jalankan dengan `-SkipAttendance` |
 | Pemeriksaan 15 GAGAL | UI tidak jalan di `-WebUrl`. Port lain? Pakai `-WebUrl http://localhost:3001`, dan jangan lupa CORS (step 23, Hands-on 1) |
 | Script berhenti di tengah dan dokumen uji tertinggal | Seharusnya tidak terjadi karena ada `finally`. Kalau tetap terjadi (misalnya jendela ditutup paksa), hapus `verifikasi-phase3-….md` di halaman Pengetahuan dan percakapannya di sidebar |
 | Teks aneh di konsol (misalnya `â€`) | Windows PowerShell 5.1 menampilkan UTF-8 dengan code page lama. Hasil pemeriksaan tidak terpengaruh. Jalankan `chcp 65001` dulu, atau pakai PowerShell 7 (`pwsh`) |
@@ -299,7 +299,7 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | "The attendance data is not available right now" | HR API tiruan tidak berjalan dan belum ada salinan | Jalankan `dotnet run --project simulators/HrSimulator/src/HrSimulator` |
 | Absensi hari ini kosong | Disengaja: hari ini belum selesai | Tanya besok, atau tanya periode sampai kemarin |
 | Jawaban menyebut "Data as of" tanggal lama | HR gagal saat ambil ulang, salinan lama dipakai | Cek HR API; dicoba lagi setelah `Snapshots:RetryAfter` (5 menit) |
-| "ask for at most 24 months" | Periode lebih dari 24 bulan | Persempit periode, atau naikkan `Attendance:MaxRangeMonths` |
+| "ask for at most 24 months" | Periode lebih dari 24 bulan | Persempit periode, atau naikkan `catalog.period.maxMonths` di `attendance.json` |
 | "needs a period of at most 3 months" | Periode 4 bulan atau lebih, tapi pertanyaannya butuh rincian per hari atau per karyawan | Persempit periode |
 | Build gagal karena file DLL terkunci | API sedang berjalan | Pakai `--artifacts-path .cache/artifacts` |
 
@@ -321,10 +321,10 @@ Semua kesalahan disebut sekaligus, dengan file dan nomor barisnya. Untuk memerik
 |---|---|---|
 | "'Customer:Folder' is not set" | Setelan folder pelanggan kosong. Hanya laptop yang punya nilai bawaan (`appsettings.Development.json`) | Isi `Customer:Folder`; di server lewat environment variable `Customer__Folder` |
 | "'Customer:Folder' names a folder that does not exist" | Path salah. Path relatif dihitung dari folder API | Pakai path lengkap |
-| "'Connectors:Folder' moved to …", juga `Chat:SystemPrompt` dan `Attendance:LateAfter` | Setelan lama masih terisi di user-secrets, environment, atau appsettings | Pindahkan nilainya ke tempat yang disebut pesan, lalu hapus setelan lamanya |
-| "'…' is not a field of this file. Check the spelling." | Nama field salah ketik. Kesalahan lain di file yang sama baru terlihat setelah ini dibetulkan | Betulkan di baris yang disebut |
+| "'Connectors:Folder' moved to …", juga `Chat:SystemPrompt` | Setelan lama masih terisi di user-secrets, environment, atau appsettings | Pindahkan nilainya ke tempat yang disebut pesan, lalu hapus setelan lamanya |
+| "'…' is not a field of this file. Check the spelling." | Nama field salah ketik, atau field lama: `sources.attendance.lateAfter` pindah ke `limit` field `terlambat` di `attendance.json` (R2d). Kesalahan lain di file yang sama baru terlihat setelah ini dibetulkan | Betulkan di baris yang disebut |
 | "This is not valid JSON" | Koma atau kurung salah, biasanya tepat sebelum baris yang disebut | Betulkan JSON-nya |
-| "The answer sources '…' and '…' have the same id" | `id` connector sama dengan sumber bawaan (`chat`, `documents`, `attendance`, `employees`) | Ganti `id` connector |
+| "The answer sources '…' and '…' have the same id" | `id` connector sama dengan sumber bawaan (`chat`, `documents`) | Ganti `id` connector |
 
 ## Connector MCP: sistem vendor lewat konfigurasi
 

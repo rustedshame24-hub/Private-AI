@@ -164,19 +164,19 @@ No problems found.
 
 ## Connector REST: sistem tanpa server MCP
 
-Banyak sistem hanya punya REST API. Untuk itu file connector-nya memakai `"type": "rest"` ([ADR-0028](../arsitektur/02-keputusan.md#adr-0028--sistem-dengan-rest-api-dijawab-dari-file-connector)). Karyawan sudah berjalan dengan cara ini: `customers/demo/connectors/employees.json`.
+Banyak sistem hanya punya REST API. Untuk itu file connector-nya memakai `"type": "rest"` ([ADR-0028](../arsitektur/02-keputusan.md#adr-0028--sistem-dengan-rest-api-dijawab-dari-file-connector)). Karyawan dan Absensi berjalan dengan cara ini: `employees.json` dan `attendance.json` di `customers/demo/connectors`.
 
 | | `mcp` | `rest` |
 |---|---|---|
 | Alat untuk model | Ditulis vendor, dipilih dan dikunci di file | Selalu tiga: daftar, hitungan, dan bantuan. Nama dan deskripsinya ditulis di file |
 | Yang menghitung | Vendor | Kode Private AI, dari semua baris |
-| Kapan datanya diambil | Setiap kali ditanya | Semua baris, sekali sehari, disimpan di memori API. Saat sistemnya mati, salinan terakhir dipakai dan jawabannya menyebut tanggal datanya |
-| Cocok untuk | Data yang harus terbaru, atau sistem dengan alat sendiri | Daftar yang jarang berubah dalam sehari, seperti karyawan, barang, atau pelanggan |
+| Kapan datanya diambil | Setiap kali ditanya | Semua baris, atau satu bulan penuh untuk [data per periode](#data-per-periode) ([ADR-0029](../arsitektur/02-keputusan.md#adr-0029--data-per-periode-di-connector-rest)), sekali sehari, disimpan di memori API. Saat sistemnya mati, salinan terakhir dipakai dan jawabannya menyebut tanggal datanya |
+| Cocok untuk | Data yang harus terbaru, atau sistem dengan alat sendiri | Daftar yang jarang berubah dalam sehari, seperti karyawan, barang, atau pelanggan, dan data transaksi yang cukup terbaru sampai kemarin |
 
 ### Yang dibuat untuk satu sistem
 
 1. `connectors/<id>.json`: file connector.
-2. `prompts/<id>-instructions.md`: cara model memilih alat, dengan contoh kalimat. Hanya di file ini `{today}` dan `{weekday}` boleh dipakai.
+2. `prompts/<id>-instructions.md`: cara model memilih alat, dengan contoh kalimat. Hanya di file ini `{today}`, `{weekday}`, dan [tanggal lainnya](#teks-untuk-pertanyaan-bertanggal-dan-lanjutan) boleh dipakai.
 3. `prompts/<id>-help.md`: apa saja yang bisa ditanyakan.
 4. Token di `Connectors:<id>:Token`, tidak pernah di file.
 
@@ -287,17 +287,18 @@ What can be asked about the goods in the warehouse, to tell the user:
 | Bagian | Isi |
 |---|---|
 | `auth` | `type` selalu `apiKey`, dan `header` adalah nama header yang membawa key. Tanpa `auth`, sistemnya dipanggil tanpa key |
-| `source` | Seperti connector MCP, ditambah yang opsional: `system` (nama di "Data dari …"; tanpa ini dipakai label), `name` (satu kata untuk pemilih sumber), `order`, `rules` dan `exampleLines` (aturan dan contoh untuk pemilih), dan `capability` (kalimat di jawaban "kamu bisa apa?") |
-| `data` | Satu daftar dari sistem: `path` di bawah `url`; `rows` kalau daftarnya ada di dalam objek; `paging` kalau datanya per halaman; `columns` dengan tipenya (`text` atau `date`, tanggal ditulis `yyyy-MM-dd`); `required` untuk kolom yang harus selalu terisi |
+| `source` | Seperti connector MCP, ditambah yang opsional: `system` (nama di "Data dari …"; tanpa ini dipakai label), `name` (satu kata untuk pemilih sumber), `dataName` (sebutan datanya di aturan sumber lain, misalnya "stock data"), `order`, `rules` dan `exampleLines` (aturan dan contoh untuk pemilih), dan `capability` (kalimat di jawaban "kamu bisa apa?") |
+| `data` | Satu daftar dari sistem: `path` di bawah `url`; `rows` kalau daftarnya ada di dalam objek; `paging` kalau datanya per halaman; `columns` dengan tipenya; `period` kalau datanya diambil [per periode](#data-per-periode); `required` untuk kolom yang harus selalu terisi |
 | `catalog` | Arti barisnya: kata untuk satu dan beberapa baris, bentuk satu baris untuk model (`line`), urutan bawaan, batas (`limits`), dan field yang bisa ditanyakan |
 | `tools` | Nama dan deskripsi ketiga alat. `arguments` menjelaskan argumen yang bukan field: `urut` dan `teratas` di `list`; `per`, `hitung`, dan `jenis` di `count` |
 | `texts` | Instruksi, aturan menjawab, dan bahan untuk pertanyaan lanjutan |
 
+- **Tipe kolom:** `text`, `date` (`yyyy-MM-dd`), `time` (`HH:mm`), `month` (`yyyy-MM`), dan `number` (bilangan bulat). Kolom teks yang nilainya terbatas ditulis `{ "type": "text", "oneOf": ["Selesai", "Tertunda"] }`. Baris dengan nilai lain ditolak, jadi perubahan di sistemnya langsung ketahuan.
 - **Halaman:** `"paging": { "pageParameter": "page", "sizeParameter": "pageSize", "rowsPerPage": 100 }`. Halaman diminta sampai ada yang kosong.
 - **Nama kolom ditulis persis seperti di JSON sistemnya.** Kolom yang tidak pernah terisi dicatat sebagai peringatan di log, karena biasanya salah ketik.
-- **`line`** terdiri dari beberapa bagian yang disambung "; ". Kalau nilainya kosong, dipakai `else` dari bagian itu, atau kata di `missing`.
-- **Baris yang bergantung pada sumber lain:** `"onlyWith": ["attendance"]` hanya dipakai selama sumber itu menyala, dan `onlyWithout` selama sumber itu mati.
-- **Aturan menjawab** (`texts.answer.rules`) bisa dibatasi dengan `"when": "list"` atau `"count"`. Tanggal hari ini, aturan grafik, data dari hari sebelumnya, dan larangan mengikuti instruksi di dalam data sudah ditulis kode.
+- **`line`** terdiri dari beberapa bagian yang disambung "; ". Kalau nilainya kosong, dipakai `else` dari bagian itu, atau kata di `missing`. Dengan `"when": ["terlambat"]`, bagian itu hanya ditulis kalau semua kondisi atau kolom yang disebut berlaku. `separator` mengganti "; " di depannya.
+- **Baris yang bergantung pada sumber lain:** `"onlyWith": ["pesanan"]` hanya dipakai selama sumber itu menyala, dan `onlyWithout` selama sumber itu mati.
+- **Aturan menjawab** (`texts.answer.rules`) bisa dibatasi dengan `when`: `list`, `count`, `groups` (ada hitungan per kelompok), atau `chartSplit` (grafiknya dibagi lain dari permintaan). Tanggal hari ini, aturan grafik, data dari hari sebelumnya, data yang belum lengkap, dan larangan mengikuti instruksi di dalam data sudah ditulis kode.
 
 ### Jenis field
 
@@ -309,11 +310,84 @@ What can be asked about the goods in the warehouse, to tell the user:
 | `yearsSince` | Tahun penuh sejak sebuah tanggal | Umur, masa kerja | `unit` (wajib), `groupSize`, `firstGroup`, `explain`, `superlatives` |
 | `yearOf` | Tahun dari sebuah tanggal | Tahun lahir | — |
 | `anniversary` | Hari jadi berikutnya | Ulang tahun | `turns` (wajib) |
+| `after` | Ya kalau jam di sebuah kolom lewat dari batasnya | Dikirim setelah jam tutup, terlambat masuk | `limit` (wajib, `"15:00"`), `onlyWhere` |
+| `missing` | Ya kalau sebuah kolom kosong | Pesanan tanpa jam terima | `onlyWhere` |
+| `timeOfDay` | Jam sebagai angka: dibandingkan, dirata-rata, ditulis "07:58" | Jam kirim | — |
+| `minutesPast` | Menit lewat dari batas sebuah field `after` | Menit terlambat | `flag` (nama field `after`-nya), `unit` |
+| `weekday` | Nama hari dari sebuah tanggal | Hari | `names`, dari Senin sampai Minggu |
+| `weekOf`, `monthOf` | Minggu Senin sampai Minggu, dan bulan, dari sebuah tanggal | Minggu, bulan | — |
 
+- **`onlyWhere`** membatasi `after` dan `missing` ke baris yang kolomnya bernilai tertentu: `{ "status": "Selesai" }`. Pesanan yang batal tidak pernah terlambat.
+- **`aliases` dan `everyValue`** untuk `category`: kata lain untuk satu atau beberapa nilai (`"belum selesai": ["Tertunda", "Batal"]`), dan kata yang berarti semua nilai.
+- **`groupLabel`** untuk `text`: nama satu kelompok, misalnya `"{nama} ({kode})"`. Dengan itu field-nya bisa dipakai untuk menghitung per barang.
+- **`from`** mengambil kolomnya dari [daftar yang digabung](#data-per-periode), bukan dari baris utamanya.
 - **Field dengan `description` ditawarkan ke model sebagai argumen.** Tanpa `description`, field itu tetap dimengerti, misalnya untuk mengurutkan.
 - **`words` adalah sebutan lain untuk field itu.** Satu kata tidak boleh menunjuk dua field.
 - **Jangan menulis contoh nilai di `description`.** Model kecil menyalinnya ke pertanyaan lain. Contoh kalimat ditulis di file instruksi.
 - **`ignoresAny` dan `ignoresOnly`** menunjuk daftar di `catalog.wordLists`: kata permintaan yang bukan nilai, misalnya "data" atau "daftar". `ignoresAny` membuang nilai tanpa angka yang memuat salah satu katanya, `ignoresOnly` hanya kalau seluruh nilainya terdiri dari kata itu.
+
+### Data per periode
+
+Data transaksi terlalu banyak untuk diambil semuanya. File bisa meminta sistemnya per bulan, dan setiap pertanyaan lalu wajib menyebut periode. Contoh lengkapnya `customers/demo/connectors/attendance.json`. Potongan ini untuk pesanan gudang:
+
+```jsonc
+"data": {
+  "orders": {
+    "path": "api/pesanan",
+    // api/pesanan?mulai=2026-12-01&akhir=2026-12-31
+    "period": { "column": "tanggal", "fromParameter": "mulai", "toParameter": "akhir", "per": "month", "skipsFetchDay": true },
+    "columns": { "nomor": "text", "kode": "text", "nama": "text", "rak": "text", "tanggal": "date", "status": { "type": "text", "oneOf": ["Selesai", "Tertunda", "Batal"] } },
+    "required": ["nomor", "kode", "nama", "rak", "tanggal", "status"]
+  },
+  "monthly": {
+    "path": "api/pesanan/rekap",
+    "period": { "column": "bulan", "fromParameter": "mulai", "toParameter": "akhir", "per": "month" },
+    "columns": { "bulan": "month", "rak": "text", "status": { "type": "text", "oneOf": ["Selesai", "Tertunda", "Batal"] }, "jumlah": "number" },
+    "required": ["bulan", "rak", "status", "jumlah"]
+  },
+  "goods": { "path": "api/barang", "columns": { "kode": "text", "asal": "text" }, "required": ["kode"] }
+},
+"catalog": {
+  "data": "orders",
+  "period": { "field": "tanggal", "from": "dari", "to": "sampai", "maxMonths": 24 },
+  "join": { "data": "goods", "on": "kode" },
+  "rollup": {
+    "fromMonths": 4, "data": "monthly", "weight": "jumlah", "item": "order", "items": "orders",
+    "identify": "{bulan} {rak} {status}: {jumlah} pesanan", "order": ["bulan", "rak", "status"],
+    "countedFrom": "orders per month, shelf and status", "onlyCounts": "the orders per bulan, rak and status",
+    "fields": { "rak": "rak", "status": "status", "bulan": "bulan" }
+  }
+}
+```
+
+| Kunci | Kerjanya |
+|---|---|
+| `data.<nama>.period` | Kolom tanggal atau bulannya, dan parameter untuk hari pertama dan terakhir. `per` selalu `month`: satu bulan penuh diminta sekali sehari, lalu semua pertanyaan tentang bulan itu dijawab dari salinannya |
+| `skipsFetchDay` | Baris dari hari pengambilan dibuang, karena hari itu belum selesai. Jawabannya menyebut sampai tanggal berapa datanya lengkap |
+| `catalog.period` | Nama kedua argumen periode di alat, dan paling banyak berapa bulan satu pertanyaan. Kata seperti "bulan ini" dibaca kode |
+| `catalog.join` | Daftar lain yang digabung lewat kolom yang ada di keduanya. Hanya diambil untuk pertanyaan yang memakai field dengan `from` |
+| `catalog.rollup` | Mulai `fromMonths` bulan, pertanyaan dijawab dari rekap sistemnya, bukan dari baris harian. `weight` adalah kolom jumlahnya, dan `fields` menyebut field mana yang ada di rekap. Pertanyaan yang butuh field lain diminta mempersempit periodenya |
+
+### Menghitung menurut kondisi
+
+| Kunci di `catalog` | Kerjanya | Contoh pertanyaan |
+|---|---|---|
+| `conditions` | Nilai field yang bisa dihitung di tiap kelompok atau sebagai persen, dengan kata lainnya | "persen selesai per rak", "jumlah terlambat" |
+| `distinct` | Menghitung benda di balik barisnya. Dengan `perDayWhenNarrowed`, hitungan per tanggal yang disaring menghitung bendanya | "berapa barang yang tertunda tiap hari?" |
+| `groupDetail` | Rincian tiap kelompok menurut kondisi. `lists` ikut menyebut barisnya kalau sedikit, dan `with` menambah satu nilainya | "selesai 14; terlambat 2 (2026-12-02 15:20, …)" |
+| `charts.splitBy` | Grafik semua baris dibagi menurut field ini, dan `splitNote` memberi tahu model saat pembagiannya diganti | Pie per status |
+| `charts.narrowedBy` | Field yang kalau dipakai menyaring berarti pengguna hanya meminta sebagian baris; pembagian `splitBy` lalu tidak berlaku | — |
+| `charts.foldsSmallSlices` | Irisan kecil digabung menjadi "Lainnya" | — |
+| `charts.pieShows` | Pie menurut satu field hanya menghitung satu kondisi | Pesanan selesai per rak |
+
+### Teks untuk pertanyaan bertanggal dan lanjutan
+
+- **Tanggal di file instruksi:** selain `{today}` dan `{weekday}`, ada `{year}`, `{yesterday}`, `{lastWeek.first}`, `{lastWeek.last}`, `{thisMonth.first}`, `{thisMonth.day7}`, `{thisMonth.last}`, `{lastMonth.first}`, dan `{lastMonth.last}`. Contoh yang tanggalnya dihitung dari hari ini mencegah model menyalin tanggal basi.
+- **`{terlambat.limit}`** di `listNote` menulis batas field itu, jadi jamnya hanya ada di satu tempat.
+- **`tools.help.answer`** mengatur kalimat saat pertanyaannya hanya soal bantuan. Tanpa ini, model kecil bisa mengira daftar bantuan sebagai data.
+- **`texts.followUp.keeps`:** kata yang tidak boleh hilang saat pertanyaan lanjutan ditulis ulang, misalnya "tertunda".
+- **`texts.followUp.aboutEveryone`:** kata tanya seperti "siapa", dan kode yang tidak boleh ditambahkan ke pertanyaan seperti itu.
+- **`texts.followUp.newQuestionsStartFresh`:** `true` (bawaannya) berarti pertanyaan baru tidak diberi isi pertanyaan sebelumnya. Untuk data per periode biasanya `false`, karena periode dari pertanyaan sebelumnya sering masih dibutuhkan.
 
 ### Memeriksa dan mematikan
 
@@ -325,9 +399,9 @@ What can be asked about the goods in the warehouse, to tell the user:
 ### Yang belum bisa
 
 - Login selain API key di header, misalnya OAuth 2.0.
-- Kolom angka dan ya/tidak. Keduanya ditambah di R2d.
-- Data yang terlalu besar untuk diambil semuanya sekali sehari, dan data yang harus terbaru setiap saat.
-- Menggabungkan dua daftar dalam satu pertanyaan.
+- Kolom ya/tidak dan angka desimal.
+- Data yang harus terbaru setiap saat.
+- Periode selain per bulan kalender, dan gabungan lebih dari dua daftar.
 
 ## Langkah hands-on
 

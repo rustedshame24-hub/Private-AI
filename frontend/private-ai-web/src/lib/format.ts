@@ -90,8 +90,8 @@ const emptyValues = new Set([
   "semua pendidikan",
 ]);
 
-// List what can be asked (AttendanceToolbox.HelpToolName, EmployeeToolbox.HelpToolName); they read no HR data, so
-// they are not shown as lookups.
+// List what can be asked (tools.help in customers/demo/connectors/attendance.json and employees.json); they read no HR
+// data, so they are not shown as lookups.
 const HelpTools = new Set(["bantuan_absensi", "bantuan_karyawan"]);
 
 /** The tool calls that read data, in order: the list under "Data dari …" (the HR help tools read none). */
@@ -131,7 +131,7 @@ export function describeToolCall(call: ToolCallDto): string {
   const given = value("karyawan");
   // The API ignores an employee that only repeats the department (QuerySpecReader.cs).
   const employee = given && department && given.toLowerCase() === department.toLowerCase() ? null : given;
-  // The other filters, in the order of the tools' parameters (AttendanceToolbox.cs, EmployeeToolbox.cs), as the model wrote them.
+  // The other filters, in the order of the tools' parameters (the fields in the connector files), as the model wrote them.
   const otherFilters: [string, string][] = [
     ["status", "status"],
     ["terlambat", "terlambat"],
