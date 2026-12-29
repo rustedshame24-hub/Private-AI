@@ -3389,3 +3389,28 @@ R3b dan R3c ditulis urutannya saat dimulai.
 - **API bertambah satu:** `GET /api/knowledge/index` (keadaan, bisa dicari atau belum, kemajuan, dan alasan menunggu). Kode error baru `KnowledgeIndexPreparing`, dengan pesannya di UI.
 - **Memotong dan membuat vektor pindah ke `DocumentIndexer`,** dipakai unggahan dan index ulang.
 - **Test:** unit 2243, integrasi 193, frontend 167.
+
+**R3a langkah 3 (2026-12-29): potongan kecil dengan heading dan tetangganya**
+
+- **Ukuran potongan: cukup di 150 karakter, paling panjang 400** (sebelumnya 1.500 dengan tumpang-tindih 200). Potongan yang sudah cukup tidak menerima paragraf lagi, dan paragraf pendek digabung sampai cukup.
+- **Tidak ada tumpang-tindih,** dan heading disimpan di samping teksnya, lengkap dengan heading di atasnya ("SOP pabrik › Mold › Ganti").
+- **Vektor dibuat dari heading dan teksnya.** Tanpa heading dipakai nama filenya. Karena itu "judul" tidak menjadi field sendiri di index: datanya sudah ada di heading atau di nama file.
+- **Yang dibaca model:** potongan yang ditemukan ditambah tetangganya di heading dan halaman yang sama, paling panjang 1.500 karakter (`Knowledge:MaxPassageCharacters`). Potongan yang sudah ada di hasil yang lebih baik tidak diberikan lagi.
+- **Pemilih sumber tetap menerima potongan yang cocok saja,** tanpa tetangganya.
+- **Tenant disaring sebelum mencari.**
+- **Benchmark ditambah satu bentuk:** file panjang yang topiknya hanya dipisah ganti baris, seperti teks dari PDF.
+
+| Jenis | Satu file per topik | File panjang, baris kosong | File panjang, ganti baris |
+|---|---|---|---|
+| Kode | 7 → 9 dari 10 | 5 → 8 | 5 → 6 |
+| Kode tidak ada | 1 → 1 dari 5 | 1 → 2 | 1 → 2 |
+| Kode ditulis lain | 4 → 4 dari 4 | 1 → 4 | 1 → 3 |
+| Makna | 20 → 20 dari 20 | **12 → 20** | **10 → 20** |
+| Kata langka | 7 → 7 dari 7 | **3 → 7** | **3 → 7** |
+| Percakapan | 4 → 4 dari 9 | 2 → 4 | 2 → 3 |
+| Di luar topik | 12 → 12 dari 12 | 12 → 12 | 12 → 12 |
+
+- **Ukuran lain yang dicoba** (100/300, 200/300, 200/500, 300/700) selisihnya paling banyak satu atau dua soal per jenis. 150/400 dipilih karena makna, kata langka, dan di luar topik benar semua di ketiga bentuk.
+- **Menutup potongan di akhir kalimat,** bukan hanya di akhir paragraf, juga dicoba. Hasilnya tidak lebih baik, jadi tidak dipakai.
+- **Waktu membuat index hampir sama:** 6.000 karakter 2,9–3,1 detik dengan potongan 1.500, dan 3,2–3,7 detik dengan potongan 400.
+- **Test:** unit 2251, integrasi 195.

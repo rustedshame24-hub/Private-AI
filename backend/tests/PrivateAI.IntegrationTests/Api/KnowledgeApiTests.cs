@@ -375,6 +375,8 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
     {
         SkipUnlessServicesRun();
         var settings = qdrant.Settings($"api_{Guid.NewGuid():N}", KeywordEmbedder.Dimensions);
+        settings["Knowledge:Chunking:EnoughCharacters"] = "2000";
+        settings["Knowledge:Chunking:MaxChunkCharacters"] = "2000";
         Guid id;
         await using (var before = new ApiTestHost(Database, ScriptedChatModel.Replying(Stats, "x"), settings))
         {
@@ -384,16 +386,16 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
             Assert.Equal(1, (await WaitForStatusAsync(client, id, "ready")).GetProperty("chunkCount").GetInt32());
         }
 
-        settings["Knowledge:Chunking:MaxChunkCharacters"] = "300";
-        settings["Knowledge:Chunking:OverlapCharacters"] = "0";
+        settings["Knowledge:Chunking:EnoughCharacters"] = "100";
+        settings["Knowledge:Chunking:MaxChunkCharacters"] = "200";
         await using var after = new ApiTestHost(Database, ScriptedChatModel.Replying(Stats, "x"), settings);
         using var reopened = after.CreateClient();
         var index = await WaitForIndexAsync(reopened, "ready");
 
         Assert.Equal((1, 1, true), (index.GetProperty("documentsDone").GetInt32(), index.GetProperty("documentsTotal").GetInt32(), index.GetProperty("searchable").GetBoolean()));
         var chunks = (await WaitForStatusAsync(reopened, id, "ready")).GetProperty("chunkCount").GetInt32();
-        Assert.InRange(chunks, 4, 6);
-        Assert.All((await SearchAsync(reopened, "cuti")).EnumerateArray(), hit => Assert.InRange(hit.GetProperty("text").GetString()!.Length, 1, 300));
+        Assert.Equal(6, chunks); // two rules of 85 characters each
+        Assert.NotEmpty((await SearchAsync(reopened, "cuti")).EnumerateArray());
     }
 
     [Fact]

@@ -44,7 +44,7 @@ internal sealed class FakeTextChunker : ITextChunker
     {
         LastKind = kind;
         LastSections = sections;
-        return Script ?? [.. sections.Select((section, index) => new TextChunk(index, section.PageNumber, section.Text))];
+        return Script ?? [.. sections.Select((section, index) => new TextChunk(index, section.PageNumber, null, "\n\n", section.Text))];
     }
 }
 
@@ -131,6 +131,8 @@ internal sealed class InMemoryKnowledgeIndex : IKnowledgeIndex
 
     public (ReadOnlyMemory<float> Vector, int Limit, double MinScore)? LastSearch { get; private set; }
 
+    public TenantId? LastTenant { get; private set; }
+
     public Exception? Failure { get; set; }
 
     public Task<IndexRecipe?> FindRecipeAsync(CancellationToken cancellationToken)
@@ -163,13 +165,20 @@ internal sealed class InMemoryKnowledgeIndex : IKnowledgeIndex
     }
 
     public Task<IReadOnlyList<KnowledgeIndexHit>> SearchAsync(
-        ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken)
+        TenantId tenant, ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken)
     {
+        LastTenant = tenant;
         Calls.Add("search");
         ThrowIfFailing();
         LastSearch = (queryVector, limit, minScore);
         return Task.FromResult(SearchHits);
     }
+
+    public Task<IReadOnlyDictionary<ChunkPlace, TextChunk>> ReadAsync(
+        IReadOnlyCollection<ChunkPlace> places, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<ChunkPlace, TextChunk>>(_chunks
+            .Where(chunk => places.Contains(new ChunkPlace(chunk.DocumentId, chunk.Content.Index)))
+            .ToDictionary(chunk => new ChunkPlace(chunk.DocumentId, chunk.Content.Index), chunk => chunk.Content));
 
     public void Seed(params KnowledgeChunk[] chunks) => _chunks.AddRange(chunks);
 
@@ -324,6 +333,21 @@ internal sealed class RecordingProcessingScheduler : IDocumentProcessingSchedule
     public List<UnprocessedDocument> Scheduled { get; } = [];
 
     public void Schedule(UnprocessedDocument document) => Scheduled.Add(document);
+}
+
+/// <summary>Builds chunks and hits for tests: without a heading, a paragraph of their own.</summary>
+internal static class TestChunks
+{
+    private static readonly float[] SomeVector = [1f];
+
+    public static KnowledgeChunk Of(KnowledgeDocument document, TextChunk content) =>
+        new(document.TenantId, document.OwnerId, document.Id, content, SomeVector);
+
+    public static KnowledgeChunk Of(KnowledgeDocument document, int index, int? page, string text) => Of(document, Text(index, page, text));
+
+    public static KnowledgeIndexHit Hit(Guid documentId, int index, int? page, string text, double score) => new(documentId, Text(index, page, text), score);
+
+    private static TextChunk Text(int index, int? page, string text) => new(index, page, null, "\n\n", text);
 }
 
 /// <summary>Builds documents for tests.</summary>

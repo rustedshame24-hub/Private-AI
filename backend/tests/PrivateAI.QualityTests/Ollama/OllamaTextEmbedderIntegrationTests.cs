@@ -48,7 +48,8 @@ public sealed class OllamaTextEmbedderIntegrationTests
         await UnloadAsync(client, modelName);
         using var services = BuildServices();
 
-        await services.GetRequiredService<ITextEmbedder>().EmbedQueryAsync("halo", new EmbeddingOptions().Recipe, Ct);
+        var embedder = services.GetRequiredService<ITextEmbedder>();
+        await embedder.EmbedQueryAsync("halo", embedder.Recipe, Ct);
 
         var model = Assert.Single(await LoadedAsync(client), loaded => loaded.GetProperty("name").GetString() == modelName);
         Assert.Equal(0, model.GetProperty("size_vram").GetInt64());

@@ -9,8 +9,6 @@ namespace PrivateAI.UnitTests.Application.Knowledge;
 
 public sealed class BuildIndexHandlerTests
 {
-    private static readonly float[] OldVector = [1f];
-
     private readonly InMemoryKnowledgeDocumentRepository _repository = new();
     private readonly FakeTextEmbedder _embedder = new();
     private readonly InMemoryKnowledgeIndex _index = new() { Recipe = null };
@@ -50,7 +48,7 @@ public sealed class BuildIndexHandlerTests
         Assert.Equal(new IndexBuilt(Documents: 2, Chunks: 2, Replaced: null), await BuildAsync());
 
         Assert.Equal(new[] { mine.Id, theirs.Id }.Order(), _index.Chunks.Select(chunk => chunk.DocumentId).Order());
-        Assert.All(_index.Chunks, chunk => Assert.Equal("Prosedur ganti mold.", chunk.Text));
+        Assert.All(_index.Chunks, chunk => Assert.Equal("Prosedur ganti mold.", chunk.Content.Text));
         Assert.Equal(Wanted, _index.Recipe);
         Assert.Equal(1, _repository.ChunkCounts[theirs.Id]);
         Assert.Equal(new IndexStatus(IndexState.Ready, Searchable: true, 2, 2, Problem: null), _progress.Current);
@@ -72,15 +70,15 @@ public sealed class BuildIndexHandlerTests
         _index.Recipe = old;
         var document = TestDocuments.Ready("sop.pdf");
         _repository.Seed(document);
-        _index.Seed(new KnowledgeChunk(document.Id, 0, 1, "potongan lama", OldVector));
+        _index.Seed(TestChunks.Of(document, 0, 1, "potongan lama"));
         (IndexRecipe?, string, IndexStatus)? during = null;
-        _embedder.OnBatch = _ => during = (_index.Recipe, _index.Chunks[0].Text, _progress.Current);
+        _embedder.OnBatch = _ => during = (_index.Recipe, _index.Chunks[0].Content.Text, _progress.Current);
 
         var outcome = await BuildAsync();
 
         Assert.Equal((old, "potongan lama", new IndexStatus(IndexState.Building, Searchable: true, 0, 1, Problem: null)), during);
         Assert.Equal(new IndexBuilt(Documents: 1, Chunks: 1, Replaced: old), outcome);
-        Assert.Equal("Prosedur ganti mold.", Assert.Single(_index.Chunks).Text);
+        Assert.Equal("Prosedur ganti mold.", Assert.Single(_index.Chunks).Content.Text);
         Assert.Equal(["begin build", "build 1", "finish build"], _index.Calls);
     }
 

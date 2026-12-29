@@ -30,18 +30,19 @@ public sealed class DocumentIndexer(ITextChunker chunker, ITextEmbedder embedder
         {
             // The chat comes first: embedding on the CPU makes a reply many times slower.
             await chatActivity.WaitUntilIdleAsync(options.MaxChatPause, cancellationToken);
-            var vectors = await EmbedAsync(batch, cancellationToken);
+            var vectors = await EmbedAsync(document, batch, cancellationToken);
             await store(
-                [.. batch.Zip(vectors, (chunk, vector) => new KnowledgeChunk(document.Id, chunk.Index, chunk.PageNumber, chunk.Text, vector))],
+                [.. batch.Zip(vectors, (chunk, vector) => new KnowledgeChunk(document.TenantId, document.OwnerId, document.Id, chunk, vector))],
                 cancellationToken);
         }
 
         return chunks.Count;
     }
 
-    private async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(TextChunk[] batch, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(
+        KnowledgeDocument document, TextChunk[] batch, CancellationToken cancellationToken)
     {
-        var vectors = await embedder.EmbedDocumentsAsync([.. batch.Select(chunk => chunk.Text)], cancellationToken);
+        var vectors = await embedder.EmbedDocumentsAsync([.. batch.Select(chunk => WithTopic(document, chunk))], cancellationToken);
         if (vectors.Count != batch.Length)
         {
             // Zip would silently drop the chunks without a vector; fail loudly instead.
@@ -52,4 +53,11 @@ public sealed class DocumentIndexer(ITextChunker chunker, ITextEmbedder embedder
 
         return vectors;
     }
+
+    /// <summary>
+    /// What the vector is made of: the chunk below its headings, or below the name of the file when it has none. A chunk in
+    /// the middle of a section often does not say what it is about.
+    /// </summary>
+    private static string WithTopic(KnowledgeDocument document, TextChunk chunk) =>
+        $"{chunk.Heading ?? Path.GetFileNameWithoutExtension(document.FileName).Replace('-', ' ').Replace('_', ' ')}\n\n{chunk.Text}";
 }

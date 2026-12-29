@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Contracts;
+using PrivateAI.SharedKernel.Identity;
 using PrivateAI.TestSupport;
 using Qdrant.Client;
 using Qdrant.Client.Grpc;
@@ -18,6 +19,9 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
     private static readonly float[] NorthEast = [0.9f, 0.1f, 0, 0];
     private static readonly float[] East = [0, 1, 0, 0];
 
+    private static readonly TenantId Tenant = new(Guid.CreateVersion7());
+    private static readonly UserId Owner = new(Guid.CreateVersion7());
+
     private static readonly IndexRecipe Recipe = new(IndexRecipe.CurrentSchema, new EmbeddingRecipe("four-numbers", "", "tanya: "), "one per page");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -34,17 +38,17 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         var notes = Guid.CreateVersion7();
         await index.UpsertAsync(
         [
-            new KnowledgeChunk(sop, 0, 1, "Matikan heater.", North),
-            new KnowledgeChunk(notes, 4, 2, "Hampir sama.", NorthEast),
-            new KnowledgeChunk(sop, 1, 2, "Topik lain.", East),
+            Chunk(sop, 0, 1, "Matikan heater.", North),
+            Chunk(notes, 4, 2, "Hampir sama.", NorthEast),
+            Chunk(sop, 1, 2, "Topik lain.", East),
         ], Ct);
 
-        var hits = await index.SearchAsync(North, limit: 2, minScore: 0, Ct);
+        var hits = await index.SearchAsync(Tenant, North, limit: 2, minScore: 0, Ct);
 
         Assert.Equal(2, hits.Count);
-        Assert.Equal((sop, 0, (int?)1, "Matikan heater."), (hits[0].DocumentId, hits[0].ChunkIndex, hits[0].PageNumber, hits[0].Text));
+        Assert.Equal((sop, 0, (int?)1, "Matikan heater."), (hits[0].DocumentId, hits[0].Content.Index, hits[0].Content.PageNumber, hits[0].Content.Text));
         Assert.Equal(1.0, hits[0].Score, precision: 3);
-        Assert.Equal((notes, 4), (hits[1].DocumentId, hits[1].ChunkIndex));
+        Assert.Equal((notes, 4), (hits[1].DocumentId, hits[1].Content.Index));
         Assert.True(hits[1].Score < hits[0].Score);
     }
 
@@ -56,11 +60,11 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         var index = await BuiltAsync(services);
         var document = Guid.CreateVersion7();
         await index.UpsertAsync(
-            [new KnowledgeChunk(document, 0, 1, "Dekat.", NorthEast), new KnowledgeChunk(document, 1, 1, "Jauh.", East)], Ct);
+            [Chunk(document, 0, 1, "Dekat.", NorthEast), Chunk(document, 1, 1, "Jauh.", East)], Ct);
 
-        var hits = await index.SearchAsync(North, limit: 10, minScore: 0.5, Ct);
+        var hits = await index.SearchAsync(Tenant, North, limit: 10, minScore: 0.5, Ct);
 
-        Assert.Equal("Dekat.", Assert.Single(hits).Text);
+        Assert.Equal("Dekat.", Assert.Single(hits).Content.Text);
     }
 
     [Fact]
@@ -69,11 +73,11 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         qdrant.SkipIfUnavailable();
         using var services = qdrant.BuildServices(NewCollectionName());
         var index = await BuiltAsync(services);
-        await index.UpsertAsync([new KnowledgeChunk(Guid.CreateVersion7(), 0, null, "# Catatan", North)], Ct);
+        await index.UpsertAsync([Chunk(Guid.CreateVersion7(), 0, null, "# Catatan", North)], Ct);
 
-        var hit = Assert.Single(await index.SearchAsync(North, 5, 0, Ct));
+        var hit = Assert.Single(await index.SearchAsync(Tenant, North, 5, 0, Ct));
 
-        Assert.Null(hit.PageNumber);
+        Assert.Null(hit.Content.PageNumber);
     }
 
     [Fact]
@@ -82,7 +86,38 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         qdrant.SkipIfUnavailable();
         using var services = qdrant.BuildServices(NewCollectionName());
 
-        Assert.Empty(await (await BuiltAsync(services)).SearchAsync(North, 5, 0, Ct));
+        Assert.Empty(await (await BuiltAsync(services)).SearchAsync(Tenant, North, 5, 0, Ct));
+    }
+
+    /// <summary>One index holds the documents of every organisation, so the filter comes before the search, not after it.</summary>
+    [Fact]
+    public async Task Only_the_chunks_of_the_given_organisation_are_found()
+    {
+        qdrant.SkipIfUnavailable();
+        using var services = qdrant.BuildServices(NewCollectionName());
+        var index = await BuiltAsync(services);
+        var theirs = Chunk(Guid.CreateVersion7(), 0, 1, "Milik organisasi lain.", North) with { TenantId = new TenantId(Guid.CreateVersion7()) };
+        await index.UpsertAsync([theirs, Chunk(Guid.CreateVersion7(), 0, 1, "Milik kami.", NorthEast)], Ct);
+
+        Assert.Equal("Milik kami.", Assert.Single(await index.SearchAsync(Tenant, North, limit: 1, 0, Ct)).Content.Text);
+    }
+
+    [Fact]
+    public async Task Chunks_are_read_back_by_their_place_with_heading_and_separator()
+    {
+        qdrant.SkipIfUnavailable();
+        using var services = qdrant.BuildServices(NewCollectionName());
+        var index = await BuiltAsync(services);
+        var document = Guid.CreateVersion7();
+        var first = new TextChunk(0, null, "SOP › Mold", "\n\n", "Satu.");
+        var second = new TextChunk(1, 7, null, " ", "Dua.");
+        await index.UpsertAsync([.. new[] { first, second }.Select(content => new KnowledgeChunk(Tenant, Owner, document, content, North))], Ct);
+
+        var read = await index.ReadAsync([new(document, 0), new(document, 1), new(document, 2)], Ct);
+
+        Assert.Equal(2, read.Count);
+        Assert.Equal((first, second), (read[new(document, 0)], read[new(document, 1)]));
+        Assert.Empty(await index.ReadAsync([], Ct));
     }
 
     // --- Writing and deleting ---
@@ -94,11 +129,11 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         using var services = qdrant.BuildServices(NewCollectionName());
         var index = await BuiltAsync(services);
         var document = Guid.CreateVersion7();
-        await index.UpsertAsync([new KnowledgeChunk(document, 0, 1, "Versi lama.", North)], Ct);
+        await index.UpsertAsync([Chunk(document, 0, 1, "Versi lama.", North)], Ct);
 
-        await index.UpsertAsync([new KnowledgeChunk(document, 0, 1, "Versi baru.", North)], Ct);
+        await index.UpsertAsync([Chunk(document, 0, 1, "Versi baru.", North)], Ct);
 
-        Assert.Equal("Versi baru.", Assert.Single(await index.SearchAsync(North, 10, 0, Ct)).Text);
+        Assert.Equal("Versi baru.", Assert.Single(await index.SearchAsync(Tenant, North, 10, 0, Ct)).Content.Text);
     }
 
     [Fact]
@@ -111,14 +146,14 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         var kept = Guid.CreateVersion7();
         await index.UpsertAsync(
         [
-            new KnowledgeChunk(removed, 0, 1, "hapus 1", North),
-            new KnowledgeChunk(removed, 1, 2, "hapus 2", NorthEast),
-            new KnowledgeChunk(kept, 0, 1, "tetap", North),
+            Chunk(removed, 0, 1, "hapus 1", North),
+            Chunk(removed, 1, 2, "hapus 2", NorthEast),
+            Chunk(kept, 0, 1, "tetap", North),
         ], Ct);
 
         await index.DeleteDocumentAsync(removed, Ct);
 
-        Assert.Equal(kept, Assert.Single(await index.SearchAsync(North, 10, 0, Ct)).DocumentId);
+        Assert.Equal(kept, Assert.Single(await index.SearchAsync(Tenant, North, 10, 0, Ct)).DocumentId);
     }
 
     [Fact]
@@ -149,14 +184,14 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         var document = Guid.CreateVersion7();
         using (var beforeRestart = qdrant.BuildServices(name))
         {
-            await (await BuiltAsync(beforeRestart)).UpsertAsync([new KnowledgeChunk(document, 0, 1, "Tersimpan.", North)], Ct);
+            await (await BuiltAsync(beforeRestart)).UpsertAsync([Chunk(document, 0, 1, "Tersimpan.", North)], Ct);
         }
 
         using var afterRestart = qdrant.BuildServices(name); // a new process finds the existing index
         var index = afterRestart.GetRequiredService<IKnowledgeIndex>();
 
         Assert.Equal(Recipe, await index.FindRecipeAsync(Ct));
-        Assert.Equal(document, Assert.Single(await index.SearchAsync(North, 5, 0, Ct)).DocumentId);
+        Assert.Equal(document, Assert.Single(await index.SearchAsync(Tenant, North, 5, 0, Ct)).DocumentId);
     }
 
     [Fact]
@@ -168,9 +203,9 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
 
         Assert.Null(await index.FindRecipeAsync(Ct));
         await index.DeleteDocumentAsync(Guid.CreateVersion7(), Ct);
-        var searching = await Assert.ThrowsAsync<KnowledgeIndexException>(() => index.SearchAsync(North, 1, 0, Ct));
+        var searching = await Assert.ThrowsAsync<KnowledgeIndexException>(() => index.SearchAsync(Tenant, North, 1, 0, Ct));
         var storing = await Assert.ThrowsAsync<KnowledgeIndexException>(
-            () => index.UpsertAsync([new KnowledgeChunk(Guid.CreateVersion7(), 0, 1, "x", North)], Ct));
+            () => index.UpsertAsync([Chunk(Guid.CreateVersion7(), 0, 1, "x", North)], Ct));
 
         Assert.Equal((KnowledgeIndexError.Preparing, KnowledgeIndexError.Preparing), (searching.Error, storing.Error));
     }
@@ -183,19 +218,19 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         using var services = qdrant.BuildServices(name);
         var index = await BuiltAsync(services);
         var document = Guid.CreateVersion7();
-        await index.UpsertAsync([new KnowledgeChunk(document, 0, 1, "Potongan lama.", North)], Ct);
+        await index.UpsertAsync([Chunk(document, 0, 1, "Potongan lama.", North)], Ct);
         var newRecipe = Recipe with { Passages = "smaller" };
 
         var build = await index.BeginBuildAsync(newRecipe, Ct);
-        await build.UpsertAsync([new KnowledgeChunk(document, 0, 1, "Potongan baru.", North)], Ct);
+        await build.UpsertAsync([Chunk(document, 0, 1, "Potongan baru.", North)], Ct);
 
-        Assert.Equal("Potongan lama.", Assert.Single(await index.SearchAsync(North, 5, 0, Ct)).Text);
+        Assert.Equal("Potongan lama.", Assert.Single(await index.SearchAsync(Tenant, North, 5, 0, Ct)).Content.Text);
         Assert.Equal(Recipe, await index.FindRecipeAsync(Ct));
         Assert.Equal(2, (await CollectionsOfAsync(name)).Count);
 
         await build.FinishAsync(Ct);
 
-        Assert.Equal("Potongan baru.", Assert.Single(await index.SearchAsync(North, 5, 0, Ct)).Text);
+        Assert.Equal("Potongan baru.", Assert.Single(await index.SearchAsync(Tenant, North, 5, 0, Ct)).Content.Text);
         Assert.Equal(newRecipe, await index.FindRecipeAsync(Ct));
         Assert.Single(await CollectionsOfAsync(name));
     }
@@ -262,17 +297,17 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         var name = NewCollectionName();
         using (var before = qdrant.BuildServices(name, vectorSize: 4))
         {
-            await (await BuiltAsync(before)).UpsertAsync([new KnowledgeChunk(Guid.CreateVersion7(), 0, 1, "Lama.", North)], Ct);
+            await (await BuiltAsync(before)).UpsertAsync([Chunk(Guid.CreateVersion7(), 0, 1, "Lama.", North)], Ct);
         }
 
         using var after = qdrant.BuildServices(name, vectorSize: 8);
         var index = after.GetRequiredService<IKnowledgeIndex>();
         var build = await index.BeginBuildAsync(Recipe with { Embedding = new EmbeddingRecipe("longer", "", "") }, Ct);
-        await build.UpsertAsync([new KnowledgeChunk(Guid.CreateVersion7(), 0, 1, "Baru.", new float[] { 1, 0, 0, 0, 0, 0, 0, 0 })], Ct);
+        await build.UpsertAsync([Chunk(Guid.CreateVersion7(), 0, 1, "Baru.", new float[] { 1, 0, 0, 0, 0, 0, 0, 0 })], Ct);
 
-        Assert.Equal("Lama.", Assert.Single(await index.SearchAsync(North, 1, 0, Ct)).Text);
+        Assert.Equal("Lama.", Assert.Single(await index.SearchAsync(Tenant, North, 1, 0, Ct)).Content.Text);
         await build.FinishAsync(Ct);
-        Assert.Equal("Baru.", Assert.Single(await index.SearchAsync(new float[] { 1, 0, 0, 0, 0, 0, 0, 0 }, 1, 0, Ct)).Text);
+        Assert.Equal("Baru.", Assert.Single(await index.SearchAsync(Tenant, new float[] { 1, 0, 0, 0, 0, 0, 0, 0 }, 1, 0, Ct)).Content.Text);
     }
 
     [Fact]
@@ -283,7 +318,7 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         var index = await BuiltAsync(services);
 
         var error = await Assert.ThrowsAsync<KnowledgeIndexException>(
-            () => index.UpsertAsync([new KnowledgeChunk(Guid.CreateVersion7(), 0, 1, "x", new float[768])], Ct));
+            () => index.UpsertAsync([Chunk(Guid.CreateVersion7(), 0, 1, "x", new float[768])], Ct));
 
         Assert.Contains("768", error.Message, StringComparison.Ordinal);
     }
@@ -297,7 +332,7 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         using var services = qdrant.BuildServices(NewCollectionName(), apiKey: "kunci-yang-salah");
 
         var error = await Assert.ThrowsAsync<KnowledgeIndexException>(
-            () => services.GetRequiredService<IKnowledgeIndex>().SearchAsync(North, 1, 0, Ct));
+            () => services.GetRequiredService<IKnowledgeIndex>().SearchAsync(Tenant, North, 1, 0, Ct));
 
         Assert.Contains("set-api-secrets", error.Message, StringComparison.Ordinal);
     }
@@ -309,7 +344,7 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         using var services = qdrant.BuildServices(NewCollectionName(), url: "http://127.0.0.1:1/");
 
         var error = await Assert.ThrowsAsync<KnowledgeIndexException>(
-            () => services.GetRequiredService<IKnowledgeIndex>().SearchAsync(North, 1, 0, Ct));
+            () => services.GetRequiredService<IKnowledgeIndex>().SearchAsync(Tenant, North, 1, 0, Ct));
 
         Assert.Contains("not reachable", error.Message, StringComparison.Ordinal);
     }
@@ -324,11 +359,14 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         await cancelled.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => index.UpsertAsync([new KnowledgeChunk(Guid.CreateVersion7(), 0, 1, "x", North)], cancelled.Token));
+            () => index.UpsertAsync([Chunk(Guid.CreateVersion7(), 0, 1, "x", North)], cancelled.Token));
     }
 
     /// <summary>Kept short: the configured name may have 40 characters at most.</summary>
     private static string NewCollectionName() => $"test_{Guid.NewGuid():N}";
+
+    private static KnowledgeChunk Chunk(Guid documentId, int index, int? page, string text, float[] vector) =>
+        new(Tenant, Owner, documentId, new TextChunk(index, page, null, "\n\n", text), vector);
 
     /// <summary>An empty index in use, as the API makes when it starts for the first time.</summary>
     private static async Task<IKnowledgeIndex> BuiltAsync(ServiceProvider services)

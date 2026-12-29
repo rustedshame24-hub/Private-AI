@@ -4,104 +4,72 @@ using PrivateAI.Knowledge.Application;
 namespace PrivateAI.RAG.Chunking;
 
 /// <summary>
-/// Packs the pieces of one section (a PDF page, or a whole file) into chunks: as many pieces as fit,
-/// then a new chunk that repeats the last sentences (overlap) and, in Markdown, the current heading.
+/// Packs the pieces of one section (a PDF page, or a whole file) into chunks. A chunk ends at a heading, before a paragraph
+/// when it is long enough already, and wherever the next piece no longer fits. Chunks do not repeat text: the headings are
+/// kept next to them, and whoever needs the text around one reads its neighbours.
 /// </summary>
-internal sealed class ChunkPacker(int maxLength, int overlapLength, int? pageNumber, List<TextChunk> output)
+internal sealed class ChunkPacker(TextChunkerOptions options, int? pageNumber, List<TextChunk> output)
 {
-    private readonly List<TextPiece> _current = [];
-    private TextPiece? _heading;
-
-    /// <summary>False while the current chunk only holds text already emitted (heading and overlap).</summary>
-    private bool _hasNewText;
+    private readonly HeadingPath _headings = new();
+    private readonly StringBuilder _text = new();
+    private string _separator = TextPiece.ParagraphBreak;
 
     public void Add(TextPiece piece)
     {
         if (piece.IsHeading)
         {
-            // A heading opens a new section: never glue it to the end of the previous section's text.
-            if (_current.Exists(current => !current.IsHeading) || (_current.Count > 0 && !Fits(_current, piece)))
+            Emit();
+            if (_headings.Enter(piece.Text) is { } withoutText)
             {
-                Emit();
-                _current.Clear();
+                Emit(heading: null, withoutText);
             }
 
-            _heading = piece;
-        }
-        else if (_current.Count > 0 && !Fits(_current, piece))
-        {
-            StartNextChunk(piece);
+            return;
         }
 
-        _current.Add(piece);
-        _hasNewText = true;
+        if (_text.Length > 0 && (IsEnoughBefore(piece) || !Fits(piece)))
+        {
+            Emit();
+        }
+
+        if (_text.Length == 0)
+        {
+            _separator = piece.Separator;
+        }
+        else
+        {
+            _text.Append(piece.Separator);
+        }
+
+        _text.Append(piece.Text);
     }
 
     /// <summary>Emits what is left at the end of the section; chunks never cross sections (pages).</summary>
-    public void Finish() => Emit();
-
-    private void StartNextChunk(TextPiece next)
+    public void Finish()
     {
-        var overlap = TrailingOverlap();
         Emit();
-        _current.Clear();
-
-        // Keep as much context as fits next to the new piece: drop the oldest overlap first, the heading last.
-        while (overlap.Count > 0 && !Fits(WithHeading(overlap), next))
+        if (_headings.Leave() is { } withoutText)
         {
-            overlap.RemoveAt(0);
+            Emit(heading: null, withoutText);
         }
-
-        _current.AddRange(Fits(WithHeading(overlap), next) ? WithHeading(overlap) : overlap);
-        _hasNewText = false;
     }
 
-    /// <summary>The last whole pieces of the current chunk that together fit in the overlap budget.</summary>
-    private List<TextPiece> TrailingOverlap()
-    {
-        var overlap = new List<TextPiece>();
-        for (var i = _current.Count - 1; i >= 0 && !_current[i].IsHeading; i--)
-        {
-            List<TextPiece> candidate = [_current[i], .. overlap];
-            if (Join(candidate).Length > overlapLength)
-            {
-                break;
-            }
+    private bool IsEnoughBefore(TextPiece piece) => piece.Separator == TextPiece.ParagraphBreak && _text.Length >= options.EnoughCharacters;
 
-            overlap = candidate;
-        }
-
-        return overlap;
-    }
-
-    private List<TextPiece> WithHeading(List<TextPiece> overlap) =>
-        _heading is { } heading ? [heading, .. overlap] : overlap;
-
-    private bool Fits(List<TextPiece> pieces, TextPiece next) => Join([.. pieces, next]).Length <= maxLength;
+    private bool Fits(TextPiece piece) => _text.Length + piece.Separator.Length + piece.Text.Length <= options.MaxChunkCharacters;
 
     private void Emit()
     {
-        if (_hasNewText)
+        if (_text.Length > 0)
         {
-            output.Add(new TextChunk(output.Count, pageNumber, Join(_current).Trim()));
-            _hasNewText = false;
+            Emit(_headings.UseCurrent(), _text.ToString());
+            _text.Clear();
         }
     }
 
-    private static string Join(List<TextPiece> pieces)
+    private void Emit(string? heading, string text)
     {
-        var text = new StringBuilder();
-        for (var i = 0; i < pieces.Count; i++)
-        {
-            if (i > 0)
-            {
-                // Text after a heading always starts on its own paragraph, even if it was cut mid-paragraph.
-                text.Append(pieces[i - 1].IsHeading ? TextPiece.ParagraphBreak : pieces[i].Separator);
-            }
-
-            text.Append(pieces[i].Text);
-        }
-
-        return text.ToString();
+        output.Add(new TextChunk(output.Count, pageNumber, heading, _separator, text));
+        _separator = TextPiece.ParagraphBreak;
     }
 }

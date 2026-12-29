@@ -10,7 +10,6 @@ public sealed class ProcessDocumentHandlerTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Done = T0.AddSeconds(30);
-    private static readonly float[] OldVector = [1f];
 
     private readonly InMemoryKnowledgeDocumentRepository _repository = new();
     private readonly FakeTextChunker _chunker = new();
@@ -49,10 +48,26 @@ public sealed class ProcessDocumentHandlerTests
         Assert.Equal(5, _index.Chunks.Count);
         var third = _index.Chunks[2];
         Assert.Equal(document.Id, third.DocumentId);
-        Assert.Equal(2, third.Index);
-        Assert.Equal(3, third.PageNumber);
-        Assert.Equal("Halaman tiga.", third.Text);
-        Assert.Equal(FakeTextEmbedder.VectorFor("Halaman tiga.", batchNumber: 2).ToArray(), third.Vector.ToArray());
+        Assert.Equal((document.TenantId, document.OwnerId), (third.TenantId, third.OwnerId));
+        Assert.Equal((2, 3, "Halaman tiga."), (third.Content.Index, third.Content.PageNumber, third.Content.Text));
+        Assert.Equal(FakeTextEmbedder.VectorFor("dokumen\n\nHalaman tiga.", batchNumber: 2).ToArray(), third.Vector.ToArray());
+    }
+
+    /// <summary>"Ganti setiap 4.000 jam" is close to a question about machine M-05 only when the vector knows it is about M-05.</summary>
+    [Fact]
+    public async Task Vector_is_made_of_the_text_below_its_headings_or_below_the_name_of_the_file()
+    {
+        var document = Seed(FiveSections()[..2]);
+        _chunker.Script =
+        [
+            new TextChunk(0, 1, "Mesin M-05 › Oli", "\n\n", "Ganti setiap 4.000 jam."),
+            new TextChunk(1, 2, null, "\n\n", "Catat di buku log."),
+        ];
+
+        await ProcessAsync(document.Id);
+
+        Assert.Equal(["Mesin M-05 › Oli\n\nGanti setiap 4.000 jam.", "dokumen\n\nCatat di buku log."], Assert.Single(_embedder.DocumentBatches));
+        Assert.Equal(["Ganti setiap 4.000 jam.", "Catat di buku log."], _index.Chunks.Select(chunk => chunk.Content.Text));
     }
 
     [Fact]
@@ -70,12 +85,12 @@ public sealed class ProcessDocumentHandlerTests
     public async Task Chunks_left_by_an_earlier_attempt_are_removed_before_indexing()
     {
         var document = Seed(FiveSections());
-        _index.Seed(new KnowledgeChunk(document.Id, 7, 9, "sisa percobaan lama", OldVector));
+        _index.Seed(TestChunks.Of(document, 7, 9, "sisa percobaan lama"));
 
         await ProcessAsync(document.Id);
 
         Assert.Equal($"delete {document.Id}", _index.Calls[0]);
-        Assert.DoesNotContain(_index.Chunks, chunk => chunk.Text == "sisa percobaan lama");
+        Assert.DoesNotContain(_index.Chunks, chunk => chunk.Content.Text == "sisa percobaan lama");
     }
 
     // --- Nothing to do ---

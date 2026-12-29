@@ -1,17 +1,23 @@
 using PrivateAI.Knowledge.Contracts;
+using PrivateAI.SharedKernel.Identity;
 
 namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
-/// Finds the passages that answer a question: embed the question, ask the index for the closest chunks, and keep only
-/// chunks of documents that are ready. Shared by the search the user types and the chat, so both find the same.
+/// Finds the passages that answer a question: embed the question, ask the index for the closest chunks, keep only chunks
+/// of documents that are ready, and add the text around them. Shared by the search the user types and the chat, so both
+/// find the same.
 /// </summary>
 public sealed class PassageSearch(
     IKnowledgeDocumentReadOnlyRepository documents,
     ITextEmbedder embedder,
     IKnowledgeIndex index,
+    ICurrentUser user,
     KnowledgeOptions options)
 {
+    /// <summary>Chunks looked for per passage wanted: several often come from one section, and then make one passage.</summary>
+    private const int ChunksPerPassage = 3;
+
     /// <param name="question">The question, trimmed and within the length limit.</param>
     /// <param name="limit">Most passages to return.</param>
     /// <param name="cancellationToken">Cancels the search.</param>
@@ -22,7 +28,7 @@ public sealed class PassageSearch(
     {
         var recipe = await index.FindRecipeAsync(cancellationToken) ?? throw KnowledgeIndexException.Preparing();
         var vector = await embedder.EmbedQueryAsync(question, recipe.Embedding, cancellationToken);
-        var hits = await index.SearchAsync(vector, limit, options.MinRelevanceScore, cancellationToken);
+        var hits = await index.SearchAsync(user.TenantId, vector, limit * ChunksPerPassage, options.MinRelevanceScore, cancellationToken);
         if (hits.Count == 0)
         {
             return [];
@@ -32,13 +38,24 @@ public sealed class PassageSearch(
         // only documents the database says are ready may be cited.
         var fileNames = await documents.GetReadyFileNamesAsync(
             [.. hits.Select(hit => hit.DocumentId).Distinct()], cancellationToken);
+        var ready = hits.Where(hit => fileNames.ContainsKey(hit.DocumentId)).ToList();
+        var neighbours = await index.ReadAsync(PassageBuilder.PlacesAround(ready), cancellationToken);
+        var passages = new PassageBuilder(neighbours, options.MaxPassageCharacters);
 
         return
         [
-            .. hits
-                .Where(hit => fileNames.ContainsKey(hit.DocumentId))
-                .Select(hit => new KnowledgeSearchResult(
-                    hit.DocumentId, fileNames[hit.DocumentId], hit.PageNumber, hit.ChunkIndex, hit.Text, hit.Score)),
+            .. ready
+                .Select(hit => (Hit: hit, Text: passages.TextAround(hit)))
+                .Where(passage => passage.Text is not null)
+                .Take(limit)
+                .Select(passage => new KnowledgeSearchResult(
+                    passage.Hit.DocumentId,
+                    fileNames[passage.Hit.DocumentId],
+                    passage.Hit.Content.PageNumber,
+                    passage.Hit.Content.Index,
+                    passage.Text!,
+                    passage.Hit.Score,
+                    PassageBuilder.BelowHeading(passage.Hit.Content.Heading, passage.Hit.Content.Text))),
         ];
     }
 }

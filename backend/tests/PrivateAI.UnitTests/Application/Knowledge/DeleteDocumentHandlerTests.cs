@@ -6,7 +6,6 @@ namespace PrivateAI.UnitTests.Application.Knowledge;
 
 public sealed class DeleteDocumentHandlerTests
 {
-    private static readonly float[] SomeVector = [1f];
 
     private readonly InMemoryKnowledgeDocumentRepository _repository = new();
     private readonly InMemoryKnowledgeIndex _index = new();
@@ -18,7 +17,7 @@ public sealed class DeleteDocumentHandlerTests
     {
         var document = TestDocuments.Ready("sop-mold.pdf");
         _repository.Seed(document);
-        _index.Seed(new KnowledgeChunk(document.Id, 0, 1, "Prosedur ganti mold.", SomeVector));
+        _index.Seed(TestChunks.Of(document, 0, 1, "Prosedur ganti mold."));
 
         var deleted = await DeleteAsync(document.Id);
 

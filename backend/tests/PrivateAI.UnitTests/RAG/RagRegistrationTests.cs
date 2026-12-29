@@ -47,7 +47,7 @@ public sealed class RagRegistrationTests
         using var services = BuildServices(new Dictionary<string, string?>
         {
             ["Knowledge:Chunking:MaxChunkCharacters"] = "300",
-            ["Knowledge:Chunking:OverlapCharacters"] = "50",
+            ["Knowledge:Chunking:EnoughCharacters"] = "50",
         });
         var text = string.Join(' ', Enumerable.Repeat("Kalimat contoh untuk dipotong.", 40));
 
@@ -63,7 +63,7 @@ public sealed class RagRegistrationTests
         using var services = BuildServices(new Dictionary<string, string?>
         {
             ["Knowledge:Chunking:MaxChunkCharacters"] = "300",
-            ["Knowledge:Chunking:OverlapCharacters"] = "200",
+            ["Knowledge:Chunking:EnoughCharacters"] = "301",
         });
 
         Assert.Throws<OptionsValidationException>(() => services.GetRequiredService<ITextChunker>());

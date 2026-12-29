@@ -17,8 +17,8 @@ namespace PrivateAI.QualityTests.Knowledge;
 /// <summary>
 /// How well the document search finds the right passage, through the API's search endpoint with the real index:
 /// PostgreSQL and Qdrant (throwaway containers) and bge-m3 on the CPU; no chat model, so a run gives the same numbers every
-/// time. The questions are those of <see cref="DocumentSearchDataset"/>, asked twice: with a file per topic, and with the
-/// same topics in a few long text files, as a real SOP book is.
+/// time. The questions are those of <see cref="DocumentSearchDataset"/>, asked three times: with a file per topic, and with
+/// the same topics in a few long text files, as a real SOP book is, with and without blank lines between them.
 /// Explicit because it loads bge-m3 and embeds every document. Run it with:
 /// dotnet build backend/tests/PrivateAI.QualityTests
 /// backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe -class "PrivateAI.QualityTests.Knowledge.DocumentSearchQualityTests" -explicit only -showLiveOutput
@@ -52,9 +52,13 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
         await MeasureAsync(client, DocumentSearchDataset.Questions, (hit, question) => hit.FileName == question.Topic);
     }
 
-    [Fact(Explicit = true)]
-    public async Task The_search_finds_the_right_passage_in_long_files_about_many_topics()
+    /// <summary>A Word or text file has a blank line between its topics; the text of a PDF page often has only line ends.</summary>
+    [Theory(Explicit = true)]
+    [InlineData("blank lines")]
+    [InlineData("line ends")]
+    public async Task The_search_finds_the_right_passage_in_long_files_about_many_topics(string between)
     {
+        var separator = between == "blank lines" ? "\n\n" : "\n";
         using var models = RagAnswerQualityTests.BuildRealModels();
         await using var api = await StartAsync(models);
         using var client = Client(api);
@@ -62,7 +66,7 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
         new Random(ShuffleSeed).Shuffle(topics);
         foreach (var (index, file) in topics.Chunk(TopicsPerLongFile).Index())
         {
-            await UploadReadyAsync(client, $"buku-sop-{index + 1}.txt", string.Join("\n\n", file.Select(topic => topic.Text)));
+            await UploadReadyAsync(client, $"buku-sop-{index + 1}.txt", string.Join(separator, file.Select(topic => topic.Text)));
         }
 
         var names = topics.ToDictionary(topic => topic.FileName, topic => topic.Name);

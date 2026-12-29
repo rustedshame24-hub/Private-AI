@@ -131,7 +131,7 @@ public sealed class ChatWithAnswerSourcePickerTests
     {
         var document = TestDocuments.Ready("kebijakan-cuti.pdf");
         _documents.Seed(document);
-        _index.SearchHits = [new KnowledgeIndexHit(document.Id, 0, 1, "Cuti tahunan 12 hari.", 0.7)];
+        _index.SearchHits = [TestChunks.Hit(document.Id, 0, 1, "Cuti tahunan 12 hari.", 0.7)];
         var model = ScriptedChatModel.Rounds(Picked("dokumen"), Reply("12 hari [1]."));
 
         var updates = await CollectAsync(await StartAsync(model, "berapa hari cuti tahunan?"));
@@ -151,7 +151,7 @@ public sealed class ChatWithAnswerSourcePickerTests
     {
         var document = TestDocuments.Ready("reset-kata-sandi.pdf");
         _documents.Seed(document);
-        _index.SearchHits = [new KnowledgeIndexHit(document.Id, 0, 1, "Reset kata sandi lewat portal IT.", 0.7)];
+        _index.SearchHits = [TestChunks.Hit(document.Id, 0, 1, "Reset kata sandi lewat portal IT.", 0.7)];
         var model = ScriptedChatModel.Rounds(Picked("dokumen"), Reply("Lewat portal IT [1]."));
 
         await CollectAsync(await StartAsync(model, "cara reset password kantor?"));
@@ -166,7 +166,7 @@ public sealed class ChatWithAnswerSourcePickerTests
     {
         var document = TestDocuments.Ready("kebijakan-cuti.pdf");
         _documents.Seed(document);
-        _index.SearchHits = [new KnowledgeIndexHit(document.Id, 0, 1, "Cuti tahunan 12 hari.", 0.7)];
+        _index.SearchHits = [TestChunks.Hit(document.Id, 0, 1, "Cuti tahunan 12 hari.", 0.7)];
         var model = ScriptedChatModel.Rounds(Picked("dokumen"), Reply("12 hari [1]."));
 
         await CollectAsync(await StartAsync(model, "berapa hari cuti tahunan?"));

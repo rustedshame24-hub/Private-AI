@@ -11,23 +11,23 @@ public sealed class TextChunkerOptions : IValidatableObject
 {
     public const string SectionName = "Knowledge:Chunking";
 
-    /// <summary>Longest chunk. Small enough to stay precise, large enough to keep a thought together.</summary>
-    [Range(200, 8000)]
-    public int MaxChunkCharacters { get; set; } = 1500;
-
     /// <summary>
-    /// Text repeated from the end of one chunk at the start of the next, so a sentence near a cut
-    /// is still found with its context. Only whole sentences or lines are repeated.
+    /// A chunk this long takes no further paragraph. Small, because the vector of a chunk about several topics is close to
+    /// none of them. Shorter paragraphs are joined, as a line of a few words says too little.
     /// </summary>
-    [Range(0, 2000)]
-    public int OverlapCharacters { get; set; } = 200;
+    [Range(1, 8000)]
+    public int EnoughCharacters { get; set; } = 150;
+
+    /// <summary>Longest chunk; only a longer paragraph is cut, after a sentence or a line.</summary>
+    [Range(200, 8000)]
+    public int MaxChunkCharacters { get; set; } = 400;
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (OverlapCharacters * 2 >= MaxChunkCharacters)
+        if (EnoughCharacters > MaxChunkCharacters)
         {
             yield return new ValidationResult(
-                "OverlapCharacters must be less than half of MaxChunkCharacters.", [nameof(OverlapCharacters)]);
+                "EnoughCharacters must not be more than MaxChunkCharacters.", [nameof(EnoughCharacters)]);
         }
     }
 }

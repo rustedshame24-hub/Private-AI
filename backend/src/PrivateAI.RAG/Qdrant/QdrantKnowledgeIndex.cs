@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Contracts;
+using PrivateAI.SharedKernel.Identity;
 using Qdrant.Client;
 using Qdrant.Client.Grpc;
 using static Qdrant.Client.Grpc.Conditions;
@@ -50,7 +51,13 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
                     QdrantRecipe.ToMetadata(recipe),
                     cancellationToken: cancellationToken);
 
-                // Deleting a document filters on document_id; the index keeps that fast as chunks pile up.
+                // Every search filters on the tenant, and deleting on the document; indexed, both stay fast as chunks pile up.
+                await client.CreatePayloadIndexAsync(
+                    name,
+                    QdrantChunk.TenantIdField,
+                    PayloadSchemaType.Keyword,
+                    new PayloadIndexParams { KeywordIndexParams = new KeywordIndexParams { IsTenant = true } },
+                    cancellationToken: cancellationToken);
                 return await client.CreatePayloadIndexAsync(
                     name, QdrantChunk.DocumentIdField, PayloadSchemaType.Keyword, cancellationToken: cancellationToken);
             },
@@ -82,8 +89,9 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
     }
 
     public async Task<IReadOnlyList<KnowledgeIndexHit>> SearchAsync(
-        ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken)
+        TenantId tenant, ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(tenant);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
 
         EnsureVectorSize(queryVector, (await GetActiveAsync(cancellationToken)).VectorSize);
@@ -91,13 +99,41 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
             () => client.QueryAsync(
                 Alias,
                 query: queryVector.ToArray(),
+                filter: MatchKeyword(QdrantChunk.TenantIdField, tenant.Value.ToString()),
                 scoreThreshold: (float)minScore,
                 limit: (ulong)limit,
                 payloadSelector: true,
                 cancellationToken: cancellationToken),
             "search",
             cancellationToken);
-        return [.. points.Select(QdrantChunk.ToHit)];
+        return
+        [
+            .. points.Select(point =>
+            {
+                var (documentId, content) = QdrantChunk.Read(point.Id, point.Payload);
+                return new KnowledgeIndexHit(documentId, content, point.Score);
+            }),
+        ];
+    }
+
+    public async Task<IReadOnlyDictionary<ChunkPlace, TextChunk>> ReadAsync(
+        IReadOnlyCollection<ChunkPlace> places, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(places);
+
+        if (places.Count == 0)
+        {
+            return new Dictionary<ChunkPlace, TextChunk>();
+        }
+
+        PointId[] ids = [.. places.Select(place => (PointId)QdrantPointId.For(place.DocumentId, place.Index))];
+        var points = await _calls.RunAsync(
+            () => client.RetrieveAsync(Alias, ids, withPayload: true, withVectors: false, cancellationToken: cancellationToken),
+            "read chunks",
+            cancellationToken);
+        return points
+            .Select(point => QdrantChunk.Read(point.Id, point.Payload))
+            .ToDictionary(chunk => new ChunkPlace(chunk.DocumentId, chunk.Content.Index), chunk => chunk.Content);
     }
 
     private async Task<ActiveIndex> GetActiveAsync(CancellationToken cancellationToken) =>
