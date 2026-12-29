@@ -29,8 +29,9 @@ public sealed class WriteReplyHandler(
     /// streams, <see cref="ChatActivity"/> counts the chat as busy, so document indexing waits.
     /// </summary>
     /// <remarks>
-    /// First the answer source: the one the request named, or the one the model picks in a round that is not shown
-    /// (<see cref="AnswerSourcePicker"/>), reported as <see cref="ReplySourceChosen"/>. Before the picker, each source may
+    /// First the answer source: the one the request named, the one the message goes on with (<see cref="MessageContext"/>), or
+    /// the one the model picks in a round that is not shown (<see cref="AnswerSourcePicker"/>), reported as
+    /// <see cref="ReplySourceChosen"/>. Before the picker, each source may
     /// look at the question; what it found is told to the picker and given back to the source that is picked.
     /// The passages the source found are then sent (<see cref="ReplySourcesFound"/>), or its tools offered.
     /// With tools the reply may take two rounds. In the first the model may call them; each call is run and
@@ -38,7 +39,8 @@ public sealed class WriteReplyHandler(
     /// results in the system prompt (see <see cref="IChatToolbox.AnswerInstructions"/>), and the model answers.
     /// Both get the question alone, without the history: a follow-up such as "bikin pie" is first rewritten into
     /// a question that stands on its own (<see cref="FollowUpQuestion"/>), in a round that is not shown; a rewrite
-    /// the source's toolbox refuses takes one round more. A message that only asks what can be asked needs neither
+    /// the source's toolbox refuses takes one round more. A new question is not rewritten: the model would add conditions
+    /// of the earlier one. A message that only asks what can be asked needs neither
     /// the rewrite nor the first round: the toolbox names the call itself (<see cref="IChatToolbox.HelpCall"/>).
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
@@ -58,7 +60,8 @@ public sealed class WriteReplyHandler(
 
         // Disposed however the stream ends: finished, failed, or abandoned by the caller.
         using var busy = chatActivity.BeginReply();
-        var choice = await ChooseSourceAsync(reply, cancellationToken);
+        var context = MessageContext.Read(reply.Conversation, sources, Today);
+        var choice = await ChooseSourceAsync(reply, context, cancellationToken);
         if (choice.Stats is { } pickStats)
         {
             rounds.Add(pickStats);
@@ -67,6 +70,12 @@ public sealed class WriteReplyHandler(
         var source = choice.Source.Info.Id;
         var label = sources.LabelOf(source)!;
         yield return new ReplySourceChosen(source, choice.ChosenBy, label, choice.HintFailure);
+
+        var kind = context.KindFor(choice.Source);
+        if (kind is MessageKind.New or MessageKind.OtherTopic)
+        {
+            rewriteLog.Write(new RewriteRun(kind, RewriteOutcome.NotNeeded, []));
+        }
 
         var prepared = await requests.PrepareAsync(reply.Conversation, reply.Model, choice.Source, choice.Hint, cancellationToken);
         if (prepared.Sources is { } passages)
@@ -78,7 +87,7 @@ public sealed class WriteReplyHandler(
         var help = prepared.Tools?.Toolbox.HelpCall(prepared.Request.Messages[^1].Content);
         var firstRound = prepared.Tools is null ? prepared.Request
             : help is not null ? QuestionAlone(prepared.Request, prepared.Request.Messages[^1].Content)
-            : QuestionAlone(prepared.Request, await CompleteAsync(reply.Conversation, source, prepared, rounds, cancellationToken));
+            : QuestionAlone(prepared.Request, await QuestionAsync(reply.Conversation, kind, choice.Source, context, prepared, rounds, cancellationToken));
         if (help is not null)
         {
             requested.Add(help);
@@ -114,11 +123,14 @@ public sealed class WriteReplyHandler(
         yield return new ReplyFinished(saved, label);
     }
 
+    /// <summary>The user's date.</summary>
+    private DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
+
     /// <summary>
-    /// The source the request named, or the one the model picks from the question, the previous reply's source and what
-    /// the offered sources found for the question.
+    /// The source the request named, the one the message goes on with, or the one the model picks from the question, the
+    /// previous reply's source and what the offered sources found for the question.
     /// </summary>
-    private async Task<SourceChoice> ChooseSourceAsync(PendingReply reply, CancellationToken cancellationToken)
+    private async Task<SourceChoice> ChooseSourceAsync(PendingReply reply, MessageContext context, CancellationToken cancellationToken)
     {
         if (reply.RequestedSource is { } requested)
         {
@@ -127,9 +139,15 @@ public sealed class WriteReplyHandler(
             return new SourceChoice(named, AnswerSourceChosenBy.Request, Stats: null, Hint: null, HintFailure: null);
         }
 
+        var offered = await sources.OfferedAsync(cancellationToken);
+        if (context.StaysWith(offered) is { } same)
+        {
+            return new SourceChoice(same, AnswerSourceChosenBy.Conversation, Stats: null, Hint: null, HintFailure: null);
+        }
+
         var message = reply.Conversation.Messages[^1].Content;
         var hints = new Dictionary<SourceId, SourceHint>();
-        foreach (var source in await sources.OfferedAsync(cancellationToken))
+        foreach (var source in offered)
         {
             if (await source.FindHintAsync(message, cancellationToken) is { } hint)
             {
@@ -179,22 +197,24 @@ public sealed class WriteReplyHandler(
     }
 
     /// <summary>
-    /// The new message as a question that stands on its own: a follow-up is rewritten from the last question the same answer
-    /// source got. That round's cost is counted, its text is not shown. What came out of it is saved before the answer is
-    /// written, for the message after this one.
+    /// The new message as a question that stands on its own: a follow-up completed by the model, in a round whose cost is
+    /// counted and whose text is not shown; any other as typed. What came out of it is saved before the answer is written, for
+    /// the message after this one.
     /// </summary>
-    private async Task<string> CompleteAsync(
-        Conversation conversation, SourceId source, PreparedReply prepared, List<GenerationStats> rounds, CancellationToken cancellationToken)
+    private async Task<string> QuestionAsync(
+        Conversation conversation,
+        MessageKind kind,
+        IAnswerSource source,
+        MessageContext context,
+        PreparedReply prepared,
+        List<GenerationStats> rounds,
+        CancellationToken cancellationToken)
     {
-        var message = prepared.Request.Messages[^1].Content;
-        var (toolbox, today) = (prepared.Tools!.Toolbox, prepared.Tools.Today);
-        if (FollowUpQuestion.Earlier(conversation.Messages, source, earlierMessage => toolbox.HelpCall(earlierMessage) is not null) is not { } earlier)
-        {
-            return message;
-        }
-
-        var ask = FollowUpQuestion.Request(prepared.Request, earlier, message, toolbox.FollowUp);
-        var question = await RewrittenAsync(ask, new FollowUpRewrite(message, message, earlier, today), toolbox, rounds, cancellationToken) ?? message;
+        var completed = kind is MessageKind.FollowUp or MessageKind.Unclear
+            ? await CompletedAsync(kind, context.Earlier!.Text, prepared, rounds, cancellationToken)
+            : null;
+        var question = completed
+            ?? (kind is MessageKind.First or MessageKind.OtherTopic ? conversation.Messages[^1].Content : context.AsNewQuestion(source));
         conversation.AnswerLastMessageAs(question);
         if (conversation.Messages[^1].StandaloneQuestion is not null)
         {
@@ -209,35 +229,43 @@ public sealed class WriteReplyHandler(
         request.Continue([request.Messages[0], new ChatTurn(ChatRole.User, question)], request.Tools);
 
     /// <summary>
-    /// What the model rewrites the follow-up into, or <c>null</c> when it cannot be used. The toolbox holds the rewrite
+    /// What the model completes the follow-up into, or <c>null</c> when it cannot be used. The toolbox holds the rewrite
     /// against the message; a rewrite it refuses is asked for once more, with what is wrong with it.
     /// </summary>
     /// <remarks>
-    /// A second refusal leaves the message as the user wrote it: it says less than the user meant, while a rewrite that
-    /// lost "tidak hadir" says something else, and nobody notices.
+    /// After a second refusal the message is asked as a question of its own: it says less than the user meant, while a
+    /// rewrite that lost "tidak hadir" says something else, and nobody notices.
     /// </remarks>
-    private async Task<string?> RewrittenAsync(
-        ChatRequest ask, FollowUpRewrite rewrite, IChatToolbox toolbox, List<GenerationStats> rounds, CancellationToken cancellationToken)
+    private async Task<string?> CompletedAsync(
+        MessageKind kind, string earlier, PreparedReply prepared, List<GenerationStats> rounds, CancellationToken cancellationToken)
     {
+        var message = prepared.Request.Messages[^1].Content;
+        var toolbox = prepared.Tools!.Toolbox;
+        var ask = FollowUpQuestion.Request(prepared.Request, earlier, message, toolbox.FollowUp);
         if (FollowUpQuestion.Read(await ReplyAsync(ask, rounds, cancellationToken)) is not { } first)
         {
-            rewriteLog.Write(new RewriteRun(RewriteOutcome.None, []));
+            rewriteLog.Write(new RewriteRun(kind, RewriteOutcome.None, []));
             return null;
         }
 
-        var problems = toolbox.RewriteProblems(rewrite with { Rewritten = first });
+        var problems = ProblemsOf(first);
         if (problems.Count == 0)
         {
-            rewriteLog.Write(new RewriteRun(RewriteOutcome.Used, []));
+            rewriteLog.Write(new RewriteRun(kind, RewriteOutcome.Used, []));
             return first;
         }
 
         var again = FollowUpQuestion.Read(await ReplyAsync(FollowUpQuestion.Retry(ask, first, problems), rounds, cancellationToken));
-        var problemsAgain = again is null ? [] : toolbox.RewriteProblems(rewrite with { Rewritten = again });
+        var problemsAgain = again is null ? [] : ProblemsOf(again);
         var isUsed = again is not null && problemsAgain.Count == 0;
         rewriteLog.Write(new RewriteRun(
-            isUsed ? RewriteOutcome.UsedAfterRefusal : RewriteOutcome.RefusedTwice, [.. problems.Concat(problemsAgain).Select(problem => problem.Kind).Distinct()]));
+            kind,
+            isUsed ? RewriteOutcome.UsedAfterRefusal : RewriteOutcome.RefusedTwice,
+            [.. problems.Concat(problemsAgain).Select(problem => problem.Kind).Distinct()]));
         return isUsed ? again : null;
+
+        IReadOnlyList<RewriteProblem> ProblemsOf(string rewritten) =>
+            toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, prepared.Tools.Today));
     }
 
     /// <summary>The model's whole reply to a request that is not shown; its cost is counted.</summary>

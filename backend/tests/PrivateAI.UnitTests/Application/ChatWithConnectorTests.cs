@@ -98,7 +98,7 @@ public sealed class ChatWithConnectorTests
     }
 
     [Fact]
-    public async Task A_follow_up_after_a_connector_answer_is_given_to_the_picker_with_that_connector()
+    public async Task A_message_after_a_connector_answer_is_given_to_the_picker_with_that_connector()
     {
         var earlier = Conversation.Start("stok kardus?", T0.AddMinutes(-2));
         earlier.AddAssistantMessage(
@@ -107,7 +107,7 @@ public sealed class ChatWithConnectorTests
         await _conversations.SaveChangesAsync(Ct);
         var model = ScriptedChatModel.Rounds([new ChatTextDelta("?"), new ChatCompleted(PickStats)], CallsTool(), Reply("Lakban tinggal 12."));
 
-        var updates = await CollectAsync(await StartAsync(model, Connector(), "kalau lakban?", conversationId: earlier.Id));
+        var updates = await CollectAsync(await StartAsync(model, Connector(), "stok lakban?", conversationId: earlier.Id));
 
         Assert.StartsWith("Previous answer source: gudang\n", model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
         Assert.Equal(new ReplySourceChosen(Gudang, AnswerSourceChosenBy.Fallback, "Gudang"), updates[0]);

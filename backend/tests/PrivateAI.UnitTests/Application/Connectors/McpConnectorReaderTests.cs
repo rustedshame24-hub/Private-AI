@@ -24,7 +24,8 @@ public sealed class McpConnectorReaderTests
             "label": "Gudang",
             "about": "Stok barang di gudang.",
             "description": "Stock of goods in the warehouse.",
-            "examples": ["stok kardus tinggal berapa?", "barang masuk minggu ini"]
+            "examples": ["stok kardus tinggal berapa?", "barang masuk minggu ini"],
+            "dataWords": ["stok", " barang masuk "]
           },
           "instructions": "Items are named in Indonesian.",
           "tools": {
@@ -55,6 +56,8 @@ public sealed class McpConnectorReaderTests
         Assert.Equal("Stock of goods in the warehouse.", definition.Source.Description);
         Assert.Equal("Stok barang di gudang.", definition.Source.About);
         Assert.Equal(["stok kardus tinggal berapa?", "barang masuk minggu ini"], definition.Source.Examples);
+        Assert.Equal(["stok", "barang masuk"], definition.Source.Words.Data);
+        Assert.False(definition.Source.Words.NeedsPeriod);
         Assert.Equal("Items are named in Indonesian.", definition.Instructions);
     }
 
@@ -154,6 +157,10 @@ public sealed class McpConnectorReaderTests
 
         Assert.Contains(field, error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_word_for_the_data_must_not_be_empty() =>
+        Assert.Contains("source.dataWords", Refused(Complete.Replace("\"stok\", \" barang", "\"\", \" barang", StringComparison.Ordinal)).Message, StringComparison.Ordinal);
 
     [Fact]
     public void A_connector_without_tools_is_refused()

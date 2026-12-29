@@ -33,16 +33,18 @@ public static partial class RestConnectorReader
         ConnectorFileChecks.CheckTestQuestions(file.TestQuestions, RestTextsReader.ToolNames(file.Tools), read.Refuse);
         read.ThrowIfRefused();
 
+        var catalog = RestCatalogReader.Build(file.Catalog!, file.Data!);
+        var said = texts.Texts(file.Texts!);
         return new RestConnectorDefinition(
             file.Id!,
             new Uri(file.Url!, UriKind.Absolute),
             ConnectorFileChecks.Timeout(file),
             file.Auth?.Header,
-            Source(file.Id!, file.Source!),
+            Source(file.Id!, file.Source!) with { Words = QuestionWords(file.Source!, catalog, said) },
             file.Data!.ToDictionary(data => data.Key, data => RestDataReader.Build(data.Value!), StringComparer.Ordinal),
-            RestCatalogReader.Build(file.Catalog!, file.Data!),
+            catalog,
             texts.Tools(file.Tools!),
-            texts.Texts(file.Texts!))
+            said)
         {
             FailurePolicy = ConnectorFileChecks.FailurePolicy(file),
             TestQuestions = ConnectorFileChecks.TestQuestions(file.TestQuestions),
@@ -69,7 +71,7 @@ public static partial class RestConnectorReader
 
     private static void CheckSource(RestSourceContent? source, Action<string, string> refuse)
     {
-        ConnectorFileChecks.CheckSource(source?.Label, source?.About, source?.Description, source?.Examples, refuse);
+        ConnectorFileChecks.CheckSource(source?.Label, source?.About, source?.Description, source?.Examples, source?.DataWords, refuse);
         if (source is null)
         {
             return;
@@ -139,6 +141,16 @@ public static partial class RestConnectorReader
             Capability = source.Capability is { } said ? new SourceCapability(said.Order!.Value, said.Text!.Trim(), said.Charts?.Trim()) : null,
         };
     }
+
+    /// <summary>The rest of what tells a follow-up from a new question is in the file already: its fields, and the period it needs.</summary>
+    private static ConnectorQuestionWords QuestionWords(RestSourceContent source, RestCatalog catalog, RestTexts texts) =>
+        new(ConnectorFileChecks.DataWords(source.DataWords))
+        {
+            Fields = [.. catalog.Fields.SelectMany(field => field.Words.Prepend(field.Label)).Distinct(StringComparer.OrdinalIgnoreCase)],
+            AboutEveryone = texts.FollowUp.AboutEveryone?.Words ?? [],
+            NeedsPeriod = catalog.Period is not null,
+            LooksAhead = RestFollowUpCheck.LooksAhead(catalog),
+        };
 
     private static IReadOnlyList<PickerLine> Lines(List<PickerLineContent?>? lines) =>
         [.. (lines ?? []).Select(line => new PickerLine(line!.Order!.Value, line.Text!.Trim(), RestTextsReader.Sources(line.OnlyWith)))];

@@ -36,20 +36,6 @@ public sealed class RestFollowUpCheckTests
     public void A_code_may_be_added_to_any_other_question(string message, string rewritten) =>
         Assert.DoesNotContain(Problems(message, rewritten, "pesanan B-02"), problem => problem.Kind == RewriteProblemKind.AddedCondition);
 
-    /// <summary>The period of an earlier question is often still meant, so the file can turn this check off.</summary>
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Whether_a_new_question_starts_fresh_is_for_the_file_to_say(bool startsFresh)
-    {
-        var texts = Orders.Texts with { FollowUp = Orders.Texts.FollowUp with { NewQuestionsStartFresh = startsFresh } };
-
-        var problems = RestFollowUpCheck.Problems(
-            Orders with { Texts = texts }, new FollowUpRewrite("berapa order per status?", "berapa order per status di rak A?", "order apa saja di rak A?", Today));
-
-        Assert.Equal(startsFresh, problems.Any(problem => problem.Kind == RewriteProblemKind.AddedCondition));
-    }
-
     /// <summary>What was not asked of the file is not checked: no words to keep, and no codes.</summary>
     [Fact]
     public void A_file_without_these_keys_only_has_the_checks_for_any_data() =>

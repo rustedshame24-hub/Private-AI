@@ -1,5 +1,4 @@
 using PrivateAI.Chat.Domain;
-using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application;
@@ -19,13 +18,6 @@ namespace PrivateAI.Chat.Application;
 /// </remarks>
 internal static class FollowUpQuestion
 {
-    /// <summary>
-    /// How much of the earlier question the follow-up is rewritten from. Who and when are in the user's own question; the
-    /// model's answers are left out, as a wrong one then spread to every later question: measured with qwen3:8b, one answer
-    /// "... di departemen Gudang" made four later questions about everyone count Gudang only (4 of 4).
-    /// </summary>
-    private const int MaxCharacters = 400;
-
     /// <summary>
     /// Longer than this, the model answered or explained instead of rewriting; the message is used as written.
     /// A rewritten question only adds a name and some dates to the message.
@@ -65,40 +57,6 @@ internal static class FollowUpQuestion
         ["Rewritten message:", "Rewritten question:", "Standalone question:", "Pertanyaan:", "Pesan:", "Question:", "Message:"];
 
     private static readonly char[] Quotes = ['"', '\'', '`', '“', '”', '‘', '’'];
-
-    /// <summary>
-    /// The question the new message may go on from: the last one <paramref name="source"/> answered, with everything it took
-    /// from the ones before it (<see cref="Message.Question"/>), and cut. <c>null</c> when there is none.
-    /// </summary>
-    /// <remarks>
-    /// One question, not the last three: "dalam chart pie" after "semua statusnya" after "pesanan yang terlambat bulan lalu"
-    /// needs the second with the month of the first, and that is what was stored for it. A question the model did not answer
-    /// counts too: it was sent, and the user goes on from it. One that another source answered does not. Measured with qwen3:8b
-    /// (2 of 2): a summary of everyone per year of service, asked of one source after "siapa aja yng tidak hadir bagian gudang
-    /// bulan desember ?" of another, was rewritten for Gudang, so only the people of Gudang were counted.
-    /// </remarks>
-    /// <param name="asksForHelp">Tells a message that only asks what can be asked: "bikin pie" after it goes on from the data before it.</param>
-    public static string? Earlier(IReadOnlyList<Message> conversation, SourceId source, Func<string, bool> asksForHelp)
-    {
-        ArgumentNullException.ThrowIfNull(conversation);
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(asksForHelp);
-
-        for (var index = conversation.Count - 2; index >= 0; index--)
-        {
-            var reply = conversation[index + 1].Role == MessageRole.Assistant ? conversation[index + 1] : null;
-            if (conversation[index].Role == MessageRole.User
-                && (reply is null || reply.AnswerSource == source)
-                && !asksForHelp(conversation[index].Content))
-            {
-                return Cut(conversation[index].Question.Trim());
-            }
-        }
-
-        return null;
-    }
-
-    private static string Cut(string question) => question.Length > MaxCharacters ? $"{question[..MaxCharacters]}…" : question;
 
     /// <summary>
     /// The instructions for rewriting: what every rewrite is told, around the rules and examples of the toolbox, or the

@@ -4,6 +4,7 @@ using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Knowledge;
@@ -121,7 +122,7 @@ public sealed class FollowUpRewriteTests
         Assert.Equal(900, _conversations.Conversations.Single().Messages[^1].Stats!.PromptTokens);
 
         // For the log, without the words of the question.
-        Assert.Equal("UsedAfterRefusal [LostWords]", Logged);
+        Assert.Equal("FollowUp: UsedAfterRefusal [LostWords]", Logged);
     }
 
     [Fact]
@@ -136,7 +137,7 @@ public sealed class FollowUpRewriteTests
 
         Assert.Equal(3, model.Requests.Count);
         Assert.Equal(FollowUp, model.Requests[2].Messages[^1].Content);
-        Assert.Equal("RefusedTwice [LostWords]", Logged);
+        Assert.Equal("FollowUp: RefusedTwice [LostWords]", Logged);
     }
 
     [Theory]
@@ -153,7 +154,7 @@ public sealed class FollowUpRewriteTests
         Assert.Equal(2, model.Requests.Count);
         Assert.Empty(tools.Rewrites);
         Assert.Equal(FollowUp, model.Requests[1].Messages[^1].Content);
-        Assert.Equal("None []", Logged);
+        Assert.Equal("FollowUp: None []", Logged);
     }
 
     [Fact]
@@ -166,7 +167,7 @@ public sealed class FollowUpRewriteTests
         await AskAsync(model, tools);
 
         Assert.Equal(FollowUp, model.Requests[2].Messages[^1].Content);
-        Assert.Equal("RefusedTwice [LostWords]", Logged);
+        Assert.Equal("FollowUp: RefusedTwice [LostWords]", Logged);
     }
 
     [Fact]
@@ -174,11 +175,11 @@ public sealed class FollowUpRewriteTests
     {
         await AskAsync(ScriptedChatModel.Rounds(Says("bagaimana cuaca Garut lusa?"), Says("Hujan.")), new StubToolbox(ToolName, "lusa hujan"));
 
-        Assert.Equal("Used []", Logged);
+        Assert.Equal("FollowUp: Used []", Logged);
     }
 
     /// <summary>The one rewrite of the turn, as the log got it.</summary>
-    private string Logged => Assert.Single(_rewrites!.Runs) is var run ? $"{run.Outcome} [{string.Join(", ", run.Problems)}]" : string.Empty;
+    private string Logged => Assert.Single(_rewrites!.Runs) is var run ? $"{run.Kind}: {run.Outcome} [{string.Join(", ", run.Problems)}]" : string.Empty;
 
     private static IReadOnlyList<ChatStreamUpdate> Says(string text) => [new ChatTextDelta(text), new ChatCompleted(Stats)];
 
@@ -199,7 +200,7 @@ public sealed class FollowUpRewriteTests
             EmployeesFile.Toolbox(hr: null, _clock),
             new ChatOptions { DefaultModel = Model, AllowedModels = [Model], SystemPrompt = "Kamu asisten." },
             _clock,
-            new MadeUpSource("cuaca", toolbox: tools));
+            new MadeUpSource("cuaca", toolbox: tools, questions: new ConnectorQuestions(new ConnectorQuestionWords(["cuaca"]))));
         _rewrites = turns.Rewrites;
         var updates = new List<ReplyUpdate>();
         await foreach (var update in (await turns.StartAsync(new SendChatMessageCommand(conversation.Id, FollowUp, null, "cuaca"), Ct)).Reply.StreamAsync(Ct))

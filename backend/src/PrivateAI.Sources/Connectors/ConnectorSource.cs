@@ -31,6 +31,9 @@ public sealed record ConnectorSource(string Id, string Label, string Description
     /// <summary>Examples that are more than a message, such as one that continues an earlier question; written out in full.</summary>
     public IReadOnlyList<PickerLine> ExampleLines { get; init; } = [];
 
+    /// <summary>How its questions are worded, to tell a follow-up from a new one.</summary>
+    public ConnectorQuestionWords Words { get; init; } = new([]);
+
     /// <summary>What plain chat says can be asked; <c>null</c> for the description.</summary>
     public SourceCapability? Capability { get; init; }
 }

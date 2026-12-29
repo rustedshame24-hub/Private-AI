@@ -32,6 +32,7 @@ internal sealed record RestSourceContent(
     int? Order,
     string? Description,
     string? DataName,
+    List<string?>? DataWords,
     List<string?>? Examples,
     List<PickerLineContent?>? ExampleLines,
     List<PickerLineContent?>? Rules,
@@ -175,8 +176,7 @@ internal sealed record FollowUpContent(
     List<string?>? Rules,
     List<string?>? Examples,
     List<string?>? Keeps,
-    AboutEveryoneContent? AboutEveryone,
-    bool? NewQuestionsStartFresh);
+    AboutEveryoneContent? AboutEveryone);
 
 internal sealed record AboutEveryoneContent(List<string?>? Words, string? NeverAdds);
 

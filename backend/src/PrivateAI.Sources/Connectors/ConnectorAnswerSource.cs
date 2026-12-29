@@ -25,6 +25,8 @@ public sealed class ConnectorAnswerSource(
         ],
         DataName: source.DataName);
 
+    public IQuestionReader Questions { get; } = new ConnectorQuestions(source.Words);
+
     public SourceCapability Capability { get; } =
         source.Capability ?? new SourceCapability(source.Order, $"{source.Label}: {OneLine(source.Description)}");
 

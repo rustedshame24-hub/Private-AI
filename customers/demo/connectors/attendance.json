@@ -17,6 +17,8 @@
     "description": "attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times, and counts, percentages and charts of attendance.",
     // What the rules of other sources call this data.
     "dataName": "attendance",
+    // What the users call this data; see employees.json. Not "sakit" or "terlambat": those say which days, not what data.
+    "dataWords": ["absensi", "kehadiran", "presensi", "attendance"],
     "examples": [
       "siapa yang izin sakit hari Senin?",
       "grafik keterlambatan per departemen bulan lalu"
@@ -393,9 +395,7 @@
       "keeps": ["tidak hadir", "tidak masuk", "hadir", "sakit", "cuti", "terlambat", "telat"],
       // Measured with qwen3:8b (2 of 2): "siapa yang cuti tanggal 10 sampai 11 Desember" got the K-002 of an earlier message,
       // and the one who was on leave was missed.
-      "aboutEveryone": { "words": ["siapa", "who"], "neverAdds": "employee number" },
-      // The period of an earlier question is often still meant.
-      "newQuestionsStartFresh": false
+      "aboutEveryone": { "words": ["siapa", "who"], "neverAdds": "employee number" }
     }
   },
   "testQuestions": [

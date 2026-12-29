@@ -16,13 +16,14 @@ internal static partial class RestFollowUpCheck
         var followUp = definition.Texts.FollowUp;
         return
         [
-            // A month without a year is one still to come where anniversaries can be asked, and otherwise one that was.
-            .. FollowUpCheck.Problems(rewrite, past: !catalog.Fields.Any(field => field is RestAnniversaryField)),
+            .. FollowUpCheck.Problems(rewrite, past: !LooksAhead(catalog)),
             .. LostWords(rewrite, followUp.Keeps),
             .. followUp.AboutEveryone is { } everyone ? AddedCodes(rewrite, everyone) : [],
-            .. followUp.NewQuestionsStartFresh ? FollowUpCheck.AddedToNewQuestion(rewrite, [catalog.Item, .. catalog.AsksForAll]) : [],
         ];
     }
+
+    /// <summary>A month without a year is one still to come where anniversaries can be asked, and otherwise one that was.</summary>
+    public static bool LooksAhead(RestCatalog catalog) => catalog.Fields.Any(field => field is RestAnniversaryField);
 
     /// <summary>The words of the message that say which rows are meant, and that the rewrite does not have.</summary>
     private static IEnumerable<RewriteProblem> LostWords(FollowUpRewrite rewrite, IReadOnlyList<string> words)

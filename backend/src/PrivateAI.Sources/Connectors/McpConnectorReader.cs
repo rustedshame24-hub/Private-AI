@@ -29,7 +29,13 @@ public static partial class McpConnectorReader
             new Uri(file.Url!, UriKind.Absolute),
             ConnectorFileChecks.Timeout(file),
             file.MaxResultCharacters ?? DefaultMaxResultCharacters,
-            new ConnectorSource(id, file.Source!.Label!.Trim(), file.Source.Description!.Trim(), file.Source.Examples ?? [], file.Source.About?.Trim()),
+            new ConnectorSource(id, file.Source!.Label!.Trim(), file.Source.Description!.Trim(), file.Source.Examples ?? [], file.Source.About?.Trim())
+            {
+                Words = new ConnectorQuestionWords(ConnectorFileChecks.DataWords(file.Source.DataWords))
+                {
+                    Fields = [.. (file.Words ?? []).Select(list => list.Value!.Label!)],
+                },
+            },
             file.Instructions?.Trim() ?? string.Empty,
             file.Tools!.ToDictionary(
                 tool => tool.Key,
@@ -56,7 +62,7 @@ public static partial class McpConnectorReader
             read.Refuse("maxResultCharacters", $"must be {MinResultCharacters} to {MaxResultCharacters}.");
         }
 
-        ConnectorFileChecks.CheckSource(file.Source?.Label, file.Source?.About, file.Source?.Description, file.Source?.Examples, read.Refuse);
+        ConnectorFileChecks.CheckSource(file.Source?.Label, file.Source?.About, file.Source?.Description, file.Source?.Examples, file.Source?.DataWords, read.Refuse);
         ConnectorWordsReader.CheckLists(file.Words, read);
         ConnectorWordsReader.CheckNotAvailable(file.NotAvailable, file.Words, read);
         if (file.Tools is not { Count: > 0 })
@@ -120,7 +126,7 @@ public static partial class McpConnectorReader
         Dictionary<string, ToolContent?>? Tools,
         List<TestQuestionContent?>? TestQuestions) : IConnectorFileContent;
 
-    private sealed record SourceContent(string? Label, string? About, string? Description, List<string>? Examples);
+    private sealed record SourceContent(string? Label, string? About, string? Description, List<string>? Examples, List<string?>? DataWords);
 
     private sealed record ToolContent(string? Sha256, ChartContent? Chart, Dictionary<string, string?>? Words, PeriodContent? Period);
 

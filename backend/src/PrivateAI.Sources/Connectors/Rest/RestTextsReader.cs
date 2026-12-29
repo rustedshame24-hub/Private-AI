@@ -75,7 +75,6 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
         {
             Keeps = Trimmed(texts.FollowUp.Keeps),
             AboutEveryone = texts.FollowUp.AboutEveryone is { } everyone ? new RestAboutEveryone(Trimmed(everyone.Words), everyone.NeverAdds!.Trim()) : null,
-            NewQuestionsStartFresh = texts.FollowUp.NewQuestionsStartFresh ?? true,
         });
 
     public static void CheckSources(string field, string key, List<string?>? ids, Action<string, string> refuse)

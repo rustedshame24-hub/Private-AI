@@ -17,6 +17,9 @@
     "description": "the employees in the HR system: name, employee number (NIK), department, education (pendidikan, lulusan), city, address, age, birthday, join date and years of service; and lists, summaries, counts, averages and charts of employees.",
     // What the rules of other sources call this data.
     "dataName": "employee data",
+    // What the users call this data. A message after a question about it that names one of these, or a period, is a new
+    // question; "siapa yang lulusan S1?" may also go on from the one before, and then the user is asked.
+    "dataWords": ["karyawan", "karyawati", "pegawai", "pekerja", "staf", "staff", "employee", "employees"],
     "examples": [
       "berapa orang lulusan SMK di bagian QC?",
       "daftar karyawan yang tinggal di Bandung",

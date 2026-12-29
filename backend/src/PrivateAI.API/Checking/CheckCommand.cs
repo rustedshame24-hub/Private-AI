@@ -137,6 +137,11 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
             _report.Problem($"not connected: {Explain(status.Failure)}");
         }
 
+        if (connector.Source.Words.Data.Count == 0)
+        {
+            _report.Note("no words for its data in its file (source.dataWords), so a user is asked more often whether a message goes on from the one before it");
+        }
+
         if (connector.TestQuestions.Count == 0)
         {
             _report.Note("no test questions in its file");

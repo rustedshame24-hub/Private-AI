@@ -16,9 +16,11 @@ internal sealed partial record PeriodMentions(bool NamesTime, IReadOnlyList<(Dat
     private const string Until = "sampai";
     private const string Day = "hari";
 
-    private static readonly PeriodMentions None = new(NamesTime: false, []);
+    /// <summary>The periods as the text writes them, in its order: "bulan Desember 2026". None when <see cref="Periods"/> has none.</summary>
+    public IReadOnlyList<string> Phrases { get; private init; } = [];
 
-    private static readonly PeriodMentions Unclear = new(NamesTime: true, []);
+    /// <summary>The other words of the text.</summary>
+    public string Rest { get; private init; } = string.Empty;
 
     // "per bulan", "tiap minggu": how to group, not when.
     private static readonly HashSet<string> GroupingWords = new(StringComparer.Ordinal) { "per", "tiap", "setiap", "berapa", "by", "each", "every" };
@@ -49,9 +51,12 @@ internal sealed partial record PeriodMentions(bool NamesTime, IReadOnlyList<(Dat
     {
         ArgumentNullException.ThrowIfNull(question);
 
-        var words = Word().Matches(DayRange().Replace(question.ToLowerInvariant(), $"$1 {Until} $2")).Select(match => match.Value).ToArray();
+        var written = Word().Matches(DayRange().Replace(question, $"$1 {Until} $2")).Select(match => match.Value).ToArray();
+        var words = written.Select(word => word.ToLowerInvariant()).ToArray();
+        var unclear = new PeriodMentions(NamesTime: true, []) { Rest = question };
         var covered = new bool[words.Length];
         var periods = new List<(DateOnly First, DateOnly Last)>();
+        var phrases = new SortedList<int, string>();
         for (var length = Math.Min(LongestPhrase, words.Length); length > 0; length--)
         {
             for (var start = 0; start + length <= words.Length; start++)
@@ -63,16 +68,23 @@ internal sealed partial record PeriodMentions(bool NamesTime, IReadOnlyList<(Dat
 
                 if (IsBounded(words, start))
                 {
-                    return Unclear;
+                    return unclear;
                 }
 
                 covered.AsSpan(start, length).Fill(true);
                 periods.Add(period);
+                phrases.Add(start, string.Join(' ', written.AsSpan(start, length).ToArray()));
             }
         }
 
         var hasMore = Enumerable.Range(0, words.Length).Any(index => !covered[index] && IsTime(words, index));
-        return hasMore ? Unclear : periods.Count == 0 ? None : new PeriodMentions(NamesTime: true, [.. periods.Distinct()]);
+        return hasMore
+            ? unclear
+            : new PeriodMentions(NamesTime: periods.Count > 0, [.. periods.Distinct()])
+            {
+                Phrases = [.. phrases.Values],
+                Rest = string.Join(' ', written.Where((_, index) => !covered[index])),
+            };
     }
 
     private static (DateOnly First, DateOnly Last)? Read(ReadOnlySpan<string> words, DateOnly today, bool past)

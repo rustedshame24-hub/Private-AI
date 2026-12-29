@@ -217,7 +217,7 @@ public sealed class RestConnectorApiTests(PostgresFixture postgres) : IDisposabl
           "type": "rest",
           "url": "http://gudang.test/",
           "auth": { "type": "apiKey", "header": "{{KeyHeader}}" },
-          "source": { "label": "Gudang", "system": "sistem gudang", "about": "Barang di gudang.", "description": "Goods in the warehouse." },
+          "source": { "label": "Gudang", "system": "sistem gudang", "about": "Barang di gudang.", "description": "Goods in the warehouse.", "dataWords": ["barang"] },
           "data": { "barang": { "path": "api/barang", "columns": { "kode": "text", "nama": "text", "rak": "text" }, "required": ["kode", "nama"] } },
           "catalog": {
             "data": "barang", "noun": "barang", "item": "item", "items": "items", "system": "the warehouse system",
