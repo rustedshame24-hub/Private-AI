@@ -1,10 +1,22 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { checkUpload, describeUploadError, isIndexing, MaxUploadBytes, statusText } from "./knowledge.ts";
+import {
+  canGetNewVersion,
+  checkUpload,
+  countText,
+  deleteQuestion,
+  describeIndex,
+  describeUploadError,
+  isIndexing,
+  MaxUploadBytes,
+  sameNameQuestion,
+  statusText,
+  versionText,
+} from "./knowledge.ts";
 import { ApiError, UnreachableStatus } from "./http.ts";
-import type { DocumentStatus, KnowledgeDocumentDto } from "./api-types.ts";
+import type { DocumentStatus, KnowledgeDocumentDto, KnowledgeIndexDto } from "./api-types.ts";
 
-function documentWith(status: DocumentStatus, chunkCount = 0): KnowledgeDocumentDto {
+function documentWith(status: DocumentStatus, chunkCount = 0, version = 1): KnowledgeDocumentDto {
   return {
     id: "d1",
     fileName: "cuti.pdf",
@@ -15,6 +27,8 @@ function documentWith(status: DocumentStatus, chunkCount = 0): KnowledgeDocument
     chunkCount,
     uploadedAt: "2026-12-18T02:00:00Z",
     processedAt: null,
+    version,
+    replacesId: null,
   };
 }
 
@@ -47,6 +61,99 @@ describe("document status", () => {
     assert.match(statusText(documentWith("processing")), /Diproses/);
     assert.equal(statusText(documentWith("ready", 12)), "Siap, 12 potongan");
     assert.equal(statusText(documentWith("failed")), "Gagal");
+    assert.match(statusText(documentWith("replaced")), /Diganti/);
+  });
+
+  it("counts the replaced versions apart from the documents", () => {
+    assert.equal(countText([documentWith("ready"), documentWith("processing")]), "2 dokumen");
+    assert.equal(countText([documentWith("ready", 1, 2), documentWith("replaced")]), "1 dokumen, 1 versi lama");
+  });
+});
+
+describe("versions", () => {
+  it("are named only for a document that has more than one", () => {
+    assert.equal(versionText(documentWith("ready")), null);
+    assert.equal(versionText(documentWith("ready", 1, 2)), "versi 2");
+    assert.equal(versionText(documentWith("replaced")), "versi 1");
+  });
+
+  it("can be added to a document in force, one at a time", () => {
+    const ready = documentWith("ready");
+    const next = (status: DocumentStatus) => ({ ...documentWith(status, 0, 2), id: "d2", replacesId: ready.id });
+
+    assert.equal(canGetNewVersion(ready, [ready]), true);
+    assert.equal(canGetNewVersion(ready, [ready, next("processing")]), false);
+    assert.equal(canGetNewVersion(ready, [ready, next("failed")]), true);
+    for (const status of ["processing", "failed", "replaced"] as const) {
+      assert.equal(canGetNewVersion(documentWith(status), []), false, status);
+    }
+  });
+
+  it("are deleted with a warning that the older one stays out of use", () => {
+    assert.equal(deleteQuestion(documentWith("ready")), "Hapus dokumen ini?");
+    assert.match(deleteQuestion(documentWith("ready", 1, 2)), /Versi lamanya tetap tidak dicari/);
+    assert.equal(deleteQuestion(documentWith("replaced", 0, 2)), "Hapus dokumen ini?");
+  });
+});
+
+describe("sameNameQuestion", () => {
+  const sameName = (status: string) =>
+    new ApiError(409, "same name", "SameFileName", null, {}, {
+      documentId: "d1",
+      fileName: "lembur.pdf",
+      status,
+      version: 2,
+      uploadedAt: "2026-12-18T02:00:00Z",
+    });
+
+  it("asks what the file is, and tells which document has the name", () => {
+    const question = sameNameQuestion(sameName("ready"))!;
+
+    assert.equal(question.documentId, "d1");
+    assert.equal(question.canReplace, true);
+    assert.match(question.title, /lembur\.pdf.*versi 2, diunggah 18 Des 2026/);
+    assert.match(question.detail, /versi barunya, atau dokumen lain/);
+  });
+
+  it("does not offer a newer version of a document that is still being processed", () => {
+    const question = sameNameQuestion(sameName("processing"))!;
+
+    assert.equal(question.canReplace, false);
+    assert.match(question.detail, /masih diproses/);
+  });
+
+  it("is only for a name that is taken", () => {
+    assert.equal(sameNameQuestion(new ApiError(409, "duplicate", "DuplicateDocument")), null);
+    assert.equal(sameNameQuestion(new Error("anything")), null);
+  });
+});
+
+describe("describeIndex", () => {
+  const index = (change: Partial<KnowledgeIndexDto>): KnowledgeIndexDto => ({
+    state: "building",
+    searchable: true,
+    documentsDone: 3,
+    documentsTotal: 12,
+    problem: null,
+    ...change,
+  });
+
+  it("says nothing when the index is in order", () => {
+    assert.equal(describeIndex(index({ state: "ready" })), null);
+  });
+
+  it("tells how far a new index is and whether the older one answers meanwhile", () => {
+    const notice = describeIndex(index({}))!;
+    assert.match(notice.title, /3 dari 12 dokumen/);
+    assert.match(notice.detail!, /tetap bisa dicari/);
+    assert.match(describeIndex(index({ searchable: false }))!.detail!, /belum bisa dicari/);
+    assert.equal(describeIndex(index({ documentsTotal: 0 }))!.title, "Indeks pencarian sedang dibuat.");
+  });
+
+  it("gives the reason while it waits to be tried again", () => {
+    const notice = describeIndex(index({ state: "waiting", problem: "Qdrant is not reachable." }))!;
+    assert.match(notice.title, /dicoba lagi otomatis/);
+    assert.equal(notice.detail, "Qdrant is not reachable.");
   });
 });
 
@@ -65,6 +172,21 @@ describe("describeUploadError", () => {
     const error = new ApiError(409, "duplicate", "DuplicateDocument", null, {}, { fileName: "cuti.pdf" });
 
     assert.equal(describeUploadError(error, "cuti.pdf").title, "“cuti.pdf” sudah ada di pengetahuan.");
+  });
+
+  it("tells that the file is a version that was replaced, so old rules do not come back by mistake", () => {
+    const error = new ApiError(409, "duplicate", "DuplicateDocument", null, {}, { fileName: "lama.pdf", status: "replaced" });
+
+    const text = describeUploadError(error, "baru.pdf");
+
+    assert.match(text.title, /baru\.pdf.*versi lama.*lama\.pdf.*diganti/);
+    assert.match(text.detail!, /hapus dulu/);
+  });
+
+  it("explains a document that cannot get a newer version", () => {
+    const text = describeUploadError(new ApiError(409, "not ready", "DocumentNotReplaceable"), "baru.pdf");
+
+    assert.match(text.title, /baru\.pdf.*versi baru/);
   });
 
   it("keeps the server's reason for a file it cannot read", () => {

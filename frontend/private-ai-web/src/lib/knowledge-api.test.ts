@@ -34,6 +34,8 @@ const document = {
   chunkCount: 0,
   uploadedAt: "2026-12-18T02:00:00Z",
   processedAt: null,
+  version: 1,
+  replacesId: null,
 };
 
 describe("createKnowledgeApi", () => {
@@ -60,6 +62,31 @@ describe("createKnowledgeApi", () => {
     const sent = form.get("file");
     assert.ok(sent instanceof File);
     assert.equal(sent.name, "kebijakan-cuti.pdf");
+    assert.deepEqual([...form.keys()], ["file"]);
+  });
+
+  it("sends what the user said the file is in the field of that name", async () => {
+    for (const [choice, field, value] of [
+      [{ replaces: "d1" }, "replaces", "d1"],
+      [{ keepBoth: true as const }, "keepBoth", "true"],
+    ] as const) {
+      const { calls, fetchImpl } = fakeFetch(() => json(document, 202));
+
+      await createKnowledgeApi(BaseUrl, fetchImpl).uploadDocument(new File(["isi"], "cuti.pdf"), choice);
+
+      const form = calls[0].body;
+      assert.ok(form instanceof FormData);
+      assert.deepEqual([...form.keys()], ["file", field]);
+      assert.equal(form.get(field), value);
+    }
+  });
+
+  it("asks how the search index is", async () => {
+    const index = { state: "building", searchable: true, documentsDone: 1, documentsTotal: 2, problem: null };
+    const { calls, fetchImpl } = fakeFetch(() => json(index));
+
+    assert.deepEqual(await createKnowledgeApi(BaseUrl, fetchImpl).getIndex(), index);
+    assert.equal(calls[0].url, "http://api.test/api/knowledge/index");
   });
 
   it("deletes a document, escaping the id", async () => {

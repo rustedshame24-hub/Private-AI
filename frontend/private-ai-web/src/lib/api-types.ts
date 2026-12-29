@@ -145,8 +145,11 @@ export type HealthStatus = "Healthy" | "Degraded" | "Unhealthy";
 
 export type DocumentKind = "pdf" | "text" | "markdown" | "word";
 
-/** processing: text stored, being indexed. ready: can be searched. failed: see failureReason. */
-export type DocumentStatus = "processing" | "ready" | "failed";
+/**
+ * processing: text stored, being indexed. ready: can be searched. failed: see failureReason. replaced: a newer version is ready,
+ * so this one is kept but no longer searched.
+ */
+export type DocumentStatus = "processing" | "ready" | "failed" | "replaced";
 
 /** One document in the knowledge base (GET /api/knowledge/documents, answer of the upload). */
 export interface KnowledgeDocumentDto {
@@ -159,4 +162,19 @@ export interface KnowledgeDocumentDto {
   chunkCount: number;
   uploadedAt: string;
   processedAt: string | null;
+  /** 1, or one more than the document it replaces. */
+  version: number;
+  /** The document this one is a newer version of; that document may be deleted since. */
+  replacesId: string | null;
+}
+
+/** GET /api/knowledge/index: whether the documents can be searched, and how far a new index is. */
+export interface KnowledgeIndexDto {
+  /** waiting: it could not be built and is tried again by itself; see problem. */
+  state: "building" | "waiting" | "ready";
+  /** While a new index is built, the older one still answers. */
+  searchable: boolean;
+  documentsDone: number;
+  documentsTotal: number;
+  problem: string | null;
 }

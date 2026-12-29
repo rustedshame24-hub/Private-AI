@@ -3439,3 +3439,13 @@ R3b dan R3c ditulis urutannya saat dimulai.
   - File yang isinya sama dengan versi yang sudah diganti tetap ditolak sebagai file kembar. Aturan lama tidak boleh berlaku lagi karena salah unggah; kalau memang mau dipakai lagi, versi lamanya dihapus dulu.
 - **Benchmark, satu file per topik:** versi 0 → **3 dari 3**. Jenis lain tidak berubah dari langkah 3.
 - **Test:** unit 2274, integrasi 208.
+
+**R3a langkah 6 (2026-12-29): halaman Pengetahuan**
+
+- **Tombol "Versi baru"** ada di setiap dokumen yang siap, selama versi barunya belum sedang diproses.
+- **Nama yang sama ditanyakan di hasil unggahan:** "Versi baru", "Dokumen lain", atau "Batal unggah". File lain di unggahan yang sama tidak ikut menunggu. Kalau dokumen lamanya masih diproses, "Versi baru" tidak ditawarkan dan alasannya disebut.
+- **Versi lama** tampil redup dengan status "Diganti, tidak dicari lagi", dan judul daftar menghitungnya terpisah ("1 dokumen, 2 versi lama").
+- **Menghapus versi terbaru** memberi tahu bahwa versi lamanya tetap tidak dicari.
+- **Pemberitahuan index** tampil selama index dibuat atau belum bisa dibuat, dengan kemajuan dan alasannya.
+- **Dicoba di browser** dengan bge-m3, PostgreSQL, dan Qdrant sementara: Qdrant baru dinyalakan setelah halaman terbuka, tiga versi berturut-turut, unggah ulang versi lama, dan hapus. Tidak ada error di console, dan di lebar HP tidak ada geser ke samping.
+- **Test frontend:** 181.
