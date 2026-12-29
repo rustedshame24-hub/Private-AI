@@ -3357,3 +3357,24 @@ R3b dan R3c ditulis urutannya saat dimulai.
 | Kode yang salah dikenali mengosongkan hasil | Hanya kode yang ditulis jelas yang bisa mengosongkan; sisanya hanya mengubah urutan |
 
 ### 13. Pelaksanaan
+
+**R3a langkah 1 (2026-12-29): benchmark dan angka awal**
+
+- **Soal dan dokumennya ada di satu file,** `DocumentSearchDataset`, bersama fakta yang menjawabnya. `DocumentSearchQualityTests` menjalankannya dua kali: satu file per topik, dan topik yang sama di tiga file TXT panjang (12 topik per file).
+- **Di file panjang, potongannya harus menyebut topiknya dan faktanya.** Tekanan 1.450 bar tanpa "mesin M-05" di potongan yang sama tidak berguna untuk model.
+- **Percakapan** untuk sementara dicari dengan pesan terakhirnya saja, sama seperti sekarang.
+- **Pengaturan bisa dicoba tanpa mengubah kode** lewat `SEARCH_SETTINGS`.
+- **Angka awal** dari kode sebelum R3 (4 hasil teratas; satu run sekitar 45 detik):
+
+| Jenis | Satu file per topik | File panjang |
+|---|---|---|
+| Kode, urutan pertama | 7/10 | 5/10 |
+| Kode tidak ada, kosong | 1/5 | 1/5 |
+| Kode ditulis lain, urutan pertama | 4/4 | 1/4 |
+| Makna, di 4 teratas | 20/20 | 12/20 |
+| Kata langka, urutan pertama | 7/7 | 3/7 |
+| Percakapan, urutan pertama | 4/9 | 2/9 |
+| Versi | 0/3 | 2/3 (hanya versi baru yang diunggah) |
+| Di luar topik, kosong | 12/12 | 12/12 |
+
+- **Dokumen panjang jauh lebih sulit,** seperti di percobaan sebelum rancangan. Itu yang diperbaiki di langkah 3.
