@@ -32,7 +32,7 @@ public enum ContextGroup
 /// <param name="Source">The source that must answer.</param>
 /// <param name="Tool">The tool, "a|b" for either; <c>null</c> for any that reads data.</param>
 /// <param name="Must">
-/// Arguments the call must have, "a|b" for either: "dept=Gudang" (equal), "dept~Produksi" (contains) or
+/// Arguments the call must have, "a|b" for either: "per=status" (equal), "dept~Produksi" (contains) or
 /// "dari=2026-12-01..2026-12-05" (between). Any other argument that narrows the data came from an earlier question.
 /// </param>
 /// <param name="Chart">"pie", "bar", or "any" when a chart must be drawn; <c>null</c> when it does not matter.</param>
@@ -70,6 +70,9 @@ public static class ContextConversations
     private const string ByCity = "pie chart karyawan per kota";
     private const string OnlyGudang = "kalau gudang saja ?";
 
+    // The source finds the department under another name too, and gives the same rows.
+    private const string Gudang = "dept~Gudang|karyawan~Gudang|kota~Gudang";
+
     // Until the day of the question or the end of the period: both give the same rows.
     private const string FromDecember = "dari=2026-12-01";
     private const string UntilDecember = "sampai=2026-12-24..2026-12-31";
@@ -96,11 +99,11 @@ public static class ContextConversations
             Asks(ByCity, ContextStep.New, OfEmployees(["per~kota"], "pie"))),
         New(2,
             First(ByCity, Employees),
-            Asks(OnlyGudang, ContextStep.FollowUp, OfEmployees(["dept=Gudang"])),
+            Asks(OnlyGudang, ContextStep.FollowUp, OfEmployees([Gudang])),
             Asks("siapa saja karyawan selain Produksi?", ContextStep.New, OfEmployees(["dept~Produksi|dept~Quality"]))),
         New(3,
             First("berapa karyawan di departemen Gudang?", Employees),
-            Asks("berapa orang yang tidak hadir di Gudang bulan ini?", ContextStep.OtherTopic, OfAttendance(["dept=Gudang", Absent, FromDecember, UntilDecember]))),
+            Asks("berapa orang yang tidak hadir di Gudang bulan ini?", ContextStep.OtherTopic, OfAttendance([Gudang, Absent, FromDecember, UntilDecember]))),
         New(4,
             First("absensi departemen Produksi minggu lalu", Attendance),
             Asks("siapa yang terlambat bulan ini?", ContextStep.New, OfAttendance([Late, FromDecember, UntilDecember]))),
@@ -127,22 +130,22 @@ public static class ContextConversations
         // --- A follow-up: everything it does not replace ---
         FollowUp(11,
             First(ByCity, Employees),
-            Asks(OnlyGudang, ContextStep.FollowUp, OfEmployees(["dept=Gudang", "per~kota"], "any"))),
+            Asks(OnlyGudang, ContextStep.FollowUp, OfEmployees([Gudang, "per~kota"], "any"))),
         FollowUp(12,
             First(ByCity, Employees),
-            Asks(OnlyGudang, ContextStep.FollowUp, OfEmployees(["dept=Gudang"])),
-            Asks("daftar karyawannya ?", ContextStep.FollowUp, new ContextLookup(Employees, "data_karyawan", ["dept=Gudang"]))),
+            Asks(OnlyGudang, ContextStep.FollowUp, OfEmployees([Gudang])),
+            Asks("daftar karyawannya ?", ContextStep.FollowUp, new ContextLookup(Employees, "data_karyawan", [Gudang]))),
         FollowUp(13,
             First(ByCity, Employees),
-            Asks("kalau Gudang saja?", ContextStep.FollowUp, OfEmployees(["dept=Gudang"])),
-            Asks("chart nya ?", ContextStep.FollowUp, OfEmployees(["dept=Gudang"], "any"))),
+            Asks("kalau Gudang saja?", ContextStep.FollowUp, OfEmployees([Gudang])),
+            Asks("chart nya ?", ContextStep.FollowUp, OfEmployees([Gudang], "any"))),
         FollowUp(14,
             First("siapa yng terlambat bulan desember 2026 ?", Attendance),
             Asks("smua status absensi", ContextStep.New, OfAttendance([FromDecember, UntilDecember])),
             Asks("dalam chart pie", ContextStep.FollowUp, OfAttendance([FromDecember, UntilDecember], "pie"))),
         FollowUp(15,
             First("berapa orang yang tidak hadir di Gudang bulan desember 2026 ?", Attendance),
-            Asks("siapa saja ?", ContextStep.FollowUp, OfAttendance(["dept=Gudang", Absent, FromDecember, UntilDecember]))),
+            Asks("siapa saja ?", ContextStep.FollowUp, OfAttendance([Gudang, Absent, FromDecember, UntilDecember]))),
         FollowUp(16,
             First("bikin pie data absensi desember 2026 berdasarkan status absen", Attendance),
             Asks("smua department", ContextStep.FollowUp, OfAttendance([FromDecember, UntilDecember], "pie"))),
@@ -188,7 +191,7 @@ public static class ContextConversations
             Offers("berapa yang lulusan S1?", Employees, both: ["S1"], onlyFirst: ["Gudang"])),
         Ambiguous(28,
             First(ByCity, Employees),
-            Asks(OnlyGudang, ContextStep.FollowUp, OfEmployees(["dept=Gudang"])),
+            Asks(OnlyGudang, ContextStep.FollowUp, OfEmployees([Gudang])),
             Offers("siapa yang paling lama bekerja?", Employees, both: ["paling lama"], onlyFirst: ["Gudang"])),
         Ambiguous(29,
             First("data absensi K-002 Desember 2026", Attendance),

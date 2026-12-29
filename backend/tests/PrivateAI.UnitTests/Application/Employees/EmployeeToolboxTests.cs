@@ -784,7 +784,7 @@ public sealed partial class EmployeeToolboxTests
     [InlineData("jumlah pegawai Gudang per lama kerja", "kalau Produksi?", "jumlah pegawai Produksi per lama kerja")]
     [InlineData("siapa saja karyawan Gudang?", "yang lulusan D3 saja", "siapa saja karyawan Gudang yang lulusan D3?")]
     [InlineData("siapa yang ulang tahun bulan ini?", "kalau bulan depan?", "siapa yang ulang tahun bulan depan?")]
-    [InlineData("siapa saja karyawan Gudang?", "siapa yang ulang tahun kerja Januari?", "siapa yang ulang tahun kerja Januari?")]
+    [InlineData("siapa saja karyawan Gudang?", "siapa yang ulang tahun kerja Januari?", "siapa karyawan Gudang yang ulang tahun kerja Januari?")]
     public void A_rewrite_that_keeps_them_has_no_problems(string earlier, string message, string rewritten) =>
         Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, new DateOnly(2026, 12, 20))));
 

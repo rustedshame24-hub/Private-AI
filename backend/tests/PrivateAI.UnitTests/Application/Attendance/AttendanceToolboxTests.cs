@@ -612,7 +612,7 @@ public sealed class AttendanceToolboxTests
 
         Assert.Equal(("employee attendance", "attendance"), (guide.About, guide.Topic));
         Assert.Equal(3, guide.Rules.Count);
-        Assert.StartsWith("A question that asks who (siapa)", guide.Rules[0], StringComparison.Ordinal);
+        Assert.StartsWith("The last message goes on from the earlier question", guide.Rules[0], StringComparison.Ordinal);
         Assert.Equal(7, guide.Examples.Count);
         Assert.All(guide.Examples, example => Assert.Contains("\" -> \"", example, StringComparison.Ordinal));
     }

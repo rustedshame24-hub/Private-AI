@@ -186,7 +186,17 @@ public sealed class ContextConversationTests
             }
 
             var asked = request.Messages[^1].Content;
-            return asked.StartsWith(Earlier, StringComparison.Ordinal) ? asked[Earlier.Length..].Replace(Last, " ", StringComparison.Ordinal) : "Oke.";
+            if (!asked.StartsWith(Earlier, StringComparison.Ordinal))
+            {
+                return "Oke.";
+            }
+
+            // Both questions in one, but without the form of the earlier answer when the last message asks who, as the model is told.
+            var both = asked[Earlier.Length..].Split(Last);
+            var earlier = both[1].StartsWith("siapa", StringComparison.Ordinal)
+                ? both[0].Replace("pie chart ", string.Empty, StringComparison.Ordinal).Replace(" per kota", string.Empty, StringComparison.Ordinal)
+                : both[0];
+            return $"{earlier} {both[1]}";
         }
 
         private static string NameOf(string source) =>

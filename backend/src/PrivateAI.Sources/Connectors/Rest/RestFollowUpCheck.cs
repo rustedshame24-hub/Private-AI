@@ -14,11 +14,14 @@ internal static partial class RestFollowUpCheck
 
         var catalog = definition.Catalog;
         var followUp = definition.Texts.FollowUp;
+        List<RewriteProblem> added = followUp.AboutEveryone is { } everyone ? [.. AddedCodes(rewrite, everyone)] : [];
         return
         [
-            .. FollowUpCheck.Problems(rewrite, past: !LooksAhead(catalog)),
+            // A code nobody wrote is named once, by the check that can say what it is a code of.
+            .. FollowUpCheck.Problems(rewrite, past: !LooksAhead(catalog))
+                .Where(problem => added.Count == 0 || problem.Kind != RewriteProblemKind.AddedCondition),
             .. LostWords(rewrite, followUp.Keeps),
-            .. followUp.AboutEveryone is { } everyone ? AddedCodes(rewrite, everyone) : [],
+            .. added,
         ];
     }
 

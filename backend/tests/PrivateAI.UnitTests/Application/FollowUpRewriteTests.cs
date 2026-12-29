@@ -74,7 +74,6 @@ public sealed class FollowUpRewriteTests
             You rewrite the user's last message in a chat about the weather in a city so that it can be understood without the conversation.
             - If the last message names no city, add the city of the earlier messages.
             - If it is not about weather, for example thanks or a greeting, return it unchanged.
-            - A question about what can be asked, or which charts or options there are, is not about the earlier data: return it unchanged.
             - Keep the user's language and words. Do not answer it, and add nothing else.
             Reply with the rewritten message only.
             Examples (earlier message / last message -> rewritten):
@@ -170,6 +169,34 @@ public sealed class FollowUpRewriteTests
         Assert.Equal("FollowUp: RefusedTwice [LostWords]", Logged);
     }
 
+    /// <summary>The source holds it against the earlier question, as the toolbox does against the message.</summary>
+    [Fact]
+    public async Task A_rewrite_that_lost_what_the_earlier_question_said_is_asked_for_again()
+    {
+        var model = ScriptedChatModel.Rounds(Says("bikin tabel cuaca"), Says("bikin tabel cuaca Garut besok"), Says("Hujan."));
+
+        await AskAsync(model, new StubToolbox(ToolName, "besok hujan"), "bikin tabel");
+
+        Assert.Contains(
+            "it lost \"Garut\" of the earlier message, which still holds; it lost \"besok\" of the earlier message, which still holds.",
+            model.Requests[1].Messages[^1].Content,
+            StringComparison.Ordinal);
+        Assert.Equal("bikin tabel cuaca Garut besok", model.Requests[2].Messages[^1].Content);
+        Assert.Equal("FollowUp: UsedAfterRefusal [LostCondition]", Logged);
+    }
+
+    /// <summary>By itself the message says nothing of the earlier question at all.</summary>
+    [Fact]
+    public async Task A_follow_up_that_only_misses_a_condition_twice_is_used_all_the_same()
+    {
+        var model = ScriptedChatModel.Rounds(Says("bikin tabel cuaca"), Says("bikin tabel cuaca besok"), Says("Hujan."));
+
+        await AskAsync(model, new StubToolbox(ToolName, "besok hujan"), "bikin tabel");
+
+        Assert.Equal("bikin tabel cuaca besok", model.Requests[2].Messages[^1].Content);
+        Assert.Equal("FollowUp: UsedAfterRefusal [LostCondition]", Logged);
+    }
+
     [Fact]
     public async Task A_rewrite_that_is_used_at_once_is_logged_without_a_problem()
     {
@@ -183,8 +210,8 @@ public sealed class FollowUpRewriteTests
 
     private static IReadOnlyList<ChatStreamUpdate> Says(string text) => [new ChatTextDelta(text), new ChatCompleted(Stats)];
 
-    /// <summary>Asks <see cref="FollowUp"/> after <see cref="Earlier"/> was answered with the toolbox's tool.</summary>
-    private async Task<List<ReplyUpdate>> AskAsync(ScriptedChatModel model, StubToolbox tools)
+    /// <summary>Asks <paramref name="message"/> after <see cref="Earlier"/> was answered with the toolbox's tool.</summary>
+    private async Task<List<ReplyUpdate>> AskAsync(ScriptedChatModel model, StubToolbox tools, string message = FollowUp)
     {
         var conversation = Conversation.Start(Earlier, Now);
         conversation.AddAssistantMessage(
@@ -203,7 +230,7 @@ public sealed class FollowUpRewriteTests
             new MadeUpSource("cuaca", toolbox: tools, questions: new ConnectorQuestions(new ConnectorQuestionWords(["cuaca"]))));
         _rewrites = turns.Rewrites;
         var updates = new List<ReplyUpdate>();
-        await foreach (var update in (await turns.StartAsync(new SendChatMessageCommand(conversation.Id, FollowUp, null, "cuaca"), Ct)).Reply.StreamAsync(Ct))
+        await foreach (var update in (await turns.StartAsync(new SendChatMessageCommand(conversation.Id, message, null, "cuaca"), Ct)).Reply.StreamAsync(Ct))
         {
             updates.Add(update);
         }

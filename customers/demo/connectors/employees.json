@@ -302,9 +302,9 @@
         "\"jumlah karyawan Keuangan per pendidikan\" / \"kalau Pemasaran?\" -> \"jumlah karyawan Pemasaran per pendidikan\"",
         "\"tolong rangkum karyawan yang masa kerjanya di atas 15 tahun\" / \"bikin grafiknya per kota\" -> \"bikin grafik per kota karyawan yang masa kerjanya di atas 15 tahun\"",
         "\"tolong rangkum karyawan yang masa kerjanya di atas 15 tahun\" / \"jadikan tabel\" -> \"tabel karyawan yang masa kerjanya di atas 15 tahun\"",
-        "\"siapa saja karyawan Keuangan?\" / \"siapa yang ulang tahun bulan depan?\" -> \"siapa yang ulang tahun bulan depan?\"",
-        "\"data karyawan K-123\" / \"oke makasih\" -> \"oke makasih\"",
-        "\"data karyawan K-123\" / \"bisa tanya apa saja?\" -> \"bisa tanya apa saja?\""
+        "\"siapa saja karyawan Keuangan?\" / \"berapa yang di atas 40 tahun?\" -> \"berapa karyawan Keuangan yang di atas 40 tahun?\"",
+        "\"grafik karyawan Keuangan per pendidikan\" / \"daftarnya\" -> \"daftar karyawan Keuangan\"",
+        "\"data karyawan K-123\" / \"oke makasih\" -> \"oke makasih\""
       ]
     }
   },

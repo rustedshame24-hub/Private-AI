@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Tools;
+
 namespace PrivateAI.SharedKernel.Chat;
 
 /// <summary>How a message goes on from the question before it.</summary>
@@ -41,4 +43,16 @@ public interface IQuestionReader
     /// semua pesanan?". For the user to choose, next to the message completed with the earlier question.
     /// </summary>
     string AboutEverything(string message, string earlier, DateOnly today);
+
+    /// <summary>
+    /// The message completed by code, for when the model could not: "mana yang tertunda, dari pesanan rak R-07?". <c>null</c>
+    /// when it has a condition that may replace one of the earlier question, or asks for nothing.
+    /// </summary>
+    string? WithEarlier(string message, string earlier, DateOnly today);
+
+    /// <summary>
+    /// The conditions of the earlier question that still hold and that the rewrite does not have. None for a follow-up with a
+    /// condition of its own, as "kalau rak R-12?" replaces the rack: which one, only the model can tell.
+    /// </summary>
+    IReadOnlyList<RewriteProblem> LostFromEarlier(FollowUpRewrite rewrite);
 }

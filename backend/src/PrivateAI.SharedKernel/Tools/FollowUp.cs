@@ -46,8 +46,16 @@ public enum RewriteProblemKind
     /// <summary>It has a period nobody named.</summary>
     AddedPeriod,
 
-    /// <summary>It narrows a question that is about everything with something of an earlier one.</summary>
+    /// <summary>It has a code nobody wrote, or narrows a question that is about everything with something of an earlier one.</summary>
     AddedCondition,
+
+    /// <summary>It does not have something of the earlier question that still holds: a condition, the chart, or what was counted by.</summary>
+    LostCondition,
+
+    /// <summary>
+    /// It still asks for the earlier answer's form, a chart or a count per group, though the message asks who, which or for a list.
+    /// </summary>
+    CarriedForm,
 }
 
 /// <summary>What is wrong with a rewrite.</summary>

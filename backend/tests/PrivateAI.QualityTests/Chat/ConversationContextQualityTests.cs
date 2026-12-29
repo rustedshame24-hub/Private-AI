@@ -192,7 +192,6 @@ public sealed class ConversationContextQualityTests(PostgresFixture postgres)
             yield return $"asked {call.Name} instead of {tool}";
         }
 
-        var named = lookup.Must.SelectMany(must => must.Split('|')).Select(Condition.Read).ToList();
         foreach (var must in lookup.Must.Where(must => !must.Split('|').Select(Condition.Read).Any(condition => condition.Holds(call.Arguments))))
         {
             yield return $"lost {must} ({Written([call])})";
@@ -200,21 +199,35 @@ public sealed class ConversationContextQualityTests(PostgresFixture postgres)
 
         foreach (var (name, value) in call.Arguments)
         {
-            if (!ContextConversations.Presentation.Contains(name) && NamesSomething(value) && !named.Any(condition => condition.Argument == name))
+            if (!ContextConversations.Presentation.Contains(name) && NamesSomething(name, value) && !lookup.Must.Any(must => Explains(must, name, call.Arguments)))
             {
                 yield return $"carried {name}={value}";
             }
         }
 
-        if (lookup.Chart is { } kind && (call.Chart is null || (kind != "any" && call.Chart != kind)))
+        // Without rows there is nothing to draw, so what was asked for counts: the attendance data starts in December.
+        var chart = call.Chart ?? (call.Records == 0 ? call.Arguments.GetValueOrDefault("jenis") ?? call.Arguments.GetValueOrDefault("chart") : null);
+        if (lookup.Chart is { } kind && (chart is null || (kind != "any" && chart != kind)))
         {
-            yield return $"drew {call.Chart ?? "no chart"} instead of {kind}";
+            yield return $"drew {chart ?? "no chart"} instead of {kind}";
         }
     }
 
-    /// <summary>"semua departemen" narrows nothing.</summary>
-    private static bool NamesSomething(string value) =>
+    /// <summary>Whether an argument is there for this condition. Of "dept~Gudang|kota~Gudang" only the one that holds is.</summary>
+    private static bool Explains(string must, string argument, IReadOnlyDictionary<string, string> arguments)
+    {
+        var either = must.Split('|').Select(Condition.Read).ToList();
+        return either.Any(condition => condition.Argument == argument && (either.Count == 1 || condition.Holds(arguments)));
+    }
+
+    /// <summary>
+    /// "semua departemen" narrows nothing, "per kota" is how to count, and "status" is no status: all are left out before the
+    /// data is asked. Only a yes-or-no argument means yes with its own name.
+    /// </summary>
+    private static bool NamesSomething(string name, string value) =>
         value.Trim() is { Length: > 0 } text
+        && (name == "terlambat" || !text.Equals(name, StringComparison.OrdinalIgnoreCase))
+        && !text.StartsWith("per ", StringComparison.OrdinalIgnoreCase)
         && !text.StartsWith("semua", StringComparison.OrdinalIgnoreCase)
         && !text.StartsWith("all", StringComparison.OrdinalIgnoreCase);
 
@@ -279,7 +292,7 @@ public sealed class ConversationContextQualityTests(PostgresFixture postgres)
         call.GetProperty("recordCount").GetInt32(),
         call.GetProperty("chart") is { ValueKind: JsonValueKind.Object } chart ? chart.GetProperty("kind").GetString() : null);
 
-    /// <summary>"dept=Gudang", "dept~Produksi" or "dari=2026-12-01..2026-12-05".</summary>
+    /// <summary>"per=status", "dept~Produksi" or "dari=2026-12-01..2026-12-05".</summary>
     private sealed record Condition(string Argument, char Operator, string Value)
     {
         public static Condition Read(string text)

@@ -24,32 +24,31 @@ internal static class FollowUpQuestion
     /// </summary>
     private const int MaxLength = 500;
 
-    // For a toolbox that brings none of its own. Measured with llama3.1:8b, ten asks per follow-up of a connector: told only
-    // to add what the message leaves out, it glued the earlier question to a new one (9 of 10); told to complete a follow-up
-    // "with the earlier question", it returned the earlier question (8 of 10). So the model is first told that there are two
-    // kinds of message and how to tell them apart, with the new question before the follow-up.
+    // For a toolbox that brings none of its own. The code already knows that the message goes on from the earlier question, so the
+    // model is only told to complete it. Measured with llama3.1:8b on 26 follow-ups, three asks each: 56 of 78 right while it was
+    // still told to return a new question unchanged, as it then took "mana yang ...?" for one; 72 of 78 with these, when a
+    // rewrite that lost a condition of the earlier question is asked for again (IQuestionReader.LostFromEarlier).
     private static readonly string[] GeneralRules =
     [
-        "The last message is either a new question or a short follow-up to the earlier question.",
-        "A new question names what it asks about itself, as in \"rak mana saja yang penuh?\": return it unchanged, with nothing added from the earlier messages.",
-        "A short follow-up does not say what it is about: it starts with \"yang\", \"kalau\" or \"bagaimana dengan\", or it only asks for a chart, a table or another form. Add what it leaves out from the earlier messages: what is asked about, and every condition (a name, a code, a status, a category, a period).",
-        "What the follow-up says itself is kept: a period or value it names replaces the earlier period or the earlier value of the same kind, and every other earlier condition stays.",
+        "The last message goes on from the earlier question and leaves out what that already said. Write it as one complete question.",
+        "Add what it leaves out: what is asked about, and every condition of the earlier question (a name, a code, a status, a category, a period).",
+        "What the last message says itself is kept: a period or value it names replaces the earlier period or the earlier value of the same kind, and every other earlier condition stays.",
+        "What the last message asks for replaces what the earlier question asked for: who, how many, which, a list, or another chart.",
     ];
 
     // About orders and shelves, with values no system has (R-99, Sentosa, March 2025): a small model copies examples, and
-    // a copied value then shows. Each is one thing a follow-up does: ask for a chart, narrow down, another period, another
-    // value, or start a new question.
+    // a copied value then shows. Each is one thing a follow-up does: ask for a chart, for a list after a chart, narrow down,
+    // another period, another value, or ask something else about the same.
     private static readonly string[] GeneralExamples =
     [
         "\"daftar pesanan rak R-99 Maret 2025\" / \"buatkan grafiknya\" -> \"buatkan grafik pesanan rak R-99 Maret 2025\"",
-        "\"jumlah pesanan per pemasok minggu lalu\" / \"pie dong\" -> \"pie jumlah pesanan per pemasok minggu lalu\"",
+        "\"pie pesanan per rak\" / \"yang tertunda apa saja?\" -> \"pesanan yang tertunda apa saja?\"",
         "\"pesanan mana yang masih tertunda?\" / \"yang dari pemasok Sentosa aja\" -> \"pesanan mana yang masih tertunda dari pemasok Sentosa?\"",
+        "\"pesanan mana yang masih tertunda dari pemasok Sentosa?\" / \"kalau di R-99?\" -> \"pesanan mana yang masih tertunda dari pemasok Sentosa di R-99?\"",
         "\"jumlah pesanan per rak minggu lalu\" / \"kalau bulan Mei 2025?\" -> \"jumlah pesanan per rak bulan Mei 2025\"",
         "\"pesanan rak R-99 yang masih tertunda\" / \"kalau yang sudah dikirim?\" -> \"pesanan rak R-99 yang sudah dikirim\"",
-        "\"pesanan mana yang masih tertunda?\" / \"rak mana saja yang penuh?\" -> \"rak mana saja yang penuh?\"",
-        "\"jumlah pesanan per rak minggu lalu\" / \"pemasok mana yang paling sering terlambat bulan ini?\" -> \"pemasok mana yang paling sering terlambat bulan ini?\"",
+        "\"pesanan rak R-99 yang masih tertunda\" / \"mana yang paling mahal?\" -> \"pesanan rak R-99 yang masih tertunda mana yang paling mahal?\"",
         "\"daftar pesanan rak R-99 Maret 2025\" / \"oke makasih\" -> \"oke makasih\"",
-        "\"daftar pesanan rak R-99 Maret 2025\" / \"bisa bikin grafik apa saja?\" -> \"bisa bikin grafik apa saja?\"",
     ];
 
     // Labels the model sometimes writes before the question.
@@ -71,7 +70,6 @@ internal static class FollowUpQuestion
             $"You rewrite the user's last message in a chat about {guide.About} so that it can be understood without the conversation.",
             .. (guide.Rules.Count > 0 ? guide.Rules : GeneralRules).Select(Line),
             $"- If it is not about {guide.Topic}, for example thanks or a greeting, return it unchanged.",
-            "- A question about what can be asked, or which charts or options there are, is not about the earlier data: return it unchanged.",
             "- Keep the user's language and words. Do not answer it, and add nothing else.",
             "Reply with the rewritten message only.",
             "Examples (earlier message / last message -> rewritten):",

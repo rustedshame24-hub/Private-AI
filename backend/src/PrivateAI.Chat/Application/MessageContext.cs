@@ -130,6 +130,14 @@ internal sealed class MessageContext
         };
     }
 
+    /// <summary>The message completed by code, when the model could not; <c>null</c> when the code cannot either.</summary>
+    public string? CompletedByCode(IAnswerSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        return source.Questions!.WithEarlier(_message, Earlier!.Text, _today);
+    }
+
     /// <summary>
     /// The questions an unclear message may mean: with everything of the earlier one, or about all of the data. <c>null</c> when
     /// both are the same, as for "oke", which the model completes with nothing.

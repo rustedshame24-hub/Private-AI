@@ -66,32 +66,54 @@ public sealed class AskedBackTests
     }
 
     /// <summary>"Oke" is completed with nothing: there is one question, or none, and nothing to choose.</summary>
-    [Theory]
-    [InlineData("oke sip", "Oke sip.")]
-    [InlineData(Message, "mana yang tertunda minggu lalu?")]
-    public async Task A_message_that_can_only_mean_one_thing_is_not_asked_about(string message, string completed)
+    [Fact]
+    public async Task A_message_that_asks_for_nothing_is_not_asked_about()
     {
-        var model = ScriptedChatModel.Rounds(Picked(), Says(completed), Says("Ada 3."));
+        var model = ScriptedChatModel.Rounds(Picked(), Says("Oke sip."), Says("Ada 3."));
 
-        var updates = await AskAsync(model, message);
+        var updates = await AskAsync(model, "oke sip");
 
         Assert.Null(Assert.IsType<ReplyFinished>(updates[^1]).AssistantMessage.Choices);
-        Assert.Equal(completed, model.Requests[2].Messages[^1].Content);
+        Assert.Equal("Oke sip.", model.Requests[2].Messages[^1].Content);
         Assert.False(LastRun.AskedBack);
     }
 
-    /// <summary>Without a first choice there is nothing to ask; the message is a question of its own then.</summary>
-    [Fact]
-    public async Task A_message_the_model_cannot_complete_is_not_asked_about()
+    /// <summary>
+    /// Measured with llama3.1:8b: after "work order M-03 yang masih terbuka", "mana yang prioritas tinggi?" came back as it was,
+    /// or without M-03. Both choices then ask the same, so the model has to bring along what the earlier question said.
+    /// </summary>
+    [Theory]
+    [InlineData(Message, "it is the last message unchanged")]
+    [InlineData("mana yang tertunda minggu lalu?", "it lost \"R-07\" of the earlier message")]
+    public async Task The_first_choice_has_what_the_earlier_question_said(string first, string problem)
     {
-        _tools.Refuses[Completed] = ["it lost something"];
-        var model = ScriptedChatModel.Rounds(Picked(), Says(Completed), Says(Completed), Says("Ada 3."));
+        _tools.Refuses[Message] = ["it is the last message unchanged"];
+        var model = ScriptedChatModel.Rounds(Picked(), Says(first), Says(Completed));
 
         var updates = await AskAsync(model, Message);
 
-        Assert.Null(Assert.IsType<ReplyFinished>(updates[^1]).AssistantMessage.Choices);
-        Assert.Equal("mana yang tertunda minggu lalu?", model.Requests[3].Messages[^1].Content);
-        Assert.Equal((MessageKind.Unclear, RewriteOutcome.RefusedTwice, false), (LastRun.Kind, LastRun.Outcome, LastRun.AskedBack));
+        Assert.Contains(problem, model.Requests[2].Messages[^1].Content, StringComparison.Ordinal);
+        Assert.Equal([Asked], updates.OfType<ReplyText>().Select(text => text.Text));
+        Assert.Equal((RewriteOutcome.UsedAfterRefusal, true), (LastRun.Outcome, LastRun.AskedBack));
+    }
+
+    /// <summary>
+    /// The user is asked all the same: measured, a small model sometimes fails twice, and answering then leaves out what the
+    /// earlier question said without a word.
+    /// </summary>
+    [Theory]
+    [InlineData("mana yang tertunda minggu lalu?", "pesanan mana yang tertunda?")]
+    [InlineData("mana yang tertunda minggu lalu?", "")]
+    public async Task The_code_writes_the_first_choice_when_the_model_cannot(string first, string second)
+    {
+        var model = ScriptedChatModel.Rounds(Picked(), Says(first), Says(second));
+
+        var updates = await AskAsync(model, Message);
+
+        Assert.Equal(
+            ["Mana yang tertunda, dari pesanan rak R-07 minggu lalu?", "Mana yang tertunda minggu lalu, dari semua pesanan?"],
+            Assert.IsType<ReplyFinished>(updates[^1]).AssistantMessage.Choices!.Select(choice => choice.Question));
+        Assert.Equal((MessageKind.Unclear, RewriteOutcome.RefusedTwice, true), (LastRun.Kind, LastRun.Outcome, LastRun.AskedBack));
     }
 
     // --- Choosing ---

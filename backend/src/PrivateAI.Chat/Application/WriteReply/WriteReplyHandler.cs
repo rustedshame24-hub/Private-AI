@@ -229,7 +229,8 @@ public sealed class WriteReplyHandler(
             return (context.QuestionFor(kind, source), null);
         }
 
-        var (completed, outcome, problems) = await CompletedAsync(context.Earlier!.Text, prepared, rounds, cancellationToken);
+        var (completed, outcome, problems) = await CompletedAsync(kind, source.Questions!, context.Earlier!.Text, prepared, rounds, cancellationToken);
+        completed ??= context.CompletedByCode(source);
         var choices = kind == MessageKind.Unclear && completed is not null ? context.ChoicesFor(source, completed) : null;
         rewriteLog.Write(new RewriteRun(kind, outcome, problems, AskedBack: choices is not null));
         return (completed ?? context.QuestionFor(kind, source), choices);
@@ -251,14 +252,22 @@ public sealed class WriteReplyHandler(
 
     /// <summary>
     /// What the model completes the follow-up into, or <c>null</c> when it cannot be used. The toolbox holds the rewrite
-    /// against the message; a rewrite it refuses is asked for once more, with what is wrong with it.
+    /// against the message, and the source against the earlier question; one that is refused is asked for once more, with what
+    /// is wrong with it.
     /// </summary>
     /// <remarks>
-    /// After a second refusal the message is asked as a question of its own: it says less than the user meant, while a
-    /// rewrite that lost "tidak hadir" says something else, and nobody notices.
+    /// After a second refusal the code puts the two questions together (<see cref="MessageContext.CompletedByCode"/>), which reads
+    /// worse but loses nothing. When it cannot, the message is asked as a question of its own: it says less than the user meant,
+    /// while a rewrite that lost "tidak hadir" says something else, and nobody notices. A follow-up that only misses a condition
+    /// of the earlier question is used all the same, as it may have been replaced.
     /// </remarks>
     private async Task<(string? Question, RewriteOutcome Outcome, IReadOnlyList<RewriteProblemKind> Problems)> CompletedAsync(
-        string earlier, PreparedReply prepared, List<GenerationStats> rounds, CancellationToken cancellationToken)
+        MessageKind kind,
+        IQuestionReader questions,
+        string earlier,
+        PreparedReply prepared,
+        List<GenerationStats> rounds,
+        CancellationToken cancellationToken)
     {
         var message = prepared.Request.Messages[^1].Content;
         var toolbox = prepared.Tools!.Toolbox;
@@ -277,12 +286,16 @@ public sealed class WriteReplyHandler(
         var again = FollowUpQuestion.Read(await ReplyAsync(FollowUpQuestion.Retry(ask, first, problems), rounds, cancellationToken));
         var problemsAgain = again is null ? [] : ProblemsOf(again);
         IReadOnlyList<RewriteProblemKind> kinds = [.. problems.Concat(problemsAgain).Select(problem => problem.Kind).Distinct()];
-        return again is not null && problemsAgain.Count == 0
+        var onlyMisses = kind == MessageKind.FollowUp && problemsAgain.All(problem => problem.Kind == RewriteProblemKind.LostCondition);
+        return again is not null && (problemsAgain.Count == 0 || onlyMisses)
             ? (again, RewriteOutcome.UsedAfterRefusal, kinds)
             : (null, RewriteOutcome.RefusedTwice, kinds);
 
-        IReadOnlyList<RewriteProblem> ProblemsOf(string rewritten) =>
-            toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, prepared.Tools.Today));
+        IReadOnlyList<RewriteProblem> ProblemsOf(string rewritten)
+        {
+            var rewrite = new FollowUpRewrite(message, rewritten, earlier, prepared.Tools.Today);
+            return [.. toolbox.RewriteProblems(rewrite), .. questions.LostFromEarlier(rewrite)];
+        }
     }
 
     /// <summary>The model's whole reply to a request that is not shown; its cost is counted.</summary>

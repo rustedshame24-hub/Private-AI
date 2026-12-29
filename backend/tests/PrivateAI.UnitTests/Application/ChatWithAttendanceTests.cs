@@ -554,13 +554,13 @@ public sealed class ChatWithAttendanceTests
 
         await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
 
-        Assert.Equal("bikin pie tanggal 1 Desember 2026", model.Requests[1].Messages[^1].Content);
+        Assert.Equal("bikin pie, dari absensi K-002 tanggal 1 Desember 2026?", model.Requests[1].Messages[^1].Content);
     }
 
     [Theory]
-    [InlineData("yang cuti tanggal 10 sampai 11 Desember 2026?", "siapa yang cuti tanggal 1 sampai 5 desember 2026?")]
-    [InlineData("bikin pie untuk november 2026", "bikin pie absensi K-002 bulan Desember 2026")]
-    public async Task A_rewrite_that_drops_a_number_or_month_of_the_message_is_not_used(string message, string rewrite)
+    [InlineData("yang cuti tanggal 10 sampai 11 Desember 2026?", "siapa yang cuti tanggal 1 sampai 5 desember 2026?", "yang cuti tanggal 10 sampai 11 Desember 2026?")]
+    [InlineData("bikin pie untuk november 2026", "bikin pie absensi K-002 bulan Desember 2026", "bikin pie untuk november 2026, dari absensi K-002?")]
+    public async Task A_rewrite_that_drops_a_number_or_month_of_the_message_is_not_used(string message, string rewrite, string question)
     {
         // Measured once: the dates of the earlier question replaced the ones the user had just written.
         var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
@@ -568,12 +568,12 @@ public sealed class ChatWithAttendanceTests
 
         await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
 
-        Assert.Equal(message, model.Requests[2].Messages[^1].Content);
+        Assert.Equal(question, model.Requests[2].Messages[^1].Content);
     }
 
     [Theory]
-    [InlineData("bikin pie untuk november 2026", "absensi K-002 bulan November 2026")]
-    public async Task A_rewrite_that_drops_the_chart_of_the_message_is_not_used(string message, string rewrite)
+    [InlineData("bikin pie untuk november 2026", "absensi K-002 bulan November 2026", "bikin pie untuk november 2026, dari absensi K-002?")]
+    public async Task A_rewrite_that_drops_the_chart_of_the_message_is_not_used(string message, string rewrite, string question)
     {
         // Measured in R2a: "bikin pie untuk november 2026" came back without "pie", and the answer was a list.
         var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari, sakit 2 hari.");
@@ -581,16 +581,19 @@ public sealed class ChatWithAttendanceTests
 
         await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
 
-        Assert.Equal(message, model.Requests[2].Messages[^1].Content);
+        Assert.Equal(question, model.Requests[2].Messages[^1].Content);
     }
 
-    /// <summary>What the user wrote is then asked with the period of the earlier question: the system cannot be asked without one.</summary>
+    /// <summary>
+    /// The code then puts the two together. "Kalau Budi?" may replace the employee, so it only gets the period: the system cannot be
+    /// asked without one.
+    /// </summary>
     [Theory]
-    [InlineData("bikin pie", "bikin pie absensi K-002 Desember 2026", "bikin pie tanggal 1 sampai 5 Desember 2026")]
-    [InlineData("bikin pie", "bikin pie absensi K-002 bulan ini", "bikin pie tanggal 1 sampai 5 Desember 2026")]
+    [InlineData("bikin pie", "bikin pie absensi K-002 Desember 2026", "bikin pie, dari absensi K-002 tanggal 1 sampai 5 Desember 2026?")]
+    [InlineData("bikin pie", "bikin pie absensi K-002 bulan ini", "bikin pie, dari absensi K-002 tanggal 1 sampai 5 Desember 2026?")]
     [InlineData("kalau Budi?", "absensi Budi tanggal 1 sampai 15 Desember 2026", "kalau Budi tanggal 1 sampai 5 Desember 2026?")]
     [InlineData("kalau Produksi?", "kalau Gudang?", "kalau Produksi tanggal 1 sampai 5 Desember 2026?")]
-    [InlineData("diagram lingkaran dong", "absensi K-002 tanggal 1 sampai 5 Desember 2026", "diagram lingkaran dong tanggal 1 sampai 5 Desember 2026")]
+    [InlineData("diagram lingkaran dong", "absensi K-002 tanggal 1 sampai 5 Desember 2026", "diagram lingkaran dong, dari absensi K-002 tanggal 1 sampai 5 Desember 2026?")]
     public async Task A_rewrite_that_changes_the_period_or_loses_a_word_is_not_used(string message, string rewrite, string question)
     {
         // Measured in R2a: "bikin pie" after 1 to 5 December drew the whole month.
@@ -641,7 +644,7 @@ public sealed class ChatWithAttendanceTests
     [Fact]
     public async Task The_rewrite_instructions_for_attendance_are_the_text_that_was_measured()
     {
-        // Put together from the chat's frame and the toolbox's part since R2b; every quality run before that measured this text.
+        // Put together from the chat's frame and the toolbox's part. Since R2e the model is only told to complete the message.
         var conversation = SeedConversation("absensi K-002 Desember 2026", "Siti hadir.");
         var model = ScriptedChatModel.Rounds(
             [new ChatTextDelta("oke"), new ChatCompleted(RoundStats)],
@@ -651,7 +654,7 @@ public sealed class ChatWithAttendanceTests
 
         var actual = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(model.Requests[0].Messages[0].Content)));
         Assert.True(
-            actual == "6c326f26270cd0ac244aaee7df7f234d4c09dc9e06e0d9ed72a1d28f098074e2",
+            actual == "7f6812891127b10b995440add388994c5430c8a4b91be8bce5c6d91dc8f731c7",
             $"The instructions that rewrite an attendance follow-up changed: their SHA-256 is now {actual}.");
     }
 
@@ -728,22 +731,6 @@ public sealed class ChatWithAttendanceTests
     }
 
     [Fact]
-    public async Task The_rewrite_is_told_first_that_a_question_about_who_never_gets_an_employee()
-    {
-        var conversation = SeedConversation("absensi K-002 Desember 2026", "Siti hadir.");
-        var model = ScriptedChatModel.Rounds(
-            [new ChatTextDelta("oke"), new ChatCompleted(RoundStats)],
-            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
-
-        await CollectAsync(await StartAsync(model, "oke", conversationId: conversation.Id));
-
-        var instructions = model.Requests[0].Messages[0].Content;
-        var everyone = instructions.IndexOf("never add an employee", StringComparison.Ordinal);
-        var addWho = instructions.IndexOf("add who from the earlier messages", StringComparison.Ordinal);
-        Assert.True(everyone >= 0 && everyone < addWho, "The rule for questions about who comes before the rule that adds who.");
-    }
-
-    [Fact]
     public async Task A_rewrite_that_keeps_the_status_is_used()
     {
         var conversation = SeedConversation("kalau per department bulan des 2026 pie ?", "Grafik di atas menunjukkan ...");
@@ -784,10 +771,10 @@ public sealed class ChatWithAttendanceTests
     }
 
     [Theory]
-    [InlineData("\"bikin pie absensi K-002\"")]
-    [InlineData("Rewritten message: bikin pie absensi K-002")]
-    [InlineData("Pertanyaan: “bikin pie absensi K-002”\n\n(K-002 diambil dari pesan sebelumnya.)")]
-    [InlineData("\n  bikin pie absensi K-002  \n")]
+    [InlineData("\"bikin pie absensi K-002 1 Desember 2026\"")]
+    [InlineData("Rewritten message: bikin pie absensi K-002 1 Desember 2026")]
+    [InlineData("Pertanyaan: “bikin pie absensi K-002 1 Desember 2026”\n\n(K-002 diambil dari pesan sebelumnya.)")]
+    [InlineData("\n  bikin pie absensi K-002 1 Desember 2026  \n")]
     public async Task A_rewrite_is_read_without_a_label_quotes_or_notes(string rewrite)
     {
         var conversation = SeedConversation("absensi K-002 tanggal 1 Desember 2026", "Siti hadir.");
@@ -797,7 +784,7 @@ public sealed class ChatWithAttendanceTests
 
         await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
 
-        Assert.Equal("bikin pie absensi K-002", model.Requests[1].Messages[^1].Content);
+        Assert.Equal("bikin pie absensi K-002 1 Desember 2026", model.Requests[1].Messages[^1].Content);
     }
 
     /// <summary>The model writes the same rewrite when it is asked once more, and then gets the question as the user wrote it.</summary>

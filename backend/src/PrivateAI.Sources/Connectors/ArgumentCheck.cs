@@ -235,7 +235,7 @@ internal sealed class ArgumentCheck
                 continue;
             }
 
-            if (name == ConnectorToolbox.ChartArgument && _tool.Settings.Chart is not null && !QuerySpecReader.NamesChart(_question.Text))
+            if (name == ConnectorToolbox.ChartArgument && !ConnectorToolbox.HasOwnChartArgument(_tool) && !QuerySpecReader.NamesChart(_question.Text))
             {
                 _leftOut.Add(name);
             }
