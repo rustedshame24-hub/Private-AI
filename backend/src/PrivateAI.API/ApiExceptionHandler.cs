@@ -28,6 +28,8 @@ internal sealed partial class ApiExceptionHandler(
                 Problem(StatusCodes.Status503ServiceUnavailable, "The embedding model is not available", embedding.Message, $"Embedding{embedding.Error}"),
             EmbeddingModelException embedding =>
                 Problem(StatusCodes.Status502BadGateway, "The embedding model failed", embedding.Message, $"Embedding{embedding.Error}"),
+            KnowledgeIndexException { Error: KnowledgeIndexError.Preparing } index =>
+                Problem(StatusCodes.Status503ServiceUnavailable, "The knowledge index is being prepared", index.Message, "KnowledgeIndexPreparing"),
             KnowledgeIndexException index =>
                 Problem(StatusCodes.Status503ServiceUnavailable, "The knowledge index is not available", index.Message, "KnowledgeIndexUnavailable"),
             AccessDeniedException =>

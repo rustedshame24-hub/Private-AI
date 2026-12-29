@@ -31,6 +31,13 @@ public sealed class KnowledgeOptions : IValidatableObject
     public int MaxSearchResults { get; set; } = 20;
 
     /// <summary>
+    /// Longest passage given to the model: the chunk that was found with the text around it. Four of them fit in the context
+    /// window next to the conversation.
+    /// </summary>
+    [Range(200, 8000)]
+    public int MaxPassageCharacters { get; set; } = 1500;
+
+    /// <summary>
     /// Similarity (0 to 1) a chunk needs to count as relevant. Below it the AI says the documents do not
     /// contain the answer instead of guessing. Measured, not guessed: see the Phase 3 search quality test.
     /// </summary>

@@ -67,6 +67,7 @@ describe("describeError", () => {
 
   it("points to the Qdrant container when the search index is down", () => {
     assert.match(describeError(new ApiError(503, "x", "KnowledgeIndexUnavailable")).title, /Qdrant/);
+    assert.match(describeError(new ApiError(503, "x", "KnowledgeIndexPreparing")).title, /sedang disiapkan/);
   });
 
   it("shows the status of any other API failure", () => {

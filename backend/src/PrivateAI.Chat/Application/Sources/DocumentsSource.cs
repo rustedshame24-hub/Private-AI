@@ -91,7 +91,7 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
     /// <summary>A passage on one line and cut short.</summary>
     private static string ClosestDocument(KnowledgeSearchResult best)
     {
-        var text = string.Join(' ', best.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var text = string.Join(' ', best.Match.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (text.Length > MaxPassageCharacters)
         {
             text = $"{text[..MaxPassageCharacters]}…";

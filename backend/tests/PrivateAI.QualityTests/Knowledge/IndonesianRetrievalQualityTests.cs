@@ -150,7 +150,7 @@ public sealed class IndonesianRetrievalQualityTests
         var timer = Stopwatch.StartNew();
         try
         {
-            await embedder.EmbedQueryAsync("halo", Ct);
+            await embedder.EmbedQueryAsync("halo", embedder.Recipe, Ct);
         }
         catch (EmbeddingModelException exception) when (exception.Error == EmbeddingModelError.ModelNotFound)
         {
@@ -169,7 +169,7 @@ public sealed class IndonesianRetrievalQualityTests
         var unanswerableTop = new List<double>();
         foreach (var question in Unanswerable)
         {
-            var vector = await embedder.EmbedQueryAsync(question, Ct);
+            var vector = await embedder.EmbedQueryAsync(question, embedder.Recipe, Ct);
             unanswerableTop.Add(passages.Max(passage => OllamaTextEmbedderIntegrationTests.Cosine(vector.Span, passage.Span)));
         }
 
@@ -191,7 +191,7 @@ public sealed class IndonesianRetrievalQualityTests
         var ranked = new List<Ranked>();
         foreach (var (question, expected) in questions)
         {
-            var vector = await embedder.EmbedQueryAsync(question, Ct);
+            var vector = await embedder.EmbedQueryAsync(question, embedder.Recipe, Ct);
             var scores = passages.Select(passage => OllamaTextEmbedderIntegrationTests.Cosine(vector.Span, passage.Span)).ToArray();
             var rank = 1 + scores.Count(score => score > scores[expected]);
             ranked.Add(new Ranked(question, rank, scores[expected], scores.Max()));

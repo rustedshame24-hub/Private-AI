@@ -23,19 +23,24 @@ public sealed class DataFilterTests
 
         Assert.Equal(3, filters.Count);
         Assert.Equal(["Owner", "Tenant"], filters[typeof(Conversation)]);
-        Assert.Equal(["Tenant"], filters[typeof(KnowledgeDocument)]);
+        Assert.Equal(["Deleting", "Tenant"], filters[typeof(KnowledgeDocument)]);
         Assert.Empty(filters[typeof(Message)]); // Message has no DbSet: messages are only read with their conversation.
         Assert.DoesNotContain(typeof(ChatDbContext).GetProperties(), property => property.PropertyType == typeof(DbSet<Message>));
     }
 
-    /// <summary>The one exception: the worker looks up what an earlier run left unfinished, for every tenant.</summary>
+    /// <summary>
+    /// Every exception is the background worker's: it looks up what an earlier run left unfinished, it removes the documents
+    /// being deleted, and it builds the index again, which holds the documents of every tenant.
+    /// </summary>
     [Fact]
-    public void Only_the_list_of_unprocessed_documents_skips_a_filter()
+    public void Only_the_background_work_on_documents_skips_a_filter()
     {
         var uses = Repository.SourceFiles(Repository.BackendSource)
             .SelectMany(file => File.ReadLines(file).Where(line => line.Contains(".IgnoreQueryFilters(", StringComparison.Ordinal)).Select(_ => Path.GetFileName(file)));
 
-        Assert.Equal(["KnowledgeDocumentReadOnlyRepository.cs"], uses);
+        Assert.Equal(
+            ["KnowledgeDocumentReadOnlyRepository.cs", "KnowledgeDocumentRepository.cs", "KnowledgeDocumentRepository.cs"],
+            uses.Order());
     }
 
     private static IModel CreateModel()

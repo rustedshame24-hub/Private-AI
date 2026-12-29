@@ -32,6 +32,9 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0029 – Data per periode di connector REST](#adr-0029--data-per-periode-di-connector-rest)
 - [ADR-0030 – Log diagnostik dengan satu ID per pertanyaan](#adr-0030--log-diagnostik-dengan-satu-id-per-pertanyaan)
 - [ADR-0031 – Kode memutuskan pertanyaan baru atau lanjutan](#adr-0031--kode-memutuskan-pertanyaan-baru-atau-lanjutan)
+- [ADR-0032 – Index dokumen mencatat resepnya dan dibuat ulang sendiri](#adr-0032--index-dokumen-mencatat-resepnya-dan-dibuat-ulang-sendiri)
+- [ADR-0033 – Potongan kecil untuk mencari, teks di sekitarnya untuk menjawab](#adr-0033--potongan-kecil-untuk-mencari-teks-di-sekitarnya-untuk-menjawab)
+- [ADR-0034 – Versi dokumen, dan penghapusan lewat worker](#adr-0034--versi-dokumen-dan-penghapusan-lewat-worker)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -452,7 +455,7 @@ Vector dari CPU dan GPU praktis identik (cosine ≥ 0,9999).
 - (−) Indexing lebih lambat: dokumen 10 halaman sekitar 25 detik di background, dokumen terbesar yang diizinkan (2 juta karakter) bisa sekitar 30 menit.
 - (−) RAM bertambah 1,2 GB selama model dimuat, yaitu sampai 30 menit setelah terakhir dipakai (`OLLAMA_KEEP_ALIVE`).
 - (−) Indexing di CPU bisa memperlambat chat yang berjalan bersamaan, karena sebagian layer Llama juga di CPU. Diukur di step 22.
-- (−) Mengganti model berarti collection baru dan semua dokumen diindeks ulang. Belum ada data asli, jadi saat ini tidak ada yang perlu dipindahkan.
+- (−) Mengganti model berarti collection baru dan semua dokumen diindeks ulang. Belum ada data asli, jadi saat ini tidak ada yang perlu dipindahkan. *(Sejak 2026-12-29 ini dikerjakan API sendiri, lihat [ADR-0032](#adr-0032--index-dokumen-mencatat-resepnya-dan-dibuat-ulang-sendiri).)*
 
 ## ADR-0012 – Data absensi lewat *tool calling*: model memilih alat, jawaban dari data di instruksi
 
@@ -526,7 +529,7 @@ Uji kualitas ujung ke ujung (`AttendanceAnswerQualityTests`, explicit) memakai A
 
 *Judul asli: ADR-0013: Dokumen pengetahuan: hanya teks yang disimpan, diproses di latar belakang*
 
-- **Status:** Diterima
+- **Status:** Diterima. Sebagian diganti pada 2026-12-29: aturan potongan (keputusan 2) oleh [ADR-0033](#adr-0033--potongan-kecil-untuk-mencari-teks-di-sekitarnya-untuk-menjawab), collection-nya (keputusan 1) oleh [ADR-0032](#adr-0032--index-dokumen-mencatat-resepnya-dan-dibuat-ulang-sendiri), dan cara menghapus (keputusan 5) oleh [ADR-0034](#adr-0034--versi-dokumen-dan-penghapusan-lewat-worker)
 - **Tanggal:** 2026-12-18 (diputuskan di step 16–19, dicatat di step 24)
 
 ### Konteks
@@ -1485,3 +1488,106 @@ Setiap pesan setelah yang pertama ditulis ulang oleh model. Model kecil sering m
 - (−) Polanya daftar kata, dalam bahasa Indonesia dan Inggris. Cara bertanya yang tidak ada di situ dijawab sebagai pertanyaan baru, atau ditanyakan balik.
 - (−) Setiap file connector sebaiknya mengisi `source.dataWords`. Tanpa itu pengguna lebih sering ditanya.
 - (−) "minggu lalu" di kalimat yang disimpan berubah arti kalau percakapannya dilanjutkan minggu depannya.
+
+## ADR-0032 – Index dokumen mencatat resepnya dan dibuat ulang sendiri
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-29
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R3")](03-hasil-ukur.md#rancangan-r3-pencarian-dokumen-dan-pemeriksa-jawabannya)
+- **Terkait:** ADR-0011 (model embedding), ADR-0013 (hanya teks yang disimpan)
+
+### Konteks
+
+Vektor hanya bisa dibandingkan dengan vektor dari model dan awalan yang sama. Sebelumnya index tidak mencatat itu. Mengganti model atau aturan potongan berarti mengganti nama collection dengan tangan dan mengunggah ulang semua dokumen. Kalau lupa, pencariannya salah tanpa pesan apa pun. R3 akan beberapa kali mengubah index, dan setiap pelanggan nanti juga mengalaminya saat update.
+
+### Keputusan
+
+1. **Setiap index mencatat resepnya** di metadata collection: versi bentuk (`IndexRecipe.CurrentSchema`), model embedding beserta awalannya, dan aturan potongan.
+2. **API membandingkannya saat mulai.** Kalau berbeda, atau belum ada index, worker membuat index baru dari teks di PostgreSQL. Tidak ada perintah yang harus diingat.
+3. **Index baru dibuat di samping yang lama.** Namanya sendiri (`knowledge_chunks_b…`), dan satu alias (`knowledge_chunks_active`) menunjuk ke index yang dipakai. Aliasnya baru dipindah setelah index baru lengkap, lalu yang lama dihapus.
+4. **Sampai saat itu index lama yang menjawab,** dan pertanyaannya diubah menjadi vektor dengan resep index lama, bukan dengan pengaturan baru.
+5. **Kalau Ollama atau Qdrant mati, pembuatannya diulang** dengan jeda 1 detik sampai 1 menit. Dokumen yang diunggah selama itu menunggu.
+6. **Keadaannya terlihat** di `GET /api/knowledge/index` dan di halaman Pengetahuan.
+
+### Alternatif yang ditolak
+
+- **Perintah atau tombol "index ulang".** Kalau lupa dijalankan setelah update, pencarian salah tanpa ada yang tahu.
+- **Mengosongkan index lalu mengisinya lagi.** Dokumen tidak bisa dicari selama itu, dan kalau gagal di tengah tidak ada yang tersisa.
+- **Menyimpan resep di PostgreSQL.** Bisa tidak cocok dengan isi Qdrant, misalnya setelah salah satunya dipulihkan dari backup.
+
+### Konsekuensi
+
+- (+) Mengganti model embedding atau aturan potongan cukup dengan mengubah pengaturan dan menjalankan ulang API.
+- (+) Pembuatan yang gagal atau terhenti tidak mengubah apa pun yang sedang dipakai.
+- (−) Selama pembuatan, Qdrant menyimpan dua index.
+- (−) Untuk banyak dokumen di CPU, pembuatannya lama (sekitar 0,6 detik per 1.000 karakter di laptop ini).
+- (−) Index dari sebelum R3 tidak punya resep, jadi sekali itu dokumen belum bisa dicari sampai index barunya selesai.
+
+## ADR-0033 – Potongan kecil untuk mencari, teks di sekitarnya untuk menjawab
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-29
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R3")](03-hasil-ukur.md#rancangan-r3-pencarian-dokumen-dan-pemeriksa-jawabannya)
+- **Terkait:** ADR-0013 (pemrosesan dokumen), ADR-0014 (jawaban dari dokumen)
+
+### Konteks
+
+Potongan 1.500 karakter tidak pernah diukur dengan dokumen yang memuat banyak topik. Benchmark R3 menunjukkan akibatnya. Dengan satu file per topik, pertanyaan makna benar 20 dari 20. Dengan topik yang sama di beberapa file panjang, seperti buku SOP sungguhan, hanya 10–12 dari 20: satu vektor untuk banyak topik tidak dekat dengan pertanyaan mana pun.
+
+### Keputusan
+
+1. **Potongan kecil:** cukup di 150 karakter, paling panjang 400, mengikuti judul, halaman, paragraf, dan blok kode. Tanpa tumpang-tindih.
+2. **Judul bagian disimpan di samping teksnya,** lengkap dengan judul di atasnya ("SOP pabrik › Mold › Ganti"). Vektornya dibuat dari judul dan teks; tanpa judul dipakai nama filenya. "Ganti setiap 4.000 jam" baru dekat dengan pertanyaan tentang M-05 kalau vektornya tahu itu tentang M-05.
+3. **Yang dibaca model lebih luas dari yang dicari:** potongan yang ditemukan ditambah tetangganya, selama judul dan halamannya sama, paling panjang 1.500 karakter (`Knowledge:MaxPassageCharacters`).
+4. **Pemilih sumber tetap membaca potongan yang cocok saja,** supaya satu baris itu tetap tentang pertanyaannya.
+5. **Setiap potongan membawa tenant dan pemiliknya,** dan tenant disaring di Qdrant sebelum mencari.
+
+### Alternatif yang ditolak
+
+- **Ukuran lain** (100/300, 200/300, 200/500, 300/700): paling banyak beda satu atau dua soal per jenis, dan tidak ada yang lebih baik di ketiga bentuk dokumen.
+- **Menutup potongan di akhir kalimat:** diukur, tidak lebih baik.
+- **Judul dibuat oleh model untuk setiap potongan.** Satu panggilan model per potongan, dan hasilnya bisa salah.
+
+### Konsekuensi
+
+- (+) Di dokumen panjang, pertanyaan makna 20 dari 20 dan kata langka 7 dari 7, sama dengan satu file per topik.
+- (+) Waktu membuat index hampir sama, karena lamanya tergantung jumlah teks.
+- (−) Jumlah potongan di Qdrant beberapa kali lebih banyak.
+- (−) Nama file ikut menentukan skor. Itu menaikkan soal kode dari 7 ke 9 dari 10, tetapi pertanyaan yang sangat pendek bisa mirip dengan nama file saja ("kalau Produksi?" dengan `k3-produksi.md`).
+- (−) Nomor WO dan kode lain belum selalu ditemukan. Itu bagian R3b.
+
+## ADR-0034 – Versi dokumen, dan penghapusan lewat worker
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-29
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R3")](03-hasil-ukur.md#rancangan-r3-pencarian-dokumen-dan-pemeriksa-jawabannya)
+- **Terkait:** ADR-0013 (pemrosesan dokumen)
+
+### Konteks
+
+Aturan perusahaan berubah. Kalau SOP yang baru diunggah di samping yang lama, keduanya ditemukan dan jawabannya bisa dari yang mana saja. Menghapus yang lama lebih dulu berarti sesaat tidak ada aturan sama sekali, dan riwayatnya hilang.
+
+Teks dokumen ada di PostgreSQL dan potongannya di Qdrant. Tidak ada satu operasi yang mengubah keduanya, jadi API yang mati di tengah penghapusan meninggalkan dokumen yang tampil siap tetapi tidak bisa ditemukan.
+
+### Keputusan
+
+1. **Dokumen mencatat nomor versi dan dokumen yang digantikannya.** Hanya dokumen yang siap yang bisa diberi versi baru, satu sekaligus. Yang terakhir dijaga index unik di database.
+2. **Pergantiannya satu simpanan:** versi baru menjadi siap dan versi lama menjadi *Diganti*. Selalu tepat satu versi yang berlaku. Versi baru yang gagal tidak mengubah versi lama.
+3. **Nama file yang sama ditanyakan** (409 `SameFileName`): versi baru, dokumen lain, atau batal. Berlaku juga kalau dokumen lamanya masih diproses.
+4. **Menghapus versi terbaru tidak menghidupkan versi lama,** dan file dari versi yang sudah diganti tetap ditolak sebagai file kembar. Aturan lama yang berlaku lagi tanpa disengaja lebih berbahaya daripada harus mengunggah lagi.
+5. **Menghapus adalah satu tulisan ke PostgreSQL:** statusnya menjadi "sedang dihapus". Sejak itu filter EF menyembunyikan dokumennya dari semua query, kecuali untuk worker.
+6. **Worker yang membereskan Qdrant,** untuk dokumen yang dihapus maupun yang diganti: potongannya dulu, baru catatan di PostgreSQL. Catatan itu yang mengingat pekerjaan yang belum selesai, dan dilanjutkan saat API mulai.
+7. **Status menjadi *concurrency token*.** Pemrosesan yang selesai tidak bisa menghidupkan lagi dokumen yang dihapus selama itu.
+
+### Alternatif yang ditolak
+
+- **Nama file sebagai identitas:** file dengan nama yang sama otomatis menjadi versi baru. "Laporan.pdf" dari dua bagian akan saling menggantikan tanpa ada yang tahu.
+- **Versi lama dihapus otomatis.** Kutipan di percakapan lama tidak bisa lagi ditelusuri ke dokumennya.
+- **Outbox dan message broker.** Satu worker dan kolom status sudah cukup untuk satu proses API; ditinjau lagi di R7.
+
+### Konsekuensi
+
+- (+) Pertanyaan tentang aturan yang sudah diganti dijawab dari versi terbaru saja (benchmark: 0 → 3 dari 3).
+- (+) Menghapus dokumen tetap bisa saat Qdrant mati.
+- (−) Potongan yang dihapus masih ada di Qdrant beberapa saat. Pencarian tidak memakainya, karena nama file hanya diambil dari dokumen yang siap.
+- (−) Kalau Qdrant mati saat worker membereskan, percobaan berikutnya baru saat API mulai lagi.

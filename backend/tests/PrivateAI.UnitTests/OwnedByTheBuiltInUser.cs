@@ -19,7 +19,14 @@ internal static class OwnedByTheBuiltInUser
     extension(KnowledgeDocument)
     {
         public static KnowledgeDocument Upload(
-            string fileName, DocumentKind kind, long sizeBytes, string contentHash, IReadOnlyList<DocumentSection> sections, DateTimeOffset now) =>
-            KnowledgeDocument.Upload(DefaultIdentity.User, DefaultIdentity.Tenant, fileName, kind, sizeBytes, contentHash, sections, now);
+            string fileName,
+            DocumentKind kind,
+            long sizeBytes,
+            string contentHash,
+            IReadOnlyList<DocumentSection> sections,
+            DateTimeOffset now,
+            PreviousVersion? previous = null) =>
+            KnowledgeDocument.Upload(
+                DefaultIdentity.User, DefaultIdentity.Tenant, fileName, kind, sizeBytes, contentHash, sections, now, previous);
     }
 }

@@ -159,7 +159,7 @@ internal static partial class ChatEndpoints
         ChatModelException model => new ChatErrorEvent(model.Error.ToString(), model.Message),
         ConversationConflictException conflict => new ChatErrorEvent("Conflict", conflict.Message),
         EmbeddingModelException embedding => new ChatErrorEvent($"Embedding{embedding.Error}", embedding.Message),
-        KnowledgeIndexException index => new ChatErrorEvent("KnowledgeIndexUnavailable", index.Message),
+        KnowledgeIndexException index => new ChatErrorEvent($"KnowledgeIndex{index.Error}", index.Message),
         MessageTooLongForDocumentsException tooLong => new ChatErrorEvent("MessageTooLong", tooLong.Message),
         _ => null,
     };

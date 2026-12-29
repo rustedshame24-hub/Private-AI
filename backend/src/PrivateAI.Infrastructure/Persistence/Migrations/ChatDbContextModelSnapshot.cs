@@ -185,6 +185,10 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at");
 
+                    b.Property<Guid?>("ReplacesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_id");
+
                     b.Property<string>("Sections")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -195,6 +199,7 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnName("size_bytes");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
@@ -208,11 +213,22 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("uploaded_at");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ReplacesId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_knowledge_documents_replaces_id")
+                        .HasFilter("status NOT IN ('Failed', 'Deleting')");
 
                     b.HasIndex("TenantId", "ContentHash")
                         .IsUnique()
-                        .HasDatabaseName("ux_knowledge_documents_tenant_content_hash");
+                        .HasDatabaseName("ux_knowledge_documents_tenant_content_hash")
+                        .HasFilter("status <> 'Deleting'");
 
                     b.HasIndex("TenantId", "UploadedAt")
                         .HasDatabaseName("ix_knowledge_documents_tenant_uploaded_at");

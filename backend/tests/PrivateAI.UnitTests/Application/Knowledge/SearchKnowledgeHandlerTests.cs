@@ -2,6 +2,7 @@ using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Application.SearchKnowledge;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -29,16 +30,16 @@ public sealed class SearchKnowledgeHandlerTests
         var notes = Seed(TestDocuments.Ready("catatan.md"));
         _index.SearchHits =
         [
-            new KnowledgeIndexHit(sop.Id, 3, 2, "Matikan heater sebelum ganti mold.", 0.82),
-            new KnowledgeIndexHit(notes.Id, 0, null, "Mold line 2 diganti tiap Senin.", 0.71),
+            TestChunks.Hit(sop.Id, 3, 2, "Matikan heater sebelum ganti mold.", 0.82),
+            TestChunks.Hit(notes.Id, 0, null, "Mold line 2 diganti tiap Senin.", 0.71),
         ];
 
         var results = await SearchAsync("Bagaimana cara ganti mold?");
 
         KnowledgeSearchResult[] expected =
         [
-            new(sop.Id, "sop-mold.pdf", 2, 3, "Matikan heater sebelum ganti mold.", 0.82),
-            new(notes.Id, "catatan.md", null, 0, "Mold line 2 diganti tiap Senin.", 0.71),
+            new(sop.Id, "sop-mold.pdf", 2, 3, "Matikan heater sebelum ganti mold.", 0.82, "Matikan heater sebelum ganti mold."),
+            new(notes.Id, "catatan.md", null, 0, "Mold line 2 diganti tiap Senin.", 0.71, "Mold line 2 diganti tiap Senin."),
         ];
         Assert.Equal(expected, results);
     }
@@ -51,7 +52,7 @@ public sealed class SearchKnowledgeHandlerTests
         Assert.Equal(["ganti mold"], _embedder.Queries);
         var search = _index.LastSearch!.Value;
         Assert.Equal(FakeTextEmbedder.QueryVector.ToArray(), search.Vector.ToArray());
-        Assert.Equal(_options.DefaultSearchResults, search.Limit);
+        Assert.Equal(_options.DefaultSearchResults * 3, search.Limit); // three chunks for each passage
         Assert.Equal(_options.MinRelevanceScore, search.MinScore);
     }
 
@@ -60,7 +61,7 @@ public sealed class SearchKnowledgeHandlerTests
     {
         await SearchAsync("ganti mold", limit: 10);
 
-        Assert.Equal(10, _index.LastSearch!.Value.Limit);
+        Assert.Equal(30, _index.LastSearch!.Value.Limit);
     }
 
     [Fact]
@@ -72,9 +73,9 @@ public sealed class SearchKnowledgeHandlerTests
         var deletedId = Guid.CreateVersion7();
         _index.SearchHits =
         [
-            new KnowledgeIndexHit(processing.Id, 0, 1, "setengah jadi", 0.9),
-            new KnowledgeIndexHit(deletedId, 0, 1, "yatim", 0.85),
-            new KnowledgeIndexHit(ready.Id, 0, 1, "siap dipakai", 0.8),
+            TestChunks.Hit(processing.Id, 0, 1, "setengah jadi", 0.9),
+            TestChunks.Hit(deletedId, 0, 1, "yatim", 0.85),
+            TestChunks.Hit(ready.Id, 0, 1, "siap dipakai", 0.8),
         ];
 
         var results = await SearchAsync("apa saja");
@@ -89,6 +90,31 @@ public sealed class SearchKnowledgeHandlerTests
         var results = await SearchAsync("resep rendang");
 
         Assert.Empty(results);
+    }
+
+    // --- The index in use ---
+
+    /// <summary>While a new index is being built for another model, the old one still holds the old model's vectors.</summary>
+    [Fact]
+    public async Task Question_is_embedded_the_way_the_index_in_use_was_built()
+    {
+        var old = new EmbeddingRecipe("previous-model", "passage: ", "query: ");
+        _index.Recipe = InMemoryKnowledgeIndex.CurrentRecipe with { Embedding = old };
+
+        await SearchAsync("ganti mold");
+
+        Assert.Equal([old], _embedder.QueryRecipes);
+    }
+
+    [Fact]
+    public async Task Without_an_index_the_caller_is_told_that_it_is_being_prepared()
+    {
+        _index.Recipe = null;
+
+        var error = await Assert.ThrowsAsync<KnowledgeIndexException>(() => SearchAsync("ganti mold"));
+
+        Assert.Equal(KnowledgeIndexError.Preparing, error.Error);
+        Assert.Empty(_embedder.Queries);
     }
 
     // --- Outages ---
@@ -109,7 +135,7 @@ public sealed class SearchKnowledgeHandlerTests
 
     private async Task<IReadOnlyList<KnowledgeSearchResult>> SearchAsync(string query, int? limit = null)
     {
-        var handler = new SearchKnowledgeHandler(new PassageSearch(_repository, _embedder, _index, _options), _options);
+        var handler = new SearchKnowledgeHandler(new PassageSearch(_repository, _embedder, _index, TestUser.BuiltIn, _options), _options);
         return (await handler.Handle(new SearchKnowledgeQuery(query, limit), Ct)).Value;
     }
 }

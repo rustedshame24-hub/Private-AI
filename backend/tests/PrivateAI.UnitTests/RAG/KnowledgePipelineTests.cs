@@ -37,9 +37,9 @@ public sealed class KnowledgePipelineTests
         var processed = await ProcessAsync(accepted.Id);
 
         Assert.Equal(new DocumentIndexed(accepted.Id, 2), processed);
-        Assert.Equal([1, 3], _index.Chunks.Select(chunk => chunk.PageNumber)); // the empty page 2 was dropped at upload
-        Assert.Contains("Matikan heater", _index.Chunks[0].Text, StringComparison.Ordinal);
-        Assert.Contains("kencangkan semua baut", _index.Chunks[1].Text, StringComparison.Ordinal);
+        Assert.Equal([1, 3], _index.Chunks.Select(chunk => chunk.Content.PageNumber)); // the empty page 2 was dropped at upload
+        Assert.Contains("Matikan heater", _index.Chunks[0].Content.Text, StringComparison.Ordinal);
+        Assert.Contains("kencangkan semua baut", _index.Chunks[1].Content.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -51,8 +51,8 @@ public sealed class KnowledgePipelineTests
         await ProcessAsync(accepted.Id);
 
         Assert.Equal(
-            ["# Persiapan\n\nSiapkan kunci torsi.", "# Pelaksanaan\n\nLepas mold lama."],
-            _index.Chunks.Select(chunk => chunk.Text));
+            [("Persiapan", "Siapkan kunci torsi."), ("Pelaksanaan", "Lepas mold lama.")],
+            _index.Chunks.Select(chunk => (chunk.Content.Heading!, chunk.Content.Text)));
     }
 
     [Fact]
@@ -85,11 +85,9 @@ public sealed class KnowledgePipelineTests
         await new ProcessDocumentHandler(
                 _repository,
                 _repository,
-                new TextChunker(new TextChunkerOptions()),
-                new FakeTextEmbedder(),
+                new DocumentIndexer(new TextChunker(new TextChunkerOptions()), new FakeTextEmbedder(), new ChatActivity(), _options),
                 _index,
-                new ChatActivity(),
-                _options,
+                new RecordingProcessingScheduler(),
                 _clock)
             .Handle(new ProcessDocumentCommand(documentId), Ct);
 }

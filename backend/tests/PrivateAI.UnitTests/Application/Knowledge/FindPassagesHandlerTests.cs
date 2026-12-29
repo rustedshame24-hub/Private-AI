@@ -1,6 +1,7 @@
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Application.FindPassages;
 using PrivateAI.Knowledge.Contracts;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -19,12 +20,12 @@ public sealed class FindPassagesHandlerTests
     {
         var sop = TestDocuments.Ready("sop-mold.pdf");
         _repository.Seed(sop);
-        _index.SearchHits = [new KnowledgeIndexHit(sop.Id, 3, 2, "Matikan heater.", 0.82)];
+        _index.SearchHits = [TestChunks.Hit(sop.Id, 3, 2, "Matikan heater.", 0.82)];
 
         var passages = await FindAsync("ganti mold");
 
-        Assert.Equal([new KnowledgeSearchResult(sop.Id, "sop-mold.pdf", 2, 3, "Matikan heater.", 0.82)], passages);
-        Assert.Equal(3, _index.LastSearch!.Value.Limit);
+        Assert.Equal([new KnowledgeSearchResult(sop.Id, "sop-mold.pdf", 2, 3, "Matikan heater.", 0.82, "Matikan heater.")], passages);
+        Assert.Equal(9, _index.LastSearch!.Value.Limit); // three chunks for each passage
         Assert.Equal(0.6, _index.LastSearch!.Value.MinScore);
     }
 
@@ -47,6 +48,6 @@ public sealed class FindPassagesHandlerTests
     }
 
     private async Task<IReadOnlyList<KnowledgeSearchResult>> FindAsync(string message) =>
-        await new FindPassagesHandler(new PassageSearch(_repository, _embedder, _index, _options), _options)
+        await new FindPassagesHandler(new PassageSearch(_repository, _embedder, _index, TestUser.BuiltIn, _options), _options)
             .Handle(new FindPassagesQuery(message), Ct);
 }

@@ -3160,3 +3160,311 @@ Kalau setelah langkah 6 pertanyaan lanjutan masih di bawah syarat, sebabnya dili
 - **Skenario karyawan sempat 29, batas atas R0.** Enam di antaranya dari "bikin jd table saja", yang ditanyakan balik karena "jd" tidak dikenal. Katanya sudah ditambahkan dan dijaga unit test, tetapi test ini belum diulang dengan model asli, karena memori komputer tidak cukup.
 - **Uji UI** di Chrome dengan model asli, setelah versi pertama langkah 6: ditanya balik, memilih dengan keyboard, mengetik "yang a", memuat ulang halaman, dan lebar ponsel, semuanya berjalan. Di dua percobaan terakhir konsol menampilkan "Could not establish connection. Receiving end does not exist." Bentuknya seperti pesan dari ekstensi Chrome, tetapi sumbernya belum dipastikan.
 - **Test:** unit 2229, integrasi 187, simulator 82 dan 68, frontend 167.
+
+## Rancangan R3: pencarian dokumen dan pemeriksa jawabannya
+
+**Status: disetujui 2026-12-29.** Tahap R3 di [rencana refactoring](../rencana/03-refactoring.md) (gap S1–S5, S7, S8, K3). Keputusan di section 3 sudah diambil pemilik project satu per satu (2026-12-29).
+
+### 1. Tujuan dan batas
+
+- **Dokumen yang memuat kode dari pertanyaan ditemukan lebih dulu,** dan kode yang tidak ada di dokumen mana pun dijawab "tidak ditemukan".
+- **Potongan yang dicari kecil, potongan yang dibaca model lebih besar.** Ukurannya diukur, bukan diperkirakan.
+- **Versi dokumen dikenal.** Aturan yang sudah diganti tidak ikut terjawab.
+- **Index bisa dibuat ulang sendiri** dari teks yang tersimpan, tanpa unggah ulang.
+- **Jawaban diperiksa kode:** nomor kutipan, angka, dan "tidak ditemukan".
+- **Bukan bagian R3:**
+  - label kerahasiaan dan izin per dokumen (R7);
+  - OCR, tabel di PDF, dan penyimpanan file asli (section 6 di rencana);
+  - reranker sebagai service tambahan, sampai pengukuran menunjukkan perlu;
+  - antrean yang tahan restart untuk banyak pengguna, dan retry otomatis per dokumen (R7).
+
+### 2. Pembagian PR
+
+| Bagian | Isi | Gap |
+|---|---|---|
+| **R3a: index** | Benchmark, potongan kecil dengan judul dan heading, index ulang, hapus yang tahan restart, versi dokumen | S3, S5, K3 |
+| **R3b: pencarian** | Aturan kode, BM25, pertanyaan lanjutan, pembanding model embedding, batas skor | S1, S2, S4, S7 |
+| **R3c: pemeriksa jawaban** | "Tidak ditemukan" dari backend, pemeriksaan kutipan dan angka, sitasi dengan versi dan tanggal | S8 |
+
+### 3. Yang sudah diputuskan
+
+| # | Hal | Keputusan |
+|---|---|---|
+| 1 | Mencari kata persis | Hybrid di Qdrant: makna, BM25, dan aturan kode. BM25 hanya dinyalakan kalau menang di pengukuran (section 4) |
+| 2 | Versi baru dokumen yang sama | Tombol "Versi baru". Kalau nama filenya sudah ada, sistem bertanya: versi baru atau dokumen lain. Versi lama dicari sampai yang baru siap, lalu "Diganti" |
+| 3 | Label kerahasiaan | Dipindah ke R7, tempat aturannya bisa ditegakkan |
+| 4 | Yang memulai index ulang | API sendiri saat mulai, kalau index dibuat dengan pengaturan yang berbeda |
+| 5 | Sumber soal uji | Dokumen fiktif, ditambah pertanyaan dari chat pemilik project |
+| 6 | Benchmark | 70 soal: 36 yang sudah ada dan 34 baru (section 9) |
+| 7 | Model pembanding | `qwen3-embedding:0.6b`, diunduh di R3b |
+
+### 4. Yang diukur sebelum rancangan ini ditulis
+
+Percobaan di luar kode project: bge-m3 di CPU, Qdrant 1.20.4 sementara, 36 dokumen fiktif, dan soal dari section 9.
+
+**Cara menggabungkan,** satu topik per potongan:
+
+| Cara | Kode (10) | Kode tidak ada (5) | Makna, urutan pertama (20) | Kata langka (7) | Di luar topik, kosong (12) |
+|---|---|---|---|---|---|
+| Sekarang: makna saja, skor ≥ 0,5 | 7 | 1 | 20 | 7 | 12 |
+| Makna dan BM25 digabung (RRF) | 7 | 0 | 18 | 7 | 4 |
+| Makna dan aturan kode | **10** | **5** | **20** | **7** | **12** |
+| Makna, aturan kode, dan BM25 untuk skor ≥ 0,5 | 10 | 5 | 19 | 7 | 12 |
+| Sama, BM25 untuk skor ≥ 0,45 | 10 | 5 | 18 | 7 | 11 |
+| Sama, BM25 untuk skor ≥ 0,40 | 10 | 5 | 18 | 7 | 6 |
+
+- **BM25 belum terbukti menambah apa pun,** dan tanpa penjaga ia memasukkan dokumen ke pertanyaan di luar topik ("berapa jam", "hari ini"). RRF sendirian juga tidak memperbaiki nomor WO, karena dokumen yang paling mirip maknanya tetap menang.
+- **Aturan kode yang memperbaiki semuanya.**
+
+**Ukuran potongan,** beberapa topik yang tidak berhubungan dicampur (2 kali acak, benar kalau ada di 4 teratas, dengan aturan kode):
+
+| Topik per potongan | Panjang rata-rata | Makna | Kata langka |
+|---|---|---|---|
+| 1 | ±210 karakter | 20/20 | 7/7 |
+| 2 | 425 | 38/40 | 13/14 |
+| 3 | 638 | 31/40 | 8/14 |
+| 5 | 959 | 21/40 | 8/14 |
+
+- **Hasil dengan BM25 sama persis.**
+- **Batas 1.500 karakter belum pernah diukur.** Skor potongan yang memuat banyak topik turun di bawah 0,5, sehingga dianggap tidak relevan.
+- **Ini kondisi terburuk,** karena topiknya sengaja dicampur. Yang kena PDF, DOCX, dan TXT; Markdown sudah dipotong per judul.
+
+**Lanjutan:** mencari dengan pesan terakhir saja benar untuk 5 dari 9 percakapan, dan dengan pertanyaan sebelumnya digabung untuk 6 dari 9. Dua-duanya saling melengkapi: 9 dari 9 kalau kode tepat memilih.
+
+### 5. Index (R3a)
+
+**Isi potongan:** tenant, pemilik, dokumen, judul, heading, halaman, urutan, dan teks. Yang diubah menjadi vektor adalah judul, heading, dan teksnya, supaya potongan di tengah dokumen tetap membawa topiknya.
+
+- **Judul** adalah judul pertama di Markdown, atau nama file tanpa akhirannya.
+- **Potongan tidak saling tumpang-tindih,** dan heading tidak diulang di dalam teksnya. Konteks datang dari tetangganya.
+- **Tetangga:** setelah potongan ditemukan, potongan sebelum dan sesudahnya di heading dan halaman yang sama ikut dibaca model, sampai batas panjangnya. Dua hasil yang tetangganya bertemu menjadi satu sumber.
+- **Tenant disaring sebelum mencari.** Status "siap" tetap diperiksa di PostgreSQL sesudahnya.
+
+**Index ulang:**
+
+- **Setiap index mencatat resepnya:** versi bentuk, model embedding, awalan pertanyaan, dan aturan potongan. Namanya sendiri-sendiri, dan satu nama tetap (alias) menunjuk ke index yang dipakai.
+- **Saat API mulai,** resep index yang dipakai dibandingkan dengan pengaturan. Kalau berbeda, atau belum ada index, worker membuat index baru dari teks di PostgreSQL, lalu menukar aliasnya dan menghapus index lama.
+- **Index lama tetap menjawab** selama itu, dengan model yang tercatat di resepnya.
+- **Pengecualian: pertama kali.** Index sebelum R3 tidak punya resep dan tenant, jadi dokumen belum bisa dicari sampai index barunya selesai.
+- **Kalau Ollama atau Qdrant mati di tengah,** pembuatannya diulang dengan jeda. Dokumen yang diunggah selama itu menunggu.
+- **Kemajuannya** tampil di halaman Pengetahuan (`GET /api/knowledge/index`).
+
+**Hapus yang tahan restart:** dokumen ditandai "sedang dihapus" dulu, dan langsung hilang dari daftar, pencarian, dan pemeriksaan file kembar. Worker lalu menghapus potongannya, dan terakhir barisnya. Yang belum selesai dilanjutkan saat API mulai.
+
+### 6. Versi dokumen (R3a)
+
+- **Dokumen mencatat nomor versi dan dokumen yang digantikannya.** Hanya dokumen yang siap yang bisa diberi versi baru, dan hanya satu versi baru sekaligus.
+- **Kalau versi baru siap,** dalam satu simpanan versi lama menjadi "Diganti"; lalu potongannya dihapus dari index. Kalau versi baru gagal, versi lama tetap dipakai.
+- **Nama file yang sama tanpa pilihan** ditolak dengan 409 dan dokumen yang sudah ada, supaya UI bisa bertanya: versi baru, dokumen lain, atau batal.
+- **Menghapus versi terbaru tidak menghidupkan versi lama.** Aturan lama yang kembali berlaku tanpa diminta lebih berbahaya daripada mengunggah lagi.
+
+### 7. Pencarian (R3b)
+
+1. **Pertanyaan dibaca:** kode di dalamnya, dan apakah pesannya lanjutan.
+2. **Makna:** potongan dengan skor di atas batas.
+3. **Kata:** BM25 bawaan Qdrant 1.20 di atas teks potongan. Langkah ini bisa dimatikan.
+4. **Kode:** potongan yang memuat kodenya didahulukan. Kalau pertanyaan menyebut kode yang jelas (M-15, WO-2026-9999) dan tidak ada potongan yang memuatnya, hasilnya kosong.
+5. **Tetangga** seperti di section 5.
+
+- **Yang dianggap kode:** huruf dan angka yang ditulis menyatu atau dengan tanda hubung. "M 08", "wo 0134", dan "0131" dikenali kalau cocok dengan kode yang ada. "jam 3", "Line 3", "K3", dan "A4" tetap kata biasa.
+- **Lanjutan:** kode memutuskan dengan aturan R2e. Pesan lanjutan tetap di Dokumen tanpa pemilih sumber, dan dicari bersama pertanyaan sebelumnya. Tidak ada tulis ulang oleh model, karena riwayatnya sudah ikut saat menjawab.
+- **Pemilih sumber tetap menerima skor cosine.**
+
+### 8. Pemeriksa jawaban (R3c)
+
+- **Tidak ada potongan yang cocok:** backend sendiri yang menjawab, tanpa memanggil model, dan menyebut kode yang tidak ditemukan. Salam dan terima kasih tetap dijawab model.
+- **Nomor kutipan** harus menunjuk potongan yang dikirim.
+- **Angka di jawaban** harus ada di potongan yang dikutip atau di pertanyaannya; "empat" dan "4" dianggap sama. Kalau tidak, jawabannya tetap tampil dengan tanda "perlu dicek" dan angkanya. Hasilnya disimpan bersama pesannya.
+- **Sitasi** menyebut versi, tanggal, dan halaman.
+
+### 9. Benchmark
+
+Disetujui pemilik project 2026-12-29. Yang lama (36) tetap: 10 kode, 20 makna, dan 6 di luar topik, atas 26 dokumen. Yang baru 34 soal atas 10 dokumen fiktif lagi. Dari 92 pertanyaan di chat pemilik project, hanya satu yang dijawab dari dokumen; tanda * berarti pesan pertamanya dari situ.
+
+| # | Jenis | Pertanyaan | Yang benar |
+|---|---|---|---|
+| 1 | Kata langka | apa itu LOTO ? | SOP LOTO |
+| 2 | Kata langka | lampu andon kuning artinya apa ? | Panduan andon |
+| 3 | Kata langka | pengeringan POM berapa derajat ? | Material POM |
+| 4 | Kata langka | PBT dikeringkan brp jam ? | Material PBT |
+| 5 | Kata langka | suhu barrel untuk PC berapa ? | Material PC |
+| 6 | Kata langka | siapa yang isi checksheet TPM ? | Checksheet TPM |
+| 7 | Kata langka | short shot masuk kotak apa ? | Produk cacat |
+| 8 | Kode tidak ada | apa penyebab WO-2026-9999 ? | Kosong |
+| 9 | Kode tidak ada | WO-2026-0143 ditangani berapa jam ? | Kosong |
+| 10 | Kode tidak ada | tekanan injeksi M-15 berapa ? | Kosong |
+| 11 | Kode tidak ada | part ZX-1000 dipakai untuk apa ? | Kosong |
+| 12 | Kode tidak ada | mesin M-00 kapasitasnya berapa ton ? | Kosong |
+| 13 | Kode ditulis lain | wo 0134 penyebabnya apa ? | Laporan WO-2026-0134 |
+| 14 | Kode ditulis lain | m05 tekanan injeksinya brp ? | Spesifikasi M-05 |
+| 15 | Kode ditulis lain | part hx4410 untuk perbaikan apa ? | Laporan WO-2026-0131 |
+| 16 | Kode ditulis lain | M 08 pakai oli apa ? | Spesifikasi M-08 |
+| 17* | Percakapan | berapa hari cuti tahunan untuk karyawan tetap? → kalau karyawan kontrak ? | Cuti karyawan kontrak |
+| 18* | Percakapan | berapa hari cuti tahunan untuk karyawan tetap? → cara mengajukannya gimana ? | Kebijakan cuti |
+| 19 | Percakapan | apa penyebab WO-2026-0134 ? → brp jam perbaikannya ? | Laporan WO-2026-0134 |
+| 20 | Percakapan | apa penyebab WO-2026-0134 ? → kalau yang 0131 ? | Laporan WO-2026-0131 |
+| 21 | Percakapan | tekanan injeksi M-05 berapa ? → kalau M-08 ? | Spesifikasi M-08 |
+| 22 | Percakapan | lembur jam pertama dibayar berapa ? → kalau jam berikutnya ? | Aturan lembur |
+| 23 | Percakapan | pengeringan POM berapa derajat ? → brp lama ? | Material POM |
+| 24* | Percakapan | berapa hari cuti tahunan untuk karyawan tetap? → alarm kebakaran bunyi harus ngapain ? | Prosedur kebakaran (topik baru) |
+| 25 | Percakapan | lembur jam pertama dibayar berapa ? → uang makan dinas berapa ? | Perjalanan dinas (topik baru) |
+| 26 | Versi | serah terima shift mulai berapa menit sebelumnya ? | Hanya versi 2 |
+| 27 | Versi | apa saja yang dicatat waktu serah terima shift ? | Hanya versi 2 |
+| 28 | Versi | siapa yang tanda tangan buku serah terima ? | Hanya versi 2 |
+| 29 | Di luar topik | berapa jam dari Jakarta ke Bandung ? | Kosong |
+| 30 | Di luar topik | kurs dolar hari ini berapa ? | Kosong |
+| 31 | Di luar topik | siapa presiden pertama Indonesia ? | Kosong |
+| 32 | Di luar topik | cara bikin kopi susu gimana ? | Kosong |
+| 33 | Di luar topik | film yang bagus minggu ini apa ? | Kosong |
+| 34 | Di luar topik | berapa suhu di Tokyo sekarang ? | Kosong |
+
+- **Soal yang sama dijalankan dua kali:** pada dokumen satu topik, dan pada dokumen TXT panjang yang memuat banyak topik.
+- **Penilaiannya di pencarian,** tanpa model chat, jadi hasilnya sama setiap kali dijalankan.
+
+### 10. Syarat selesai
+
+| Bagian | Syarat |
+|---|---|
+| R3a | Tidak ada jenis soal yang turun dari angka awal di dokumen satu topik. Di dokumen panjang, makna 20/20 dan kata langka 7/7 ada di 4 teratas. Versi 3/3. Index ulang, hapus, dan versi terbukti tahan restart lewat test |
+| R3b | Kode 10/10, kode tidak ada 5/5, kode ditulis lain 4/4, makna 20/20, kata langka 7/7, percakapan minimal 8/9, di luar topik 12/12 |
+| R3c | Pertanyaan tanpa potongan yang cocok dijawab tanpa memanggil model. Angka yang tidak ada di sumber diberi tanda |
+| Semua | `RagAnswerQualityTests` dan kelas lain memenuhi aturan section 2 di rencana refactoring |
+
+### 11. Urutan kerja R3a
+
+Aturannya sama dengan R2e: test dulu, hasilnya di-stage untuk dibaca, dan commit setelah disetujui.
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Benchmark sebagai quality test, dan angka awalnya | Angka dari kode sekarang tercatat |
+| 2 | Index mencatat resepnya dan dibuat ulang sendiri | Test menukar index, mengulang setelah gagal, dan tidak membuat ulang kalau resepnya sama |
+| 3 | Potongan kecil dengan judul, heading, tenant, dan tetangga; ukurannya diukur | Syarat dokumen panjang di section 10 |
+| 4 | Hapus yang tahan restart | Test menghentikan API di tengah penghapusan |
+| 5 | Versi dokumen di backend dan API | Versi 3/3; OpenAPI hanya bertambah |
+| 6 | Halaman Pengetahuan: versi, pertanyaan nama sama, kemajuan index | Test frontend, dan dicoba di browser |
+| 7 | Dokumen, ADR, quality test lengkap | Syarat section 10 |
+
+R3b dan R3c ditulis urutannya saat dimulai.
+
+### 12. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Potongan kecil kehilangan konteks | Judul dan heading ikut dihitung vektornya, dan model menerima tetangganya |
+| Lebih banyak potongan, jadi index lebih lama dibuat | Lamanya sebanding dengan jumlah teks, bukan jumlah potongan; diukur di langkah 3 |
+| Pengaturan yang salah memicu index ulang | Index lama tetap dipakai sampai yang baru lengkap, dan alasannya dicatat di log |
+| Dokumen fiktif lebih mudah daripada dokumen sungguhan | Soal yang sama dijalankan pada dokumen panjang, dan BM25 dinilai di situ |
+| Kode yang salah dikenali mengosongkan hasil | Hanya kode yang ditulis jelas yang bisa mengosongkan; sisanya hanya mengubah urutan |
+
+### 13. Pelaksanaan
+
+**R3a langkah 1 (2026-12-29): benchmark dan angka awal**
+
+- **Soal dan dokumennya ada di satu file,** `DocumentSearchDataset`, bersama fakta yang menjawabnya. `DocumentSearchQualityTests` menjalankannya dua kali: satu file per topik, dan topik yang sama di tiga file TXT panjang (12 topik per file).
+- **Di file panjang, potongannya harus menyebut topiknya dan faktanya.** Tekanan 1.450 bar tanpa "mesin M-05" di potongan yang sama tidak berguna untuk model.
+- **Percakapan** untuk sementara dicari dengan pesan terakhirnya saja, sama seperti sekarang.
+- **Pengaturan bisa dicoba tanpa mengubah kode** lewat `SEARCH_SETTINGS`.
+- **Angka awal** dari kode sebelum R3 (4 hasil teratas; satu run sekitar 45 detik):
+
+| Jenis | Satu file per topik | File panjang |
+|---|---|---|
+| Kode, urutan pertama | 7/10 | 5/10 |
+| Kode tidak ada, kosong | 1/5 | 1/5 |
+| Kode ditulis lain, urutan pertama | 4/4 | 1/4 |
+| Makna, di 4 teratas | 20/20 | 12/20 |
+| Kata langka, urutan pertama | 7/7 | 3/7 |
+| Percakapan, urutan pertama | 4/9 | 2/9 |
+| Versi | 0/3 | 2/3 (hanya versi baru yang diunggah) |
+| Di luar topik, kosong | 12/12 | 12/12 |
+
+- **Dokumen panjang jauh lebih sulit,** seperti di percobaan sebelum rancangan. Itu yang diperbaiki di langkah 3.
+
+**R3a langkah 2 (2026-12-29): index mencatat resepnya dan dibuat ulang sendiri**
+
+- **Setiap index adalah collection sendiri** (`knowledge_chunks_b…`) dengan resepnya di metadata Qdrant. Alias `knowledge_chunks_active` menunjuk ke yang dipakai, dan pertukarannya satu langkah.
+- **Resepnya:** versi bentuk, model embedding dengan kedua awalannya, dan aturan potongan. Aturan potongan dan bentuk punya nomor sendiri di kode, jadi perubahan cara memotong ikut terdeteksi.
+- **Worker memastikan index dulu,** baru mengerjakan unggahan. Kalau Ollama atau Qdrant belum siap, dicoba lagi setelah 1, 2, 4 detik, dan seterusnya, paling lama tiap 1 menit. Sebelumnya unggahan yang masuk saat Qdrant belum hidup langsung gagal.
+- **Selama index baru dibuat,** pertanyaan di-embed dengan model dari resep index yang masih dipakai, termasuk kalau panjang vektornya berbeda.
+- **Index lama dan sisa pembuatan yang terputus dihapus,** hanya untuk nama yang persis dibuat aplikasi ini.
+- **API bertambah satu:** `GET /api/knowledge/index` (keadaan, bisa dicari atau belum, kemajuan, dan alasan menunggu). Kode error baru `KnowledgeIndexPreparing`, dengan pesannya di UI.
+- **Memotong dan membuat vektor pindah ke `DocumentIndexer`,** dipakai unggahan dan index ulang.
+- **Test:** unit 2243, integrasi 193, frontend 167.
+
+**R3a langkah 3 (2026-12-29): potongan kecil dengan heading dan tetangganya**
+
+- **Ukuran potongan: cukup di 150 karakter, paling panjang 400** (sebelumnya 1.500 dengan tumpang-tindih 200). Potongan yang sudah cukup tidak menerima paragraf lagi, dan paragraf pendek digabung sampai cukup.
+- **Tidak ada tumpang-tindih,** dan heading disimpan di samping teksnya, lengkap dengan heading di atasnya ("SOP pabrik › Mold › Ganti").
+- **Vektor dibuat dari heading dan teksnya.** Tanpa heading dipakai nama filenya. Karena itu "judul" tidak menjadi field sendiri di index: datanya sudah ada di heading atau di nama file.
+- **Yang dibaca model:** potongan yang ditemukan ditambah tetangganya di heading dan halaman yang sama, paling panjang 1.500 karakter (`Knowledge:MaxPassageCharacters`). Potongan yang sudah ada di hasil yang lebih baik tidak diberikan lagi.
+- **Pemilih sumber tetap menerima potongan yang cocok saja,** tanpa tetangganya.
+- **Tenant disaring sebelum mencari.**
+- **Benchmark ditambah satu bentuk:** file panjang yang topiknya hanya dipisah ganti baris, seperti teks dari PDF.
+
+| Jenis | Satu file per topik | File panjang, baris kosong | File panjang, ganti baris |
+|---|---|---|---|
+| Kode | 7 → 9 dari 10 | 5 → 8 | 5 → 6 |
+| Kode tidak ada | 1 → 1 dari 5 | 1 → 2 | 1 → 2 |
+| Kode ditulis lain | 4 → 4 dari 4 | 1 → 4 | 1 → 3 |
+| Makna | 20 → 20 dari 20 | **12 → 20** | **10 → 20** |
+| Kata langka | 7 → 7 dari 7 | **3 → 7** | **3 → 7** |
+| Percakapan | 4 → 4 dari 9 | 2 → 4 | 2 → 3 |
+| Di luar topik | 12 → 12 dari 12 | 12 → 12 | 12 → 12 |
+
+- **Ukuran lain yang dicoba** (100/300, 200/300, 200/500, 300/700) selisihnya paling banyak satu atau dua soal per jenis. 150/400 dipilih karena makna, kata langka, dan di luar topik benar semua di ketiga bentuk.
+- **Menutup potongan di akhir kalimat,** bukan hanya di akhir paragraf, juga dicoba. Hasilnya tidak lebih baik, jadi tidak dipakai.
+- **Waktu membuat index hampir sama:** 6.000 karakter 2,9–3,1 detik dengan potongan 1.500, dan 3,2–3,7 detik dengan potongan 400.
+- **Test:** unit 2251, integrasi 195.
+
+**R3a langkah 4 (2026-12-29): hapus yang tahan restart**
+
+- **Menghapus dokumen sekarang satu tulisan:** statusnya menjadi "sedang dihapus". Sejak itu dokumennya tidak terlihat di daftar, pencarian, dan pemeriksaan file kembar, dan file yang sama boleh langsung diunggah lagi.
+- **Worker yang membereskannya:** potongannya di index dulu, lalu barisnya. Barisnya terakhir, karena baris itu yang mengingat bahwa masih ada yang harus dihapus.
+- **Yang belum selesai dilanjutkan** saat API mulai, bersama dokumen yang belum selesai diproses.
+- **Dihapus saat masih diproses:** penyimpanan statusnya ditolak database, karena status yang dibaca sudah berubah. Potongan yang terlanjur masuk dihapus lagi.
+- **Yang berubah di API:** `DELETE /api/knowledge/documents/{id}` tidak lagi menjawab 503 kalau Qdrant mati. Jawabannya 204, dan sisanya diselesaikan nanti.
+- **Dibuktikan lewat test:** dokumen dihapus saat Qdrant mati, API dimatikan, lalu dijalankan lagi. Baris dan potongannya hilang.
+- **Test:** unit 2255, integrasi 197.
+
+**R3a langkah 5 (2026-12-29): versi dokumen**
+
+- **Yang disimpan:** nomor versi dan dokumen yang digantikannya. Dokumen lama semuanya versi 1.
+- **Versi baru siap dan versi lama "Diganti" dalam satu simpanan,** jadi selalu tepat satu versi yang berlaku. Potongan versi lama lalu dihapus worker, dan dilanjutkan setelah restart kalau belum selesai.
+- **Versi baru gagal:** versi lama tetap berlaku, dan boleh dicoba lagi.
+- **Satu versi baru sekaligus** dijaga database, bukan hanya diperiksa di kode.
+- **Versi lama dihapus tepat saat versi baru selesai:** versi barunya tetap menjadi siap.
+- **API:** isian form `replaces` (id dokumen lama) dan `keepBoth`. Nama file yang sama tanpa isian itu dijawab 409 `SameFileName` dengan dokumen yang sudah ada; dokumen yang tidak bisa diganti dijawab 409 `DocumentNotReplaceable`. Daftar dokumen mendapat `version` dan `replacesId`, dan status `replaced`.
+- **OpenAPI hanya bertambah,** kecuali jawaban 503 di `DELETE` yang sudah tidak ada sejak langkah 4.
+- **Dua hal yang diputuskan saat mengerjakan:**
+  - Nama yang sama juga ditanyakan kalau dokumen lamanya masih diproses. Kalau tidak, dua versi bisa sama-sama berlaku hanya karena diunggah berdekatan.
+  - File yang isinya sama dengan versi yang sudah diganti tetap ditolak sebagai file kembar. Aturan lama tidak boleh berlaku lagi karena salah unggah; kalau memang mau dipakai lagi, versi lamanya dihapus dulu.
+- **Benchmark, satu file per topik:** versi 0 → **3 dari 3**. Jenis lain tidak berubah dari langkah 3.
+- **Test:** unit 2274, integrasi 208.
+
+**R3a langkah 6 (2026-12-29): halaman Pengetahuan**
+
+- **Tombol "Versi baru"** ada di setiap dokumen yang siap, selama versi barunya belum sedang diproses.
+- **Nama yang sama ditanyakan di hasil unggahan:** "Versi baru", "Dokumen lain", atau "Batal unggah". File lain di unggahan yang sama tidak ikut menunggu. Kalau dokumen lamanya masih diproses, "Versi baru" tidak ditawarkan dan alasannya disebut.
+- **Versi lama** tampil redup dengan status "Diganti, tidak dicari lagi", dan judul daftar menghitungnya terpisah ("1 dokumen, 2 versi lama").
+- **Menghapus versi terbaru** memberi tahu bahwa versi lamanya tetap tidak dicari.
+- **Pemberitahuan index** tampil selama index dibuat atau belum bisa dibuat, dengan kemajuan dan alasannya.
+- **Dicoba di browser** dengan bge-m3, PostgreSQL, dan Qdrant sementara: Qdrant baru dinyalakan setelah halaman terbuka, tiga versi berturut-turut, unggah ulang versi lama, dan hapus. Tidak ada error di console, dan di lebar HP tidak ada geser ke samping.
+- **Test frontend:** 181.
+
+**R3a langkah 7 (2026-12-30): dokumen dan uji mutu**
+
+- **Dokumen:** ADR-0032 (index mencatat resepnya), ADR-0033 (potongan kecil), dan ADR-0034 (versi dan penghapusan); alur dokumen di cara kerja, troubleshooting, dan README.
+
+| Kelas | R0 | R3a |
+|---|---|---|
+| `RagAnswerQualityTests` | 0 cek gagal | 0 |
+| `IndonesianRetrievalQualityTests` | semua lolos | semua lolos |
+| `DocumentSearchQualityTests`, satu file per topik | kode 7, makna 20, di luar topik 6 dari 6 | kode 9, makna 20, di luar topik 12 dari 12, versi 3 dari 3 |
+| `AnswerSourceScenarioQualityTests` | 2 cek gagal | 0 |
+| `AnswerSourcePickerQualityTests` | 268 dari 274 | **267** |
+
+- **`DocumentSearchQualityTests` masih merah,** karena menuntut semua jenis soal benar. Yang tersisa adalah kode, kode tidak ada, dan percakapan (R3b), dan satu soal versi di file panjang yang topiknya hanya dipisah ganti baris (dokumennya ketemu, tetapi tidak di urutan pertama).
+- **Satu soal pemilih sumber berubah menjadi salah:** "kalau Produksi?" setelah pertanyaan absensi. Penyebabnya terukur: vektor sekarang memuat nama file, jadi `k3-produksi.md` naik dari skor 0,475 ke 0,503 dan ikut ditunjukkan ke pemilih.
+  - **Nama file tetap dipakai,** karena menaikkan soal kode dari 7 ke 9 dari 10, tanpa mengubah jenis lain dan tanpa menaikkan skor di luar topik (tertinggi 0,457; tanpa nama file 0,465).
+  - **Di aplikasi pesan itu tidak sampai ke pemilih:** sejak R2e pesan lanjutan tetap di sumbernya. Itu sekarang dijaga test (`A_follow_up_that_only_names_a_department_does_not_reach_the_picker`).
+- **Tiga kelas tidak dijalankan sampai selesai:** connector, absensi dan karyawan, dan percakapan. Prosesnya dihentikan sistem karena memori laptop habis. Penggantinya perbandingan permintaan ke model: 136 permintaan di 9 percakapan tetap (chat, absensi, karyawan, connector, dan dokumen) sama persis dengan sebelum R3a, jadi R3a tidak bisa mengubah hasil kelas-kelas itu.
+- **Test:** unit 2275, integrasi 208, frontend 181, semuanya lolos.

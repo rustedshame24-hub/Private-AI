@@ -1,8 +1,9 @@
 using System.Globalization;
-using Grpc.Core;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Contracts;
+using PrivateAI.SharedKernel.Identity;
 using Qdrant.Client;
 using Qdrant.Client.Grpc;
 using static Qdrant.Client.Grpc.Conditions;
@@ -10,194 +11,250 @@ using static Qdrant.Client.Grpc.Conditions;
 namespace PrivateAI.RAG.Qdrant;
 
 /// <summary>
-/// <see cref="IKnowledgeIndex"/> on Qdrant. One collection holds every chunk: its vector plus a payload
-/// with the document id, position, page and text. The collection is created on first use.
+/// <see cref="IKnowledgeIndex"/> on Qdrant. Every index is a collection of its own, which stores the recipe it was built
+/// with, and an alias names the one in use. Putting a new one in use only moves the alias, so a search never sees half of it.
 /// </summary>
-internal sealed partial class QdrantKnowledgeIndex(
-    QdrantClient client, QdrantOptions options, ILogger<QdrantKnowledgeIndex> logger) : IKnowledgeIndex, IDisposable
+internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOptions options, ILogger<QdrantKnowledgeIndex> logger)
+    : IKnowledgeIndex
 {
-    private const string DocumentIdField = "document_id";
-    private const string ChunkIndexField = "chunk_index";
-    private const string PageNumberField = "page_number";
-    private const string TextField = "text";
+    private readonly QdrantCalls _calls = new(options);
 
-    private readonly SemaphoreSlim _collectionLock = new(1, 1);
-    private volatile bool _collectionReady;
+    /// <summary>The index the alias names. Read once: only this application moves the alias.</summary>
+    private volatile ActiveIndex? _active;
+
+    /// <summary>Qdrant refuses an alias with the name of a collection, and before R3 the collection itself had the configured name.</summary>
+    private string Alias => $"{options.CollectionName}_active";
+
+    public async Task<IndexRecipe?> FindRecipeAsync(CancellationToken cancellationToken) =>
+        (await FindActiveAsync(cancellationToken))?.Recipe;
+
+    public async Task<IKnowledgeIndexBuild> BeginBuildAsync(IndexRecipe recipe, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+
+        var name = string.Create(CultureInfo.InvariantCulture, $"{options.CollectionName}_b{DateTimeOffset.UtcNow.UtcTicks}");
+        await _calls.RunAsync(
+            async () =>
+            {
+                var inUse = await FindActiveNameAsync(cancellationToken);
+                foreach (var unfinished in await ListOwnAsync(cancellationToken))
+                {
+                    if (unfinished != inUse && unfinished != options.CollectionName)
+                    {
+                        await client.DeleteCollectionAsync(unfinished, cancellationToken: cancellationToken);
+                    }
+                }
+
+                await client.CreateCollectionAsync(
+                    name,
+                    new VectorParams { Size = (ulong)options.VectorSize, Distance = Distance.Cosine },
+                    QdrantRecipe.ToMetadata(recipe),
+                    cancellationToken: cancellationToken);
+
+                // Every search filters on the tenant, and deleting on the document; indexed, both stay fast as chunks pile up.
+                await client.CreatePayloadIndexAsync(
+                    name,
+                    QdrantChunk.TenantIdField,
+                    PayloadSchemaType.Keyword,
+                    new PayloadIndexParams { KeywordIndexParams = new KeywordIndexParams { IsTenant = true } },
+                    cancellationToken: cancellationToken);
+                return await client.CreatePayloadIndexAsync(
+                    name, QdrantChunk.DocumentIdField, PayloadSchemaType.Keyword, cancellationToken: cancellationToken);
+            },
+            "prepare a new index",
+            cancellationToken);
+        return new Build(this, name, recipe);
+    }
 
     public async Task UpsertAsync(IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(chunks);
-        if (chunks.Count == 0)
-        {
-            return;
-        }
 
-        foreach (var chunk in chunks)
+        if (chunks.Count > 0)
         {
-            EnsureVectorSize(chunk.Vector);
+            await StoreAsync(Alias, (await GetActiveAsync(cancellationToken)).VectorSize, chunks, cancellationToken);
         }
-
-        await EnsureCollectionAsync(cancellationToken);
-        await CallAsync(
-            () => client.UpsertAsync(options.CollectionName, [.. chunks.Select(ToPoint)], wait: true, cancellationToken: cancellationToken),
-            "store chunks",
-            cancellationToken);
     }
 
     public async Task DeleteDocumentAsync(Guid documentId, CancellationToken cancellationToken)
     {
-        await EnsureCollectionAsync(cancellationToken);
-        await CallAsync(
-            () => client.DeleteAsync(
-                options.CollectionName,
-                MatchKeyword(DocumentIdField, documentId.ToString()),
-                wait: true,
-                cancellationToken: cancellationToken),
-            "delete a document's chunks",
-            cancellationToken);
+        if (await FindActiveAsync(cancellationToken) is not null)
+        {
+            await _calls.RunAsync(
+                () => client.DeleteAsync(
+                    Alias, MatchKeyword(QdrantChunk.DocumentIdField, documentId.ToString()), wait: true, cancellationToken: cancellationToken),
+                "delete a document's chunks",
+                cancellationToken);
+        }
     }
 
     public async Task<IReadOnlyList<KnowledgeIndexHit>> SearchAsync(
-        ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken)
+        TenantId tenant, ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(tenant);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
-        EnsureVectorSize(queryVector);
 
-        await EnsureCollectionAsync(cancellationToken);
-        var points = await CallAsync(
+        EnsureVectorSize(queryVector, (await GetActiveAsync(cancellationToken)).VectorSize);
+        var points = await _calls.RunAsync(
             () => client.QueryAsync(
-                options.CollectionName,
+                Alias,
                 query: queryVector.ToArray(),
+                filter: MatchKeyword(QdrantChunk.TenantIdField, tenant.Value.ToString()),
                 scoreThreshold: (float)minScore,
                 limit: (ulong)limit,
                 payloadSelector: true,
                 cancellationToken: cancellationToken),
             "search",
             cancellationToken);
-        return [.. points.Select(ToHit)];
+        return
+        [
+            .. points.Select(point =>
+            {
+                var (documentId, content) = QdrantChunk.Read(point.Id, point.Payload);
+                return new KnowledgeIndexHit(documentId, content, point.Score);
+            }),
+        ];
     }
 
-    public void Dispose() => _collectionLock.Dispose();
-
-    private async Task EnsureCollectionAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<ChunkPlace, TextChunk>> ReadAsync(
+        IReadOnlyCollection<ChunkPlace> places, CancellationToken cancellationToken)
     {
-        if (_collectionReady)
+        ArgumentNullException.ThrowIfNull(places);
+
+        if (places.Count == 0)
         {
-            return;
+            return new Dictionary<ChunkPlace, TextChunk>();
         }
 
-        await _collectionLock.WaitAsync(cancellationToken);
+        PointId[] ids = [.. places.Select(place => (PointId)QdrantPointId.For(place.DocumentId, place.Index))];
+        var points = await _calls.RunAsync(
+            () => client.RetrieveAsync(Alias, ids, withPayload: true, withVectors: false, cancellationToken: cancellationToken),
+            "read chunks",
+            cancellationToken);
+        return points
+            .Select(point => QdrantChunk.Read(point.Id, point.Payload))
+            .ToDictionary(chunk => new ChunkPlace(chunk.DocumentId, chunk.Content.Index), chunk => chunk.Content);
+    }
+
+    private async Task<ActiveIndex> GetActiveAsync(CancellationToken cancellationToken) =>
+        await FindActiveAsync(cancellationToken) ?? throw KnowledgeIndexException.Preparing();
+
+    private async Task<ActiveIndex?> FindActiveAsync(CancellationToken cancellationToken)
+    {
+        if (_active is { } known)
+        {
+            return known;
+        }
+
+        return _active = await _calls.RunAsync(
+            async () =>
+            {
+                if (await FindActiveNameAsync(cancellationToken) is not { } name)
+                {
+                    return null;
+                }
+
+                var config = (await client.GetCollectionInfoAsync(name, cancellationToken)).Config;
+                return QdrantRecipe.Read(config.Metadata) is { } recipe
+                    ? new ActiveIndex(recipe, (int)config.Params.VectorsConfig.Params.Size)
+                    : null;
+            },
+            "look up the index",
+            cancellationToken);
+    }
+
+    private async Task<string?> FindActiveNameAsync(CancellationToken cancellationToken) =>
+        (await client.ListAliasesAsync(cancellationToken)).FirstOrDefault(alias => alias.AliasName == Alias)?.CollectionName;
+
+    /// <summary>The collections of this application: every index it built, and the one from before R3.</summary>
+    private async Task<IReadOnlyList<string>> ListOwnAsync(CancellationToken cancellationToken) =>
+    [
+        .. (await client.ListCollectionsAsync(cancellationToken))
+            .Where(name => Regex.IsMatch(name, $"^{Regex.Escape(options.CollectionName)}(_b[0-9]+)?$", RegexOptions.CultureInvariant)),
+    ];
+
+    private async Task StoreAsync(
+        string collection, int vectorSize, IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken)
+    {
+        foreach (var chunk in chunks)
+        {
+            EnsureVectorSize(chunk.Vector, vectorSize);
+        }
+
+        await _calls.RunAsync(
+            () => client.UpsertAsync(collection, [.. chunks.Select(QdrantChunk.ToPoint)], wait: true, cancellationToken: cancellationToken),
+            "store chunks",
+            cancellationToken);
+    }
+
+    /// <summary>Puts a finished build in use and removes every other index.</summary>
+    private async Task ActivateAsync(string name, IndexRecipe recipe, CancellationToken cancellationToken)
+    {
+        await _calls.RunAsync(
+            async () =>
+            {
+                List<AliasOperations> moves = [new() { CreateAlias = new CreateAlias { AliasName = Alias, CollectionName = name } }];
+                if (await FindActiveNameAsync(cancellationToken) is not null)
+                {
+                    moves.Insert(0, new AliasOperations { DeleteAlias = new DeleteAlias { AliasName = Alias } });
+                }
+
+                await client.UpdateAliasesAsync(moves, cancellationToken: cancellationToken); // all of them at once
+                return true;
+            },
+            "put the new index in use",
+            cancellationToken);
+        _active = new ActiveIndex(recipe, options.VectorSize);
+        LogActivated(logger, name);
+
         try
         {
-            if (!_collectionReady)
+            foreach (var replaced in (await ListOwnAsync(cancellationToken)).Where(other => other != name))
             {
-                await CallAsync(() => CreateOrCheckCollectionAsync(cancellationToken), "prepare the collection", cancellationToken);
-                _collectionReady = true;
+                await client.DeleteCollectionAsync(replaced, cancellationToken: cancellationToken);
             }
         }
-        finally
+        catch (Exception exception) when (QdrantCalls.IsQdrantFailure(exception))
         {
-            _collectionLock.Release();
+            // The new index already answers; what is left only takes space, and goes with the next build.
+            LogCleanUpFailed(logger, exception);
         }
     }
 
-    private async Task<bool> CreateOrCheckCollectionAsync(CancellationToken cancellationToken)
+    private static void EnsureVectorSize(ReadOnlyMemory<float> vector, int expected)
     {
-        var name = options.CollectionName;
-        if (!await client.CollectionExistsAsync(name, cancellationToken))
-        {
-            await client.CreateCollectionAsync(
-                name,
-                new VectorParams { Size = (ulong)options.VectorSize, Distance = Distance.Cosine },
-                cancellationToken: cancellationToken);
-
-            // Deleting a document filters on document_id; the index keeps that fast as chunks pile up.
-            await client.CreatePayloadIndexAsync(name, DocumentIdField, PayloadSchemaType.Keyword, cancellationToken: cancellationToken);
-            LogCollectionCreated(logger, name, options.VectorSize);
-            return true;
-        }
-
-        var info = await client.GetCollectionInfoAsync(name, cancellationToken);
-        var size = info.Config.Params.VectorsConfig.Params.Size;
-        if (size != (ulong)options.VectorSize)
+        if (vector.Length != expected)
         {
             throw new KnowledgeIndexException(string.Create(
                 CultureInfo.InvariantCulture,
-                $"Qdrant collection '{name}' stores vectors of {size} numbers, but the embedding model makes {options.VectorSize}. After changing the embedding model, use a new collection name and upload the documents again."));
-        }
-
-        return false;
-    }
-
-    private void EnsureVectorSize(ReadOnlyMemory<float> vector)
-    {
-        if (vector.Length != options.VectorSize)
-        {
-            throw new KnowledgeIndexException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"A vector has {vector.Length} numbers, but Qdrant:VectorSize is {options.VectorSize}. Set it to the embedding model's size (bge-m3: 1024, nomic-embed-text: 768)."));
+                $"A vector has {vector.Length} numbers, but the index stores vectors of {expected}. Set Qdrant:VectorSize to the embedding model's size (bge-m3: 1024, nomic-embed-text: 768)."));
         }
     }
 
-    /// <summary>Turns Qdrant and gRPC errors into <see cref="KnowledgeIndexException"/> with advice the user can act on.</summary>
-    private async Task<T> CallAsync<T>(Func<Task<T>> call, string action, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await call();
-        }
-        catch (RpcException exception) when (exception.StatusCode == StatusCode.Cancelled && cancellationToken.IsCancellationRequested)
-        {
-            // gRPC reports the caller's cancellation as an error; keep it a cancellation, or processing
-            // would mark the document failed when the API is merely shutting down.
-            throw new OperationCanceledException("The Qdrant call was cancelled.", exception, cancellationToken);
-        }
-        catch (RpcException exception)
-        {
-            throw new KnowledgeIndexException(QdrantErrors.Explain(exception, options, action), exception);
-        }
-        catch (QdrantException exception)
-        {
-            throw new KnowledgeIndexException($"Qdrant could not {action}: {exception.Message}", exception);
-        }
-    }
+    /// <param name="Recipe">What it was built with.</param>
+    /// <param name="VectorSize">Numbers per vector.</param>
+    private sealed record ActiveIndex(IndexRecipe Recipe, int VectorSize);
 
-    private static PointStruct ToPoint(KnowledgeChunk chunk)
+    private sealed class Build(QdrantKnowledgeIndex index, string name, IndexRecipe recipe) : IKnowledgeIndexBuild
     {
-        var point = new PointStruct
+        public async Task UpsertAsync(IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken)
         {
-            Id = QdrantPointId.For(chunk.DocumentId, chunk.Index),
-            Vectors = chunk.Vector.ToArray(),
-            Payload =
+            ArgumentNullException.ThrowIfNull(chunks);
+
+            if (chunks.Count > 0)
             {
-                [DocumentIdField] = chunk.DocumentId.ToString(),
-                [ChunkIndexField] = chunk.Index,
-                [TextField] = chunk.Text,
-            },
-        };
-
-        if (chunk.PageNumber is { } page)
-        {
-            point.Payload[PageNumberField] = page;
+                await index.StoreAsync(name, index.VectorSize, chunks, cancellationToken);
+            }
         }
 
-        return point;
+        public Task FinishAsync(CancellationToken cancellationToken) => index.ActivateAsync(name, recipe, cancellationToken);
     }
 
-    private static KnowledgeIndexHit ToHit(ScoredPoint point)
-    {
-        var payload = point.Payload;
-        if (!payload.TryGetValue(DocumentIdField, out var documentId) || !Guid.TryParse(documentId.StringValue, out var id)
-            || !payload.TryGetValue(ChunkIndexField, out var chunkIndex)
-            || !payload.TryGetValue(TextField, out var text))
-        {
-            throw new KnowledgeIndexException($"Qdrant returned point {point.Id} without the expected chunk fields.");
-        }
+    private int VectorSize => options.VectorSize;
 
-        int? pageNumber = payload.TryGetValue(PageNumberField, out var page) ? (int)page.IntegerValue : null;
-        return new KnowledgeIndexHit(id, (int)chunkIndex.IntegerValue, pageNumber, text.StringValue, point.Score);
-    }
+    [LoggerMessage(Level = LogLevel.Information, Message = "Qdrant collection {Collection} is the document index in use")]
+    private static partial void LogActivated(ILogger logger, string collection);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Created Qdrant collection {Collection} for vectors of {VectorSize} numbers")]
-    private static partial void LogCollectionCreated(ILogger logger, string collection, int vectorSize);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not remove the document index that was replaced; the next build removes it")]
+    private static partial void LogCleanUpFailed(ILogger logger, Exception exception);
 }

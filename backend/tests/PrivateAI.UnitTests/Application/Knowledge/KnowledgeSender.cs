@@ -3,6 +3,7 @@ using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Application.AnyDocumentReady;
 using PrivateAI.Knowledge.Application.FindPassages;
 using PrivateAI.Knowledge.Contracts;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -42,7 +43,7 @@ internal sealed class KnowledgeSender(
     private async Task<object> AnswerAsync(object query, CancellationToken cancellationToken) => query switch
     {
         FindPassagesQuery find => await new FindPassagesHandler(
-            new PassageSearch(documents, embedder, index, options), options).Handle(find, cancellationToken),
+            new PassageSearch(documents, embedder, index, TestUser.BuiltIn, options), options).Handle(find, cancellationToken),
         AnyDocumentReadyQuery any => await new AnyDocumentReadyHandler(documents).Handle(any, cancellationToken),
         _ => throw Unexpected(query),
     };

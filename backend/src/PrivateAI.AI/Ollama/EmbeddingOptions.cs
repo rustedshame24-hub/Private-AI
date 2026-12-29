@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using PrivateAI.Knowledge.Application;
 
 namespace PrivateAI.AI.Ollama;
 
@@ -8,7 +9,7 @@ public sealed class EmbeddingOptions
     public const string SectionName = "Embedding";
 
     /// <summary>
-    /// Ollama embedding model. Changing it requires indexing every document again. bge-m3 because it
+    /// Ollama embedding model. After a change the index is built again when the API starts. bge-m3 because it
     /// found every Indonesian test passage at rank 1, where nomic-embed-text managed 70% (step 18 guide).
     /// </summary>
     [Required]
@@ -22,6 +23,9 @@ public sealed class EmbeddingOptions
 
     /// <summary>Text put before every search question (none for bge-m3, "search_query: " for nomic-embed-text).</summary>
     public string QueryPrefix { get; set; } = "";
+
+    /// <summary>These settings as an index stores them.</summary>
+    internal EmbeddingRecipe Recipe => new(Model, DocumentPrefix, QueryPrefix);
 
     /// <summary>
     /// Keeps the embedding model out of GPU memory. On a 6 GB GPU, bge-m3 and the 8B chat model do not

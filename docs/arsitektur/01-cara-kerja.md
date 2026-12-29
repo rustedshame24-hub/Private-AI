@@ -140,14 +140,15 @@ Menu lainnya, *data karyawan*, memberi NIK, nama, departemen, lulusan, tanggal m
 Contoh: *"berapa hari cuti tahunan menurut peraturan perusahaan?"*
 
 **Sebelumnya, sekali saat dokumen diunggah:**
-- Teks dokumen disimpan di PostgreSQL, lalu dipotong-potong.
-- bge-m3 membuat "sidik jari makna" untuk setiap potongan, dan Qdrant menyimpannya.
+- Teks dokumen disimpan di PostgreSQL, lalu dipotong kecil-kecil, supaya setiap potongan membahas satu hal.
+- bge-m3 membuat "sidik jari makna" untuk setiap potongan bersama judul bagiannya, dan Qdrant menyimpannya.
+- Kalau dokumennya versi baru, versi lamanya tetap dipakai sampai yang baru siap, lalu tidak dicari lagi.
 
 **Saat bertanya:**
 1. Pertanyaan disimpan di PostgreSQL.
 2. bge-m3 membuat "sidik jari makna" untuk pertanyaan.
-3. Qdrant mencari 4 potongan dokumen yang paling mirip. Potongan teratas ditunjukkan ke pemilih sumber, yang lalu memilih *dokumen*. Pencarian ini tidak diulang.
-4. Model diberi potongan-potongan itu dengan nomor [1]–[4], dengan aturan "jawab hanya dari potongan ini".
+3. Qdrant mencari potongan yang paling mirip. Potongan teratas ditunjukkan ke pemilih sumber, yang lalu memilih *dokumen*. Pencarian ini tidak diulang.
+4. Model diberi paling banyak 4 bagian dokumen, yaitu potongan yang ditemukan beserta teks di sekitarnya, dengan nomor [1]–[4] dan aturan "jawab hanya dari potongan ini".
 5. Model menjawab dengan rujukan, misalnya *"… 12 hari [1]"*. Kalau jawabannya tidak ada di dokumen, model bilang tidak ditemukan.
 6. Jawaban dan daftar rujukan disimpan di PostgreSQL.
 
@@ -839,17 +840,18 @@ Contoh: *"berapa hari cuti tahunan menurut peraturan perusahaan?"*, dengan dokum
 
 1. Frontend mengirim file.
 2. Backend menyimpan **teksnya** di PostgreSQL. File aslinya tidak disimpan.
-3. Di latar belakang, teks dipotong ±1500 karakter.
-4. Setiap potongan diubah menjadi vektor oleh **bge-m3**.
-5. Vektor disimpan di **Qdrant** bersama teks potongannya.
+3. Di latar belakang, teks dipotong per 150–400 karakter, mengikuti judul, halaman, dan paragraf.
+4. Setiap potongan, bersama judul bagiannya, diubah menjadi vektor oleh **bge-m3**.
+5. Vektor disimpan di **Qdrant** bersama teks, judul, dan tenant potongannya.
+6. Kalau file itu versi baru, versi lamanya menjadi *Diganti* dalam simpanan yang sama, lalu potongannya dihapus dari Qdrant.
 
 **Saat bertanya:**
 
 1. **Frontend → Backend:** pesan dikirim tanpa sumber (`auto`).
 2. **Backend → PostgreSQL:** pertanyaan disimpan.
 3. **Backend → bge-m3:** pertanyaan diubah menjadi vektor.
-4. **Backend → Qdrant:** dicari 4 potongan yang maknanya paling dekat, dengan skor ≥ 0.5. Hasilnya teks potongan, id dokumen, dan halaman. Hanya potongan dari dokumen yang statusnya *siap* yang dipakai (nama filenya diambil dari PostgreSQL).
-5. **Pemilih sumber** mendapat potongan teratas, lalu memilih `dokumen`. Pencarian di langkah 3–4 dipakai ulang, tidak diulang.
+4. **Backend → Qdrant:** dicari potongan milik tenant ini yang maknanya paling dekat, dengan skor ≥ 0.5. Hanya potongan dari dokumen yang statusnya *siap* yang dipakai (nama filenya diambil dari PostgreSQL). Setiap potongan lalu dilengkapi potongan di sebelahnya, selama judul dan halamannya sama, paling panjang 1500 karakter. Hasilnya paling banyak 4 bagian dokumen.
+5. **Pemilih sumber** mendapat potongan teratas (tanpa teks di sekitarnya), lalu memilih `dokumen`. Pencarian di langkah 3–4 dipakai ulang, tidak diulang.
    - Kalau bge-m3 atau Qdrant mati, pemilih tetap jalan tanpa potongan. Kalau ia tetap memilih `dokumen`, pencarian diulang, dan kegagalannya dikirim sebagai event `error`. Pertanyaannya tetap tersimpan.
 6. **Backend → Frontend:** event `source`, lalu `sources` berisi daftar rujukan.
 7. **Backend → Model:** dikirim instruksi "jawab hanya dari potongan ini, sebut nomornya", potongan bernomor [1]–[4], riwayat, dan pertanyaan. Model menjawab dengan rujukan, misalnya "… [1]".
@@ -1149,23 +1151,27 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 ```mermaid
 flowchart LR
     Q["Pertanyaan"] --> S["bge-m3 di CPU:<br/>embedding pertanyaan<br/>maks. 2000 karakter"]
-    S --> V["Qdrant: 4 potongan teratas<br/>skor minimal 0.5"]
-    V --> K["Pemilih sumber:<br/>potongan teratas ikut dibaca"]
-    K --> P["KnowledgeContext:<br/>potongan bernomor dalam blok excerpts<br/>selama muat di anggaran token"]
+    S --> V["Qdrant: potongan kecil teratas<br/>skor minimal 0.5"]
+    V --> N["Dilengkapi potongan di sebelahnya:<br/>paling banyak 4 bagian,<br/>masing-masing maks. 1500 karakter"]
+    N --> K["Pemilih sumber:<br/>potongan teratas ikut dibaca"]
+    K --> P["KnowledgeContext:<br/>bagian bernomor dalam blok excerpts<br/>selama muat di anggaran token"]
     P --> M["Model: ronde jawaban"]
     M --> A["Jawaban dengan rujukan 1, 2, ...<br/>+ event SSE sources"]
 ```
 
 - **Saat unggah** (di latar belakang):
   1. Teks diekstrak (PDF, DOCX, TXT, MD).
-  2. Teks dipotong per ±1500 karakter, dengan tumpang-tindih 200.
+  2. Teks dipotong per 150–400 karakter (`Knowledge:Chunking`), tanpa tumpang-tindih, dengan judul bagiannya disimpan di samping teks.
   3. Embedding dibuat dalam batch 4 dan disimpan di Qdrant.
   4. Pemrosesan menunggu bila chat sedang menjawab.
+- **Index dibuat ulang sendiri:** saat API mulai, resep index (model embedding, aturan potongan, versi bentuk) dibandingkan dengan pengaturan. Kalau berbeda, index baru dibuat dari teks di PostgreSQL, dan yang lama tetap menjawab sampai yang baru lengkap ([ADR-0032](02-keputusan.md#adr-0032--index-dokumen-mencatat-resepnya-dan-dibuat-ulang-sendiri)).
+- **Versi dokumen:** hanya versi terbaru yang siap yang dicari. Versi lamanya tetap ada di daftar sebagai *Diganti* ([ADR-0034](02-keputusan.md#adr-0034--versi-dokumen-dan-penghapusan-lewat-worker)).
+- **Hapus:** dokumennya langsung hilang dari daftar dan pencarian; potongan dan teksnya dibereskan worker, dan dilanjutkan kalau API sempat mati.
 - **Pencarian yang sama dipakai dua kali:** sekali sebagai sinyal untuk pemilih sumber, sekali lagi untuk jawaban kalau `dokumen` terpilih. Pencarian tidak diulang (bagian 3.1).
 - **Tidak ada potongan yang cocok:** model diminta bilang informasinya tidak ada di dokumen, bukan menjawab dari pengetahuannya sendiri.
 - **Potongan ditemukan tapi tidak ada yang muat** di samping pertanyaan: 400 "Message is too long …".
 - Isi dokumen diperlakukan sebagai kutipan, bukan instruksi.
-- Rinciannya ada di ADR-0013 dan ADR-0014.
+- Rinciannya ada di ADR-0013, ADR-0014, dan ADR-0032 sampai ADR-0034.
 
 ---
 

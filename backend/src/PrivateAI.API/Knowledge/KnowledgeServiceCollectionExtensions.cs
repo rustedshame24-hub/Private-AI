@@ -28,6 +28,8 @@ internal static class KnowledgeServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ChatActivity>(); // indexing waits while a chat reply is being written
         services.AddScoped<PassageSearch>();
+        services.AddScoped<DocumentIndexer>();
+        services.AddSingleton<IndexProgress>();
         services.AddSingleton<IInputValidator<UploadDocumentCommand>, UploadDocumentValidator>();
         services.AddSingleton<IInputValidator<ListDocumentsQuery>, ListDocumentsValidator>();
         services.AddSingleton<IInputValidator<SearchKnowledgeQuery>, SearchKnowledgeValidator>();

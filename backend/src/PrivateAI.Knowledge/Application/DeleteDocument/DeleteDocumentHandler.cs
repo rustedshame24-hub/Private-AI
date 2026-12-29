@@ -1,28 +1,28 @@
 using Mediator;
-using PrivateAI.Knowledge.Contracts;
 
 namespace PrivateAI.Knowledge.Application.DeleteDocument;
 
-/// <summary>Use case "the user deletes a document": remove its chunks from the index, then the document.</summary>
+/// <summary>
+/// Use case "the user deletes a document": mark it, which hides it from every list and search, and leave the removing to the
+/// background worker (<see cref="CleanUpDocument.CleanUpDocumentHandler"/>).
+/// </summary>
 /// <remarks>
-/// Chunks go before the row: if the index is down, nothing changes and the user can simply retry. The other
-/// order would leave chunks behind that no document points to. But the document is looked up before either: the index
-/// holds every tenant's chunks and deletes by id alone, so an id the user cannot see must stop here.
+/// The text is in PostgreSQL and the chunks are in the index, and nothing can remove both at once. The mark is one write, so
+/// from the user's side the document is gone or it is not; what is left is finished after a restart too.
 /// </remarks>
-public sealed class DeleteDocumentHandler(IKnowledgeDocumentRepository repository, IKnowledgeIndex index)
+public sealed class DeleteDocumentHandler(IKnowledgeDocumentRepository repository, IDocumentProcessingScheduler scheduler)
     : ICommandHandler<DeleteDocumentCommand, bool>
 {
-    /// <exception cref="KnowledgeIndexException">The index is unreachable; the document is kept.</exception>
     public async ValueTask<bool> Handle(DeleteDocumentCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        if (!await repository.ExistsAsync(command.DocumentId, cancellationToken))
+        if (await repository.MarkDeletingAsync(command.DocumentId, cancellationToken) is not { } document)
         {
             return false;
         }
 
-        await index.DeleteDocumentAsync(command.DocumentId, cancellationToken);
-        return await repository.DeleteAsync(command.DocumentId, cancellationToken);
+        scheduler.Schedule(document);
+        return true;
     }
 }

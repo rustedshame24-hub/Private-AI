@@ -202,6 +202,51 @@ public sealed class KnowledgeDocumentTests
         Assert.Throws<InvalidOperationException>(() => document.MarkFailed("late failure", UploadTime));
     }
 
+    // --- Versions ---
+
+    [Fact]
+    public void A_document_of_its_own_is_the_first_version()
+    {
+        var document = Upload();
+
+        Assert.Equal((1, null), (document.Version, document.ReplacesId));
+    }
+
+    [Fact]
+    public void A_newer_version_gets_the_next_number_and_remembers_what_it_replaces()
+    {
+        var previous = new PreviousVersion(Guid.CreateVersion7(), 2);
+
+        var document = KnowledgeDocument.Upload("sop-mold.pdf", DocumentKind.Pdf, 2048, SomeHash, SomeText, UploadTime, previous);
+
+        Assert.Equal((3, previous.Id), (document.Version, document.ReplacesId));
+        Assert.Equal(DocumentStatus.Processing, document.Status);
+    }
+
+    [Fact]
+    public void A_ready_document_is_replaced_for_good()
+    {
+        var document = Upload();
+        document.MarkReady(3, UploadTime);
+
+        document.MarkReplaced();
+
+        Assert.Equal(DocumentStatus.Replaced, document.Status);
+        Assert.Equal(3, document.ChunkCount); // still in the index, until they are cleaned up
+        Assert.Throws<InvalidOperationException>(document.MarkReplaced);
+        Assert.Throws<InvalidOperationException>(() => document.MarkReady(4, UploadTime));
+    }
+
+    [Fact]
+    public void A_document_that_was_never_in_force_cannot_be_replaced()
+    {
+        var failed = Upload();
+        failed.MarkFailed("Vector store unavailable.", UploadTime);
+
+        Assert.Throws<InvalidOperationException>(Upload().MarkReplaced);
+        Assert.Throws<InvalidOperationException>(failed.MarkReplaced);
+    }
+
     [Fact]
     public void Failed_document_cannot_change_status_again()
     {
