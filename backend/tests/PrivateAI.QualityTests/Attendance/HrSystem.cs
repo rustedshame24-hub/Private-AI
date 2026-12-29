@@ -23,6 +23,13 @@ internal sealed class HrSystem : WebApplicationFactory<HrSim::Program>
 
     private readonly TestCustomer _customer = new TestCustomer().WithDemoConnector(Attendance.Value).WithDemoConnector(Employees.Value);
 
+    /// <summary>Connects the demo customer's maintenance system as well; the test itself says where it is and gives its token.</summary>
+    public HrSystem WithMaintenance()
+    {
+        _customer.WithDemoConnector("maintenance");
+        return this;
+    }
+
     /// <summary>The API's settings with the customer; add <paramref name="settings"/> of the test itself.</summary>
     public IReadOnlyDictionary<string, string?> Settings(IEnumerable<KeyValuePair<string, string?>> settings) =>
         new Dictionary<string, string?>(settings)

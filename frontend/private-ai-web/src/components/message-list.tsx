@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import type { ChatMessage, ChatPhase, MessageState } from "@/lib/chat-state";
-import type { AnswerSourceDto, MessageSourceDto, ToolCallDto } from "@/lib/api-types";
+import { canChoose, type ChatMessage, type ChatPhase, type MessageState } from "@/lib/chat-state";
+import type { AnswerSourceDto, MessageChoiceDto, MessageSourceDto, ToolCallDto } from "@/lib/api-types";
 import { ChoosingSourceText, DocumentsSource, answeredFrom, listedSources, lookupsHeading, waitingText } from "@/lib/answer-source";
+import { textAroundChoices } from "@/lib/choices";
 import { splitCitations } from "@/lib/citations";
 import { describeLookup, describeSource, describeStats, formatSpeed, hrLookups, shortModelName } from "@/lib/format";
 import { ChartView } from "./chart-view";
@@ -16,6 +17,8 @@ interface MessageListProps {
   sources: AnswerSourceDto[];
   /** Ready documents in the knowledge base; null while the list is unknown. */
   readyDocuments: number | null;
+  /** The user chose one of the questions a reply asks about. */
+  onChoose: (choice: MessageChoiceDto) => void;
 }
 
 // Only follow new text when the reader is already near the bottom; never yank them back while they scroll up.
@@ -30,7 +33,7 @@ const notes: Partial<Record<MessageState, string>> = {
 };
 
 /** The conversation as a transcript. Message text is rendered as plain text, never as HTML (prevents XSS). */
-export function MessageList({ messages, phase, model, sources, readyDocuments }: MessageListProps) {
+export function MessageList({ messages, phase, model, sources, readyDocuments, onChoose }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
 
@@ -57,7 +60,13 @@ export function MessageList({ messages, phase, model, sources, readyDocuments }:
         )}
         <ol className="space-y-8" aria-busy={phase === "waiting" || phase === "streaming"}>
           {messages.map((message) => (
-            <li key={message.key}>{message.role === "user" ? <UserTurn message={message} /> : <AssistantTurn message={message} sources={sources} />}</li>
+            <li key={message.key}>
+              {message.role === "user" ? (
+                <UserTurn message={message} />
+              ) : (
+                <AssistantTurn message={message} sources={sources} onChoose={canChoose(messages, message, phase) ? onChoose : null} />
+              )}
+            </li>
           ))}
         </ol>
         {phase === "waiting" && <p className="mt-8 text-[0.9375rem] text-muted">{ChoosingSourceText}</p>}
@@ -122,9 +131,17 @@ function UserTurn({ message }: { message: ChatMessage }) {
   );
 }
 
-function AssistantTurn({ message, sources }: { message: ChatMessage; sources: AnswerSourceDto[] }) {
+function AssistantTurn({
+  message,
+  sources,
+  onChoose,
+}: {
+  message: ChatMessage;
+  sources: AnswerSourceDto[];
+  /** Null when the choices of this reply can no longer be chosen. */
+  onChoose: ((choice: MessageChoiceDto) => void) | null;
+}) {
   const streaming = message.state === "streaming";
-  const passages = message.sources ?? [];
   const lookups = hrLookups(message.toolCalls ?? []);
   // Nothing to show yet: say what the reply is waiting for, from the answer source the API chose.
   const waiting = streaming && message.content === "" && lookups.length === 0;
@@ -147,22 +164,11 @@ function AssistantTurn({ message, sources }: { message: ChatMessage; sources: An
           {message.answerSource ? waitingText(sources, message.answerSource) : ChoosingSourceText}
         </p>
       )}
-      <p className={`mt-1 text-base leading-relaxed break-words whitespace-pre-wrap ${streaming ? "reply-caret" : ""}`}>
-        {splitCitations(message.content, passages.length).map((part, index) =>
-          part.citation === undefined ? (
-            part.text
-          ) : (
-            <a
-              key={index}
-              href={`#${sourceId(message.key, part.citation)}`}
-              onClick={() => openSource(sourceId(message.key, part.citation!))}
-              className="font-display font-semibold text-accent underline-offset-2 hover:underline"
-            >
-              {part.text}
-            </a>
-          ),
-        )}
-      </p>
+      {message.choices ? (
+        <ChoiceList content={message.content} choices={message.choices} onChoose={onChoose} />
+      ) : (
+        <ReplyText message={message} streaming={streaming} />
+      )}
       {message.sources && !streaming && <SourceList messageKey={message.key} sources={message.sources} />}
       {message.stats && (
         <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -171,6 +177,65 @@ function AssistantTurn({ message, sources }: { message: ChatMessage; sources: An
         </p>
       )}
       <StateNote state={message.state} />
+    </div>
+  );
+}
+
+/** The reply, with its citations as links to the passages below it. */
+function ReplyText({ message, streaming }: { message: ChatMessage; streaming: boolean }) {
+  return (
+    <p className={`mt-1 text-base leading-relaxed break-words whitespace-pre-wrap ${streaming ? "reply-caret" : ""}`}>
+      {splitCitations(message.content, message.sources?.length ?? 0).map((part, index) =>
+        part.citation === undefined ? (
+          part.text
+        ) : (
+          <a
+            key={index}
+            href={`#${sourceId(message.key, part.citation)}`}
+            onClick={() => openSource(sourceId(message.key, part.citation!))}
+            className="font-display font-semibold text-accent underline-offset-2 hover:underline"
+          >
+            {part.text}
+          </a>
+        ),
+      )}
+    </p>
+  );
+}
+
+/** A reply that asks which question was meant: each one is a button while it can be chosen, and plain text after that. */
+function ChoiceList({
+  content,
+  choices,
+  onChoose,
+}: {
+  content: string;
+  choices: MessageChoiceDto[];
+  onChoose: ((choice: MessageChoiceDto) => void) | null;
+}) {
+  const text = textAroundChoices(content, choices);
+  return (
+    <div className="mt-1 text-base leading-relaxed break-words">
+      <p className="whitespace-pre-wrap">{text.before}</p>
+      <ul className={onChoose ? "my-3 space-y-2" : "my-1"}>
+        {choices.map((choice) => (
+          <li key={choice.letter}>
+            {onChoose ? (
+              <button
+                type="button"
+                onClick={() => onChoose(choice)}
+                className="flex w-full gap-3 rounded-md border border-rule px-3 py-2 text-left hover:border-accent hover:bg-accent-wash"
+              >
+                <span className="font-display font-semibold text-accent">{choice.letter}.</span>
+                <span className="min-w-0">{choice.question}</span>
+              </button>
+            ) : (
+              `${choice.letter}. ${choice.question}`
+            )}
+          </li>
+        ))}
+      </ul>
+      {text.after !== "" && <p className="text-[0.9375rem] whitespace-pre-wrap text-muted">{text.after}</p>}
     </div>
   );
 }

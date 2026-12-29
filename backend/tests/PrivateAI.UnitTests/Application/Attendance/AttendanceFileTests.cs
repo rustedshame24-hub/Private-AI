@@ -61,7 +61,7 @@ public sealed class AttendanceFileTests
     {
         var guide = _tools.FollowUp;
 
-        AssertMeasured("129ee4cb68664573", string.Join('\n', [guide.About, guide.Topic, .. guide.Rules, .. guide.Examples]));
+        AssertMeasured("44ec6394b62ff4ff", string.Join('\n', [guide.About, guide.Topic, .. guide.Rules, .. guide.Examples]));
     }
 
     /// <summary>What the user reads about the source.</summary>

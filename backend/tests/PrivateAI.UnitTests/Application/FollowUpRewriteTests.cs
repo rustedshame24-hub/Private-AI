@@ -4,6 +4,7 @@ using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
+using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Knowledge;
@@ -73,7 +74,6 @@ public sealed class FollowUpRewriteTests
             You rewrite the user's last message in a chat about the weather in a city so that it can be understood without the conversation.
             - If the last message names no city, add the city of the earlier messages.
             - If it is not about weather, for example thanks or a greeting, return it unchanged.
-            - A question about what can be asked, or which charts or options there are, is not about the earlier data: return it unchanged.
             - Keep the user's language and words. Do not answer it, and add nothing else.
             Reply with the rewritten message only.
             Examples (earlier message / last message -> rewritten):
@@ -83,14 +83,14 @@ public sealed class FollowUpRewriteTests
     }
 
     [Fact]
-    public async Task The_toolbox_is_asked_about_the_rewrite_with_the_message_the_earlier_questions_and_today()
+    public async Task The_toolbox_is_asked_about_the_rewrite_with_the_message_the_earlier_question_and_today()
     {
         var tools = new StubToolbox(ToolName, "lusa hujan");
         var model = ScriptedChatModel.Rounds(Says("bagaimana cuaca Garut lusa?"), Says("Hujan."));
 
         await AskAsync(model, tools);
 
-        Assert.Equal(new FollowUpRewrite(FollowUp, "bagaimana cuaca Garut lusa?", [Earlier], new DateOnly(2026, 12, 26)), Assert.Single(tools.Rewrites), Same);
+        Assert.Equal(new FollowUpRewrite(FollowUp, "bagaimana cuaca Garut lusa?", Earlier, new DateOnly(2026, 12, 26)), Assert.Single(tools.Rewrites));
         Assert.Equal("bagaimana cuaca Garut lusa?", model.Requests[1].Messages[^1].Content);
     }
 
@@ -121,7 +121,7 @@ public sealed class FollowUpRewriteTests
         Assert.Equal(900, _conversations.Conversations.Single().Messages[^1].Stats!.PromptTokens);
 
         // For the log, without the words of the question.
-        Assert.Equal("UsedAfterRefusal [LostWords]", Logged);
+        Assert.Equal("FollowUp: UsedAfterRefusal [LostWords]", Logged);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public sealed class FollowUpRewriteTests
 
         Assert.Equal(3, model.Requests.Count);
         Assert.Equal(FollowUp, model.Requests[2].Messages[^1].Content);
-        Assert.Equal("RefusedTwice [LostWords]", Logged);
+        Assert.Equal("FollowUp: RefusedTwice [LostWords]", Logged);
     }
 
     [Theory]
@@ -153,7 +153,7 @@ public sealed class FollowUpRewriteTests
         Assert.Equal(2, model.Requests.Count);
         Assert.Empty(tools.Rewrites);
         Assert.Equal(FollowUp, model.Requests[1].Messages[^1].Content);
-        Assert.Equal("None []", Logged);
+        Assert.Equal("FollowUp: None []", Logged);
     }
 
     [Fact]
@@ -166,7 +166,35 @@ public sealed class FollowUpRewriteTests
         await AskAsync(model, tools);
 
         Assert.Equal(FollowUp, model.Requests[2].Messages[^1].Content);
-        Assert.Equal("RefusedTwice [LostWords]", Logged);
+        Assert.Equal("FollowUp: RefusedTwice [LostWords]", Logged);
+    }
+
+    /// <summary>The source holds it against the earlier question, as the toolbox does against the message.</summary>
+    [Fact]
+    public async Task A_rewrite_that_lost_what_the_earlier_question_said_is_asked_for_again()
+    {
+        var model = ScriptedChatModel.Rounds(Says("bikin tabel cuaca"), Says("bikin tabel cuaca Garut besok"), Says("Hujan."));
+
+        await AskAsync(model, new StubToolbox(ToolName, "besok hujan"), "bikin tabel");
+
+        Assert.Contains(
+            "it lost \"Garut\" of the earlier message, which still holds; it lost \"besok\" of the earlier message, which still holds.",
+            model.Requests[1].Messages[^1].Content,
+            StringComparison.Ordinal);
+        Assert.Equal("bikin tabel cuaca Garut besok", model.Requests[2].Messages[^1].Content);
+        Assert.Equal("FollowUp: UsedAfterRefusal [LostCondition]", Logged);
+    }
+
+    /// <summary>By itself the message says nothing of the earlier question at all.</summary>
+    [Fact]
+    public async Task A_follow_up_that_only_misses_a_condition_twice_is_used_all_the_same()
+    {
+        var model = ScriptedChatModel.Rounds(Says("bikin tabel cuaca"), Says("bikin tabel cuaca besok"), Says("Hujan."));
+
+        await AskAsync(model, new StubToolbox(ToolName, "besok hujan"), "bikin tabel");
+
+        Assert.Equal("bikin tabel cuaca besok", model.Requests[2].Messages[^1].Content);
+        Assert.Equal("FollowUp: UsedAfterRefusal [LostCondition]", Logged);
     }
 
     [Fact]
@@ -174,26 +202,21 @@ public sealed class FollowUpRewriteTests
     {
         await AskAsync(ScriptedChatModel.Rounds(Says("bagaimana cuaca Garut lusa?"), Says("Hujan.")), new StubToolbox(ToolName, "lusa hujan"));
 
-        Assert.Equal("Used []", Logged);
+        Assert.Equal("FollowUp: Used []", Logged);
     }
 
     /// <summary>The one rewrite of the turn, as the log got it.</summary>
-    private string Logged => Assert.Single(_rewrites!.Runs) is var run ? $"{run.Outcome} [{string.Join(", ", run.Problems)}]" : string.Empty;
-
-    // Records compare their lists by reference.
-    private static bool Same(FollowUpRewrite expected, FollowUpRewrite actual) =>
-        (expected.Message, expected.Rewritten, expected.Today) == (actual.Message, actual.Rewritten, actual.Today)
-        && expected.Earlier.SequenceEqual(actual.Earlier);
+    private string Logged => Assert.Single(_rewrites!.Runs) is var run ? $"{run.Kind}: {run.Outcome} [{string.Join(", ", run.Problems)}]" : string.Empty;
 
     private static IReadOnlyList<ChatStreamUpdate> Says(string text) => [new ChatTextDelta(text), new ChatCompleted(Stats)];
 
-    /// <summary>Asks <see cref="FollowUp"/> after <see cref="Earlier"/> was answered with the toolbox's tool.</summary>
-    private async Task<List<ReplyUpdate>> AskAsync(ScriptedChatModel model, StubToolbox tools)
+    /// <summary>Asks <paramref name="message"/> after <see cref="Earlier"/> was answered with the toolbox's tool.</summary>
+    private async Task<List<ReplyUpdate>> AskAsync(ScriptedChatModel model, StubToolbox tools, string message = FollowUp)
     {
         var conversation = Conversation.Start(Earlier, Now);
         conversation.AddAssistantMessage(
             "Besok cerah.", Model, Stats, Now,
-            toolCalls: [new MessageToolCall(ToolName, new Dictionary<string, string>(), Succeeded: true, RecordCount: 1)]);
+            answerSource: new SourceId("cuaca"));
         _conversations.Seed(conversation);
         var turns = new ChatTurns(
             _conversations,
@@ -204,10 +227,10 @@ public sealed class FollowUpRewriteTests
             EmployeesFile.Toolbox(hr: null, _clock),
             new ChatOptions { DefaultModel = Model, AllowedModels = [Model], SystemPrompt = "Kamu asisten." },
             _clock,
-            new MadeUpSource("cuaca", toolbox: tools));
+            new MadeUpSource("cuaca", toolbox: tools, questions: new ConnectorQuestions(new ConnectorQuestionWords(["cuaca"]))));
         _rewrites = turns.Rewrites;
         var updates = new List<ReplyUpdate>();
-        await foreach (var update in (await turns.StartAsync(new SendChatMessageCommand(conversation.Id, FollowUp, null, "cuaca"), Ct)).Reply.StreamAsync(Ct))
+        await foreach (var update in (await turns.StartAsync(new SendChatMessageCommand(conversation.Id, message, null, "cuaca"), Ct)).Reply.StreamAsync(Ct))
         {
             updates.Add(update);
         }

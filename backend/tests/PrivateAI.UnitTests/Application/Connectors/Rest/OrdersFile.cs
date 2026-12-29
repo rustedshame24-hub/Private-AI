@@ -15,7 +15,9 @@ internal static class OrdersFile
           "id": "pesanan",
           "type": "rest",
           "url": "http://localhost:5097/",
-          "source": { "label": "Pesanan", "system": "sistem gudang", "description": "the orders of the warehouse, day by day." },
+          "source": {
+            "label": "Pesanan", "system": "sistem gudang", "description": "the orders of the warehouse, day by day.", "dataWords": ["pesanan", "order"], "everything": "semua pesanan"
+          },
           "data": {
             "orders": {
               "path": "api/pesanan",
@@ -144,8 +146,7 @@ internal static class OrdersFile
             "followUp": {
               "about": "the orders", "topic": "orders",
               "keeps": ["belum selesai", "selesai", "tertunda", "terlambat"],
-              "aboutEveryone": { "words": ["siapa", "apa saja"], "neverAdds": "item number" },
-              "newQuestionsStartFresh": false
+              "aboutEveryone": { "words": ["siapa", "apa saja"], "neverAdds": "item number" }
             }
           }
         }

@@ -81,6 +81,8 @@ Folder pelanggan dipilih dengan `Customer:Folder` (di laptop: `customers/demo`).
 | `source.label` | Nama yang dilihat pengguna: "Dijawab dari: …" | ya |
 | `source.about` | Teks di halaman awal UI. Tanpa ini, sistemnya tidak ditampilkan di sana | — |
 | `source.description`, `source.examples` | Untuk pemilih sumber: apa yang diketahui sistemnya, dan contoh pertanyaan | deskripsi ya |
+| `source.dataWords` | Sebutan pengguna untuk datanya, misalnya "mesin" dan "work order". Dipakai untuk [membedakan pertanyaan baru dari lanjutan](#pertanyaan-baru-atau-lanjutan) | — |
+| `source.everything` | Sebutan untuk semua datanya di pilihan yang ditawarkan ke pengguna, misalnya "semua karyawan". Tanpa ini dipakai kata datanya sendiri: "semua work order" | — |
 | `instructions` | Petunjuk tambahan untuk model: kapan memakai alat yang mana. Padanan istilah ditulis di `words` | — |
 | `words` | Daftar istilah: nilai milik vendor dan sebutan pengguna untuknya. Lihat [Istilah, periode, dan data yang tidak ada](#istilah-periode-dan-data-yang-tidak-ada) | — |
 | `notAvailable` | Kata untuk hal yang tidak dimiliki sistemnya, misalnya "biaya" | — |
@@ -126,6 +128,34 @@ Tips mengisinya:
 - **Sebut nama alat yang persis di `instructions`** ("use `work_order_summary`"). Dengan sebutan samar, model kadang mengarang nama alat.
 - Kata yang tidak dikenal, cocok dengan dua nilai, atau disangkal ("yang belum selesai") dijawab dengan pilihannya, bukan ditebak.
 - Daftar yang salah (nama daftar tidak ada, satu kata untuk dua nilai) ditolak saat start atau membuat alatnya tidak aktif, dengan alasannya. Istilah yang belum terdaftar terlihat dari `check`, yang menyebut isian yang dicoret.
+
+### Pertanyaan baru atau lanjutan
+
+Kode memutuskan apakah pesan melanjutkan pertanyaan sebelumnya, sebelum model dipanggil. Ini berlaku untuk connector `mcp` dan `rest` ([ADR-0031](../arsitektur/02-keputusan.md#adr-0031--kode-memutuskan-pertanyaan-baru-atau-lanjutan)).
+
+| Pesan | Contoh | Yang terjadi |
+|---|---|---|
+| Hanya masuk akal dengan pertanyaan sebelumnya | "kalau M-03?", "bikin pie", "siapa saja?" | **Lanjutan:** tetap di sistem yang sama, dan syarat lamanya ikut |
+| Menyebut datanya atau periodenya sendiri | "work order mana yang terlambat?" | **Baru:** dijawab seperti diketik |
+| Bisa dua-duanya | "mana yang prioritas tinggi?" setelah pertanyaan tentang M-03 | **Ambigu:** pengguna ditanya mana yang dimaksud |
+
+Yang perlu ditulis di file hanya sebutan pengguna untuk datanya:
+
+```jsonc
+"source": {
+  "dataWords": ["mesin", "work order", "suku cadang", "downtime"]
+}
+```
+
+- **Tulis nama datanya, bukan syaratnya.** "work order" benar. "terbuka" salah, karena itu berarti sebagian work order.
+- **Tulis juga singkatan dan bentuk Inggrisnya** kalau pengguna memakainya, misalnya "wo". Salah ketik satu atau dua huruf dikenali sendiri.
+- **Tanpa kunci ini connector tetap jalan,** tetapi pengguna lebih sering ditanya. `check` mengingatkannya.
+
+Pertanyaan yang ambigu dijawab dengan pilihan. Pengguna mengetik hurufnya, mengkliknya di UI, atau menulis pertanyaan lain:
+
+> Maksudnya yang mana?
+> A. Work order M-03 yang masih terbuka, mana yang prioritas tinggi?
+> B. Mana yang prioritas tinggi, dari semua work order?
 
 ## Memeriksa dengan perintah `check`
 
@@ -387,7 +417,8 @@ Data transaksi terlalu banyak untuk diambil semuanya. File bisa meminta sistemny
 - **`tools.help.answer`** mengatur kalimat saat pertanyaannya hanya soal bantuan. Tanpa ini, model kecil bisa mengira daftar bantuan sebagai data.
 - **`texts.followUp.keeps`:** kata yang tidak boleh hilang saat pertanyaan lanjutan ditulis ulang, misalnya "tertunda".
 - **`texts.followUp.aboutEveryone`:** kata tanya seperti "siapa", dan kode yang tidak boleh ditambahkan ke pertanyaan seperti itu.
-- **`texts.followUp.newQuestionsStartFresh`:** `true` (bawaannya) berarti pertanyaan baru tidak diberi isi pertanyaan sebelumnya. Untuk data per periode biasanya `false`, karena periode dari pertanyaan sebelumnya sering masih dibutuhkan.
+
+Pertanyaan yang menyebut `source.dataWords` atau periodenya sendiri tidak ditulis ulang. Lihat [pertanyaan baru atau lanjutan](#pertanyaan-baru-atau-lanjutan).
 
 ### Memeriksa dan mematikan
 

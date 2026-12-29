@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { chatReducer, initialChatState, type ChatAction, type ChatState } from "./chat-state.ts";
+import { canChoose, chatReducer, initialChatState, type ChatAction, type ChatState } from "./chat-state.ts";
 import { ApiError } from "./chat-api.ts";
 import type { ConversationDto, MessageDto } from "./api-types.ts";
 
@@ -36,7 +36,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "waiting");
     assert.deepEqual(state.messages, [
-      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, state: "sending" },
+      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, state: "sending" },
     ]);
   });
 
@@ -53,7 +53,7 @@ describe("chatReducer while sending", () => {
     assert.equal(state.conversationId, "c1");
     assert.equal(state.title, "Halo");
     assert.deepEqual(state.messages[0], {
-      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, state: "saved",
+      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, state: "saved",
     });
     assert.equal(state.messages[1].role, "assistant");
     assert.equal(state.messages[1].content, "");
@@ -82,7 +82,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "idle");
     assert.deepEqual(state.messages[1], {
-      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, state: "saved",
+      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, state: "saved",
     });
   });
 });
@@ -304,5 +304,34 @@ describe("chatReducer for other failures", () => {
     const state = chatReducer(before, { type: "failed", error: failure });
 
     assert.deepEqual(state, { ...before, error: failure });
+  });
+});
+
+describe("choices of a reply", () => {
+  const choices = [
+    { letter: "A", question: "Siapa yang sakit di Produksi minggu lalu?" },
+    { letter: "B", question: "Siapa yang sakit minggu lalu, dari semua karyawan?" },
+  ];
+  const asked: ChatAction = { type: "streamEvent", event: { type: "done", message: { ...savedReply, choices } } };
+
+  it("are kept with the saved reply, and can be chosen", () => {
+    const state = run(submitted, opened, asked);
+
+    assert.deepEqual(state.messages[1].choices, choices);
+    assert.equal(canChoose(state.messages, state.messages[1], state.phase), true);
+    assert.equal(canChoose(state.messages, state.messages[0], state.phase), false);
+  });
+
+  it("can no longer be chosen once the user has sent something else", () => {
+    const state = run(submitted, opened, asked, { ...submitted, key: "tmp-2" });
+
+    assert.equal(canChoose(state.messages, state.messages[1], state.phase), false);
+  });
+
+  it("are not there for an answer", () => {
+    const state = run(submitted, opened, { type: "streamEvent", event: { type: "done", message: savedReply } });
+
+    assert.equal(state.messages[1].choices, null);
+    assert.equal(canChoose(state.messages, state.messages[1], state.phase), false);
   });
 });

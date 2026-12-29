@@ -5,7 +5,7 @@ namespace PrivateAI.Sources.Querying;
 
 /// <summary>
 /// What a rewritten follow-up must keep whatever the data is: the numbers, names, months, period and chart the user wrote,
-/// and no other period than the one an earlier question had. A message that only continues the earlier one must be completed.
+/// and no other period or code than an earlier question had. A message that only continues the earlier one must be completed.
 /// A toolbox adds the words that mean something in its own data.
 /// </summary>
 /// <remarks>
@@ -23,37 +23,20 @@ internal static partial class FollowUpCheck
     // They point at a day without naming one the code can work out: "besoknya", "hari berikutnya", "tanggal 8".
     private static readonly HashSet<string> DayWords = new(StringComparer.Ordinal)
     {
-        "hari", "tanggal", "tgl", "besok", "besoknya", "kemarin", "kemarinnya", "lusa", "sebelumnya", "berikutnya", "selanjutnya",
-        "setelahnya", "sesudahnya", "day", "date", "previous", "following",
+        "tanggal", "tgl", "besok", "besoknya", "kemarin", "kemarinnya", "lusa", "sebelumnya", "berikutnya", "selanjutnya",
+        "setelahnya", "sesudahnya", "date", "previous", "following",
     };
 
-    // How a message starts that says nothing by itself. As users type it: "yng", "kalo".
-    private static readonly HashSet<string> Continuations = new(StringComparer.Ordinal)
-    {
-        "yang", "yng", "yg", "kalau", "kalo", "klo", "bagaimana dengan", "bagaimana kalau", "gimana dengan", "gimana kalau", "gimana kalo",
-    };
+    // What a question asks for, and the words that ask for the same. The model turned "berapa yang ...?" into "siapa saja ...".
+    private static readonly (HashSet<string> Asked, HashSet<string> Same)[] Asking =
+    [
+        (new(StringComparer.Ordinal) { "siapa", "siapakah", "who" }, new(StringComparer.Ordinal) { "siapa", "siapakah", "who", "nama", "daftar", "list" }),
+        (new(StringComparer.Ordinal) { "berapa", "berapakah" }, new(StringComparer.Ordinal) { "berapa", "berapakah", "jumlah", "total", "banyak", "many" }),
+        (new(StringComparer.Ordinal) { "kapan", "when" }, new(StringComparer.Ordinal) { "kapan", "when", "tanggal" }),
+    ];
 
-    // How a message starts that goes on with the earlier one, besides the continuations.
-    private static readonly HashSet<string> Linking = new(StringComparer.Ordinal) { "dan", "lalu", "terus", "trus", "and", "then" };
-
-    // They point at what an earlier question was about: "barang tersebut".
-    private static readonly HashSet<string> PointingBack = new(StringComparer.Ordinal)
-    {
-        "itu", "tersebut", "tsb", "tadi", "barusan", "mereka", "those", "them", "these",
-    };
-
-    private static readonly HashSet<string> GroupingWords = new(StringComparer.Ordinal)
-    {
-        "per", "tiap", "setiap", "berdasarkan", "bedasarkan", "berdasar", "menurut", "by",
-    };
-
-    // They say what the user wants to know of the items.
-    private static readonly HashSet<string> RequestWords = new(StringComparer.Ordinal)
-    {
-        "siapa", "siapakah", "berapa", "berapakah", "mana", "kapan", "apa", "jumlah", "total", "daftar", "data", "rata", "persen",
-        "persentase", "urutkan", "rangkum", "rangkuman", "ringkasan", "summary", "tampilkan", "who", "which", "when", "how", "count",
-        "list", "show", "number", "average", "percentage",
-    };
+    // They may point at a day ("hari Senin") or only count ("berapa hari").
+    private static readonly HashSet<string> Days = new(StringComparer.Ordinal) { "hari", "day" };
 
     /// <summary>The problems of a rewrite; none when it kept everything.</summary>
     /// <param name="past">
@@ -73,12 +56,19 @@ internal static partial class FollowUpCheck
             ];
         }
 
-        List<RewriteProblem> problems = [.. LostNumbers(rewrite), .. LostNames(rewrite), .. LostMonths(rewrite)];
-        if (LostChart(rewrite) is { } chart)
+        List<RewriteProblem> problems =
+            [.. LostNumbers(rewrite), .. LostNames(rewrite), .. LostMonths(rewrite), .. LostAsking(rewrite), .. AddedCodes(rewrite)];
+        if ((LostChart(rewrite) ?? CarriedChart(rewrite)) is { } chart)
         {
             problems.Add(chart);
         }
 
+        if (CarriedGroup(rewrite) is { } group)
+        {
+            problems.Add(group);
+        }
+
+        problems.AddRange(LostEarlierForm(rewrite));
         if (PeriodProblem(rewrite, past) is { } period)
         {
             problems.Add(period);
@@ -87,68 +77,22 @@ internal static partial class FollowUpCheck
         return [.. problems.Distinct()];
     }
 
-    /// <summary>
-    /// What a rewrite adds to a new question. One that names the items it is about and what it wants of them is about all of
-    /// them, whatever was asked before. Measured with llama3.1:8b, 3 of 3: "pie chart barang per rak" after "barang apa saja
-    /// yang ada di rak A?" came back for rak A only.
-    /// </summary>
-    /// <param name="items">How a question names the items: "barang", "semua barang".</param>
-    public static IEnumerable<RewriteProblem> AddedToNewQuestion(FollowUpRewrite rewrite, IEnumerable<string> items)
-    {
-        ArgumentNullException.ThrowIfNull(rewrite);
-
-        if (!IsNewQuestion(rewrite.Message, items))
-        {
-            return [];
-        }
-
-        var written = new QuestionText(rewrite.Message).Words.ToHashSet(StringComparer.Ordinal);
-        var earlier = rewrite.Earlier.SelectMany(question => new QuestionText(question).Words).ToHashSet(StringComparer.Ordinal);
-        List<string> added =
-        [
-            .. new QuestionText(rewrite.Rewritten).Words
-                .Where(word => earlier.Contains(word) && !written.Contains(word) && !QuestionText.NamesNothing(word))
-                .Distinct(StringComparer.Ordinal),
-        ];
-        return added.Count == 0
-            ? []
-            :
-            [
-                new(RewriteProblemKind.AddedCondition,
-                    $"it adds \"{string.Join(' ', added)}\" of an earlier message, but the last message is a new question: return it unchanged"),
-            ];
-    }
-
-    /// <summary>
-    /// Only when the words leave no doubt: a chart must say what it is per, as "bikin grafik barang" may well ask for a chart of
-    /// what was just listed.
-    /// </summary>
-    private static bool IsNewQuestion(string message, IEnumerable<string> items)
-    {
-        var words = new QuestionText(message).Words.ToList();
-        return words.Count > 0
-            && !OnlyContinues(message)
-            && !Linking.Contains(words[0])
-            && !words.Any(PointingBack.Contains)
-            && (words.Any(GroupingWords.Contains) || (!QuerySpecReader.NamesChart(message) && words.Any(RequestWords.Contains)))
-            && items.Any(item => QueryText.HasPhrase(message, item));
-    }
-
     /// <summary>The problem of words of the last message that are not in the rewrite.</summary>
     public static RewriteProblem Lost(string words) => new(RewriteProblemKind.LostWords, $"it lost \"{words}\" of the last message");
 
-    /// <summary>
-    /// "Yang di M-02 saja", returned as it was. Whether another unchanged message is a new question the code cannot tell; one
-    /// that starts like this is none. When it is after all, the message is used as written, as it would have been anyway.
-    /// </summary>
-    private static bool IsUnfinished(FollowUpRewrite rewrite) =>
-        OnlyContinues(rewrite.Message) && QueryText.Key(rewrite.Message) == QueryText.Key(rewrite.Rewritten);
+    /// <summary>The problem of words of the earlier question that still hold and are not in the rewrite.</summary>
+    public static RewriteProblem LostOfEarlier(string words) =>
+        new(RewriteProblemKind.LostCondition, $"it lost \"{words}\" of the earlier message, which still holds");
 
-    /// <summary>Whether the message starts in a way that says nothing by itself: "kalau", "yang", "bagaimana dengan".</summary>
-    private static bool OnlyContinues(string message)
+    /// <summary>
+    /// "Yang di M-02 saja" or "mana yang tertunda?", returned as it was. A question of its own is not rewritten, so one that asks
+    /// for something has to be completed; "oke makasih" asks for nothing and stays as it is.
+    /// </summary>
+    private static bool IsUnfinished(FollowUpRewrite rewrite)
     {
-        var words = Tokens(message).Take(2).Select(word => word.ToLowerInvariant()).ToList();
-        return words.Count > 0 && (Continuations.Contains(words[0]) || Continuations.Contains(string.Join(' ', words)));
+        var message = new QuestionText(rewrite.Message);
+        return QueryText.Key(rewrite.Message) == QueryText.Key(rewrite.Rewritten)
+            && (MessageWords.StartsAsContinuation(message) || message.Words.Any(MessageWords.Asks));
     }
 
     /// <summary>A day, a year, an amount or a code: every run of digits must still be there, with its zeros.</summary>
@@ -158,6 +102,22 @@ internal static partial class FollowUpCheck
         return Tokens(rewrite.Message)
             .Where(token => Digits().Matches(token).Any(match => !kept.Contains(match.Value)))
             .Select(Lost);
+    }
+
+    /// <summary>
+    /// A code that is in neither message: the model copied the one of an example in its instructions, and the data had nothing
+    /// under it. Told by its digits, as "r07" or "rak 12" may come back as "R-07" and "R-12".
+    /// </summary>
+    private static IEnumerable<RewriteProblem> AddedCodes(FollowUpRewrite rewrite)
+    {
+        var written = Digits().Matches($"{rewrite.Earlier} {rewrite.Message}").Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
+        return Code().Matches(rewrite.Rewritten)
+            .Select(match => match.Value)
+            .Where(code => !Word().Matches(code).Any(word => PeriodReader.MonthOf(word.Value) is not null)) // "Desember-2026"
+            .Where(code => Digits().Matches(code).Any(match => !written.Contains(match.Value)))
+            .Select(code => new RewriteProblem(
+                RewriteProblemKind.AddedCondition,
+                $"it names \"{code}\", but neither the last message nor an earlier one does: leave \"{code}\" out"));
     }
 
     /// <summary>A capitalized word after the first: a department, a city, a name.</summary>
@@ -188,6 +148,88 @@ internal static partial class FollowUpCheck
         return QuerySpecReader.ChartWordIn(rewrite.Message) is { } chart && QuerySpecReader.ChartWordIn(rewrite.Rewritten) is null ? Lost(chart) : null;
     }
 
+    /// <summary>"Yang selesai apa saja?" after a pie asks for the orders themselves; with the pie carried along it drew the pie again.</summary>
+    private static RewriteProblem? CarriedChart(FollowUpRewrite rewrite) =>
+        AskedWith(rewrite.Message, MessageWords.AsksInWords) is { } asked
+        && QuerySpecReader.ChartWordIn(rewrite.Message) is null
+        && QuerySpecReader.ChartWordIn(rewrite.Rewritten) is { } chart
+            ? Carried(chart, asked)
+            : null;
+
+    /// <summary>
+    /// "Maksudnya yang tertunda" or "kalau Garut saja?" after a pie per shelf changes what is in it, so it stays a pie and stays
+    /// per shelf. Measured with llama3.1:8b: without the pie the answer was only words, and without the shelf one slice of 100%.
+    /// </summary>
+    private static IEnumerable<RewriteProblem> LostEarlierForm(FollowUpRewrite rewrite)
+    {
+        if (!MessageWords.StartsAsContinuation(new QuestionText(rewrite.Message)) || AskedWith(rewrite.Message, MessageWords.AsksInWords) is not null)
+        {
+            yield break;
+        }
+
+        if (QuerySpecReader.ChartWordIn(rewrite.Message) is null
+            && QuerySpecReader.ChartWordIn(rewrite.Rewritten) is null
+            && QuerySpecReader.ChartWordIn(rewrite.Earlier) is { } chart)
+        {
+            yield return LostOfEarlier(chart);
+        }
+
+        if (GroupIn(rewrite.Message) is null
+            && GroupIn(rewrite.Rewritten) is null
+            && GroupIn(rewrite.Earlier) is { } group
+            && !StillNames(rewrite.Rewritten, group))
+        {
+            yield return LostOfEarlier(group);
+        }
+    }
+
+    /// <summary>
+    /// Whether what was counted by is still there in another way: "perkota", or "rak R-12" after "per rak", which is one of them.
+    /// "Menurut data" counts by nothing.
+    /// </summary>
+    private static bool StillNames(string rewritten, string group)
+    {
+        var by = group.Split(' ')[^1];
+        return MessageWords.SaysNothing(by) || rewritten.Contains(by, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>"Daftar pesanannya?" after a pie per shelf asks for the orders; with "per rak" they were counted instead.</summary>
+    private static RewriteProblem? CarriedGroup(FollowUpRewrite rewrite) =>
+        AskedWith(rewrite.Message, MessageWords.AsksOneByOne) is { } asked && GroupIn(rewrite.Message) is null && GroupIn(rewrite.Rewritten) is { } group
+            ? Carried(group, asked)
+            : null;
+
+    private static RewriteProblem Carried(string words, string asked) => new(
+        RewriteProblemKind.CarriedForm,
+        $"it still has the \"{words}\" of the earlier message, while the last message asks \"{asked}\": leave \"{words}\" out");
+
+    /// <summary>The word with which the message asks, also with "-nya" after it: "daftarnya".</summary>
+    private static string? AskedWith(string message, Func<string, bool> asks)
+    {
+        var text = new QuestionText(message);
+        return text.Words.Concat(MessageWords.WithSuffix(text)).FirstOrDefault(asks);
+    }
+
+    /// <summary>"per rak": the word that counts and what it counts by; <c>null</c> when the text counts by nothing.</summary>
+    private static string? GroupIn(string text)
+    {
+        var words = new QuestionText(text).Words.ToList();
+        var index = words.FindIndex(MessageWords.IsGrouping);
+        return index >= 0 && index + 1 < words.Count ? $"{words[index]} {words[index + 1]}" : null;
+    }
+
+    /// <summary>Who, how many or when: the rewrite asks the same.</summary>
+    private static IEnumerable<RewriteProblem> LostAsking(FollowUpRewrite rewrite)
+    {
+        var kept = new QuestionText(rewrite.Rewritten);
+        var asked = new QuestionText(rewrite.Message);
+        return Asking
+            .Where(kind => !kept.Words.Any(word => kind.Same.Contains(MessageWords.WithoutSuffix(word))))
+            .Select(kind => asked.Words.FirstOrDefault(kind.Asked.Contains))
+            .OfType<string>()
+            .Select(Lost);
+    }
+
     private static RewriteProblem? PeriodProblem(FollowUpRewrite rewrite, bool past)
     {
         var message = PeriodMentions.Find(rewrite.Message, rewrite.Today, past);
@@ -205,21 +247,20 @@ internal static partial class FollowUpCheck
             return null;
         }
 
-        var earlier = rewrite.Earlier.Select(question => (Text: question, Mentions: PeriodMentions.Find(question, rewrite.Today, past))).ToList();
-        var known = earlier.SelectMany(question => question.Mentions.Periods).ToHashSet();
-        if (rewritten.Periods.All(known.Contains))
+        var earlier = PeriodMentions.Find(rewrite.Earlier, rewrite.Today, past);
+        if (rewritten.Periods.All(earlier.Periods.Contains))
         {
             return null;
         }
 
-        if (known.Count > 0)
+        if (earlier.Periods.Count > 0)
         {
             return new RewriteProblem(RewriteProblemKind.ChangedPeriod,
                 "it changes the period: the last message names none, so the period stays exactly as the earlier message wrote it");
         }
 
-        // "Dari 1/12/2026": an earlier question may have named the days in a way the code does not read.
-        return earlier.Any(question => MayNameTime(question.Text, question.Mentions))
+        // "Dari 1/12/2026": the earlier question may have named the days in a way the code does not read.
+        return MayNameTime(rewrite.Earlier, earlier)
             ? null
             : new RewriteProblem(RewriteProblemKind.AddedPeriod,
                 "it names a period, but neither the last message nor an earlier one does: leave the period out");
@@ -227,13 +268,20 @@ internal static partial class FollowUpCheck
 
     /// <summary>Whether the text may say when, also in a way the code cannot work out: a number by itself, or a word for a day.</summary>
     private static bool MayNameTime(string text, PeriodMentions mentions) =>
-        mentions.NamesTime || Tokens(text).Any(token => LoneNumber().IsMatch(token) || DayWords.Contains(token.ToLowerInvariant()));
+        mentions.NamesTime || NamesDay(text) || Tokens(text).Any(token => LoneNumber().IsMatch(token) || Days.Contains(token.ToLowerInvariant()));
+
+    /// <summary>Whether the text points at a day: "tanggal 8", "hari berikutnya"; not "berapa hari".</summary>
+    public static bool NamesDay(string text) => Tokens(text).Any(token => DayWords.Contains(token.ToLowerInvariant()));
 
     private static IEnumerable<string> Tokens(string text) =>
         text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(token => token.Trim(Punctuation)).Where(token => token.Length > 0);
 
     [GeneratedRegex(@"\d+")]
     private static partial Regex Digits();
+
+    // Letters with two digits or more (R-07, SO-2025-0134), or five digits in a row; "Q4" is a period, and a date has at most four in a row.
+    [GeneratedRegex(@"\b\p{L}+(?:-?\d{2,})+\b|\b\d{5,}\b")]
+    private static partial Regex Code();
 
     // "8", "2026", "1-5", "1/12/2026"; not the digits of a code such as R-07.
     [GeneratedRegex(@"^\d+(?:[./:-]\d+)*$")]

@@ -54,7 +54,8 @@ internal static class ConnectorFileChecks
         }
     }
 
-    public static void CheckSource(string? label, string? about, string? description, IReadOnlyList<string?>? examples, Action<string, string> refuse)
+    public static void CheckSource(
+        string? label, string? about, string? description, IReadOnlyList<string?>? examples, IReadOnlyList<string?>? dataWords, string? everything, Action<string, string> refuse)
     {
         if (string.IsNullOrWhiteSpace(label))
         {
@@ -74,6 +75,16 @@ internal static class ConnectorFileChecks
         if (examples?.Any(string.IsNullOrWhiteSpace) == true)
         {
             refuse("source.examples", "must not hold an empty example.");
+        }
+
+        if (dataWords?.Any(string.IsNullOrWhiteSpace) == true)
+        {
+            refuse("source.dataWords", "must not hold an empty word.");
+        }
+
+        if (everything is not null && string.IsNullOrWhiteSpace(everything))
+        {
+            refuse("source.everything", "must not be empty. Leave it out to use the word of the user's question, as in \"semua barang\".");
         }
     }
 
@@ -101,6 +112,9 @@ internal static class ConnectorFileChecks
             }
         }
     }
+
+    /// <summary>What the users call the data; every word of a checked file is there.</summary>
+    public static IReadOnlyList<string> DataWords(IReadOnlyList<string?>? words) => [.. (words ?? []).Select(word => word!.Trim())];
 
     public static TimeSpan Timeout(IConnectorFileContent file) => TimeSpan.FromSeconds(file.TimeoutSeconds ?? DefaultTimeoutSeconds);
 

@@ -33,6 +33,8 @@ public sealed class ConnectorToolbox(
     private const string DataTag = "external_data";
     private const string RowsProperty = "rows";
 
+    private const string NoChartOfThis = "No chart was drawn: this data cannot be shown as a chart. Tell the user so, and answer from the data.";
+
     private static readonly ChatToolParameter ChartParameter = new(
         ChartArgument, "Only when the user asks for a chart (grafik, diagram): pie or bar. Leave it out otherwise.", Required: false);
 
@@ -229,7 +231,9 @@ public sealed class ConnectorToolbox(
             return Failed(toolCall, Cut(result.Text));
         }
 
-        var (chart, chartNote) = chartKind is null ? (null, null) : ConnectorChart.Build(tool.Settings.Chart!, chartKind, result.Structured);
+        var (chart, chartNote) = chartKind is null ? (null, null)
+            : tool.Settings.Chart is { } mapping ? ConnectorChart.Build(mapping, chartKind, result.Structured)
+            : (null, NoChartOfThis);
         if (chartKind is not null && chart is null)
         {
             run.Decided(ToolDecisionCode.ChartNotDrawn);
@@ -268,11 +272,15 @@ public sealed class ConnectorToolbox(
     private static string InTheUsersWords(string what, bool required) =>
         $"{what}, copied from the message in the user's own words.{(required ? string.Empty : " Leave it out when the message does not say it.")}";
 
-    /// <summary>The arguments for the remote system, and the chart the model asked for (null when none).</summary>
+    /// <summary>
+    /// The arguments for the remote system, and the chart the model asked for (null when none). Also for a tool without a chart:
+    /// measured with llama3.1:8b, "bikin bar chart-nya" after a list was then refused for that argument, and the user was told
+    /// that there is no data (2 of 3).
+    /// </summary>
     private static (IReadOnlyDictionary<string, string> Given, string? ChartKind) SplitChart(
         ActiveTool tool, IReadOnlyDictionary<string, string> arguments)
     {
-        if (tool.Settings.Chart is null || !arguments.TryGetValue(ChartArgument, out var kind))
+        if (HasOwnChartArgument(tool) || !arguments.TryGetValue(ChartArgument, out var kind))
         {
             return (arguments, null);
         }
@@ -280,6 +288,9 @@ public sealed class ConnectorToolbox(
         var given = arguments.Where(argument => argument.Key != ChartArgument).ToDictionary(StringComparer.Ordinal);
         return (given, ToolParameters.IsNothing(kind) ? null : kind);
     }
+
+    /// <summary>Whether "chart" is something the remote system itself asks for.</summary>
+    internal static bool HasOwnChartArgument(ActiveTool tool) => tool.Parameters.Any(parameter => parameter.Name == ChartArgument);
 
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 

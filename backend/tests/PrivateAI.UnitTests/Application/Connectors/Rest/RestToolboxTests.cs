@@ -204,7 +204,7 @@ public sealed class RestToolboxTests
         Assert.Equal(["\"barang di rak A?\" / \"yang di rak B?\" -> \"barang di rak B?\""], guide.Examples);
         Assert.Equal(
             ["it lost \"Lakban\" of the last message"],
-            Toolbox().RewriteProblems(new FollowUpRewrite("kalau Lakban?", "umur Kardus?", ["umur Kardus?"], Saturday)).Select(problem => problem.Clause));
+            Toolbox().RewriteProblems(new FollowUpRewrite("kalau Lakban?", "umur Kardus?", "umur Kardus?", Saturday)).Select(problem => problem.Clause));
     }
 
     /// <summary>"Januari" in a question about anniversaries is the next one; about anything else it is the last one.</summary>
@@ -217,7 +217,7 @@ public sealed class RestToolboxTests
         var toolbox = Toolbox(WarehouseFile.Read() with { Catalog = WarehouseFile.Read().Catalog with { Fields = [.. fields] } });
 
         IEnumerable<string> Problems(string year) =>
-            toolbox.RewriteProblems(new FollowUpRewrite("kalau Januari?", $"barang yang dibeli Januari {year}", ["barang yang dibeli bulan ini"], Saturday)).Select(problem => problem.Clause);
+            toolbox.RewriteProblems(new FollowUpRewrite("kalau Januari?", $"barang yang dibeli Januari {year}", "barang yang dibeli bulan ini", Saturday)).Select(problem => problem.Clause);
 
         Assert.Empty(Problems(meant));
         Assert.Equal(["it does not keep the period the last message names"], Problems(other));

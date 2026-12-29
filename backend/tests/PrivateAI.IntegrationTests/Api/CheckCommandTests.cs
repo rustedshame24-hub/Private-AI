@@ -229,6 +229,18 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
         Assert.Equal(0, exitCode);
     }
 
+    /// <summary>It works without them, but a user is then asked more often which of two questions they mean.</summary>
+    [Fact]
+    public async Task A_connector_without_words_for_its_data_is_a_note()
+    {
+        postgres.SkipIfUnavailable();
+
+        var exitCode = await CheckAsync(new ScriptedToolServer([StockTool], Found), ScriptedChatModel.Rounds(Says("-")), id: null, dataWords: "");
+
+        Assert.Contains("  note     no words for its data in its file (source.dataWords)", Report, StringComparison.Ordinal);
+        Assert.Equal(0, exitCode);
+    }
+
     [Fact]
     public async Task An_unknown_id_is_a_problem_that_names_the_connectors()
     {
@@ -308,20 +320,22 @@ public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable
     /// <param name="pinned">The tool whose fingerprint the connector file has; <see cref="StockTool"/> when <c>null</c>.</param>
     /// <param name="isPinned">Whether the connector file has a fingerprint at all.</param>
     /// <param name="words">What the tool's settings say after its fingerprint; there is a list "rack" for it.</param>
+    /// <param name="dataWords">What the source says after its description.</param>
     private async Task<int> CheckAsync(
         ScriptedToolServer server,
         ScriptedChatModel model,
         string? id,
         RemoteTool? pinned = null,
         bool isPinned = true,
-        string words = "")
+        string words = "",
+        string dataWords = """, "dataWords": ["stok"]""")
     {
         _customer.WithConnector("gudang.json", $$"""
             {
               "id": "gudang",
               "type": "mcp",
               "url": "http://gudang.test/mcp",
-              "source": { "label": "Gudang", "description": "Stock of goods in the warehouse." },
+              "source": { "label": "Gudang", "description": "Stock of goods in the warehouse."{{dataWords}} },
               "words": { "rack": { "label": "rak", "values": { "R1": ["rak depan"] } } },
               "tools": { "cek_stok": {{(isPinned ? $$"""{ "sha256": "{{ToolDefinitionHash.Compute(pinned ?? StockTool)}}"{{words}} }""" : "{}")}} },
               "testQuestions": [ { "question": "{{Question}}", "tool": "cek_stok", "arguments": { "barang": "kardus" } } ]

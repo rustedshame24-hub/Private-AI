@@ -23,10 +23,10 @@ public sealed record FollowUpGuide(string About, string Topic)
 
 /// <summary>A follow-up and what the model made of it, for the toolbox to hold against each other.</summary>
 /// <param name="Message">The user's last message.</param>
-/// <param name="Rewritten">The question the model wrote from it and the earlier ones.</param>
-/// <param name="Earlier">The user's earlier questions the model was given, oldest first.</param>
+/// <param name="Rewritten">The question the model wrote from it and the earlier one.</param>
+/// <param name="Earlier">The earlier question the model was given, complete with everything it took from the ones before it.</param>
 /// <param name="Today">The user's date, for periods such as "bulan lalu".</param>
-public sealed record FollowUpRewrite(string Message, string Rewritten, IReadOnlyList<string> Earlier, DateOnly Today);
+public sealed record FollowUpRewrite(string Message, string Rewritten, string Earlier, DateOnly Today);
 
 /// <summary>What kind of mistake a rewrite has.</summary>
 public enum RewriteProblemKind
@@ -46,8 +46,16 @@ public enum RewriteProblemKind
     /// <summary>It has a period nobody named.</summary>
     AddedPeriod,
 
-    /// <summary>It narrows a question that is about everything with something of an earlier one.</summary>
+    /// <summary>It has a code nobody wrote, or narrows a question that is about everything with something of an earlier one.</summary>
     AddedCondition,
+
+    /// <summary>It does not have something of the earlier question that still holds: a condition, the chart, or what was counted by.</summary>
+    LostCondition,
+
+    /// <summary>
+    /// It still asks for the earlier answer's form, a chart or a count per group, though the message asks who, which or for a list.
+    /// </summary>
+    CarriedForm,
 }
 
 /// <summary>What is wrong with a rewrite.</summary>

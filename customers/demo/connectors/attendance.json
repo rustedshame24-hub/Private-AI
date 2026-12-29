@@ -17,6 +17,9 @@
     "description": "attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times, and counts, percentages and charts of attendance.",
     // What the rules of other sources call this data.
     "dataName": "attendance",
+    // What the users call this data; see employees.json. Not "sakit" or "terlambat": those say which days, not what data.
+    "dataWords": ["absensi", "kehadiran", "presensi", "attendance"],
+    "everything": "semua karyawan",
     "examples": [
       "siapa yang izin sakit hari Senin?",
       "grafik keterlambatan per departemen bulan lalu"
@@ -375,27 +378,25 @@
       "about": "employee attendance",
       "topic": "attendance",
       "rules": [
-        "A question that asks who (siapa) or is about everyone (semua karyawan) stays about everyone: never add an employee or an employee number to it.",
-        "Otherwise, who (an employee, an employee number or a department) and when (dates or a period) are separate. If the last message does not say who, add who from the earlier messages. If it does not say when, add when from the earlier messages.",
+        "The last message goes on from the earlier question and leaves out what that already said. Write it as one complete question.",
+        "Who (an employee, an employee number or a department) and when (dates or a period) are separate. If the last message does not say who, add who from the earlier question. If it does not say when, add when from the earlier question.",
         "What the last message says itself is kept: a new name, department, month or date replaces the earlier one, and what it asks to count (tidak hadir, sakit, cuti, terlambat) stays in."
       ],
       "examples": [
         "\"absensi K-123 minggu lalu\" / \"buatkan grafiknya\" -> \"buatkan grafik absensi K-123 minggu lalu\"",
-        "\"data absensi K-123 Maret 2025\" / \"diagram lingkaran bulan Mei 2025 dong\" -> \"diagram lingkaran absensi K-123 bulan Mei 2025 dong\"",
+        "\"data absensi K-123 1 sampai 5 Maret 2025\" / \"diagram lingkaran bulan Mei 2025 dong\" -> \"diagram lingkaran absensi K-123 bulan Mei 2025 dong\"",
         "\"absensi departemen Logistik 3 Maret 2025\" / \"bagaimana dengan Keuangan?\" -> \"bagaimana absensi departemen Keuangan 3 Maret 2025?\"",
         "\"pie absensi per departemen Maret 2025\" / \"maksudnya yang tidak hadir\" -> \"pie absensi per departemen yang tidak hadir Maret 2025\"",
-        "\"data absensi K-123 Maret 2025\" / \"siapa yang terlambat tanggal 4 Maret 2025?\" -> \"siapa yang terlambat tanggal 4 Maret 2025?\"",
-        "\"data absensi K-123 Maret 2025\" / \"oke makasih\" -> \"oke makasih\"",
-        "\"data absensi K-123 Maret 2025\" / \"bisa bikin grafik apa saja?\" -> \"bisa bikin grafik apa saja?\""
+        "\"absensi departemen Logistik 3 Maret 2025\" / \"siapa yang pulang cepat?\" -> \"siapa yang pulang cepat di departemen Logistik 3 Maret 2025?\"",
+        "\"siapa yang cuti Maret 2025?\" / \"semua status\" -> \"semua status absensi Maret 2025\"",
+        "\"data absensi K-123 Maret 2025\" / \"oke makasih\" -> \"oke makasih\""
       ],
       // Measured once: "mksdnya per status kehadiran perdepartment yng tidak hadir" came back without "tidak hadir", so the
       // chart counted the wrong days.
       "keeps": ["tidak hadir", "tidak masuk", "hadir", "sakit", "cuti", "terlambat", "telat"],
       // Measured with qwen3:8b (2 of 2): "siapa yang cuti tanggal 10 sampai 11 Desember" got the K-002 of an earlier message,
       // and the one who was on leave was missed.
-      "aboutEveryone": { "words": ["siapa", "who"], "neverAdds": "employee number" },
-      // The period of an earlier question is often still meant.
-      "newQuestionsStartFresh": false
+      "aboutEveryone": { "words": ["siapa", "who"], "neverAdds": "employee number" }
     }
   },
   "testQuestions": [

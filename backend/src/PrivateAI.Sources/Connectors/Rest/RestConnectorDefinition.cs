@@ -180,9 +180,6 @@ public sealed record RestFollowUp(string About, string Topic, IReadOnlyList<stri
 
     /// <summary>Questions that are about all rows, so no code of an earlier message is added; <c>null</c> when there are none.</summary>
     public RestAboutEveryone? AboutEveryone { get; init; }
-
-    /// <summary>Whether a message that is a question of its own is left as it is, without anything of an earlier one.</summary>
-    public bool NewQuestionsStartFresh { get; init; } = true;
 }
 
 /// <param name="Words">How such a question asks: "siapa".</param>

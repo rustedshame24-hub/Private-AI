@@ -612,7 +612,7 @@ public sealed class AttendanceToolboxTests
 
         Assert.Equal(("employee attendance", "attendance"), (guide.About, guide.Topic));
         Assert.Equal(3, guide.Rules.Count);
-        Assert.StartsWith("A question that asks who (siapa)", guide.Rules[0], StringComparison.Ordinal);
+        Assert.StartsWith("The last message goes on from the earlier question", guide.Rules[0], StringComparison.Ordinal);
         Assert.Equal(7, guide.Examples.Count);
         Assert.All(guide.Examples, example => Assert.Contains("\" -> \"", example, StringComparison.Ordinal));
     }
@@ -639,7 +639,7 @@ public sealed class AttendanceToolboxTests
         "bar absensi per departemen minggu ini",
         "it changes the period: the last message names none, so the period stays exactly as the earlier message wrote it")]
     public void A_rewrite_must_keep_the_status_and_the_period_and_add_no_employee_to_a_question_about_who(string message, string rewritten, string problem) =>
-        Assert.Equal([problem], Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, ["pie absensi per departemen Desember 2026"], Today)).Select(problem => problem.Clause));
+        Assert.Equal([problem], Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, "pie absensi per departemen Desember 2026", Today)).Select(problem => problem.Clause));
 
     [Theory]
     [InlineData("yang sakit saja", "pie absensi per departemen yang Sakit Desember 2026")]
@@ -647,7 +647,7 @@ public sealed class AttendanceToolboxTests
     [InlineData("siapa yang cuti selain K-002?", "siapa yang cuti selain K-002 Desember 2026?")]
     [InlineData("kalau November 2026?", "pie absensi per departemen November 2026")]
     public void A_rewrite_that_keeps_them_has_no_problems(string message, string rewritten) =>
-        Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, ["pie absensi per departemen Desember 2026"], Today)));
+        Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, "pie absensi per departemen Desember 2026", Today)));
 
     // --- What the log is told ---
 

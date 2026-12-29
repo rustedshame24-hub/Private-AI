@@ -110,7 +110,7 @@ public sealed class ChatWithAnswerSourcePickerTests
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Rounds(Picked("karyawan"), Reply("Tabel karyawan QC."));
 
-        await CollectAsync(await StartAsync(model, "yang di QC saja", conversationId: conversation.Id));
+        await CollectAsync(await StartAsync(model, "siapa saja di QC?", conversationId: conversation.Id));
 
         Assert.StartsWith("Previous answer source: karyawan\n", model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
     }
@@ -222,9 +222,57 @@ public sealed class ChatWithAnswerSourcePickerTests
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Rounds(Reply("absensi saja"), Reply("Pie absensi."));
 
-        var updates = await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
+        var updates = await CollectAsync(await StartAsync(model, "siapa yang di Gudang?", conversationId: conversation.Id));
 
         Assert.Equal(new ReplySourceChosen(AttendanceFile.Id, AnswerSourceChosenBy.Fallback, "Absensi"), updates[0]);
+    }
+
+    /// <summary>In the chats of the project owner "siapa saja ?" after a question about attendance was answered from employees.</summary>
+    [Fact]
+    public async Task A_clear_follow_up_stays_with_the_previous_answer_source_without_a_picker_round()
+    {
+        var conversation = Conversation.Start("berapa orang yang tidak hadir di Gudang kemarin?", T0);
+        conversation.AddAssistantMessage("2 orang.", DefaultModel, ReplyStats, T0, answerSource: AttendanceFile.Id);
+        _conversations.Seed(conversation);
+        var model = ScriptedChatModel.Rounds(Reply("siapa saja yang tidak hadir di Gudang kemarin?"), Reply("Rina dan Agus."));
+
+        var updates = await CollectAsync(await StartAsync(model, "siapa saja ?", conversationId: conversation.Id));
+
+        Assert.Equal(new ReplySourceChosen(AttendanceFile.Id, AnswerSourceChosenBy.Conversation, "Absensi"), updates[0]);
+        Assert.All(model.Requests, request => Assert.Null(request.Choice));
+        Assert.Empty(_embedder.Queries);
+    }
+
+    /// <summary>It starts like a follow-up, but it is about the data of another source; which one is for the picker to say.</summary>
+    [Fact]
+    public async Task A_follow_up_that_names_the_data_of_another_source_goes_to_the_picker()
+    {
+        var conversation = Conversation.Start("siapa yang cuti kemarin?", T0);
+        conversation.AddAssistantMessage("Rina cuti.", DefaultModel, ReplyStats, T0, answerSource: AttendanceFile.Id);
+        _conversations.Seed(conversation);
+        var model = ScriptedChatModel.Rounds(Picked("karyawan"), Reply("Ada 12."));
+
+        var updates = await CollectAsync(await StartAsync(model, "kalau karyawan Gudang ada berapa?", conversationId: conversation.Id));
+
+        Assert.Equal(new ReplySourceChosen(EmployeesFile.Id, AnswerSourceChosenBy.Picker, "Karyawan"), updates[0]);
+        Assert.Equal("kalau karyawan Gudang ada berapa?", model.Requests[1].Messages[^1].Content);
+    }
+
+    /// <summary>After thanks it is not certain that it goes on, so the picker is asked; then it still goes on from the data.</summary>
+    [Fact]
+    public async Task A_follow_up_after_plain_chat_goes_to_the_picker_and_on_from_the_data()
+    {
+        var conversation = Conversation.Start("siapa yang cuti kemarin?", T0);
+        conversation.AddAssistantMessage("Rina cuti.", DefaultModel, ReplyStats, T0, answerSource: AttendanceFile.Id);
+        conversation.AddUserMessage("terima kasih", T0);
+        conversation.AddAssistantMessage("Sama-sama!", DefaultModel, ReplyStats, T0, answerSource: BuiltInSources.Chat);
+        _conversations.Seed(conversation);
+        var model = ScriptedChatModel.Rounds(Picked("absensi"), Reply("siapa yang sakit kemarin?"), Reply("Budi."));
+
+        await CollectAsync(await StartAsync(model, "kalau yang sakit?", conversationId: conversation.Id));
+
+        Assert.EndsWith("User: siapa yang cuti kemarin?\n\nLast message: kalau yang sakit?", model.Requests[1].Messages[^1].Content, StringComparison.Ordinal);
+        Assert.Equal("siapa yang sakit kemarin?", model.Requests[2].Messages[^1].Content);
     }
 
     // --- A source chosen by the request ---

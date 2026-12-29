@@ -66,8 +66,18 @@ export interface AnswerSourceDto {
   system: string | null;
 }
 
-/** How the reply's answer source was decided: by the model, by the request, or a fallback when the model's choice was unusable. */
-export type AnswerSourceChosenBy = "picker" | "request" | "fallback";
+/**
+ * How the reply's answer source was decided: by the model, by the request, a fallback when the model's choice was unusable, or
+ * by the conversation when the message goes on from the previous answer.
+ */
+export type AnswerSourceChosenBy = "picker" | "request" | "fallback" | "conversation";
+
+/** A question the user may choose, when their message could mean more than one. */
+export interface MessageChoiceDto {
+  /** Sent as the next message to choose it, e.g. "A". */
+  letter: string;
+  question: string;
+}
 
 export interface MessageDto {
   id: string;
@@ -84,6 +94,8 @@ export interface MessageDto {
   answerSource?: AnswerSource | null;
   /** The name to show for the answer source, also when it can no longer be asked. */
   answerSourceLabel?: string | null;
+  /** What the reply asks to choose from; the content has them too. Null or absent for every other message. */
+  choices?: MessageChoiceDto[] | null;
 }
 
 export interface ConversationDto {

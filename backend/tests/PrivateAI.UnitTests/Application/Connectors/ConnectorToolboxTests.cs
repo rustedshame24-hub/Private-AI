@@ -371,6 +371,34 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.Contains("No chart was drawn", result.Content, StringComparison.Ordinal);
     }
 
+    /// <summary>Measured: "bikin bar chart-nya" after a list was refused for this argument, and the user was told there is no data.</summary>
+    [Fact]
+    public async Task A_chart_of_a_tool_without_one_is_answered_in_words()
+    {
+        _server.Result = new RemoteToolResult("kardus: 3", null, IsError: false);
+
+        var result = await Toolbox().RunAsync(Call(("item", "kardus"), ("chart", "bar")), Question, Ct);
+
+        Assert.True(result.Succeeded);
+        Assert.Null(result.Chart);
+        Assert.Equal(new Dictionary<string, object?> { ["item"] = "kardus" }, Assert.Single(_server.Calls).Arguments);
+        Assert.EndsWith("No chart was drawn: this data cannot be shown as a chart. Tell the user so, and answer from the data.", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_argument_of_that_name_that_the_system_has_itself_is_sent()
+    {
+        var own = new RemoteTool("cetak", "Prints a report.", Element("""{"type":"object","properties":{"chart":{"type":"string"}}}"""), OutputSchema: null);
+        _server.Result = new RemoteToolResult("ok", null, IsError: false);
+        var toolbox = new ConnectorToolbox(
+            Definition(6000), [new ActiveTool(own, ToolParameters.Read(own.InputSchema).Parameters!, new ConnectorToolSettings(Sha256: null, Chart: null))], _server);
+
+        var result = await toolbox.RunAsync(new ChatToolCall("cetak", new Dictionary<string, string> { ["chart"] = "bulanan" }), Question, Ct);
+
+        Assert.Equal("bulanan", Assert.Single(_server.Calls).Arguments["chart"]);
+        Assert.DoesNotContain("No chart was drawn", result.Content, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_refused_call_draws_no_chart()
     {
@@ -426,16 +454,16 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     [InlineData("stok per rak", "yang bukan kardus", "stok kardus per rak", "it lost \"bukan kardus\" of the last message")]
     [InlineData("stok kardus", "bikin pie", "stok kardus", "it lost \"pie\" of the last message")]
     public void A_rewrite_must_keep_what_the_message_names_of_the_files_word_lists(string earlier, string message, string rewritten, string problem) =>
-        Assert.Equal([problem], WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], Today)).Select(problem => problem.Clause));
+        Assert.Equal([problem], WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, Today)).Select(problem => problem.Clause));
 
     [Theory]
     [InlineData("stok mana yang menipis?", "yang kardus aja", "stok kardus mana yang menipis?")]
     [InlineData("stok mana yang menipis?", "yang kardsu aja", "stok kardus mana yang menipis?")] // the typing mistake is put right
     [InlineData("stok per rak", "yang bukan kardus", "stok per rak yang bukan kardus")]
     [InlineData("stok kardus", "kalau palet kayu?", "stok palet kayu")]
-    [InlineData("stok kardus", "rak mana yang kosong?", "rak mana yang kosong?")]
+    [InlineData("stok kardus", "rak mana yang kosong?", "rak mana yang kosong untuk kardus?")]
     public void A_rewrite_that_names_the_same_values_has_no_problems(string earlier, string message, string rewritten) =>
-        Assert.Empty(WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], Today)));
+        Assert.Empty(WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, Today)));
 
     // --- What the log is told ---
 

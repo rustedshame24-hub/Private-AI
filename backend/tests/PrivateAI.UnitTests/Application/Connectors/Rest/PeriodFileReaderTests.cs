@@ -137,7 +137,19 @@ public sealed class PeriodFileReaderTests
         var followUp = definition.Texts.FollowUp;
         Assert.Equal(["belum selesai", "selesai", "tertunda", "terlambat"], followUp.Keeps);
         Assert.Equal(("siapa, apa saja", "item number"), (string.Join(", ", followUp.AboutEveryone!.Words), followUp.AboutEveryone.NeverAdds));
-        Assert.False(followUp.NewQuestionsStartFresh);
+    }
+
+    /// <summary>Apart from the words for the data, everything that tells a follow-up from a new question is in the file already.</summary>
+    [Fact]
+    public void How_its_questions_are_worded_comes_from_the_whole_file()
+    {
+        var words = OrdersFile.Read().Source.Words;
+
+        Assert.Equal(["pesanan", "order"], words.Data);
+        Assert.Equal("semua pesanan", words.Everything);
+        Assert.Equal(["siapa", "apa saja"], words.AboutEveryone);
+        Assert.Superset(new HashSet<string> { "rak", "status" }, words.Fields.ToHashSet());
+        Assert.True(words.NeedsPeriod);
     }
 
     [Fact]
@@ -158,7 +170,8 @@ public sealed class PeriodFileReaderTests
         Assert.Equal((0, 0, "item"), (catalog.Conditions.Count, catalog.GroupDetail.Count, catalog.Subject));
         Assert.All(catalog.Line, part => Assert.Equal(("; ", 0), (part.Separator, part.When.Count)));
         Assert.Null(definition.Tools.Help.Answer);
-        Assert.Equal((0, null, true), (definition.Texts.FollowUp.Keeps.Count, definition.Texts.FollowUp.AboutEveryone, definition.Texts.FollowUp.NewQuestionsStartFresh));
+        Assert.Equal((0, null), (definition.Texts.FollowUp.Keeps.Count, definition.Texts.FollowUp.AboutEveryone));
+        Assert.Equal((0, 0, false), (definition.Source.Words.Data.Count, definition.Source.Words.AboutEveryone.Count, definition.Source.Words.NeedsPeriod));
     }
 
     // --- Refused ---

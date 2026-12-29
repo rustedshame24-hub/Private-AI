@@ -70,6 +70,10 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("answer_source");
 
+                    b.Property<string>("Choices")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("choices");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("text")
@@ -101,6 +105,10 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                     b.Property<string>("Sources")
                         .HasColumnType("jsonb")
                         .HasColumnName("sources");
+
+                    b.Property<string>("StandaloneQuestion")
+                        .HasColumnType("text")
+                        .HasColumnName("standalone_question");
 
                     b.Property<string>("ToolCalls")
                         .HasColumnType("jsonb")

@@ -2819,3 +2819,344 @@ Disetujui pemilik project bersama rancangannya (2026-12-28).
   - PostgreSQL untuk test menerima 300 koneksi. Puncaknya 101, sedangkan batas bawaannya 100.
 - **Tidak berubah:** 145 permintaan ke model sama persis dengan `main`.
 - **Test:** unit 1985, integrasi 183, simulator 82 dan 68, frontend 162.
+
+## Rancangan R2e: konteks percakapan
+
+**Status: disetujui 2026-12-28.** Tahap R2e di [rencana refactoring](../rencana/03-refactoring.md) (gap O8). Keputusan di section 3 sudah diambil pemilik project satu per satu (2026-12-28).
+
+### 1. Tujuan dan batas
+
+- **Pertanyaan baru mulai dari kosong.** Saringan dari pertanyaan sebelumnya tidak ikut.
+- **Pertanyaan lanjutan membawa semuanya,** juga kalau yang dilanjutkan sendiri sudah lanjutan, dan tetap di sumber yang sama.
+- **Kalau tidak jelas, sistem bertanya,** bukan menebak.
+- **Kode yang memutuskan.** Model hanya melengkapi kalimat, dan hasilnya diperiksa kode.
+- **Berlaku untuk sumber data:** connector REST (Karyawan, Absensi) dan MCP (Maintenance).
+- **Bukan bagian R2e:**
+  - chat biasa: riwayatnya tetap dikirim seperti sekarang;
+  - pertanyaan lanjutan ke dokumen (R3);
+  - konteks sebagai data, yaitu alat dan parameter yang digabungkan backend (section 11);
+  - memori lintas percakapan (R5), dan izin per pengguna (R7).
+
+### 2. Keadaan sekarang
+
+| Yang terjadi | Penyebab |
+|---|---|
+| Saringan lama ikut ke pertanyaan baru | Semua pesan setelah yang pertama ditulis ulang model. Penjaga dari R2c hanya mengenali pola yang jelas, dan untuk Absensi dimatikan (`newQuestionsStartFresh`) |
+| Lanjutan dari lanjutan kehilangan saringan (3 dari 10 benar, diukur di R2b) | Model membaca 3 pertanyaan terakhir seperti yang diketik pengguna. Kalimat lengkapnya tidak pernah disimpan |
+| Lanjutan dijawab dari sumber lain | Pemilih sumber hanya melihat pesannya dan nama sumber sebelumnya. Di chat pemilik project, "siapa saja ?" dan "smua department" setelah pertanyaan Absensi dijawab dari Karyawan |
+| Pertanyaan yang ambigu dijawab tanpa pemberitahuan | Tidak ada cara untuk bertanya balik |
+
+### 3. Yang sudah diputuskan
+
+| # | Hal | Keputusan |
+|---|---|---|
+| 1 | Pertanyaan yang ambigu | Sistem bertanya dulu |
+| 2 | Bentuk pertanyaannya | Pilihan berhuruf, paling banyak tiga, masing-masing pertanyaan lengkap. Pengguna mengetik hurufnya atau mengkliknya |
+| 3 | Kapan bertanya | Hanya kalau pesannya tidak menyebut datanya maupun periodenya sendiri |
+| 4 | Benchmark | 30 percakapan, 20 di antaranya dari chat pemilik project (section 8) |
+| 5 | Pendekatan | Kalimatnya dilengkapi dan disimpan. Konteks sebagai data hanya untuk yang masih gagal setelah diukur |
+
+### 4. Cara memutuskan
+
+Berlaku kalau jawaban sebelumnya datang dari sumber data. Diperiksa berurutan, dan yang pertama cocok dipakai:
+
+| # | Jenis | Dikenali dari | Yang dilakukan |
+|---|---|---|---|
+| 1 | **Pilihan** | Jawaban sebelumnya berisi pilihan, dan pesannya salah satu hurufnya: "a", "B.", "yang a" | Pertanyaan lengkap di pilihan itu dijawab dari sumbernya. Tanpa pemilih sumber, tanpa tulis ulang |
+| 2 | **Lanjutan** | Pola di bawah, dan tidak menyebut data sumber lain | Tetap di sumber sebelumnya, tanpa pemilih sumber. Kalimatnya dilengkapi model |
+| 3 | **Ganti topik** | Pemilih sumber memilih sumber lain | Pertanyaan baru di sumber itu |
+| 4 | **Baru** | Menyebut datanya atau periodenya sendiri; atau pertanyaan sebelumnya tidak punya saringan yang bisa dibawa | Dijawab seperti diketik, tanpa tulis ulang |
+| 5 | **Ambigu** | Sisanya: "siapa yang sakit?" | Bertanya (section 6) |
+
+**Pola lanjutan:**
+
+- diawali "yang", "kalau", "bagaimana dengan", dan variasinya ("yng", "kalo");
+- menunjuk ke belakang: "itu", "tersebut", "tadi", atau "-nya" pada kata data atau bentuk ("daftar karyawannya", "chart nya");
+- hanya meminta bentuk lain, dengan atau tanpa periode: "dalam chart pie", "bikin pie untuk november 2026";
+- tidak punya syarat sendiri: "siapa saja ?", "smua department".
+
+**Tiga hal yang mudah salah:**
+
+- **"bikin pie untuk november 2026" menyebut periode sendiri tetapi tetap lanjutan,** karena hanya meminta bentuk lain (benchmark nomor 19). Karena itu pola lanjutan diperiksa sebelum pertanyaan baru.
+- **Pertanyaan baru tanpa periode di sumber yang wajib periode** memakai periode pertanyaan sebelumnya. "pie chart status absensi" setelah pertanyaan tentang Desember 2026 tetap Desember 2026 (nomor 5). Kode yang menambahkannya, dengan kata-kata periode dari pertanyaan sebelumnya.
+- **Sumber yang dipilih pengguna sendiri menang.** Kalau berbeda dari sumber sebelumnya, pesannya dianggap pertanyaan baru.
+
+**Kata yang menyebut data** berasal dari file connector, di kunci baru `source.dataWords`, untuk kedua jenis connector. Isinya misalnya "mesin", "work order", dan "suku cadang" untuk Maintenance, atau "absensi" dan "kehadiran" untuk Absensi. `catalog.asksForAll` tidak dipakai untuk ini, karena kata di situ juga berarti "jangan disaring".
+
+### 5. Kalimat lengkap yang disimpan
+
+- **Kolom baru `messages.standalone_question`** di pesan pengguna. Isinya pertanyaan yang benar-benar dijawab: hasil tulis ulang, pilihan yang diambil, atau pertanyaan baru yang mendapat periode. Kosong kalau sama dengan pesannya.
+- **Disimpan sebelum jawabannya mulai ditulis.** Kalau jawabannya dihentikan atau terputus, pesan berikutnya tetap bisa dilanjutkan dari kalimat yang lengkap.
+- **Tulis ulang memakai satu kalimat lengkap terakhir dari sumber yang sama,** bukan tiga pesan mentah.
+- **Pemeriksaannya tetap yang sekarang** (`FollowUpCheck`, `RestFollowUpCheck`, dan pemeriksaan connector MCP), dibandingkan dengan kalimat lengkap itu. Tulis ulang yang ditolak dua kali tidak dipakai, dan pesannya dijawab seperti diketik.
+- **Sama rahasianya dengan pesannya.** Kalimat ini ikut terhapus bersama percakapannya dan tidak masuk log.
+
+### 6. Bertanya balik
+
+> Maksudnya yang mana?
+> **A.** Siapa yang sakit di departemen Produksi minggu lalu?
+> **B.** Siapa yang sakit minggu lalu, dari semua karyawan?
+>
+> Ketik A atau B, atau tulis pertanyaan lain.
+
+- **Pilihan A** membawa semua saringan: hasil tulis ulang yang sudah lolos pemeriksaan. Kalau tidak lolos dua kali, sistem tidak bertanya, dan pesannya dijawab seperti diketik.
+- **Pilihan B** disusun kode: pesannya, semua data, dan periode sebelumnya kalau sumbernya butuh periode. Kata "dari semua karyawan" berasal dari file connector.
+- **Teksnya ditulis kode,** jadi tidak ada panggilan model untuk menjawab.
+- **Pilihannya disimpan** di kolom baru `messages.choices` pada pesan jawaban, dan hanya berlaku untuk pesan tepat sesudahnya.
+- **Pesan selain huruf** diperlakukan seperti pesan biasa. Jadi pengguna tidak pernah dipaksa memilih.
+- **API:** `MessageDto` mendapat `choices`, berisi huruf dan pertanyaannya. Teks jawabannya sudah lengkap, jadi pemakai API tanpa tombol tetap bisa menjawab dengan huruf.
+- **UI:** setiap pilihan bisa diklik dan mengirim hurufnya. Setelah ada pesan berikutnya, pilihannya tampil sebagai teks biasa.
+
+### 7. Kecepatan
+
+| Jenis | Panggilan model sekarang | Setelah R2e |
+|---|---|---|
+| Baru, ganti topik | Pemilih, tulis ulang, alat, jawaban | Pemilih, alat, jawaban |
+| Lanjutan | Pemilih, tulis ulang, alat, jawaban | Tulis ulang, alat, jawaban |
+| Ambigu | Pemilih, tulis ulang, alat, jawaban | Pemilih, tulis ulang |
+| Pilihan | – | Alat, jawaban |
+
+Tulis ulang yang ditolak menambah satu panggilan, seperti sekarang.
+
+### 8. Benchmark
+
+Disetujui pemilik project 2026-12-28. Tanda * berarti dari chat-nya sendiri, ditulis seperti aslinya.
+
+| # | Jenis | Percakapan | Jawaban yang benar |
+|---|---|---|---|
+| 1* | Baru | karyawan yang tinggal di Bekasi siapa saja? → pie chart karyawan per kota | Semua karyawan |
+| 2* | Baru | pie chart karyawan per kota → kalau gudang saja ? → siapa saja karyawan selain Produksi? | Semua selain Produksi, bukan hanya Gudang |
+| 3* | Baru | berapa karyawan di departemen Gudang? → berapa orang yang tidak hadir di Gudang bulan ini? | Absensi, Gudang, bulan ini |
+| 4 | Baru | absensi departemen Produksi minggu lalu → siapa yang terlambat bulan ini? | Semua departemen, bulan ini |
+| 5* | Baru | siapa yng terlambat bulan desember 2026 ? → pie chart status absensi | Semua status, tetap Desember 2026 |
+| 6* | Baru | karyawan yng berulang tahun hari ini ? → karyawan berdasarkan pendidikan pie chart ? | Semua karyawan |
+| 7* | Baru | karyawan yng pendidikannya sma atau smk ? → bikin chart karyawan berdasarkan pendidikan | Semua pendidikan |
+| 8* | Baru | suku cadang mana yang stoknya di bawah minimum? → pie work order per status | Semua work order |
+| 9* | Baru | jadwal perawatan minggu depan apa saja? → jadwal perawatan minggu ini apa saja? | Minggu ini |
+| 10 | Baru | data absensi K-002 1 sampai 5 Desember 2026 → siapa yang cuti tanggal 10 sampai 11 Desember 2026? | Semua orang, 10–11 Desember |
+| 11* | Lanjutan | pie chart karyawan per kota → kalau gudang saja ? | Pie per kota, Gudang |
+| 12* | Lanjutan | (nomor 11) → daftar karyawannya ? | Daftar karyawan Gudang |
+| 13* | Lanjutan | (nomor 11) → chart nya ? | Pie per kota, Gudang |
+| 14* | Lanjutan | siapa yng terlambat bulan desember 2026 ? → smua status absensi → dalam chart pie | Pie semua status, Desember 2026 |
+| 15* | Lanjutan | berapa orang yang tidak hadir di Gudang bulan desember 2026 ? → siapa saja ? | Absensi: tidak hadir, Gudang, Desember 2026 |
+| 16* | Lanjutan | bikin pie data absensi desember 2026 berdasarkan status absen → smua department | Absensi: pie yang sama, semua departemen |
+| 17* | Lanjutan | pie work order per status → yng done apa saja ? | Daftar work order yang selesai |
+| 18* | Lanjutan | pie work order per status → bikin pie chartnya | Pie yang sama |
+| 19 | Lanjutan | data absensi K-002 1 sampai 5 Desember 2026 → bikin pie untuk november 2026 | K-002, November 2026 |
+| 20 | Lanjutan | work order mana yang masih terbuka? → yang prioritas tinggi aja → kalau di M-03? | Terbuka, prioritas tinggi, M-03 |
+| 21* | Ganti topik | kalau gudang saja ? (Karyawan) → siapa yang terlambat di bulan Desember 2026? | Absensi, semua departemen |
+| 22* | Ganti topik | siapa yang terlambat di bulan Desember 2026? → mesin apa saja yang sedang rusak? | Maintenance |
+| 23* | Ganti topik | mesin apa saja yang sedang rusak? → kamu bisa bantu apa saja? | Bantuan, tanpa data |
+| 24* | Ganti topik | berapa hari cuti tahunan untuk karyawan tetap? → siapa yang cuti minggu lalu? | Absensi, minggu lalu |
+| 25 | Ganti topik | siapa saja karyawan Gudang? → suku cadang mana yang stoknya di bawah minimum? → bikin bar chart-nya | Suku cadang, bukan karyawan |
+| 26 | Ambigu | absensi departemen Produksi minggu lalu → siapa yang sakit? | A Produksi; B semua departemen; keduanya minggu lalu |
+| 27 | Ambigu | siapa saja karyawan Gudang? → berapa yang lulusan S1? | A Gudang; B semua karyawan |
+| 28 | Ambigu | (nomor 11) → siapa yang paling lama bekerja? | A Gudang; B semua karyawan |
+| 29 | Ambigu | data absensi K-002 Desember 2026 → berapa yang terlambat? | A K-002; B semua orang; keduanya Desember 2026 |
+| 30 | Ambigu | work order M-03 yang masih terbuka → mana yang prioritas tinggi? | A M-03 yang terbuka; B semua work order |
+
+- **Di nomor 14 dan 25, pesan di tengah juga diperiksa,** karena pesan ketiga bergantung padanya.
+- **Satu percakapan asli tidak dipakai:** "siapa yang cuti minggu lalu?" → "ada nya tanggal berapa ?". Jawaban pertamanya kosong, dan pengguna bertanya kapan ada yang cuti. Itu tidak bisa disimpulkan dari pertanyaannya saja.
+
+### 9. Pengukuran
+
+- **Test yang selalu dijalankan:** keputusan di section 4 untuk ke-30 percakapan, tanpa model. Pilihan pemilih sumber diisi test.
+- **Quality test:** percakapan yang sama dengan llama3.1:8b, 3 ronde. Yang diperiksa sumber, argumen alat, dan pilihan yang ditawarkan, bukan kalimat jawabannya.
+- **Angka awal diukur dengan kode sekarang,** sebelum ada yang diubah.
+
+| Jenis | Syarat di setiap ronde |
+|---|---|
+| Baru | 10 dari 10 |
+| Ganti topik | 5 dari 5 |
+| Ambigu | 5 dari 5 |
+| Lanjutan | Minimal 9 dari 10 |
+
+- **Quality test lama** memenuhi aturan section 2 di rencana refactoring.
+- **Permintaan ke model:** pesan pertama setiap percakapan sama persis dengan `main`. Yang berbeda hanya pesan sesudahnya, dan setiap perbedaan dijelaskan di section 14.
+
+### 10. Urutan kerja
+
+Aturannya sama dengan R2d: test dulu, hasilnya di-stage untuk dibaca, dan commit setelah disetujui.
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Benchmark sebagai quality test, dan angka awalnya | Angka 3 ronde dari kode sekarang tercatat |
+| 2 | Kalimat lengkap disimpan dan dipakai untuk tulis ulang | Nomor 12, 13, 14, dan 20 dibandingkan dengan angka awal |
+| 3 | Kode memutuskan jenis pesan; lanjutan tetap di sumbernya; pertanyaan baru tidak ditulis ulang; `source.dataWords` | Test keputusan benar 30 dari 30 |
+| 4 | Bertanya balik di backend dan API | Huruf dijawab tanpa pemilih dan tulis ulang; OpenAPI hanya bertambah `choices` |
+| 5 | Pilihan yang bisa diklik di UI | Test frontend, dan dicoba di browser |
+| 6 | Dokumen, ADR-0031, quality test lengkap, uji UI | Syarat section 9 terpenuhi |
+
+### 11. Kapan konteks sebagai data dikerjakan
+
+Kalau setelah langkah 6 pertanyaan lanjutan masih di bawah syarat, sebabnya dilihat per percakapan. Konteks sebagai data (alat dan parameter jawaban terakhir, digabungkan backend) hanya dirancang kalau yang salah adalah kalimat yang kehilangan atau menambah syarat. Alasan penolakannya di [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat) tetap harus dijawab: model mengisi tanggal yang tidak disebut.
+
+### 12. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Kalimat yang salah dilengkapi terbawa ke pesan berikutnya | Pemeriksaan tetap berlaku, dan nomor 12, 13, 14, dan 20 mengukurnya |
+| Pertanyaan lanjutan dikira baru, sehingga saringannya hilang | Terlihat di jawabannya (terlalu luas), dan bisa dibetulkan dengan satu pesan lagi |
+| Terlalu sering bertanya | Hanya tanpa kata data, tanpa periode, dan kalau ada saringan yang bisa dibawa. Jumlahnya dicatat di log |
+| `dataWords` di file connector kurang lengkap | Akibatnya bertanya, bukan menjawab salah. `check` memberi peringatan kalau kuncinya kosong |
+| Benchmark dihafal: polanya dibuat pas dengan 30 percakapan | Pola ditulis dari cara orang bertanya, dan uji UI memakai pertanyaan lain |
+| "minggu lalu" di kalimat yang disimpan berubah arti besoknya | Sama seperti sekarang. Belum ditangani |
+
+### 13. Usul yang disetujui
+
+| # | Hal | Usul |
+|---|---|---|
+| 1 | Jumlah PR | Satu, dengan satu commit per langkah |
+| 2 | Kalimat lengkap di UI | Tidak ditampilkan. Saringan yang dipakai sudah terlihat di bawah "Data dari …" |
+| 3 | Penjaga lama `newQuestionsStartFresh` | Dihapus, karena pertanyaan baru tidak lagi ditulis ulang |
+| 4 | Log | Baris tulis ulang mencatat jenis keputusannya (baru, lanjutan, ganti topik, ambigu, pilihan), tanpa isi pesan |
+
+**Draf ADR-0031: kode memutuskan pertanyaan baru atau lanjutan**
+
+- **Keputusan.** Kode menentukan jenis pesan dari kata-katanya dan dari file connector. Model hanya melengkapi lanjutan, dari satu kalimat lengkap yang disimpan. Yang tidak jelas ditanyakan dengan pilihan berhuruf.
+- **Alasan.** Saringan yang ikut terbawa memberi jawaban yang terlihat benar padahal kurang, dan model kecil tidak bisa diandalkan membedakannya.
+- **Yang ditolak.** Selalu melepas atau selalu membawa saringan: salah satu jenis pesan pasti salah. Bertanya balik dengan kalimat bebas: jawabannya harus ditafsirkan lagi. Konteks sebagai data sejak awal: jauh lebih besar, dan belum terbukti perlu.
+- **Akibatnya.** Bagian "semua pesan lanjutan ditulis ulang" di ADR-0016 diganti. File connector mendapat satu kunci lagi.
+
+### 14. Pelaksanaan
+
+**Langkah 1 (2026-12-28): benchmark dan angka awal**
+
+- **Ke-30 percakapan ada di satu file,** `ContextConversations`, bersama jawaban yang benar. File yang sama dipakai quality test (`ConversationContextQualityTests`) dan test keputusan tanpa model.
+- **Yang dinilai** sumber, alat, argumen, grafik, dan pilihan yang ditawarkan. Argumen yang menyaring data tetapi tidak diminta dihitung salah.
+- **Angka awal,** 3 ronde dengan llama3.1:8b dan kode sebelum R2e:
+
+| Jenis | Benar per ronde | Syarat |
+|---|---|---|
+| Baru | 8, 9, 8 dari 10 | 10 |
+| Lanjutan | 4, 8, 7 dari 10 | 9 |
+| Ganti topik | 4, 4, 4 dari 5 | 5 |
+| Ambigu | 0, 0, 0 dari 5 | 5 |
+
+- **Penilaiannya dibetulkan di langkah 6,** dan angka awal di atas sudah dihitung ulang dari log yang sama. Sebelumnya lanjutan tercatat 3, 5, dan 6, karena tiga hal ini dihitung salah padahal datanya benar:
+  - Gudang ditulis model di isian lain ("Gudang saja", atau di kolom kota), dan sistemnya tetap memberi data Gudang;
+  - pie untuk November 2026 tidak tergambar, karena data tiruannya baru mulai Desember;
+  - isian "per kota" di kolom kota, yang memang dibuang sebelum datanya dicari.
+- **Yang selalu salah** (3 dari 3): "siapa yang terlambat bulan ini?" membawa Produksi (nomor 4); lanjutan kedua kehilangan prioritas (nomor 20); "bikin bar chart-nya" setelah ganti topik tidak mencari apa-apa (nomor 25); dan kelima pesan ambigu dijawab tanpa bertanya.
+
+**Langkah 2 (2026-12-28): kalimat lengkap disimpan dan dipakai**
+
+- **Kolom baru `messages.standalone_question`** (migration `AddMessageStandaloneQuestion`), disimpan sebelum jawabannya ditulis.
+- **Tulis ulang membaca satu kalimat lengkap,** bukan tiga pesan mentah.
+- **Pertanyaan bantuan dilewati** saat mencari pertanyaan sebelumnya. Tanpa ini, "bikin pie" setelah "ada pilihan chart apa aja?" kehilangan K-002. Terlihat dari rekaman permintaan, bukan dari test.
+- **Baris baru di permintaan tulis ulang selalu `\n`.** Sebelumnya mengikuti sistem operasi, jadi Windows dan Linux mengirim teks yang berbeda ke model.
+- **Hasilnya di nomor 12, 13, 14, dan 20** (3 ronde): 6 dari 12, sama dengan angka awal, tetapi yang benar berbeda. Lanjutan dari lanjutan di nomor 20 naik dari 0 ke 2. Nomor 12 dan 14 turun, karena pertanyaan baru di tengahnya masih ditulis ulang; itu bagian langkah 3.
+- **Test:** unit 1991, integrasi 184.
+
+**Langkah 3 (2026-12-28): kode yang memutuskan**
+
+- **`MessageContext`** membaca percakapannya, dan **`ConnectorQuestions`** membaca kata-katanya dengan bahan dari file connector. Kode chat tidak mengenal datanya, dan kode sumber tidak mengenal percakapannya.
+- **Test keputusan benar 30 dari 30,** tanpa model.
+- **Aturan yang ditambahkan di luar section 4,** karena ditemukan saat menulis test:
+
+| Pesan | Dibaca sebagai | Alasan |
+|---|---|---|
+| Hanya periode, bentuk, atau kata tanya: "bulan November?" | Lanjutan | Menyebut periodenya sendiri, tetapi tidak menyebut apa yang ditanyakan |
+| "maksudnya …", "mksdnya …" | Lanjutan | Mengoreksi pertanyaan sebelumnya |
+| "apa itu downtime?", "siapa yang datang tadi pagi?" | Bukan menunjuk ke belakang | "itu" dan "tadi" di sini punya arti lain |
+| "siapa yang terlambat?" setelah pertanyaan yang syaratnya hanya K-002 | Baru | Pertanyaan "siapa" tentang semua orang, jadi kode satu orang tidak dibawa |
+| Periode sebelumnya tidak bisa dibaca kode ("sejak Oktober"), dan sumbernya wajib periode | Lanjutan | Hanya model yang bisa membawanya |
+| Salah ketik kata data | Dikenali kalau huruf pertamanya benar | "bekerja" bukan salah ketik dari "pekerja" |
+| Setelah chat biasa atau dokumen di tengah | Pemilih tetap ditanya; kalau sumbernya sama, percakapannya disambung | "terima kasih" tidak memutus percakapan |
+| Kembali ke sumber lama setelah sumber data lain | Baru | Yang terakhir dibicarakan data lain |
+
+- **Tulis ulang yang ditolak dua kali** dijawab seperti diketik, ditambah periode sebelumnya kalau sumbernya wajib periode. Tanpa itu, model menebak periodenya.
+- **`newQuestionsStartFresh` dihapus,** dan `check` mengingatkan connector yang belum punya `source.dataWords`.
+- **Log** sekarang berbunyi `Message read as New; rewrite: NotNeeded (problems: none)`, menggantikan `Follow-up rewritten: …`.
+- **Test:** unit 2104, integrasi 184.
+
+**Langkah 4 (2026-12-28): bertanya balik di backend dan API**
+
+- **Kolom baru `messages.choices`** (migration `AddMessageChoices`). Jadi R2e menambah dua migration, keduanya hanya menambah kolom yang boleh kosong.
+- **Satu kunci tambahan di file connector:** `source.everything`, misalnya "semua karyawan". Tanpa kunci ini dipakai kata data dari pertanyaan sebelumnya ("semua work order").
+- **Tidak bertanya kalau tidak ada gunanya:** tulis ulangnya tidak menambah apa pun, atau ditolak dua kali. Pesannya dijawab sebagai pertanyaan baru.
+- **Pesan selain huruf** menyambung dari pilihan A, karena A membawa semua syaratnya.
+- **OpenAPI** hanya bertambah `choices` di pesan, dan bentuk isinya (`letter`, `question`).
+- **Permintaan ke model berkurang dari 145 menjadi 125** untuk rekaman percakapan yang sama. Pesan pertama setiap percakapan sama persis dengan `main`. Yang berbeda:
+  - pemilih tidak ditanya untuk lanjutan;
+  - tulis ulang berisi satu kalimat lengkap;
+  - pertanyaan baru tidak ditulis ulang;
+  - pesan ambigu berhenti setelah tulis ulang, tanpa ronde alat;
+  - chat biasa dan dokumen menerima riwayat yang jawabannya ikut berubah karena hal di atas.
+- **Test:** unit 2149, integrasi 187.
+
+**Langkah 5 (2026-12-28): pilihan yang bisa diklik**
+
+- **Setiap pilihan menjadi tombol,** dan mengirim hurufnya seperti diketik. Setelah ada pesan berikutnya, pilihannya tampil sebagai teks biasa.
+- **Aksesibilitas:** tombolnya bisa dipakai dengan keyboard, pembaca layar diberi tahu bahwa ada pilihan, dan setelah memilih fokusnya kembali ke kotak pesan.
+- **Dicoba di Chrome dengan model asli** dan database sementara: memilih dengan keyboard, mengetik "yang a", memuat ulang halaman, dan lebar ponsel. Diulang setelah langkah 6 (hasilnya di langkah 7).
+- **Test:** frontend 167.
+
+**Langkah 6 (2026-12-28 dan 29): petunjuk tulis ulang** (tidak ada di rancangan)
+
+- **Kenapa ditambahkan.** Setelah langkah 5, satu ronde memberi Baru 10 dari 10 dan Ganti topik 5 dari 5, tetapi Lanjutan 7 dari 10 dan Ambigu 2 dari 5. Di uji browser, "mana yang prioritas tinggi?" setelah pertanyaan tentang M-03 dijawab tanpa bertanya.
+- **Sebabnya petunjuk lama.** Model masih disuruh menilai apakah pesannya pertanyaan baru, lalu mengembalikannya tanpa diubah. Padahal kode sudah memutuskannya.
+- **Petunjuknya sekarang hanya melengkapi.** Diukur dengan 26 lanjutan, 9 di antaranya di luar benchmark, masing-masing 3 kali: dari 56 menjadi 72 benar dari 78.
+- **Pemeriksaan baru di kode.** Tulis ulang diminta sekali lagi kalau:
+  - syarat atau periode pertanyaan sebelumnya hilang;
+  - pesannya kembali tanpa diubah, padahal meminta sesuatu;
+  - "siapa", "berapa", atau "kapan" berubah menjadi yang lain;
+  - pesannya meminta "siapa" atau "daftar", tetapi grafik atau "per kota" yang lama ikut;
+  - pesannya hanya mengubah isinya, tetapi grafik atau "per kota" yang lama hilang. Contohnya "mksdnya … yng tidak hadir" dan "kalau gudang saja ?". Pie yang hilang adalah kemunduran dari petunjuk baru, dan baru terlihat di quality test Absensi: tergambar di semua 6 ronde sejak R2b, lalu 0 dari 2;
+  - ada kode yang tidak ditulis di kedua pesan. Di satu ronde pengukuran, K-123 dari contoh di petunjuk tersalin ke "dalam chart pie", dan datanya kosong.
+- **Kalau model tetap gagal dua kali, kode yang menggabungkan** kedua pertanyaannya: "Mana yang prioritas tinggi, dari work order M-03 yang masih terbuka?". Rancangan section 5 dan 6 menulis bahwa pesannya dijawab seperti diketik. Itu diubah, karena syarat lama hilang tanpa pemberitahuan; terjadi sekali di benchmark (nomor 28) dan sekali di uji browser.
+- **Periode sekarang dihitung sebagai syarat,** untuk sistem yang tidak wajib periode. "Siapa teknisinya?" setelah "jadwal perawatan minggu depan" dulu dijawab untuk semua waktu tanpa pemberitahuan; sekarang ditanyakan.
+- **Grafik dari alat yang tidak punya grafik** dijawab dengan kata-kata. Sebelumnya panggilannya ditolak, dan pengguna mendapat jawaban "tidak ada data" (nomor 25, 2 dari 3).
+- **Aturan "jangan tambahkan karyawan ke pertanyaan siapa" dihapus dari petunjuk Absensi,** karena kode sudah menjaganya: pertanyaannya dibaca sebagai baru, dan NIK yang ditambahkan ditolak.
+- **Singkatan ditambahkan ke daftar kata** ("jd", "jdi", "sja", "dlu", dan lainnya). "Bikin jd table saja" sempat ditanyakan balik, karena "jd" dianggap syarat yang tidak dikenal.
+- **Permintaan ke model** untuk rekaman yang sama: 145 di `main`, 136 sekarang. Pesan pertama setiap percakapan tetap sama persis.
+- **Test:** unit 2229, integrasi 187.
+
+**Langkah 7 (2026-12-29): dokumen, pengukuran, dan uji UI**
+
+- **Dokumen:** cara kerja section 4.3, ADR-0031 dan tambahan di ADR-0016, troubleshooting, panduan connector, dan rencana refactoring.
+- **Benchmark,** 3 ronde dengan llama3.1:8b. Setelahnya hanya singkatan yang ditambahkan ke daftar kata, dan tidak satu pun ada di ke-30 percakapan:
+
+| Jenis | Sebelum R2e | Sekarang | Syarat |
+|---|---|---|---|
+| Baru | 8, 9, 8 dari 10 | 10, 10, 10 | 10 |
+| Lanjutan | 4, 8, 7 dari 10 | 10, 9, **8** | 9 |
+| Ganti topik | 4, 4, 4 dari 5 | 5, 5, 5 | 5 |
+| Ambigu | 0, 0, 0 dari 5 | 5, 5, 5 | 5 |
+
+- **Syarat lanjutan tidak terpenuhi di satu dari tiga ronde.** Baru, ganti topik, dan ambigu benar semua. Tiga lanjutan yang salah punya kalimat lengkap yang benar; yang salah isian alat dari model:
+  - "smua department" setelah pie per status (nomor 16, 2 dari 3): pie-nya digambar per departemen, dan keempat status ditulis sebagai saringan. Percakapan ini juga salah di dua pengukuran sebelumnya;
+  - "dalam chart pie" (nomor 14, 1 dari 3): digambar sebagai batang.
+- **Konteks sebagai data tidak dikerjakan** (section 11). Syaratnya adalah kalimat yang kehilangan atau menambah syarat, dan itu tidak terjadi lagi di pengukuran terakhir. Isian alat dari model diukur lagi di R8, dengan model yang lebih besar.
+- **Pengukuran sebelumnya** dengan kode langkah 6 yang belum lengkap memberi lanjutan 10, 9, 8 (K-123 tersalin dan nomor 16), lalu 9, 8, 8 ("per kota" hilang dan nomor 16). Pemeriksaan ditambahkan setelah masing-masing.
+- **Penilaian nomor 16 dibetulkan sekali:** `status=status` tidak menyaring apa pun. Isian itu tidak ada di log angka awal, jadi angka awalnya tetap.
+- **Panggilan model per pesan,** rata-rata:
+
+| Jenis | Sebelum R2e | Sekarang |
+|---|---|---|
+| Baru | 4,7 | 3,0 |
+| Lanjutan | 4,2 | 3,3 |
+| Ganti topik | 3,1 | 2,8 |
+| Ambigu | 4,0 | 2,2 |
+
+- **Quality test lama,** satu run. Semua kelas memenuhi aturan section 2 di [rencana refactoring](../rencana/03-refactoring.md#2-use-case-yang-harus-tetap-jalan):
+
+| Test | R0 | R2d | R2e |
+|---|---|---|---|
+| Cari karyawan, cek gagal | 3–6 | 4 | 3 |
+| Skenario karyawan, cek gagal | 15–29 | 25 | 29, belum diulang |
+| Cari absensi, cek gagal | 5–11 | 9 | 10 |
+| Pertanyaan lanjutan absensi, cek gagal | 6–9 | 4 | 9; setelah diperbaiki 2 dan 1 |
+| Pilihan chart, cek gagal | 5–9 | 0 | 0 |
+| Pemilih sumber, benar dari 274 | 268 | 269 | 268 |
+| Skenario pemilih sumber, cek gagal | 2 | 0 | 0 |
+| Connector M1–M25, alat dan argumen | 18–21 | 25, ulangan 25 | 25 |
+| Connector, angka yang tidak ada di data | 0 | 1, ulangan 0 | 0 |
+| Connector, pertanyaan wajib yang gagal | 0 | 0, ulangan 0 | 0 |
+| Connector N1–N8, 3 ronde, benar dari 24 | – | 24, ulangan 23 | 24 |
+| Dokumen (tiga test) | Lihat R0 | Sama | Sama |
+
+- **Run lengkap itu dijalankan sebelum tiga pemeriksaan terakhir ditambahkan** (kode yang tidak ditulis siapa pun, grafik yang hilang, dan "per kota" yang hilang). Dari 28 tulis ulang di log kelas absensi dan connector, hanya "mksdnya …" yang tersentuh ketiganya. Karena itu hanya test lanjutan absensi yang diulang.
+- **Skenario karyawan sempat 29, batas atas R0.** Enam di antaranya dari "bikin jd table saja", yang ditanyakan balik karena "jd" tidak dikenal. Katanya sudah ditambahkan dan dijaga unit test, tetapi test ini belum diulang dengan model asli, karena memori komputer tidak cukup.
+- **Uji UI** di Chrome dengan model asli, setelah versi pertama langkah 6: ditanya balik, memilih dengan keyboard, mengetik "yang a", memuat ulang halaman, dan lebar ponsel, semuanya berjalan. Di dua percobaan terakhir konsol menampilkan "Could not establish connection. Receiving end does not exist." Bentuknya seperti pesan dari ekstensi Chrome, tetapi sumbernya belum dipastikan.
+- **Test:** unit 2229, integrasi 187, simulator 82 dan 68, frontend 167.

@@ -61,7 +61,7 @@ public sealed class EmployeesFileTests
     {
         var guide = Tools().FollowUp;
 
-        AssertMeasured("154ada4f1b905815", string.Join('\n', [guide.About, guide.Topic, .. guide.Rules, .. guide.Examples]));
+        AssertMeasured("59702c4724acc81d", string.Join('\n', [guide.About, guide.Topic, .. guide.Rules, .. guide.Examples]));
     }
 
     /// <summary>What the user reads about the source.</summary>

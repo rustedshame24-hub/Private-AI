@@ -31,6 +31,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0028 – Sistem dengan REST API dijawab dari file connector](#adr-0028--sistem-dengan-rest-api-dijawab-dari-file-connector)
 - [ADR-0029 – Data per periode di connector REST](#adr-0029--data-per-periode-di-connector-rest)
 - [ADR-0030 – Log diagnostik dengan satu ID per pertanyaan](#adr-0030--log-diagnostik-dengan-satu-id-per-pertanyaan)
+- [ADR-0031 – Kode memutuskan pertanyaan baru atau lanjutan](#adr-0031--kode-memutuskan-pertanyaan-baru-atau-lanjutan)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -849,6 +850,10 @@ Di percakapan yang sama, satu jawaban yang salah juga menular: jawaban "… masa
 
 Keputusan untuk sumber jawaban: `FollowUpQuestion.SameSource` membuang tanya-jawab yang jawabannya memakai dokumen, atau yang memanggil alat dan tak satu pun alatnya ada di menu sekarang, beserta pertanyaannya. Jawaban tanpa alat dan tanpa dokumen (salam, pertanyaan balik), serta pertanyaan yang belum terjawab, tetap dipakai, karena sumbernya tidak bisa dibedakan dan isinya jarang membawa *siapa*. Kalau tidak tersisa pesan sebelumnya, tulis-ulang dilewati, sehingga satu ronde model juga dihemat.
 
+### Tambahan 2026-12-28: tidak semua pesan ditulis ulang
+
+Sejak R2e, kode lebih dulu memutuskan apakah pesannya lanjutan ([ADR-0031](#adr-0031--kode-memutuskan-pertanyaan-baru-atau-lanjutan)). Pertanyaan baru dijawab seperti diketik. Lanjutan dilengkapi dari **satu** pertanyaan sebelumnya yang sudah lengkap, jadi `SameSource` dan batas 3 pertanyaan tidak dipakai lagi. Model tidak lagi menilai apakah pesannya pertanyaan baru; tugasnya hanya melengkapi. Penjaga di atas tetap ada, dan sekarang juga memeriksa syarat pertanyaan sebelumnya.
+
 ### Tambahan 2026-12-26 (R2b): untuk semua sumber, dan ditulis ulang sekali lagi kalau ditolak
 
 - **Setiap sumber membawa bagiannya sendiri.** Sampai R2a, Karyawan dan connector ditulis ulang dengan aturan dan contoh absensi. Terukur dengan llama3.1:8b: "yang prioritas tinggi aja" setelah "work order mana yang masih terbuka?" benar 1 dari 10, dan sekali-sekali contoh "absensi K-123" ikut tersalin ke pertanyaan maintenance. Sekarang toolbox sumbernya membawa topik, aturan, dan contohnya (`FollowUpGuide`). Yang tidak membawa aturan memakai aturan umum. Teks untuk Absensi tidak berubah; sebuah test menyimpan sidik jarinya.
@@ -1444,3 +1449,39 @@ Dengan mesin umum dan file connector, jawaban yang salah tidak lagi bisa dilacak
 - (+) Satu ID dari pengguna cukup untuk melihat semua yang terjadi pada pertanyaannya.
 - (−) Saat beban tinggi log ini boleh kehilangan baris, jadi bukan pengganti audit (R7).
 - (−) Baris lama belum dihapus otomatis.
+
+## ADR-0031 – Kode memutuskan pertanyaan baru atau lanjutan
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-28
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R2e")](03-hasil-ukur.md#rancangan-r2e-konteks-percakapan)
+- **Terkait:** ADR-0016 (pertanyaan lanjutan ditulis ulang), ADR-0020 (pemilih sumber), ADR-0027 (kata pengguna di file connector)
+
+### Konteks
+
+Setiap pesan setelah yang pertama ditulis ulang oleh model. Model kecil sering membawa syarat lama ke pertanyaan baru: "siapa yang terlambat bulan ini?" setelah pertanyaan tentang Produksi hanya dijawab untuk Produksi (3 dari 3). Jawabannya terlihat benar, padahal kurang. Sebaliknya, lanjutan dari lanjutan kehilangan syarat, karena yang dibaca hanya pesan seperti yang diketik.
+
+### Keputusan
+
+1. **Kode menentukan jenis pesan** dari kata-katanya dan dari file connector: baru, lanjutan, ganti topik, ambigu, atau pilihan. Aturannya di `MessageContext` (percakapan) dan `ConnectorQuestions` (kata).
+2. **Pertanyaan baru dijawab seperti diketik.** Kalau sistemnya wajib periode dan pesannya tidak menyebutnya, kode menambahkan periode dari pertanyaan sebelumnya.
+3. **Lanjutan tetap di sumber yang sama,** tanpa pemilih sumber. Model hanya melengkapi kalimatnya, dari satu pertanyaan sebelumnya yang sudah lengkap, dan kode memeriksa bahwa syarat pesan baru **dan** syarat pertanyaan sebelumnya tidak hilang.
+4. **Pertanyaan yang benar-benar dijawab disimpan** di `messages.standalone_question`, sebelum jawabannya ditulis.
+5. **Kalau model gagal melengkapi dua kali, kode yang menggabungkan** kedua pertanyaannya. Kalimatnya kaku, tetapi syaratnya lengkap.
+6. **Pesan yang ambigu ditanyakan balik** dengan pilihan berhuruf, paling banyak tiga. Teksnya ditulis kode dan pilihannya disimpan di `messages.choices`. Hurufnya hanya berlaku untuk pesan tepat sesudahnya.
+7. **Kata yang tidak dikenal dianggap syarat.** Akibatnya kadang bertanya tanpa perlu, tetapi pengguna melihatnya. Syarat yang terbawa atau hilang diam-diam tidak terlihat siapa pun.
+
+### Alternatif yang ditolak
+
+- **Selalu melepas, atau selalu membawa, syarat lama.** Salah satu jenis pesan pasti dijawab salah.
+- **Model yang memutuskan jenisnya.** Itu yang dilakukan aturan tulis ulang sejak R2b, dan tetap membawa syarat lama.
+- **Bertanya balik dengan kalimat bebas.** Jawabannya harus ditafsirkan lagi oleh model.
+- **Konteks sebagai data** (alat dan parameter terakhir digabungkan backend). Jauh lebih besar, dan baru dikerjakan kalau pengukuran menunjukkan perlu.
+
+### Konsekuensi
+
+- (+) Pertanyaan baru tidak bisa lagi membawa syarat lama, karena model tidak diminta mengubahnya.
+- (+) Satu panggilan model lebih sedikit untuk pertanyaan baru dan untuk lanjutan. Memilih dengan huruf hanya butuh dua panggilan.
+- (−) Polanya daftar kata, dalam bahasa Indonesia dan Inggris. Cara bertanya yang tidak ada di situ dijawab sebagai pertanyaan baru, atau ditanyakan balik.
+- (−) Setiap file connector sebaiknya mengisi `source.dataWords`. Tanpa itu pengguna lebih sering ditanya.
+- (−) "minggu lalu" di kalimat yang disimpan berubah arti kalau percakapannya dilanjutkan minggu depannya.

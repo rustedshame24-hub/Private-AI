@@ -14,15 +14,19 @@ internal static partial class RestFollowUpCheck
 
         var catalog = definition.Catalog;
         var followUp = definition.Texts.FollowUp;
+        List<RewriteProblem> added = followUp.AboutEveryone is { } everyone ? [.. AddedCodes(rewrite, everyone)] : [];
         return
         [
-            // A month without a year is one still to come where anniversaries can be asked, and otherwise one that was.
-            .. FollowUpCheck.Problems(rewrite, past: !catalog.Fields.Any(field => field is RestAnniversaryField)),
+            // A code nobody wrote is named once, by the check that can say what it is a code of.
+            .. FollowUpCheck.Problems(rewrite, past: !LooksAhead(catalog))
+                .Where(problem => added.Count == 0 || problem.Kind != RewriteProblemKind.AddedCondition),
             .. LostWords(rewrite, followUp.Keeps),
-            .. followUp.AboutEveryone is { } everyone ? AddedCodes(rewrite, everyone) : [],
-            .. followUp.NewQuestionsStartFresh ? FollowUpCheck.AddedToNewQuestion(rewrite, [catalog.Item, .. catalog.AsksForAll]) : [],
+            .. added,
         ];
     }
+
+    /// <summary>A month without a year is one still to come where anniversaries can be asked, and otherwise one that was.</summary>
+    public static bool LooksAhead(RestCatalog catalog) => catalog.Fields.Any(field => field is RestAnniversaryField);
 
     /// <summary>The words of the message that say which rows are meant, and that the rewrite does not have.</summary>
     private static IEnumerable<RewriteProblem> LostWords(FollowUpRewrite rewrite, IReadOnlyList<string> words)

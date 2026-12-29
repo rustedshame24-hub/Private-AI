@@ -17,6 +17,11 @@
     "description": "the employees in the HR system: name, employee number (NIK), department, education (pendidikan, lulusan), city, address, age, birthday, join date and years of service; and lists, summaries, counts, averages and charts of employees.",
     // What the rules of other sources call this data.
     "dataName": "employee data",
+    // What the users call this data. A message after a question about it that names one of these, or a period, is a new
+    // question; "siapa yang lulusan S1?" may also go on from the one before, and then the user is asked.
+    "dataWords": ["karyawan", "karyawati", "pegawai", "pekerja", "staf", "staff", "employee", "employees"],
+    // How a question says that it is about all of it, in the choice the user gets.
+    "everything": "semua karyawan",
     "examples": [
       "berapa orang lulusan SMK di bagian QC?",
       "daftar karyawan yang tinggal di Bandung",
@@ -297,9 +302,9 @@
         "\"jumlah karyawan Keuangan per pendidikan\" / \"kalau Pemasaran?\" -> \"jumlah karyawan Pemasaran per pendidikan\"",
         "\"tolong rangkum karyawan yang masa kerjanya di atas 15 tahun\" / \"bikin grafiknya per kota\" -> \"bikin grafik per kota karyawan yang masa kerjanya di atas 15 tahun\"",
         "\"tolong rangkum karyawan yang masa kerjanya di atas 15 tahun\" / \"jadikan tabel\" -> \"tabel karyawan yang masa kerjanya di atas 15 tahun\"",
-        "\"siapa saja karyawan Keuangan?\" / \"siapa yang ulang tahun bulan depan?\" -> \"siapa yang ulang tahun bulan depan?\"",
-        "\"data karyawan K-123\" / \"oke makasih\" -> \"oke makasih\"",
-        "\"data karyawan K-123\" / \"bisa tanya apa saja?\" -> \"bisa tanya apa saja?\""
+        "\"siapa saja karyawan Keuangan?\" / \"berapa yang di atas 40 tahun?\" -> \"berapa karyawan Keuangan yang di atas 40 tahun?\"",
+        "\"grafik karyawan Keuangan per pendidikan\" / \"daftarnya\" -> \"daftar karyawan Keuangan\"",
+        "\"data karyawan K-123\" / \"oke makasih\" -> \"oke makasih\""
       ]
     }
   },

@@ -15,6 +15,12 @@ public interface IAnswerSource
     SourceCapability? Capability => null;
 
     /// <summary>
+    /// Tells a follow-up of a question to this source from a new one; <c>null</c> for a source that gets the conversation as it
+    /// is, such as plain chat.
+    /// </summary>
+    IQuestionReader? Questions => null;
+
+    /// <summary>
     /// Whether the picker may choose it now. A source that is not offered can still be named in a request, and then
     /// says itself what is missing.
     /// </summary>

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
@@ -777,46 +778,41 @@ public sealed partial class EmployeeToolboxTests
     [InlineData("siapa saja karyawan Gudang?", "yang lulusan D3 saja", "siapa saja karyawan Gudang yang lulusan S1?", "it lost \"D3\" of the last message")]
     [InlineData("karyawan yang umurnya di atas 30", "bikin chart berdasarkan umur", "karyawan yang umurnya di atas 30 berdasarkan umur", "it lost \"chart\" of the last message")]
     public void A_rewrite_must_keep_the_names_numbers_and_chart_of_the_message(string earlier, string message, string rewritten, string problem) =>
-        Assert.Equal([problem], Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20))).Select(problem => problem.Clause));
+        Assert.Equal([problem], Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, new DateOnly(2026, 12, 20))).Select(problem => problem.Clause));
 
     [Theory]
     [InlineData("jumlah pegawai Gudang per lama kerja", "kalau Produksi?", "jumlah pegawai Produksi per lama kerja")]
     [InlineData("siapa saja karyawan Gudang?", "yang lulusan D3 saja", "siapa saja karyawan Gudang yang lulusan D3?")]
     [InlineData("siapa yang ulang tahun bulan ini?", "kalau bulan depan?", "siapa yang ulang tahun bulan depan?")]
-    [InlineData("siapa saja karyawan Gudang?", "siapa yang ulang tahun kerja Januari?", "siapa yang ulang tahun kerja Januari?")]
+    [InlineData("siapa saja karyawan Gudang?", "siapa yang ulang tahun kerja Januari?", "siapa karyawan Gudang yang ulang tahun kerja Januari?")]
     public void A_rewrite_that_keeps_them_has_no_problems(string earlier, string message, string rewritten) =>
-        Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20))));
+        Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, new DateOnly(2026, 12, 20))));
 
     /// <summary>
     /// Found by the project owner: after "karyawan yang tinggal di Bekasi siapa saja?" the pie chart of everyone per city showed
-    /// Bekasi only (llama3.1:8b, 3 of 3). A question that says what it wants, and of whom, is a new one.
+    /// Bekasi only (llama3.1:8b, 3 of 3). A question that names the data is a new one, and is not rewritten at all.
     /// </summary>
     [Theory]
-    [InlineData("pie chart karyawan per kota", "karyawan yang tinggal di Bekasi siapa saja? pie chart per kota")]
-    [InlineData("pie chart karyawan per kota", "pie chart karyawan Bekasi per kota")]
-    [InlineData("berapa karyawan per departemen?", "berapa karyawan per departemen yang tinggal di Bekasi?")]
-    [InlineData("siapa saja pegawai lulusan D3?", "siapa saja pegawai lulusan D3 yang tinggal di Bekasi?")]
-    public void A_new_question_gets_nothing_of_the_earlier_one(string message, string rewritten)
-    {
-        var problem = Assert.Single(Problems("karyawan yang tinggal di Bekasi siapa saja?", message, rewritten));
-
-        Assert.Contains("ekasi", problem, StringComparison.Ordinal);
-        Assert.EndsWith("of an earlier message, but the last message is a new question: return it unchanged", problem, StringComparison.Ordinal);
-        Assert.Empty(Problems("karyawan yang tinggal di Bekasi siapa saja?", message, message));
-    }
+    [InlineData("pie chart karyawan per kota")]
+    [InlineData("berapa karyawan per departemen?")]
+    [InlineData("siapa saja pegawai lulusan D3?")]
+    [InlineData("karyawan Gudang")]
+    public void A_new_question_gets_nothing_of_the_earlier_one(string message) => Assert.Equal(QuestionRelation.New, RelationOf(message));
 
     [Theory]
-    [InlineData("kalau Gudang saja?", "karyawan Gudang yang tinggal di Bekasi siapa saja?")]
-    [InlineData("kalau karyawan Gudang siapa saja?", "karyawan Gudang yang tinggal di Bekasi siapa saja?")]
-    [InlineData("pie chart per departemen", "pie chart per departemen karyawan yang tinggal di Bekasi")]
-    [InlineData("bikin pie chart karyawan", "bikin pie chart karyawan yang tinggal di Bekasi")]
-    [InlineData("berapa rata-rata umur karyawan tersebut?", "berapa rata-rata umur karyawan yang tinggal di Bekasi tersebut?")]
-    [InlineData("karyawan Gudang", "karyawan Gudang yang tinggal di Bekasi")]
-    public void A_question_that_goes_on_with_the_earlier_one_may_get_its_conditions(string message, string rewritten) =>
-        Assert.Empty(Problems("karyawan yang tinggal di Bekasi siapa saja?", message, rewritten));
+    [InlineData("kalau Gudang saja?")]
+    [InlineData("kalau karyawan Gudang siapa saja?")]
+    [InlineData("pie chart per departemen")]
+    [InlineData("berapa rata-rata umur karyawan tersebut?")]
+    [InlineData("smua department")]
+    public void A_question_that_goes_on_with_the_earlier_one_is_completed_from_it(string message) => Assert.Equal(QuestionRelation.FollowUp, RelationOf(message));
+
+    private static QuestionRelation RelationOf(string message) =>
+        EmployeesFile.Source(EmployeesFile.Toolbox(hr: null, TimeProvider.System)).Questions
+            .Relate(message, "karyawan yang tinggal di Bekasi siapa saja?", new DateOnly(2026, 12, 20));
 
     private IEnumerable<string> Problems(string earlier, string message, string rewritten) =>
-        Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20))).Select(problem => problem.Clause);
+        Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, new DateOnly(2026, 12, 20))).Select(problem => problem.Clause);
 
     // --- "bukan" that nobody asked for ---
 

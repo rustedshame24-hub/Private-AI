@@ -190,6 +190,7 @@ internal static partial class ChatEndpoints
         AnswerSourceChosenBy.Picker => "picker",
         AnswerSourceChosenBy.Request => "request",
         AnswerSourceChosenBy.Fallback => "fallback",
+        AnswerSourceChosenBy.Conversation => "conversation",
         _ => throw new ArgumentOutOfRangeException(nameof(chosenBy), chosenBy, "Unknown way of choosing."),
     };
 

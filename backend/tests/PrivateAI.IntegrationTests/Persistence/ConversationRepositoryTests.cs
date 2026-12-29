@@ -59,6 +59,42 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         Assert.Equal(T0.AddSeconds(3), reloaded.UpdatedAt);
     }
 
+    /// <summary>Saved for a message that is already in the database, before its answer.</summary>
+    [Fact]
+    public async Task What_a_follow_up_is_answered_as_is_saved_with_the_message()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("absensi Produksi minggu lalu", T0);
+        conversation.AddAssistantMessage("Ada 4.", ChatModel, Stats(), T0.AddSeconds(3));
+        conversation.AddUserMessage("kalau Gudang?", T0.AddSeconds(9));
+        await SaveNewAsync(conversation);
+
+        await SaveInNewScopeAsync(async repository =>
+        {
+            var loaded = await repository.GetAsync(conversation.Id, Ct);
+            loaded!.AnswerLastMessageAs("absensi Gudang minggu lalu");
+        });
+        var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+
+        Assert.Equal([null, null, "absensi Gudang minggu lalu"], reloaded!.Messages.Select(message => message.StandaloneQuestion));
+        Assert.Equal("kalau Gudang?", reloaded.Messages[2].Content);
+    }
+
+    [Fact]
+    public async Task What_the_user_is_asked_to_choose_from_survives_the_round_trip()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("siapa yang sakit?", T0);
+        MessageChoice[] choices = [new("A", "Siapa yang sakit di Produksi minggu lalu?"), new("B", "Siapa yang sakit minggu lalu, dari semua karyawan?")];
+        conversation.AddAssistantMessage("Maksudnya yang mana?", ChatModel, Stats(), T0.AddSeconds(3), choices: choices);
+        await SaveNewAsync(conversation);
+
+        var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
+
+        Assert.Null(reloaded!.Messages[0].Choices);
+        Assert.Equal(choices, reloaded.Messages[1].Choices);
+    }
+
     [Fact]
     public async Task Sources_of_a_reply_survive_the_round_trip()
     {

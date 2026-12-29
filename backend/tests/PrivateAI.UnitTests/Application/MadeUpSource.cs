@@ -5,7 +5,7 @@ namespace PrivateAI.UnitTests.Application;
 
 /// <summary>An answer source no part of the application knows: everything about it comes from the test.</summary>
 internal sealed class MadeUpSource(
-    string id, string? label = null, int order = 40, bool offered = true, string? pickerLine = null, Exception? failure = null, IChatToolbox? toolbox = null)
+    string id, string? label = null, int order = 40, bool offered = true, string? pickerLine = null, Exception? failure = null, IChatToolbox? toolbox = null, IQuestionReader? questions = null)
     : IAnswerSource
 {
     public int TimesAsked { get; private set; }
@@ -17,6 +17,8 @@ internal sealed class MadeUpSource(
 
     public PickerGuide Guide { get; } = new(
         order, id, $"everything about {id}", [new PickerLine(35, $"Anything about {id} is {id}.")], [new PickerLine(order, $"\"{id}?\" -> {id}")]);
+
+    public IQuestionReader? Questions => questions;
 
     public SourceCapability Capability { get; } = new(order, $"{label ?? id}: everything about it.");
 

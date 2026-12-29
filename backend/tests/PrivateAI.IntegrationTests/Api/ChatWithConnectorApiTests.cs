@@ -25,7 +25,10 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
         new(promptTokens: 400, completionTokens: 10, duration: TimeSpan.FromSeconds(1));
 
     private static readonly ConnectorSource Warehouse = new(
-        "gudang", "Gudang", "Stock of goods in the warehouse, goods in and out.", ["stok kardus tinggal berapa?"]);
+        "gudang", "Gudang", "Stock of goods in the warehouse, goods in and out.", ["stok kardus tinggal berapa?"])
+    {
+        Words = new ConnectorQuestionWords(["stok"]),
+    };
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -53,6 +56,36 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
         var messages = conversation.GetProperty("messages").EnumerateArray().ToList();
         Assert.Equal((null, null), AnswerSourceOf(messages[0]));
         Assert.Equal(("gudang", "Gudang"), AnswerSourceOf(messages[1]));
+    }
+
+    /// <summary>The whole way: the choices are streamed and kept, and a letter is answered as its question.</summary>
+    [Fact]
+    public async Task An_unclear_message_gets_choices_and_a_letter_is_answered()
+    {
+        postgres.SkipIfUnavailable();
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("Kardus di rak 1 tinggal 40."), new ChatCompleted(Stats)],
+            [new ChatTextDelta("stok kardus di rak 1 mana yang menipis?"), new ChatCompleted(Stats)],
+            [new ChatTextDelta("Lakban menipis."), new ChatCompleted(Stats)]);
+        await using var api = CreateApi(model);
+        using var client = api.CreateClient();
+        var first = await AskAsync(client, "stok kardus di rak 1?", conversationId: null);
+        var conversationId = first[0].Data.GetProperty("conversationId").GetGuid();
+
+        var asked = await AskAsync(client, "mana yang menipis?", conversationId);
+        var answered = await AskAsync(client, "b", conversationId);
+
+        Assert.Equal(["conversation", "source", "delta", "done"], asked.Select(sse => sse.Name));
+        Assert.Equal(
+            [("A", "Stok kardus di rak 1 mana yang menipis?"), ("B", "Mana yang menipis, dari semua stok?")], ChoicesOf(asked[^1].Data));
+        Assert.Equal(asked[2].Data.GetProperty("text").GetString(), asked[^1].Data.GetProperty("content").GetString());
+        Assert.Equal(JsonValueKind.Null, answered[^1].Data.GetProperty("choices").ValueKind);
+        Assert.Equal("Mana yang menipis, dari semua stok?", model.LastRequest!.Messages[^1].Content);
+
+        var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
+        var messages = conversation.GetProperty("messages").EnumerateArray().ToList();
+        Assert.Equal(["stok kardus di rak 1?", "mana yang menipis?", "b"], messages.Where((_, index) => index % 2 == 0).Select(ContentOf));
+        Assert.Equal([0, 0, 0, 2, 0, 0], messages.Select(message => ChoicesOf(message).Count));
     }
 
     [Fact]
@@ -86,6 +119,19 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
         Assert.Contains("gudang", error, StringComparison.Ordinal);
         Assert.Null(model.LastRequest);
     }
+
+    private static async Task<IReadOnlyList<SseEvent>> AskAsync(HttpClient client, string message, Guid? conversationId)
+    {
+        using var response = await client.PostAsJsonAsync("/api/chat", new { conversationId, message, source = "gudang" }, Ct);
+        return Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    private static string? ContentOf(JsonElement message) => message.GetProperty("content").GetString();
+
+    private static IReadOnlyList<(string? Letter, string? Question)> ChoicesOf(JsonElement message) =>
+        message.GetProperty("choices") is { ValueKind: JsonValueKind.Array } choices
+            ? [.. choices.EnumerateArray().Select(choice => (choice.GetProperty("letter").GetString(), choice.GetProperty("question").GetString()))]
+            : [];
 
     private static (string? Source, string? ChosenBy, string? Label) SourceOf(JsonElement sourceEvent) =>
         (sourceEvent.GetProperty("source").GetString(), sourceEvent.GetProperty("chosenBy").GetString(), sourceEvent.GetProperty("label").GetString());
