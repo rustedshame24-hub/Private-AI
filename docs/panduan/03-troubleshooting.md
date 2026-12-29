@@ -284,8 +284,9 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Minta pie per departemen, yang tampil pie per status | Hanya satu departemen di filter atau rentang itu, atau hanya satu departemen yang punya hari hadir. Satu lingkaran penuh tidak berarti apa-apa, jadi pembagian per status yang digambar |
 | Jawaban menyebut "There is no department named …" / "departemen itu tidak ada" | Nama departemen di pertanyaan tidak ada di data HR. Grafik per departemen tetap menggambar semua departemen; pertanyaan lain dijawab dengan daftar departemen yang ada |
 | Grafik "hari sakit" tetap menampilkan Hadir, Sakit, dan Cuti | Pie **per status** dengan satu status saja diabaikan, karena hasilnya satu lingkaran penuh. Minta pie per departemen atau grafik batang |
+| Jawabannya "Maksudnya yang mana?" | Pesannya bisa berarti pertanyaan baru atau lanjutan (ADR-0031). Ketik hurufnya, klik pilihannya, atau tulis pertanyaannya lengkap. Kalau terlalu sering, tambahkan sebutan datanya ke [`source.dataWords`](02-connector-mcp.md#pertanyaan-baru-atau-lanjutan) |
+| Pertanyaan lanjutan dijawab untuk semua data | Pesannya dibaca sebagai pertanyaan baru, karena menyebut datanya atau periodenya sendiri. Awali dengan "kalau" atau "yang", atau sebut syaratnya lagi. Cara pesannya dibaca ada di log: `Message read as New` |
 | Pertanyaan lanjutan memakai siapa atau kapan yang salah | Tulis-ulang oleh model 8B kadang masih meleset (ADR-0016). Cek baris "Data dari sistem HR". Kalau salah, tulis pertanyaannya lengkap, misalnya "bikin pie absensi K-002 tanggal 1–5 Desember 2026" |
-| Pertanyaan lanjutan terasa lebih lambat | Normal: ada satu panggilan model tambahan untuk menulis ulang (±3,5–5 detik di laptop dev) |
 | Grafik lama tidak muncul di riwayat | Jawaban dari sebelum step 25 tidak punya grafik (`chart: null`) |
 | Model bilang "tidak bisa menampilkan grafik" | Kadang masih terjadi dengan model 8B. Grafiknya tetap benar karena dibuat oleh kode |
 | CSV terbuka di Excel sebagai satu kolom | Pemisah daftar Excel/Windows bukan `;` (misalnya pengaturan English US). Pakai Data → From Text/CSV dan pilih pemisah *Semicolon* |

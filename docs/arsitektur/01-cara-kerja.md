@@ -121,7 +121,7 @@ Contoh: *"grafik absensi per departemen yang tidak hadir, bulan Des 2026"*
    > *Grafik di atas menunjukkan Produksi dan Quality Control masing-masing 2 hari (40%), sedangkan Gudang 1 hari (20%).*
 6. Jawaban dan grafik disimpan di PostgreSQL. Data mentah dari HR **tidak** disimpan.
 
-**Pesan lanjutan.** Untuk pesan seperti *"kalau yang cuti saja?"*, sebelum ronde 1 model diminta melengkapi pertanyaannya dulu dari percakapan sebelumnya. Contoh hasilnya: *"grafik absensi per departemen yang cuti, Des 2026"*.
+**Pesan lanjutan.** Pesan seperti *"kalau yang cuti saja?"* dikenali kode, jadi pemilih sumber dilewati. Model lalu melengkapi pertanyaannya dari pertanyaan sebelumnya. Contoh hasilnya: *"grafik absensi per departemen yang cuti, Des 2026"*. Kalau tidak jelas pesannya lanjutan atau pertanyaan baru, pengguna ditanya dengan pilihan A atau B.
 
 #### C. Tanya karyawan
 
@@ -331,7 +331,7 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Endpoint chat | `POST /api/chat`, mengirim jawaban sebagai aliran SSE (`text/event-stream`) | `backend/src/PrivateAI.API/Chat/ChatEndpoints.cs` |
 | Pipeline | Dilewati setiap use case: mencatat nama, lama, dan hasilnya, lalu memeriksa izin dan input sebelum handler berjalan. Sampai ada login, semua boleh | `backend/src/PrivateAI.API/Pipeline/` |
 | Use case "kirim pesan" | Aturan input (`SendChatMessageValidator`), lalu menyimpan pertanyaan | `backend/src/PrivateAI.Chat/Application/SendChatMessage/` |
-| Use case "tulis jawaban" (alur ronde) | Pencarian dokumen → pemilih sumber → rewrite → ronde 1 → jalankan alat → ronde 2 → simpan | `backend/src/PrivateAI.Chat/Application/WriteReply/WriteReplyHandler.cs` |
+| Use case "tulis jawaban" (alur ronde) | Baca pesan → pencarian dokumen → pemilih sumber → lengkapi lanjutan, atau tanya balik → ronde 1 → jalankan alat → ronde 2 → simpan | `backend/src/PrivateAI.Chat/Application/WriteReply/WriteReplyHandler.cs` |
 | Sumber jawaban | Setiap sumber membawa sendiri namanya, penjelasan dan contoh untuk pemilih, dan cara menjawabnya (`IAnswerSource`). `AnswerSources` mengumpulkan semuanya; yang dimatikan pelanggan tidak ikut | `backend/src/PrivateAI.SharedKernel/Chat/IAnswerSource.cs`, `Chat/Application/AnswerSources.cs`, `Chat/Application/Sources/`, `Sources/Connectors/ConnectorAnswerSource.cs` (Absensi, Karyawan, Maintenance, dan setiap file connector) |
 | Pemilih sumber | Ronde yang tidak ditampilkan: memilih satu dari sumber yang ditawarkan. Instruksinya disusun dari bagian tiap sumber | `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs`, `PickerInstructions.cs` |
 | Permintaan ronde pertama | System prompt, riwayat yang muat, dan alat, dari apa yang disiapkan sumber terpilih | `backend/src/PrivateAI.Chat/Application/ReplyRequests.cs` |
@@ -367,9 +367,9 @@ Mode dipilih **model**, dalam satu ronde sebelum jawaban (bagian 3.1). UI tidak 
 |---|---|---|---|
 | **Biasa** | `chat` / `biasa` | 2 | Pengetahuan umum model sendiri, ditambah daftar singkat apa lagi yang bisa ditanyakan (`ChatSource`) |
 | **Dokumen** (RAG) | `documents` / `dokumen` | 2 (pencarian di Qdrant sudah jalan sebelum pemilih) | Potongan dokumen yang diunggah, dengan rujukan [1], [2] |
-| **Absensi** (*tool calling*) | `attendance` / `absensi` | 2–4 (pemilih + rewrite bila perlu + memilih alat + menjawab) | Data absensi dari sistem HR, diambil dan dihitung kode |
-| **Karyawan** (*tool calling*) | `employees` / `karyawan` | 2–4, sama dengan Absensi | Data karyawan dari sistem HR lewat connector REST, diambil dan dihitung kode |
-| **Connector MCP** (*tool calling*) | id connector, misalnya `maintenance` / sama | 2–4, sama dengan Absensi | Data dari sistem vendor, diambil dan dihitung **vendor**; grafik digambar kode kita (bagian 3.2) |
+| **Absensi** (*tool calling*) | `attendance` / `absensi` | 3 (pemilih + memilih alat + menjawab). Lanjutan juga 3: tulis ulang menggantikan pemilih. Kalau bertanya balik 2 | Data absensi dari sistem HR, diambil dan dihitung kode |
+| **Karyawan** (*tool calling*) | `employees` / `karyawan` | Sama dengan Absensi | Data karyawan dari sistem HR lewat connector REST, diambil dan dihitung kode |
+| **Connector MCP** (*tool calling*) | id connector, misalnya `maintenance` / sama | Sama dengan Absensi | Data dari sistem vendor, diambil dan dihitung **vendor**; grafik digambar kode kita (bagian 3.2) |
 
 Absensi dan setiap connector bisa dimatikan per pelanggan (`sources.<id>.enabled` di `customer.json`). Connector menyala begitu filenya ada, sedangkan Absensi harus disebut `true` atau `false`. Yang mati tidak ditawarkan ke pemilih, tidak disebut chat biasa, tidak tampil di UI, dan ditolak kalau diminta lewat API. Sistem di belakang connector yang mati tidak dihubungi. UI membaca daftar sumber dari `GET /api/sources`.
 
@@ -398,6 +398,8 @@ Dokumen ini fokus pada mode **Absensi**. Mode Dokumen diringkas di [bagian 13](#
 #### 3.1 Pemilih sumber (ronde 0)
 
 File: `AnswerSourcePicker.cs`, dipanggil dari `WriteReplyHandler.ChooseSourceAsync`. Keputusannya ada di ADR-0020; rancangan dan semua hasil ukurnya di `docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban")`.
+
+**Pertanyaan lanjutan dan huruf pilihan tidak lewat pemilih.** Keduanya tetap di sumber jawaban sebelumnya (`chosenBy: conversation`, [bagian 4.3](#43-langkah-1-membaca-pesan-dan-melengkapi-lanjutan)). Sebelumnya "siapa saja ?" setelah pertanyaan Absensi bisa dijawab dari Karyawan, karena pemilih hanya melihat pesannya dan nama sumber terakhir.
 
 1. **Pencarian dokumen dulu, kalau ada dokumen siap** (`DocumentsSource.FindHintAsync`). Ini pencarian yang sama dengan mode Dokumen: bge-m3 di CPU, Qdrant, batas `Knowledge:MinRelevanceScore`, ±50–100 ms.
 2. **Permintaan ke model:**
@@ -448,7 +450,7 @@ Keputusannya ada di ADR-0021. Alur satu pertanyaan, langkah demi langkah dengan 
 
 **Hasil ukur** (llama3.1:8b, 25 pertanyaan, `ConnectorAnswerQualityTests`): alat dan argumen benar **24–25 dari 25** (sebelum R2b 18–21); pertanyaan "tidak tersedia", kalimat sisipan, dan vendor mati semuanya lulus. Yang masih salah:
 - grafik pie kadang dijelaskan dengan persen atau jumlah yang dihitung model sendiri (M8, rencananya diperiksa kode di R8);
-- lanjutan dari lanjutan masih sering kehilangan saringan.
+- di pertanyaan lanjutan, model kadang mengisi alat dengan saringan yang tidak diminta, walaupun kalimat lengkapnya benar (R2e: lanjutan benar 27 dari 30).
 
 **Istilah pengguna diterjemahkan kode** (ADR-0027). Model mengisi alat dengan kata pengguna ("terbuka", "minggu depan"). `ArgumentCheck` menerjemahkannya dengan daftar `words` di file connector, menghitung periodenya, mencoret yang tidak ditanyakan, dan menjawab dengan pilihannya kalau katanya tidak dikenal. Cara mengisi daftarnya ada di [panduan connector](../panduan/02-connector-mcp.md#istilah-periode-dan-data-yang-tidak-ada).
 
@@ -474,17 +476,25 @@ sequenceDiagram
     API->>API: Langkah 0 – validasi
     API->>DB: simpan pertanyaan
     API-->>U: SSE "conversation"
-    opt Ada dokumen siap
-        API->>API: cari potongan dokumen terdekat (bge-m3 + Qdrant)
+    API->>API: Langkah 1 – baca pesan: baru, lanjutan, ambigu, atau pilihan
+    opt Bukan lanjutan dan bukan pilihan
+        opt Ada dokumen siap
+            API->>API: cari potongan dokumen terdekat (bge-m3 + Qdrant)
+        end
+        API->>M: Pemilih sumber (bagian 3.1): sumber sebelumnya + potongan terdekat + pesan, format JSON
+        M-->>API: {"sumber": "absensi"}
     end
-    API->>M: Pemilih sumber (bagian 3.1): sumber sebelumnya + potongan terdekat + pesan, format JSON
-    M-->>API: {"sumber": "absensi"}
     API-->>U: SSE "source"
-    opt Pesan lanjutan (percakapan > 1 pesan)
-        API->>M: Langkah 1 – tulis ulang pertanyaan (tanpa alat, tidak ditampilkan)
-        M-->>API: pertanyaan mandiri
+    opt Lanjutan atau ambigu
+        API->>M: lengkapi pesannya dari pertanyaan sebelumnya (tanpa alat, tidak ditampilkan)
+        M-->>API: pertanyaan lengkap
         API->>API: penjaga rewrite (tolak bila mengubah makna, lalu minta sekali lagi)
     end
+    opt Ambigu
+        API-->>U: SSE "delta" dan "done": "Maksudnya yang mana? A … B …"
+        Note over U,API: Selesai. Data tidak diambil sampai pengguna memilih
+    end
+    API->>DB: simpan pertanyaan lengkapnya, kalau berbeda dari pesannya
     API->>M: Langkah 2 – ronde 1: instruksi + menu alat + pertanyaan saja
     alt Model tidak memanggil alat (salam, terima kasih)
         M-->>API: teks jawaban
@@ -533,45 +543,76 @@ Setelah lolos:
    - **Anggaran token**: `ContextWindowTokens − ReplyTokenReserve − ReservedTokens alat`. Contoh di laptop: 4096 − 1024 − (definisi alat + ruang hasil). Token diperkirakan dari jumlah karakter ÷ 3 (`ChatContext`).
    - **`think`**: `false` untuk model di `Chat:ModelsWithThinkingOff` (Qwen3). Lihat [bagian 10](#10-model-thinking-dan-context-window).
 
-#### 4.3 Langkah 1: Menulis ulang pertanyaan lanjutan (*query rewriting*)
+#### 4.3 Langkah 1: Membaca pesan, dan melengkapi lanjutan
 
-File: `FollowUpQuestion.cs` (kerangka dan aturan umum), `RestToolbox.cs` dan `ConnectorToolbox.cs` (bagian tiap sumber), `RestFollowUpCheck.cs` dan `FollowUpCheck.cs` (penjaga). Dipanggil dari `WriteReplyHandler.QuestionAloneAsync`. Latar belakangnya ada di ADR-0016.
+File: `MessageContext.cs` (percakapan), `ConnectorQuestions.cs` dan `MessageWords.cs` (kata-katanya), `FollowUpQuestion.cs` (tulis ulang), `RestFollowUpCheck.cs` dan `FollowUpCheck.cs` (penjaga), `AskedBack.cs` (bertanya balik). Latar belakangnya ada di ADR-0016 dan ADR-0031.
 
-**Masalahnya.** Ronde memilih alat **tidak diberi riwayat percakapan**. Riwayat terbukti membuat model mengambil angka dari jawaban lama, sehingga teks bertentangan dengan grafik (3 dari 3). Akibatnya, pesan pendek seperti "bikin pie" atau "kalau Produksi?" kehilangan konteks *siapa* dan *kapan*.
+**Masalahnya.** Ronde memilih alat **tidak diberi riwayat percakapan**. Riwayat terbukti membuat model mengambil angka dari jawaban lama, sehingga teks bertentangan dengan grafik (3 dari 3). Akibatnya, pesan pendek seperti "bikin pie" kehilangan *siapa* dan *kapan*, dan harus dilengkapi dulu. Pertanyaan baru justru tidak boleh dilengkapi: syarat lama ikut, dan jawabannya kurang tanpa ada yang tahu.
 
-**Solusinya.** Sebelum ronde 1, ada satu ronde tersembunyi yang menulis ulang pesan terakhir menjadi pertanyaan yang berdiri sendiri.
+**a. Kode menentukan jenis pesannya.** Yang dibandingkan adalah pesannya dan pertanyaan terakhir tentang data:
 
-- **Riwayat dari sumber yang sama saja** (`SameSource`). Tanya-jawab dari sumber jawaban lain dibuang beserta pertanyaannya: jawaban yang memakai dokumen, atau yang memanggil alat dan tak satu pun alatnya ada di menu sekarang. Jawaban biasa (salam, pertanyaan balik) dan pertanyaan yang belum terjawab tetap dipakai. Alasannya terukur dengan qwen3:8b (2 dari 2): "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan) setelah "siapa aja yng tidak hadir bagian gudang bulan desember ?" (Absensi) ditulis ulang menjadi khusus Gudang.
-- **Kapan dijalankan:** hanya bila riwayat dari sumber yang sama masih punya pesan sebelumnya (`IsNeeded`: lebih dari 1 pesan). Kalau tidak ada, pesan dipakai apa adanya, dan satu ronde model dihemat.
-- **Masukan ke model:** paling banyak 3 **pertanyaan pengguna** sebelumnya (masing-masing dipotong 400 karakter) sebagai transkrip, ditambah pesan terakhir. Tanpa alat. **Jawaban AI tidak ikut**: jawaban yang salah dulu menular ke semua pertanyaan berikutnya. Terukur dengan qwen3:8b (4 dari 4): satu jawaban "… di departemen Gudang" membuat setiap "bisa bikin summary jumlah karyawan bedasarkan masa kerja" berikutnya hanya menghitung Gudang. Konsekuensinya, "dia" yang merujuk ke nama yang hanya ada di jawaban AI tidak lagi terbaca, jadi pengguna perlu menulis namanya.
-- **Pertanyaan bantuan dilewati.** "Ada pilihan chart apa aja?" dikenali kode (`HelpQuestion`, daftar kata tertutup). Tulis ulang dan ronde 1 tidak dijalankan; backend langsung memanggil alat bantuan sumbernya, dan model hanya menyusun jawabannya. Connector tidak punya alat bantuan.
-- **Setiap sumber membawa bagiannya sendiri** (`IChatToolbox.FollowUp`): topik, aturan, dan contoh. Karyawan dan connector memakai aturan umum, yang lebih dulu membedakan pertanyaan baru dari lanjutan.
-- **Pertanyaan baru tidak ditambahi isi pertanyaan lama** (`FollowUpCheck.AddedToNewQuestion`, untuk connector REST). "Pie chart karyawan per kota" menyebut datanya dan apa yang diminta, jadi "Bekasi" dari pertanyaan sebelumnya ditolak dan tulis ulangnya diminta sekali lagi. "Kalau Gudang saja?" dan "pie chart per departemen" tetap lanjutan.
+| Jenis (`MessageKind`) | Dikenali dari | Yang terjadi |
+|---|---|---|
+| `First` | Belum ada pertanyaan tentang data | Dijawab seperti diketik |
+| `Choice` | Jawaban sebelumnya menawarkan pilihan, dan pesannya hanya hurufnya | Pertanyaan di pilihan itu dijawab. Tanpa pemilih, tanpa tulis ulang |
+| `FollowUp` | Diawali "yang" atau "kalau"; menunjuk ke belakang ("itu", "chart nya"); atau hanya meminta bentuk, periode, atau semuanya ("bikin pie", "bulan November?", "siapa saja?") | Tetap di sumbernya, tanpa pemilih. Dilengkapi model |
+| `OtherTopic` | Pemilih memilih sumber lain | Dijawab seperti diketik |
+| `New` | Menyebut datanya (`source.dataWords`) atau periodenya sendiri; atau pertanyaan sebelumnya tidak punya syarat yang bisa hilang | Dijawab seperti diketik. Untuk sumber yang wajib periode, periode lama ditambahkan kode |
+| `Unclear` | Sisanya: "siapa yang sakit?" setelah pertanyaan tentang Produksi | Dilengkapi model, lalu pengguna ditanya |
+
+- **Kata datanya dari file connector.** Kata umum seperti "kalau", "pie", dan "semua" ada di `MessageWords`, termasuk tulisan sehari-hari ("yng", "smua").
+- **Pertanyaan bantuan dilewati.** "Ada pilihan chart apa aja?" dikenali kode (`HelpQuestion`, daftar kata tertutup). Tulis ulang dan ronde 1 tidak dijalankan; backend langsung memanggil alat bantuan sumbernya. Pertanyaan bantuan juga tidak dihitung sebagai pertanyaan sebelumnya.
+- **Riwayat dari sumber lain tidak ikut.** Terukur dengan qwen3:8b (2 dari 2): "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan) setelah pertanyaan Absensi tentang Gudang hanya menghitung Gudang.
+
+**b. Lanjutan dilengkapi model,** dalam satu ronde tersembunyi.
+
+- **Masukan ke model:** satu pertanyaan sebelumnya yang sudah lengkap (dipotong 400 karakter) dan pesan terakhir. Tanpa alat.
+- **Pertanyaan yang lengkap disimpan** di `messages.standalone_question`. Jadi lanjutan dari lanjutan membaca kalimat lengkapnya, bukan "yang prioritas tinggi aja".
+- **Jawaban AI tidak ikut**: jawaban yang salah dulu menular ke semua pertanyaan berikutnya (terukur 4 dari 4). Konsekuensinya, "dia" yang merujuk ke nama yang hanya ada di jawaban AI tidak terbaca, jadi pengguna perlu menulis namanya.
+- **Model hanya disuruh melengkapi,** bukan menilai pesannya baru atau lanjutan. Selama penilaian itu masih ada di petunjuknya, pesan seperti "mana yang prioritas tinggi?" sering dikembalikan tanpa diubah (56 dari 78 benar, sekarang 72).
+- **Setiap sumber membawa bagiannya sendiri** (`IChatToolbox.FollowUp`): topik, aturan, dan contoh. Karyawan dan connector MCP memakai aturan umum.
 - **Aturan untuk model di Absensi** (bahasa Inggris, dengan contoh):
-  - Pertanyaan "siapa" atau "semua karyawan" tetap tentang semua orang. Jangan tambahkan karyawan atau NIK.
-  - *Siapa* (karyawan, NIK, departemen) dan *kapan* (tanggal, periode) dipisah. Yang tidak disebut diambil dari pesan sebelumnya.
+  - *Siapa* (karyawan, NIK, departemen) dan *kapan* (tanggal, periode) dipisah. Yang tidak disebut diambil dari pertanyaan sebelumnya.
   - Yang disebut pesan terakhir menang: nama, bulan, atau status baru menggantikan yang lama.
   - Salam atau terima kasih dikembalikan apa adanya.
-- **Penjaga di kode** (`IChatToolbox.RewriteProblems`). Hasil rewrite **ditolak** bila:
-  1. ada yang ditulis pengguna yang hilang: angka, nama (kata berhuruf besar), bulan, periode, atau jenis grafik;
-  2. pesan tidak menyebut waktu, tetapi periodenya berbeda dari semua pertanyaan sebelumnya ("1 sampai 5 Desember" menjadi "Desember");
-  3. pesan yang hanya menyambung ("yang …", "kalau …", "bagaimana dengan …") kembali tanpa diubah;
-  4. khusus connector: nilai dari daftar `words` yang disebut pengguna hilang;
-  5. khusus Absensi: status (`tidak hadir`, `hadir`, `sakit`, `cuti`, `terlambat`, `telat`, `tidak masuk`) hilang, atau pesan memuat "siapa"/"who" dan hasilnya **menambah NIK** yang tidak ditulis pengguna. Ini terukur dengan qwen3:8b: "siapa yang cuti tanggal 10 sampai 11 Desember" diberi K-002, sehingga Dewi yang cuti terlewat.
-- **Kalau ditolak,** model diminta sekali lagi dengan menyebut apa yang salah. Kalau masih ditolak, pesan asli dipakai. Balasan yang kosong atau lebih dari 500 karakter tidak diminta ulang: model menjawab, bukan menulis ulang.
+- **Penjaga di kode** (`IChatToolbox.RewriteProblems` untuk pesannya, `IQuestionReader.LostFromEarlier` untuk pertanyaan sebelumnya). Hasil rewrite **ditolak** bila:
+  1. ada yang ditulis pengguna yang hilang: angka, nama (kata berhuruf besar), bulan, periode, jenis grafik, atau yang ditanyakan ("siapa", "berapa", "kapan");
+  2. pesan tidak menyebut waktu, tetapi periodenya berbeda dari pertanyaan sebelumnya ("1 sampai 5 Desember" menjadi "Desember");
+  3. pesannya kembali tanpa diubah, padahal meminta sesuatu. "Oke makasih" boleh;
+  4. **syarat atau periode pertanyaan sebelumnya hilang.** Yang tidak diperiksa: lanjutan yang membawa syaratnya sendiri ("kalau Produksi?"), karena syarat itu bisa menggantikan yang lama;
+  5. grafik atau "per kota" yang lama ikut, padahal pesannya menanyakan orangnya atau minta daftar. Sebaliknya, grafik atau "per kota" yang lama **hilang**, padahal pesannya hanya mengubah isinya ("maksudnya yang tidak hadir", "kalau Gudang saja?");
+  6. ada kode yang tidak ditulis siapa pun. Terukur sekali dengan llama3.1:8b: K-123 dari contoh di petunjuk ikut tersalin, dan datanya kosong;
+  7. khusus connector MCP: nilai dari daftar `words` yang disebut pengguna hilang;
+  8. khusus connector REST: kata di `followUp.keeps` hilang ("tidak hadir", "sakit"), atau pertanyaan "siapa" **diberi NIK** yang tidak ditulis pengguna. Ini terukur dengan qwen3:8b: "siapa yang cuti tanggal 10 sampai 11 Desember" diberi K-002, sehingga Dewi yang cuti terlewat.
+- **Kalau ditolak,** model diminta sekali lagi dengan menyebut apa yang salah. Kalau masih ditolak, **kode yang menggabungkan** kedua pertanyaannya: "bikin pie, dari absensi K-002 tanggal 1 sampai 5 Desember 2026?". Kalimatnya kaku, tetapi tidak ada syarat yang hilang. Dua pengecualian: lanjutan yang hanya kehilangan sebagian syarat tetap dipakai, dan pesan dengan syarat sendiri ("kalau Produksi?") dijawab seperti diketik, dengan periode lama kalau sumbernya wajib periode. Balasan yang kosong atau lebih dari 500 karakter tidak diminta ulang: model menjawab, bukan menulis ulang.
 - Teks rewrite **tidak ditampilkan dan tidak di-log** (privasi), tetapi biaya tokennya ikut dihitung di statistik jawaban.
 
 Contoh:
 
-| Pesan sebelumnya | Pesan terakhir | Hasil rewrite |
+| Pertanyaan sebelumnya | Pesan terakhir | Yang dijawab |
 |---|---|---|
-| "absensi K-002 tanggal 1 sampai 5 Desember 2026" | "bikin pie" | "bikin pie absensi K-002 tanggal 1 sampai 5 Desember 2026" |
-| "absensi departemen Gudang 7 Desember 2026" | "kalau Produksi?" | "bagaimana absensi departemen Produksi 7 Desember 2026?" |
-| "absensi K-002 Desember 2026" | "siapa yang cuti tanggal 10 sampai 11 Desember?" | tidak berubah (tidak boleh diberi K-002) |
+| "absensi K-002 tanggal 1 sampai 5 Desember 2026" | "bikin pie" | "bikin pie absensi K-002 tanggal 1 sampai 5 Desember 2026" (lanjutan) |
+| "absensi departemen Gudang 7 Desember 2026" | "kalau Produksi?" | "bagaimana absensi departemen Produksi 7 Desember 2026?" (lanjutan) |
+| "absensi K-002 Desember 2026" | "siapa yang cuti tanggal 10 sampai 11 Desember?" | Seperti diketik (baru: menyebut periodenya sendiri) |
+| "siapa yang terlambat bulan Desember 2026?" | "pie chart status absensi" | "pie chart status absensi bulan Desember 2026" (baru: periodenya ditambahkan kode) |
+
+**c. Yang ambigu ditanyakan.** Kode menulis jawabannya, jadi tidak ada ronde model lagi dan data tidak diambil:
+
+```text
+Maksudnya yang mana?
+A. Siapa yang sakit di departemen Produksi minggu lalu?
+B. Siapa yang sakit minggu lalu, dari semua karyawan?
+
+Ketik A atau B, atau tulis pertanyaan lain.
+```
+
+- **A** membawa semua syarat: hasil tulis ulang yang lolos penjaga. **B** disusun kode: pesannya, periode lama kalau wajib, dan `source.everything`.
+- **Pengguna tidak dipaksa memilih.** Pesan selain huruf dibaca seperti biasa, dan lanjutannya menyambung dari pilihan A.
+- **Tidak ditanyakan** kalau pesannya tidak meminta apa-apa ("oke makasih"). Kalau model gagal menulis pilihan A dua kali, kode yang menulisnya: "Mana yang prioritas tinggi, dari work order M-03 yang masih terbuka?".
 
 #### 4.4 Langkah 2: Ronde 1, model memilih alat
 
-File: `WriteReplyHandler.QuestionAloneAsync` (menyusun permintaan) dan `RestToolbox.Instructions` (isi instruksi, dari file prompt).
+File: `WriteReplyHandler.QuestionAlone` (menyusun permintaan) dan `RestToolbox.Instructions` (isi instruksi, dari file prompt).
 
 **Yang dikirim ke model:**
 
@@ -711,6 +752,8 @@ File: `WriteReplyHandler.SaveAnswerAsync`.
   - argumen;
   - jumlah record;
   - grafik.
+- **Pertanyaan yang benar-benar dijawab** sudah disimpan sebelum ronde 1, di `messages.standalone_question` milik pesan pengguna. Kolomnya kosong kalau sama dengan pesannya.
+- **Kalau sistem bertanya balik,** pilihannya disimpan di `messages.choices` milik pesan jawaban, dan dikirim di `choices` pada event `done` dan riwayat.
 - Jawaban kosong ("model selesai tanpa menulis") dianggap gagal, dan event `error` dikirim.
 - Event SSE terakhir adalah `done`. Urutan event yang mungkin muncul: `conversation` → `source` → (`toolCall` …) → `delta` … → `done`, atau `error`. Mode Dokumen menambah event `sources` setelah `source`.
 - Selama jawaban berjalan, `ChatActivity` menandai chat sedang sibuk, sehingga pemrosesan dokumen di latar belakang menunggu (paling lama `MaxChatPause` 2 menit).
@@ -786,7 +829,7 @@ Contoh: *"grafik absensi per departemen yang tidak hadir, bulan Des 2026"*
    > Grafik di atas menunjukkan bahwa pada bulan Desember 2026, departemen Produksi dan Quality Control memiliki hari tidak hadir paling banyak, masing-masing 2 hari (40%), sedangkan departemen Gudang memiliki 1 hari (20%).
 7. **Backend → PostgreSQL:** jawaban disimpan bersama alat, argumen, dan angka grafik. 84 record mentah dari HR **tidak** disimpan di database; salinannya hanya ada di memori API sampai besok.
 
-**Pesan lanjutan** (misalnya "kalau yang cuti saja?"): sebelum langkah 3 ada satu ronde tersembunyi, tempat model menulis ulang pesan itu menjadi pertanyaan lengkap ([bagian 4.3](#43-langkah-1-menulis-ulang-pertanyaan-lanjutan-query-rewriting)).
+**Pesan lanjutan** (misalnya "kalau yang cuti saja?"): pemilih sumber dilewati, dan sebagai gantinya ada satu ronde tersembunyi, tempat model melengkapi pesan itu menjadi pertanyaan lengkap ([bagian 4.3](#43-langkah-1-membaca-pesan-dan-melengkapi-lanjutan)).
 
 #### 5.4 Kasus C: dokumen (knowledge)
 
@@ -829,7 +872,7 @@ Percakapan (hari ini 2026-12-19):
 | Tahap | Apa yang terjadi |
 |---|---|
 | Langkah 0 | Lolos validasi. Pertanyaan disimpan. |
-| Langkah 1 (rewrite) | Percakapan sudah punya pesan sebelumnya, jadi ronde tersembunyi berjalan. Hasil yang diharapkan kira-kira: "pie absensi per departemen yang tidak hadir bulan ini". Penjaga memeriksa kata kunci "tidak hadir" masih ada (✔) dan tidak ada "siapa" (✔), jadi rewrite dipakai. Kalau "tidak hadir" hilang (pernah terukur sekali), rewrite dibuang dan pesan asli yang dipakai. |
+| Langkah 1 | Pesannya diawali "mksdnya", jadi kode membacanya sebagai lanjutan: sumbernya tetap Absensi, dan model diminta melengkapinya. Hasil yang diharapkan kira-kira: "pie absensi per departemen yang tidak hadir bulan ini". Penjaga memeriksa kata kunci "tidak hadir" masih ada (✔) dan tidak ada "siapa" (✔), jadi rewrite dipakai. Kalau "tidak hadir" hilang (pernah terukur sekali), rewrite ditolak dan diminta sekali lagi. |
 | Langkah 2 (ronde 1) | Model meniru contoh "pie hari tidak hadir per departemen bulan lalu". Hasilnya `jumlah_absensi(dari="2026-12-01", sampai="2026-12-31", per="dept", status="tidak hadir", jenis="pie")`. Pernah terukur juga model mengisi `dept="yang tidak hadir"` atau `per="perdepartment"`. |
 | Langkah 3a–b | Periode 1 bulan → absensi per hari. `per="dept"` → per departemen; `status="tidak hadir"` → Sakit + Cuti. Kalau model mengisi `dept="yang tidak hadir"`, nilai itu dibaca sebagai status tidak hadir, bukan sebagai departemen, dan model diberi tahu. "perdepartment" dibaca sebagai per departemen. |
 | Langkah 3c | Salinan Desember hari ini dipakai (HR hanya dipanggil bila belum ada). Absensi hari ini dibuang karena belum lengkap, dan teks data menyebut "Attendance is complete through 2026-12-18". |
@@ -925,6 +968,8 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
 | Model bilang "tidak bisa" atau menjawab tanpa memanggil alat | Ronde 1: tidak ada alat yang cocok | Lapisan B (alat baru), atau contoh baru bila alatnya sudah ada |
 | Alat benar, argumen salah (tanggal, dept, status) | Ronde 1 | Contoh baru di `Instructions`; sinonim di katalog field; penjaga di `QuerySpecReader` |
 | Pertanyaan lanjutan kehilangan siapa atau kapan | Langkah 1 (rewrite) | Contoh atau aturan di `FollowUpGuide` sumbernya (umum: `FollowUpQuestion`); penjaga di `FollowUpCheck` |
+| Lanjutan dibaca sebagai pertanyaan baru, atau sebaliknya | Langkah 1 (baca pesan). Jenisnya ada di log: `Message read as New` | `source.dataWords` di file connector; pola umum di `MessageWords`; aturannya di `ConnectorQuestions` |
+| Terlalu sering bertanya "Maksudnya yang mana?" | Langkah 1: kata datanya tidak dikenal | Tambahkan sebutannya ke `source.dataWords` |
 | Argumen benar, data salah | HR API atau adapter | Contract test adapter; cek langsung ke HR API |
 | Data benar (lihat "Data dari sistem HR"), jawaban salah | Ronde 2 | Teks data lebih jelas (kode menulis faktanya); aturan bersyarat di `AnswerInstructions` |
 | Angka di jawaban beda dengan grafik | Model menghitung sendiri | Tulis angka atau peringkat yang dibutuhkan di teks data dari kode |
@@ -1031,6 +1076,8 @@ Tidak ada satu tombol "akurasi" atau "anti-halusinasi". Ada dua jenis setelan.
 | Model tidak memegang data; kode mengambil dan menghitung | `RestToolbox`, `QueryEngine`, `QueryResultWriter`, `QueryResultChart` | Angka tidak bisa dikarang |
 | "Jawab hanya dari `<attendance_data>`, salin persis, kalau kosong bilang tidak ada" | `AnswerInstructions` | Model menyalin, bukan mengarang |
 | Argumen karangan dibuang; periode dicek | `QuerySpecReader`, `QueryText`, `PeriodReader` | Filter karangan tidak ikut menyaring |
+| Pertanyaan baru tidak ditulis ulang | `MessageContext`, `ConnectorQuestions` | Syarat lama tidak ikut ke pertanyaan baru |
+| Yang ambigu ditanyakan | `AskedBack` | Tidak ada tebakan diam-diam |
 | Penjaga rewrite | `FollowUpCheck`, dan `RewriteProblems` tiap toolbox | Makna pertanyaan tidak berubah |
 | Nilai yang tidak ada disebut, bukan diam-diam kosong | `CategoryField` ("There is no dept 'X'. The dept values in the data are: …") | Nama departemen karangan tidak menghasilkan "tidak ada data" palsu |
 | Batas jumlah baris (`catalog.limits`) | File connector | Lebih sedikit baris, lebih kecil risiko ada yang terlewat |
@@ -1144,7 +1191,16 @@ Urutan pemeriksaan:
    curl "http://localhost:5080/api/connectors"
    ```
 5. **Lihat log API.** Setiap use case mencatat satu baris: nama modul, nama pesan, lama, dan hasilnya. Untuk jawaban juga waktu sampai update pertama. Bentuknya: `Chat WriteReplyCommand finished in … ms, first update after … ms`, atau `Chat WriteReplyCommand failed after … ms: ChatModelException`. Query hanya tampil di level Debug (`Logging:LogLevel:PrivateAI.API.Pipeline`). Isi pertanyaan dan jawaban tidak pernah dicatat.
-6. **Rewrite tidak terlihat di log** (sengaja, demi privasi). Untuk melihatnya, jalankan quality test pertanyaan lanjutan. Test itu mencetak hasil rewrite (`RewriteRecorder` di `AttendanceAnswerQualityTests`).
+6. **Lihat bagaimana pesannya dibaca.** Setiap pesan setelah pertanyaan tentang data mendapat satu baris log:
+   ```
+   Message read as FollowUp; rewrite: Used (problems: none); asked back: False
+   ```
+   - Jenisnya `New`, `FollowUp`, `OtherTopic`, `Unclear`, atau `Choice`. `NotNeeded` berarti model tidak diminta menulis ulang.
+   - Teksnya sengaja tidak ada di log, demi privasi. Pertanyaan yang benar-benar dijawab ada di database:
+     ```sql
+     select sequence, content, standalone_question from messages where role = 'User' order by created_at desc limit 5;
+     ```
+   - Untuk mencoba banyak percakapan sekaligus, jalankan `ConversationContextQualityTests`. Laporannya memuat setiap hasil tulis ulang.
 7. **Jalankan quality test eksplisit** (butuh Ollama dan model yang sudah di-pull). Pakai `PRIVATEAI_TEST_CHAT_MODEL` untuk menguji model lain, misalnya `qwen3:8b`:
    ```bash
    dotnet build backend/tests/PrivateAI.QualityTests
@@ -1178,6 +1234,7 @@ Urutan pemeriksaan:
 |---|---|
 | Alat absensi dan dua ronde | [ADR-0012](02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), `RestToolbox.cs`, `WriteReplyHandler.cs`, `ToolRunner.cs` |
 | Grafik dihitung kode | [ADR-0015](02-keputusan.md#adr-0015--grafik-absensi-angka-dihitung-kode-model-hanya-memilih-dan-menjelaskan), `Querying/QueryResultChart.cs`, `Connectors/Rest/RestFieldCatalog.cs` |
+| Pertanyaan baru atau lanjutan, dan bertanya balik | [ADR-0031](02-keputusan.md#adr-0031--kode-memutuskan-pertanyaan-baru-atau-lanjutan), `MessageContext.cs`, `ConnectorQuestions.cs`, `MessageWords.cs`, `AskedBack.cs`, `ConversationContextQualityTests.cs` |
 | Pertanyaan lanjutan ditulis ulang | [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), `FollowUpQuestion.cs` |
 | Pemilih sumber otomatis | [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [rancangan dan hasil ukur](03-hasil-ukur.md#pemilih-sumber-jawaban), `AnswerSourcePicker.cs`, `PickerInstructions.cs`, `ReplyRequests.cs`, `AnswerSourcePickerQualityTests.cs`, `AnswerSourceScenarioQualityTests.cs` |
 | Sumber sebagai modul, katalog dan pelaksana alat | [ADR-0025](02-keputusan.md#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat), `IAnswerSource.cs`, `AnswerSources.cs`, `CatalogTool.cs`, `ToolRunner.cs` |
@@ -1250,7 +1307,7 @@ sequenceDiagram
 
 | | Jumlah |
 |---|---|
-| Panggilan model | 3: pemilih, ronde 1, ronde 2. Ditambah 1 kalau pertanyaannya lanjutan dan perlu ditulis ulang |
+| Panggilan model | 3: pemilih, ronde 1, ronde 2. Lanjutan juga 3, karena tulis ulang menggantikan pemilih; ditambah 1 kalau tulis ulangnya ditolak |
 | Panggilan MCP | 1 `tools/call`. `tools/list` hanya saat start atau saat menyambung ulang |
 | Baris baru di database | 1 di `conversations` (percakapan baru) dan 2 di `messages` (pertanyaan dan jawaban) |
 | Waktu yang terukur | `tools/call` 93 ms di API (11 ms di simulator); ronde 2: 137 token dalam 6,4 detik |
@@ -1345,7 +1402,7 @@ Setelah lolos, `SendChatMessageHandler` menyimpan pertanyaan, sebelum model dipa
 | Tabel | Baris | Kolom yang terisi |
 |---|---|---|
 | `conversations` | 1 baru | `id`, `owner_id` dan `tenant_id` (sampai ada login: pengguna bawaan), `title` (= pertanyaan, dipotong), `created_at`, `updated_at` |
-| `messages` | `sequence` 0, `role` `User` | `content` = pertanyaan; `answer_source` kosong |
+| `messages` | `sequence` 0, `role` `User` | `content` = pertanyaan; `standalone_question` kosong, karena dijawab seperti diketik; `answer_source` kosong |
 
 Hasilnya `PendingReply`: percakapan, model, dan sumber yang diminta. Endpoint lalu mengirim pesan kedua, `WriteReplyCommand`. Semua langkah berikutnya berjalan di `WriteReplyHandler` (`WriteReply/WriteReplyHandler.cs`), sambil event SSE dikirim ke UI. Event pertama:
 
@@ -1432,7 +1489,7 @@ Ruang di context window dihitung dulu: `Chat:ContextWindowTokens` (4096) dikuran
 
 ### 5. Ronde 1: model memilih alat
 
-`WriteReplyHandler.QuestionAloneAsync` mengirim system prompt dan **pertanyaan saja**, tanpa riwayat. Ini pesan pertama, jadi tidak ada ronde tulis ulang pertanyaan lanjutan (`FollowUpQuestion`). `OllamaChatModel` meneruskannya ke `POST /api/chat` Ollama beserta daftar alat.
+`WriteReplyHandler.QuestionAlone` menyusun system prompt dan **pertanyaan saja**, tanpa riwayat. Ini pesan pertama, jadi tidak ada ronde tulis ulang pertanyaan lanjutan (`FollowUpQuestion`). `OllamaChatModel` meneruskannya ke `POST /api/chat` Ollama beserta daftar alat.
 
 Model membalas dengan *tool call*:
 
@@ -1564,6 +1621,7 @@ Jawaban mengalir sebagai event `delta`:
 | `answer_source` | `maintenance`: id sumbernya. Sampai R2a isinya nama enum, dan id connector ada di kolom sendiri (migration `AnswerSourceId`) |
 | `tool_calls` (jsonb) | `[{"name":"downtime_summary","arguments":{…},"succeeded":true,"recordCount":3,"chart":{"kind":"bar",…}}]` |
 | `sources` | kosong (hanya untuk dokumen) |
+| `choices` (jsonb) | kosong; terisi kalau jawabannya bertanya balik (sejak R2e) |
 | `trace_id` | ID yang sama dengan di log dan di header `X-Trace-Id` (sejak R2d); kosong di pesan pengguna dan jawaban lama |
 
 Event terakhir:
@@ -1661,7 +1719,8 @@ curl -N http://localhost:5080/api/chat -H 'Content-Type: application/json' \
 | Argumen salah, misalnya `status=libur` | 6 | Ditolak backend (nilai di luar `enum`) atau oleh vendor (`isError`); barisnya merah "gagal diambil", dan model menjelaskan sebabnya |
 | Simulator mati saat ditanya | 6 | Diulang sekali, lalu hasil "gagal": model bilang sistem Maintenance tidak bisa dihubungi. Chat tidak error |
 | Tidak minta grafik | 7 | `chart` kosong, tidak ada grafik; angka tetap di teks |
-| Pertanyaan lanjutan ("kalau bulan lalu?") | 5 | Ada ronde tulis ulang dengan aturan umum. Hasil yang kehilangan saringan ditolak kode dan diminta sekali lagi |
+| Pertanyaan lanjutan ("kalau bulan lalu?") | 3 dan 5 | Tanpa pemilih: sumbernya tetap Maintenance. Sebelum ronde 1 ada ronde tulis ulang; hasil yang kehilangan saringan ditolak kode dan diminta sekali lagi |
+| Pertanyaan ambigu ("mana yang prioritas tinggi?" setelah pertanyaan tentang satu mesin) | 5 | Jawabannya "Maksudnya yang mana?" dengan pilihan A dan B, dan vendor tidak dihubungi |
 
 ## Bagian D – Daftar alat AI per sumber jawaban
 
