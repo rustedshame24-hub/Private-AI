@@ -41,6 +41,15 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         toolCalls => toolCalls == null ? 0 : toolCalls.Count,
         toolCalls => toolCalls == null ? null : toolCalls.ToList());
 
+    private static readonly ValueConverter<IReadOnlyList<MessageChoice>?, string?> ChoicesConverter = new(
+        choices => choices == null ? null : JsonSerializer.Serialize(choices, Json),
+        json => json == null ? null : JsonSerializer.Deserialize<List<MessageChoice>>(json, Json));
+
+    private static readonly ValueComparer<IReadOnlyList<MessageChoice>?> ChoicesComparer = new(
+        (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
+        choices => choices == null ? 0 : choices.Count,
+        choices => choices == null ? null : choices.ToList());
+
     public void Configure(EntityTypeBuilder<Message> builder)
     {
         builder.ToTable("messages");
@@ -95,6 +104,13 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         // The id a reply's work was logged with, to search the log for an answer that went wrong. NULL for user messages
         // and replies saved before it existed.
         builder.Property(message => message.TraceId).HasColumnName("trace_id").HasMaxLength(CurrentTrace.IdLength);
+
+        // The questions a reply asks the user to choose from (letter, question), as one JSON array. NULL for every other
+        // message. They hold what the user asked, so they are as private as the message, and deleted with it.
+        builder.Property(message => message.Choices)
+            .HasColumnName("choices")
+            .HasColumnType("jsonb")
+            .HasConversion(ChoicesConverter, ChoicesComparer);
 
         // One message per position in a conversation. If two requests append at the same moment,
         // the database rejects the second one instead of mixing their messages.

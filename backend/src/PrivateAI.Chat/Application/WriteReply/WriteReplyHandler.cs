@@ -40,7 +40,8 @@ public sealed class WriteReplyHandler(
     /// Both get the question alone, without the history: a follow-up such as "bikin pie" is first rewritten into
     /// a question that stands on its own (<see cref="FollowUpQuestion"/>), in a round that is not shown; a rewrite
     /// the source's toolbox refuses takes one round more. A new question is not rewritten: the model would add conditions
-    /// of the earlier one. A message that only asks what can be asked needs neither
+    /// of the earlier one. When a message may be either, the reply asks which (<see cref="AskedBack"/>) and nothing is looked
+    /// up; the letter the user answers with needs no picker and no rewrite. A message that only asks what can be asked needs neither
     /// the rewrite nor the first round: the toolbox names the call itself (<see cref="IChatToolbox.HelpCall"/>).
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
@@ -72,7 +73,7 @@ public sealed class WriteReplyHandler(
         yield return new ReplySourceChosen(source, choice.ChosenBy, label, choice.HintFailure);
 
         var kind = context.KindFor(choice.Source);
-        if (kind is MessageKind.New or MessageKind.OtherTopic)
+        if (kind is MessageKind.New or MessageKind.OtherTopic or MessageKind.Choice)
         {
             rewriteLog.Write(new RewriteRun(kind, RewriteOutcome.NotNeeded, []));
         }
@@ -85,14 +86,28 @@ public sealed class WriteReplyHandler(
 
         var used = prepared.Tools is null ? null : new List<MessageToolCall>();
         var help = prepared.Tools?.Toolbox.HelpCall(prepared.Request.Messages[^1].Content);
-        var firstRound = prepared.Tools is null ? prepared.Request
-            : help is not null ? QuestionAlone(prepared.Request, prepared.Request.Messages[^1].Content)
-            : QuestionAlone(prepared.Request, await QuestionAsync(reply.Conversation, kind, choice.Source, context, prepared, rounds, cancellationToken));
+        var firstRound = prepared.Request;
         if (help is not null)
         {
+            firstRound = QuestionAlone(prepared.Request, prepared.Request.Messages[^1].Content);
             requested.Add(help);
         }
-        else
+        else if (prepared.Tools is not null)
+        {
+            var (asked, choices) = await QuestionAsync(kind, choice.Source, context, prepared, rounds, cancellationToken);
+            if (choices is not null)
+            {
+                var text = AskedBack.Text(choices);
+                yield return new ReplyText(text);
+                yield return new ReplyFinished(await SaveAnswerAsync(reply, text, Total(rounds), prepared.Sources, used, source, choices), label);
+                yield break;
+            }
+
+            firstRound = QuestionAlone(prepared.Request, asked);
+            await SaveQuestionAsync(reply.Conversation, asked, cancellationToken);
+        }
+
+        if (help is null)
         {
             await foreach (var text in StreamRoundAsync(firstRound, answer, rounds, requested, cancellationToken))
             {
@@ -198,11 +213,10 @@ public sealed class WriteReplyHandler(
 
     /// <summary>
     /// The new message as a question that stands on its own: a follow-up completed by the model, in a round whose cost is
-    /// counted and whose text is not shown; any other as typed. What came out of it is saved before the answer is written, for
-    /// the message after this one.
+    /// counted and whose text is not shown; any other as typed. For a message that may be either, the questions the user is
+    /// asked to choose from instead.
     /// </summary>
-    private async Task<string> QuestionAsync(
-        Conversation conversation,
+    private async Task<(string Question, IReadOnlyList<MessageChoice>? Choices)> QuestionAsync(
         MessageKind kind,
         IAnswerSource source,
         MessageContext context,
@@ -210,18 +224,25 @@ public sealed class WriteReplyHandler(
         List<GenerationStats> rounds,
         CancellationToken cancellationToken)
     {
-        var completed = kind is MessageKind.FollowUp or MessageKind.Unclear
-            ? await CompletedAsync(kind, context.Earlier!.Text, prepared, rounds, cancellationToken)
-            : null;
-        var question = completed
-            ?? (kind is MessageKind.First or MessageKind.OtherTopic ? conversation.Messages[^1].Content : context.AsNewQuestion(source));
+        if (kind is not (MessageKind.FollowUp or MessageKind.Unclear))
+        {
+            return (context.QuestionFor(kind, source), null);
+        }
+
+        var (completed, outcome, problems) = await CompletedAsync(context.Earlier!.Text, prepared, rounds, cancellationToken);
+        var choices = kind == MessageKind.Unclear && completed is not null ? context.ChoicesFor(source, completed) : null;
+        rewriteLog.Write(new RewriteRun(kind, outcome, problems, AskedBack: choices is not null));
+        return (completed ?? context.QuestionFor(kind, source), choices);
+    }
+
+    /// <summary>Keeps what the message is answered as, before the answer is written, for the message after this one.</summary>
+    private async Task SaveQuestionAsync(Conversation conversation, string question, CancellationToken cancellationToken)
+    {
         conversation.AnswerLastMessageAs(question);
         if (conversation.Messages[^1].StandaloneQuestion is not null)
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
-
-        return question;
     }
 
     /// <summary>The system prompt and one question, without the history.</summary>
@@ -236,33 +257,29 @@ public sealed class WriteReplyHandler(
     /// After a second refusal the message is asked as a question of its own: it says less than the user meant, while a
     /// rewrite that lost "tidak hadir" says something else, and nobody notices.
     /// </remarks>
-    private async Task<string?> CompletedAsync(
-        MessageKind kind, string earlier, PreparedReply prepared, List<GenerationStats> rounds, CancellationToken cancellationToken)
+    private async Task<(string? Question, RewriteOutcome Outcome, IReadOnlyList<RewriteProblemKind> Problems)> CompletedAsync(
+        string earlier, PreparedReply prepared, List<GenerationStats> rounds, CancellationToken cancellationToken)
     {
         var message = prepared.Request.Messages[^1].Content;
         var toolbox = prepared.Tools!.Toolbox;
         var ask = FollowUpQuestion.Request(prepared.Request, earlier, message, toolbox.FollowUp);
         if (FollowUpQuestion.Read(await ReplyAsync(ask, rounds, cancellationToken)) is not { } first)
         {
-            rewriteLog.Write(new RewriteRun(kind, RewriteOutcome.None, []));
-            return null;
+            return (null, RewriteOutcome.None, []);
         }
 
         var problems = ProblemsOf(first);
         if (problems.Count == 0)
         {
-            rewriteLog.Write(new RewriteRun(kind, RewriteOutcome.Used, []));
-            return first;
+            return (first, RewriteOutcome.Used, []);
         }
 
         var again = FollowUpQuestion.Read(await ReplyAsync(FollowUpQuestion.Retry(ask, first, problems), rounds, cancellationToken));
         var problemsAgain = again is null ? [] : ProblemsOf(again);
-        var isUsed = again is not null && problemsAgain.Count == 0;
-        rewriteLog.Write(new RewriteRun(
-            kind,
-            isUsed ? RewriteOutcome.UsedAfterRefusal : RewriteOutcome.RefusedTwice,
-            [.. problems.Concat(problemsAgain).Select(problem => problem.Kind).Distinct()]));
-        return isUsed ? again : null;
+        IReadOnlyList<RewriteProblemKind> kinds = [.. problems.Concat(problemsAgain).Select(problem => problem.Kind).Distinct()];
+        return again is not null && problemsAgain.Count == 0
+            ? (again, RewriteOutcome.UsedAfterRefusal, kinds)
+            : (null, RewriteOutcome.RefusedTwice, kinds);
 
         IReadOnlyList<RewriteProblem> ProblemsOf(string rewritten) =>
             toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, prepared.Tools.Today));
@@ -315,7 +332,8 @@ public sealed class WriteReplyHandler(
         GenerationStats stats,
         IReadOnlyList<MessageSource>? sources,
         IReadOnlyList<MessageToolCall>? toolCalls,
-        SourceId answerSource)
+        SourceId answerSource,
+        IReadOnlyList<MessageChoice>? choices = null)
     {
         if (string.IsNullOrWhiteSpace(answer))
         {
@@ -323,7 +341,7 @@ public sealed class WriteReplyHandler(
         }
 
         var message = reply.Conversation.AddAssistantMessage(
-            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource, CurrentTrace.Id);
+            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource, CurrentTrace.Id, choices);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await unitOfWork.SaveChangesAsync(CancellationToken.None);

@@ -12,9 +12,9 @@ internal sealed partial class RewriteLog(ILogger<RewriteLog> logger) : IRewriteL
     {
         ArgumentNullException.ThrowIfNull(run);
 
-        LogMessage(run.Kind, run.Outcome, run.Problems.Count == 0 ? "none" : string.Join(", ", run.Problems.Distinct()));
+        LogMessage(run.Kind, run.Outcome, run.Problems.Count == 0 ? "none" : string.Join(", ", run.Problems.Distinct()), run.AskedBack);
     }
 
-    [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Message read as {Kind}; rewrite: {Outcome} (problems: {Problems})")]
-    private partial void LogMessage(MessageKind kind, RewriteOutcome outcome, string problems);
+    [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Message read as {Kind}; rewrite: {Outcome} (problems: {Problems}); asked back: {AskedBack}")]
+    private partial void LogMessage(MessageKind kind, RewriteOutcome outcome, string problems, bool askedBack);
 }

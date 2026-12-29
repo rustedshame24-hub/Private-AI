@@ -12,6 +12,8 @@ namespace PrivateAI.Sources.Connectors;
 /// </remarks>
 internal sealed class ConnectorQuestions : IQuestionReader
 {
+    private static readonly char[] QuestionEnds = [' ', '?', '.', '!', '\r', '\n'];
+
     private readonly ConnectorQuestionWords _words;
     private readonly IReadOnlyList<QuestionText> _data;
     private readonly IReadOnlyList<QuestionText> _fields;
@@ -74,8 +76,16 @@ internal sealed class ConnectorQuestions : IQuestionReader
             return message;
         }
 
-        var question = message.TrimEnd(' ', '?', '.', '!');
+        var question = message.TrimEnd(QuestionEnds);
         return $"{question} {string.Join(" dan ", period)}{message[question.Length..].Trim()}";
+    }
+
+    public string AboutEverything(string message, string earlier, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(earlier);
+
+        var question = AsNewQuestion(message, earlier, today).TrimEnd(QuestionEnds);
+        return $"{question}, dari {_words.Everything ?? $"semua {DataNamedIn(earlier)}"}?";
     }
 
     private static IReadOnlyList<QuestionText> Phrases(IReadOnlyList<string> words) =>
@@ -156,6 +166,13 @@ internal sealed class ConnectorQuestions : IQuestionReader
 
     /// <summary>With the first letter right, as another word is often one letter away: "bekerja" and "pekerja".</summary>
     private static bool IsMistyped(string written, string word) => written != word && written[0] == word[0] && QuestionText.IsTypoOf(written, word);
+
+    /// <summary>What the question calls the data, the longest first: "work order" and not "order"; "data" when it does not say.</summary>
+    private string DataNamedIn(string question)
+    {
+        var text = new QuestionText(question);
+        return _data.FirstOrDefault(text.Holds) is { } phrase ? string.Join(' ', phrase.Words) : "data";
+    }
 
     private bool EndsData(string word) => _data.Any(phrase => phrase[phrase.Length - 1] == word);
 }

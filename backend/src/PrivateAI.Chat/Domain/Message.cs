@@ -23,7 +23,8 @@ public sealed class Message
         IReadOnlyList<MessageSource>? sources,
         IReadOnlyList<MessageToolCall>? toolCalls,
         SourceId? answerSource,
-        string? traceId)
+        string? traceId,
+        IReadOnlyList<MessageChoice>? choices)
     {
         Id = Guid.CreateVersion7(createdAt);
         ConversationId = conversationId;
@@ -37,6 +38,7 @@ public sealed class Message
         ToolCalls = toolCalls;
         AnswerSource = answerSource;
         TraceId = traceId;
+        Choices = choices;
     }
 
     public Guid Id { get; private set; }
@@ -91,6 +93,12 @@ public sealed class Message
     /// <c>null</c> for user messages and replies saved before it was stored.
     /// </summary>
     public string? TraceId { get; private set; }
+
+    /// <summary>
+    /// The questions a reply asks the user to choose from, as their message could mean each of them; <c>null</c> for any other
+    /// message. The letter of one is only understood in the message right after it.
+    /// </summary>
+    public IReadOnlyList<MessageChoice>? Choices { get; private set; }
 
     /// <summary>Keeps what the message is answered as; its own words are not kept twice.</summary>
     internal void AnswerAs(string question) => StandaloneQuestion = question == Content ? null : question;

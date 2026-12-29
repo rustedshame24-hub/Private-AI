@@ -100,6 +100,7 @@ public sealed class Conversation
     /// <param name="toolCalls">Tools the model used, in order; empty when offered but unused; <c>null</c> when none were offered.</param>
     /// <param name="answerSource">Where the answer came from; <c>null</c> when not known.</param>
     /// <param name="traceId">The id its work was logged with; <c>null</c> when it has none.</param>
+    /// <param name="choices">What the user is asked to choose from; <c>null</c> when the reply is an answer.</param>
     /// <exception cref="InvalidOperationException">The latest message is already a reply.</exception>
     public Message AddAssistantMessage(
         string content,
@@ -109,7 +110,8 @@ public sealed class Conversation
         IReadOnlyList<MessageSource>? sources = null,
         IReadOnlyList<MessageToolCall>? toolCalls = null,
         SourceId? answerSource = null,
-        string? traceId = null)
+        string? traceId = null,
+        IReadOnlyList<MessageChoice>? choices = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -118,6 +120,11 @@ public sealed class Conversation
         if (sources is not null && sources.Where((source, index) => source.Number != index + 1).Any())
         {
             throw new ArgumentException("Sources must be numbered 1, 2, 3, ... in order, like the citations.", nameof(sources));
+        }
+
+        if (choices is { Count: < 2 or > MessageChoice.Max })
+        {
+            throw new ArgumentException($"There must be 2 to {MessageChoice.Max} choices.", nameof(choices));
         }
 
         if (_messages[^1].Role != MessageRole.User)
@@ -134,7 +141,8 @@ public sealed class Conversation
             sources is null ? null : [.. sources],
             toolCalls is null ? null : [.. toolCalls],
             answerSource,
-            traceId);
+            traceId,
+            choices is null ? null : [.. choices]);
     }
 
     /// <summary>
@@ -153,9 +161,10 @@ public sealed class Conversation
         IReadOnlyList<MessageSource>? sources = null,
         IReadOnlyList<MessageToolCall>? toolCalls = null,
         SourceId? answerSource = null,
-        string? traceId = null)
+        string? traceId = null,
+        IReadOnlyList<MessageChoice>? choices = null)
     {
-        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource, traceId);
+        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource, traceId, choices);
         _messages.Add(message);
         UpdatedAt = now;
         return message;

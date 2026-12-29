@@ -19,6 +19,7 @@
     "dataName": "attendance",
     // What the users call this data; see employees.json. Not "sakit" or "terlambat": those say which days, not what data.
     "dataWords": ["absensi", "kehadiran", "presensi", "attendance"],
+    "everything": "semua karyawan",
     "examples": [
       "siapa yang izin sakit hari Senin?",
       "grafik keterlambatan per departemen bulan lalu"

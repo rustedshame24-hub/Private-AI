@@ -40,6 +40,10 @@ internal sealed record ConversationResponse(
 /// The name to show for a connector, such as "Gudang" (its id when the connector is no longer registered); null
 /// for the built-in sources, which the UI names itself.
 /// </param>
+/// <param name="Choices">
+/// What a reply asks the user to choose from, when their message could mean more than one question: send the letter of one as
+/// the next message. They are in the content as well. Null for every other message.
+/// </param>
 internal sealed record MessageResponse(
     Guid Id,
     string Role,
@@ -50,7 +54,8 @@ internal sealed record MessageResponse(
     IReadOnlyList<MessageSourceResponse>? Sources,
     IReadOnlyList<MessageToolCallResponse>? ToolCalls,
     string? AnswerSource,
-    string? AnswerSourceLabel)
+    string? AnswerSourceLabel,
+    IReadOnlyList<MessageChoiceResponse>? Choices)
 {
     /// <param name="answerSourceLabel">The label of the connector a reply came from; <c>null</c> for any other message.</param>
     public static MessageResponse From(Message message, string? answerSourceLabel) =>
@@ -69,8 +74,14 @@ internal sealed record MessageResponse(
             MessageSourceResponse.FromAll(message.Sources),
             message.ToolCalls is null ? null : [.. message.ToolCalls.Select(MessageToolCallResponse.From)],
             message.AnswerSource?.Value,
-            answerSourceLabel);
+            answerSourceLabel,
+            message.Choices is null ? null : [.. message.Choices.Select(choice => new MessageChoiceResponse(choice.Letter, choice.Question))]);
 }
+
+/// <summary>One question the user may choose.</summary>
+/// <param name="Letter">What to send to choose it: "A".</param>
+/// <param name="Question">The whole question.</param>
+internal sealed record MessageChoiceResponse(string Letter, string Question);
 
 /// <summary>
 /// A tool the model ran, for example a lookup of orders. Also the data of the "toolCall" event.

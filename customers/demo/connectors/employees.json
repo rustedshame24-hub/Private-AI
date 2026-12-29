@@ -20,6 +20,8 @@
     // What the users call this data. A message after a question about it that names one of these, or a period, is a new
     // question; "siapa yang lulusan S1?" may also go on from the one before, and then the user is asked.
     "dataWords": ["karyawan", "karyawati", "pegawai", "pekerja", "staf", "staff", "employee", "employees"],
+    // How a question says that it is about all of it, in the choice the user gets.
+    "everything": "semua karyawan",
     "examples": [
       "berapa orang lulusan SMK di bagian QC?",
       "daftar karyawan yang tinggal di Bandung",

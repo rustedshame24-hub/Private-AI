@@ -33,6 +33,7 @@ internal sealed record RestSourceContent(
     string? Description,
     string? DataName,
     List<string?>? DataWords,
+    string? Everything,
     List<string?>? Examples,
     List<PickerLineContent?>? ExampleLines,
     List<PickerLineContent?>? Rules,

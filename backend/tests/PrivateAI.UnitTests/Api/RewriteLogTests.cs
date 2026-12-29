@@ -16,7 +16,16 @@ public sealed class RewriteLogTests
     {
         new RewriteLog(_logger).Write(new RewriteRun(MessageKind.FollowUp, RewriteOutcome.Used, []));
 
-        Assert.Equal((LogLevel.Information, "Message read as FollowUp; rewrite: Used (problems: none)", null), Assert.Single(_logger.Lines));
+        Assert.Equal((LogLevel.Information, "Message read as FollowUp; rewrite: Used (problems: none); asked back: False", null), Assert.Single(_logger.Lines));
+    }
+
+    /// <summary>How often this is asked says whether the words of a connector file are enough.</summary>
+    [Fact]
+    public void Asking_the_user_which_question_they_mean_is_in_the_line()
+    {
+        new RewriteLog(_logger).Write(new RewriteRun(MessageKind.Unclear, RewriteOutcome.Used, [], AskedBack: true));
+
+        Assert.EndsWith("asked back: True", Assert.Single(_logger.Lines).Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -25,6 +34,6 @@ public sealed class RewriteLogTests
         new RewriteLog(_logger).Write(new RewriteRun(
             MessageKind.Unclear, RewriteOutcome.RefusedTwice, [RewriteProblemKind.LostWords, RewriteProblemKind.LostWords, RewriteProblemKind.ChangedPeriod]));
 
-        Assert.Equal((LogLevel.Information, "Message read as Unclear; rewrite: RefusedTwice (problems: LostWords, ChangedPeriod)", null), Assert.Single(_logger.Lines));
+        Assert.Equal((LogLevel.Information, "Message read as Unclear; rewrite: RefusedTwice (problems: LostWords, ChangedPeriod); asked back: False", null), Assert.Single(_logger.Lines));
     }
 }

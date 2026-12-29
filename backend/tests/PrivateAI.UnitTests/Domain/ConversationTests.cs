@@ -160,6 +160,38 @@ public sealed class ConversationTests
         Assert.Equal("absensi Produksi minggu lalu", conversation.Messages[0].Question);
     }
 
+    // --- Asking what is meant ---
+
+    [Fact]
+    public void A_reply_may_ask_the_user_to_choose_a_question()
+    {
+        var conversation = Conversation.Start("siapa yang sakit?", StartTime);
+        MessageChoice[] choices = [new("A", "Siapa yang sakit di Produksi?"), new("B", "Siapa yang sakit, dari semua karyawan?")];
+
+        var reply = conversation.AddAssistantMessage("Maksudnya yang mana?", ChatModel, SomeStats, StartTime, choices: choices);
+
+        Assert.Equal(choices, reply.Choices);
+        Assert.Null(conversation.Messages[0].Choices);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void There_must_be_something_to_choose_and_not_too_much(int count)
+    {
+        var conversation = Conversation.Start("siapa yang sakit?", StartTime);
+        var choices = Enumerable.Range(0, count).Select(index => new MessageChoice($"{(char)('A' + index)}", "Siapa?")).ToList();
+
+        Assert.Throws<ArgumentException>(() => conversation.AddAssistantMessage("Yang mana?", ChatModel, SomeStats, StartTime, choices: choices));
+    }
+
+    [Theory]
+    [InlineData(" ", "Siapa?")]
+    [InlineData("A", "")]
+    public void A_choice_has_a_letter_and_a_question(string letter, string question) =>
+        Assert.Throws<ArgumentException>(() => new MessageChoice(letter, question));
+
     [Fact]
     public void Only_a_user_message_is_answered_as_a_question()
     {

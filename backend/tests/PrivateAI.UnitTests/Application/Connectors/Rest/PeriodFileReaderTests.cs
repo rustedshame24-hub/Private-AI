@@ -146,6 +146,7 @@ public sealed class PeriodFileReaderTests
         var words = OrdersFile.Read().Source.Words;
 
         Assert.Equal(["pesanan", "order"], words.Data);
+        Assert.Equal("semua pesanan", words.Everything);
         Assert.Equal(["siapa", "apa saja"], words.AboutEveryone);
         Assert.Superset(new HashSet<string> { "rak", "status" }, words.Fields.ToHashSet());
         Assert.True(words.NeedsPeriod);

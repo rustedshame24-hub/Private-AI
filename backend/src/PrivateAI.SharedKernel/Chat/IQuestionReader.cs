@@ -35,4 +35,10 @@ public interface IQuestionReader
     /// source cannot be asked without one and the message names none.
     /// </summary>
     string AsNewQuestion(string message, string earlier, DateOnly today);
+
+    /// <summary>
+    /// <see cref="AsNewQuestion"/>, and in words that leave no doubt that it is about all of the data: "mana yang tertunda, dari
+    /// semua pesanan?". For the user to choose, next to the message completed with the earlier question.
+    /// </summary>
+    string AboutEverything(string message, string earlier, DateOnly today);
 }

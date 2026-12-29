@@ -713,17 +713,18 @@ public sealed class ChatWithAttendanceTests
         Assert.Equal(question, Assert.Single(model.Requests).Messages[^1].Content);
     }
 
+    /// <summary>It may be about the department or about everyone, so the user is asked; an employee would not be offered.</summary>
     [Fact]
     public async Task A_question_about_who_may_still_get_a_department_and_dates()
     {
         var conversation = SeedConversation("absensi departemen Gudang 7 Desember 2026", "Agus dan Rina hadir.");
-        var model = ScriptedChatModel.Rounds(
-            [new ChatTextDelta("siapa yang terlambat di departemen Gudang tanggal 7 Desember 2026?"), new ChatCompleted(RoundStats)],
-            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+        var model = ScriptedChatModel.Replying(RoundStats, "siapa yang terlambat di departemen Gudang tanggal 7 Desember 2026?");
 
         await CollectAsync(await StartAsync(model, "siapa yang terlambat?", conversationId: conversation.Id));
 
-        Assert.Equal("siapa yang terlambat di departemen Gudang tanggal 7 Desember 2026?", model.Requests[1].Messages[^1].Content);
+        Assert.Equal(
+            ["Siapa yang terlambat di departemen Gudang tanggal 7 Desember 2026?", "Siapa yang terlambat 7 Desember 2026, dari semua karyawan?"],
+            conversation.Messages[^1].Choices!.Select(choice => choice.Question));
     }
 
     [Fact]

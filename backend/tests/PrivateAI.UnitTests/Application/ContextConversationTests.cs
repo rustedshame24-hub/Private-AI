@@ -85,6 +85,27 @@ public sealed class ContextConversationTests
         Assert.Equal(conversation.Messages[^1].Text, questions[^1]);
     }
 
+    public static TheoryData<int> UnclearNumbers =>
+        [.. ContextConversations.All.Where(conversation => conversation.Messages[^1].Choices is not null).Select(conversation => conversation.Number)];
+
+    /// <summary>The first question has every condition of the earlier one, the second none; both have the period.</summary>
+    [Theory]
+    [MemberData(nameof(UnclearNumbers))]
+    public async Task An_unclear_message_offers_both_questions_it_may_mean(int number)
+    {
+        var conversation = ContextConversations.All.Single(candidate => candidate.Number == number);
+
+        await QuestionsOfAsync(conversation);
+
+        var expected = conversation.Messages[^1].Choices!;
+        var choices = _conversations.Conversations.Single().Messages[^1].Choices!;
+        Assert.Equal(2, choices.Count);
+        Assert.All(expected.Both.Concat(expected.OnlyFirst), words => Assert.Contains(words, choices[0].Question, StringComparison.OrdinalIgnoreCase));
+        Assert.All(expected.Both, words => Assert.Contains(words, choices[1].Question, StringComparison.OrdinalIgnoreCase));
+        Assert.All(expected.OnlyFirst, words => Assert.DoesNotContain(words, choices[1].Question, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("dari semua ", choices[1].Question, StringComparison.Ordinal);
+    }
+
     private static MessageKind Expected(ContextMessage message, bool hasData) => message.Step switch
     {
         _ when !hasData => MessageKind.First, // Nothing was asked about data yet, so there is nothing to go on from.

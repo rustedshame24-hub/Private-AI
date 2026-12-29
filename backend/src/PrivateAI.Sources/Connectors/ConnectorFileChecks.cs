@@ -55,7 +55,7 @@ internal static class ConnectorFileChecks
     }
 
     public static void CheckSource(
-        string? label, string? about, string? description, IReadOnlyList<string?>? examples, IReadOnlyList<string?>? dataWords, Action<string, string> refuse)
+        string? label, string? about, string? description, IReadOnlyList<string?>? examples, IReadOnlyList<string?>? dataWords, string? everything, Action<string, string> refuse)
     {
         if (string.IsNullOrWhiteSpace(label))
         {
@@ -80,6 +80,11 @@ internal static class ConnectorFileChecks
         if (dataWords?.Any(string.IsNullOrWhiteSpace) == true)
         {
             refuse("source.dataWords", "must not hold an empty word.");
+        }
+
+        if (everything is not null && string.IsNullOrWhiteSpace(everything))
+        {
+            refuse("source.everything", "must not be empty. Leave it out to use the word of the user's question, as in \"semua barang\".");
         }
     }
 

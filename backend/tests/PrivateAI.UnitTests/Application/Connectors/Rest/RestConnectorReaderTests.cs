@@ -197,6 +197,7 @@ public sealed class RestConnectorReaderTests
     [InlineData("\"name\": \"barang\"", "\"name\": \"barang gudang\"", "source.name")]
     [InlineData("\"name\": \"barang\"", "\"name\": \"barang\", \"dataName\": \" \"", "source.dataName")]
     [InlineData("\"name\": \"barang\"", "\"name\": \"barang\", \"dataWords\": [\"barang\", \"\"]", "source.dataWords")]
+    [InlineData("\"name\": \"barang\"", "\"name\": \"barang\", \"everything\": \"\"", "source.everything")]
     [InlineData("\"order\": 25", "\"order\": 0", "source.order")]
     [InlineData("is pesanan.\", \"onlyWith\": [\"pesanan\"]", "is pesanan.\", \"onlyWith\": [\"Pesanan Baru\"]", "source.rules")]
     [InlineData("\"text\": \"Goods (barang): name, shelf and age.\", ", "", "source.capability.text")]

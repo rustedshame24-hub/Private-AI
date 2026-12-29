@@ -18,8 +18,11 @@ public enum MessageKind
     /// <summary>Another source answers it, so nothing of the question before it comes along.</summary>
     OtherTopic,
 
-    /// <summary>It may be a new question or a follow-up.</summary>
+    /// <summary>It may be a new question or a follow-up, so the user is asked which.</summary>
     Unclear,
+
+    /// <summary>The letter of a question the user was asked to choose from.</summary>
+    Choice,
 }
 
 /// <summary>The last question about data, which a new message may go on from.</summary>
@@ -42,11 +45,13 @@ internal sealed class MessageContext
 
     private readonly string _message;
     private readonly SourceId? _previousSource;
+    private readonly MessageChoice? _chosen;
     private readonly DateOnly _today;
 
-    private MessageContext(string message, SourceId? previousSource, EarlierQuestion? earlier, DateOnly today)
+    private MessageContext(string message, SourceId? previousSource, EarlierQuestion? earlier, MessageChoice? chosen, DateOnly today)
     {
         _message = message;
+        _chosen = chosen;
         _previousSource = previousSource;
         Earlier = earlier;
         _today = today;
@@ -59,12 +64,15 @@ internal sealed class MessageContext
         ArgumentNullException.ThrowIfNull(conversation);
         ArgumentNullException.ThrowIfNull(sources);
 
-        return new MessageContext(conversation.Messages[^1].Content, conversation.PreviousAnswerSource, Find(conversation.Messages, sources), today);
+        var message = conversation.Messages[^1].Content;
+        var asked = conversation.Messages.Count > 1 ? conversation.Messages[^2].Choices : null;
+        return new MessageContext(
+            message, conversation.PreviousAnswerSource, Find(conversation.Messages, sources), asked is null ? null : AskedBack.Chosen(asked, message), today);
     }
 
     /// <summary>
-    /// The source the message stays with, so nobody has to choose one: it clearly goes on from the answer right before it, and
-    /// does not name the data of another source. <c>null</c> when the picker must choose. Measured: "siapa saja ?" after a
+    /// The source the message stays with, so nobody has to choose one: it is the letter of a question of that source, or it clearly
+    /// goes on from the answer right before it and does not name the data of another source. <c>null</c> when the picker must choose. Measured: "siapa saja ?" after a
     /// question to one source was answered from another, as the picker only sees the message and the name of the last source.
     /// </summary>
     public IAnswerSource? StaysWith(IReadOnlyList<IAnswerSource> offered)
@@ -74,8 +82,9 @@ internal sealed class MessageContext
         return Earlier?.Source is { } source
             && source == _previousSource
             && offered.FirstOrDefault(candidate => candidate.Info.Id == source) is { Questions: { } questions } last
-            && questions.Relate(_message, Earlier.Text, _today) == QuestionRelation.FollowUp
-            && (questions.NamesData(_message) || !offered.Any(other => other.Questions?.NamesData(_message) == true))
+            && (_chosen is not null
+                || (questions.Relate(_message, Earlier.Text, _today) == QuestionRelation.FollowUp
+                    && (questions.NamesData(_message) || !offered.Any(other => other.Questions?.NamesData(_message) == true))))
                 ? last
                 : null;
     }
@@ -95,6 +104,11 @@ internal sealed class MessageContext
             return MessageKind.OtherTopic;
         }
 
+        if (_chosen is not null)
+        {
+            return MessageKind.Choice;
+        }
+
         return questions.Relate(_message, Earlier.Text, _today) switch
         {
             QuestionRelation.New => MessageKind.New,
@@ -103,17 +117,38 @@ internal sealed class MessageContext
         };
     }
 
-    /// <summary>The message as a question of its own, as <paramref name="source"/> can answer it.</summary>
-    public string AsNewQuestion(IAnswerSource source)
+    /// <summary>What is asked by a message of this kind that the model did not complete.</summary>
+    public string QuestionFor(MessageKind kind, IAnswerSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        return Earlier is not null && source.Questions is { } questions ? questions.AsNewQuestion(_message, Earlier.Text, _today) : _message;
+        return kind switch
+        {
+            MessageKind.Choice => _chosen!.Question,
+            MessageKind.First or MessageKind.OtherTopic => _message,
+            _ => source.Questions!.AsNewQuestion(_message, Earlier!.Text, _today),
+        };
+    }
+
+    /// <summary>
+    /// The questions an unclear message may mean: with everything of the earlier one, or about all of the data. <c>null</c> when
+    /// both are the same, as for "oke", which the model completes with nothing.
+    /// </summary>
+    /// <param name="completed">The message as the model completed it.</param>
+    public IReadOnlyList<MessageChoice>? ChoicesFor(IAnswerSource source, string completed)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(completed);
+
+        return AskedBack.SaysTheSame(completed, _message) || AskedBack.SaysTheSame(completed, QuestionFor(MessageKind.Unclear, source))
+            ? null
+            : AskedBack.Choices(completed, source.Questions!.AboutEverything(_message, Earlier!.Text, _today));
     }
 
     /// <summary>
     /// The last question a source of data answered. One the model did not answer counts too: it was sent, and the user goes on
     /// from it. Not a question about what can be asked: "bikin pie" after "ada pilihan chart apa aja?" is about the data before.
+    /// When the user was asked to choose and writes something else, that goes on from the first choice, which has everything.
     /// </summary>
     private static EarlierQuestion? Find(IReadOnlyList<Message> messages, AnswerSources sources)
     {
@@ -128,7 +163,7 @@ internal sealed class MessageContext
             var reply = messages[index + 1].Role == MessageRole.Assistant ? messages[index + 1] : null;
             if (reply is null || sources.Find(reply.AnswerSource)?.Questions is not null)
             {
-                return new EarlierQuestion(Cut(message.Question.Trim()), reply?.AnswerSource);
+                return new EarlierQuestion(Cut((reply?.Choices?[0].Question ?? message.Question).Trim()), reply?.AnswerSource);
             }
         }
 

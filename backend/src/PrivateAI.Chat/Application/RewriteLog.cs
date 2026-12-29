@@ -22,7 +22,8 @@ public enum RewriteOutcome
 
 /// <summary>How a message after a question about data was read, for the log. Its text is not in it: a question may name people.</summary>
 /// <param name="Problems">What was wrong with the rewrites that were refused.</param>
-public sealed record RewriteRun(MessageKind Kind, RewriteOutcome Outcome, IReadOnlyList<RewriteProblemKind> Problems);
+/// <param name="AskedBack">Whether the user was asked to choose what they mean.</param>
+public sealed record RewriteRun(MessageKind Kind, RewriteOutcome Outcome, IReadOnlyList<RewriteProblemKind> Problems, bool AskedBack = false);
 
 /// <summary>Where it is written down how every message after a question about data was read.</summary>
 public interface IRewriteLog

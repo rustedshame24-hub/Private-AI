@@ -10,6 +10,12 @@ namespace PrivateAI.Sources.Connectors;
 /// </param>
 public sealed record ConnectorQuestionWords(IReadOnlyList<string> Data)
 {
+    /// <summary>
+    /// How a question says that it is about all of the data, such as "semua pesanan"; <c>null</c> to say it with the word the
+    /// earlier question has for the data.
+    /// </summary>
+    public string? Everything { get; init; }
+
     /// <summary>What can be asked about the data or counted by, such as "rak" and "pemasok": no condition by itself.</summary>
     public IReadOnlyList<string> Fields { get; init; } = [];
 

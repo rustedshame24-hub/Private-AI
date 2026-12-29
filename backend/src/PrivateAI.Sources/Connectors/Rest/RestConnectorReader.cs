@@ -71,7 +71,7 @@ public static partial class RestConnectorReader
 
     private static void CheckSource(RestSourceContent? source, Action<string, string> refuse)
     {
-        ConnectorFileChecks.CheckSource(source?.Label, source?.About, source?.Description, source?.Examples, source?.DataWords, refuse);
+        ConnectorFileChecks.CheckSource(source?.Label, source?.About, source?.Description, source?.Examples, source?.DataWords, source?.Everything, refuse);
         if (source is null)
         {
             return;
@@ -146,6 +146,7 @@ public static partial class RestConnectorReader
     private static ConnectorQuestionWords QuestionWords(RestSourceContent source, RestCatalog catalog, RestTexts texts) =>
         new(ConnectorFileChecks.DataWords(source.DataWords))
         {
+            Everything = source.Everything?.Trim(),
             Fields = [.. catalog.Fields.SelectMany(field => field.Words.Prepend(field.Label)).Distinct(StringComparer.OrdinalIgnoreCase)],
             AboutEveryone = texts.FollowUp.AboutEveryone?.Words ?? [],
             NeedsPeriod = catalog.Period is not null,

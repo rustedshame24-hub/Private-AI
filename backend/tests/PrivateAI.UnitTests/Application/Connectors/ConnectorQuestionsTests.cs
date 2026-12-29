@@ -175,6 +175,23 @@ public sealed class ConnectorQuestionsTests
         Assert.Equal(QuestionRelation.New, _ordersPerPeriod.Relate("pesanan bulan ini", "pesanan rak R-07 sejak Oktober", Today));
     }
 
+    // --- About all of the data ---
+
+    [Theory]
+    [InlineData("mana yang tertunda?", Shelf, "mana yang tertunda, dari semua pesanan?")]
+    [InlineData("berapa yang tertunda", "barang masuk dari pemasok Sentosa", "berapa yang tertunda, dari semua barang masuk?")]
+    [InlineData("mana yang tertunda ? ", "R-07 yang belum dikirim", "mana yang tertunda, dari semua data?")]
+    public void The_question_about_everything_uses_the_word_of_the_earlier_one(string message, string earlier, string question) =>
+        Assert.Equal(question, _orders.AboutEverything(message, earlier, Today));
+
+    [Fact]
+    public void The_question_about_everything_may_have_words_of_its_own_and_gets_the_period()
+    {
+        var questions = new ConnectorQuestions(Words with { NeedsPeriod = true, Everything = "semua pemasok" });
+
+        Assert.Equal("siapa yang terlambat minggu lalu, dari semua pemasok?", questions.AboutEverything("siapa yang terlambat?", Shelf, Today));
+    }
+
     // --- What a message is about ---
 
     [Theory]

@@ -16,7 +16,7 @@ internal static class OrdersFile
           "type": "rest",
           "url": "http://localhost:5097/",
           "source": {
-            "label": "Pesanan", "system": "sistem gudang", "description": "the orders of the warehouse, day by day.", "dataWords": ["pesanan", "order"]
+            "label": "Pesanan", "system": "sistem gudang", "description": "the orders of the warehouse, day by day.", "dataWords": ["pesanan", "order"], "everything": "semua pesanan"
           },
           "data": {
             "orders": {
