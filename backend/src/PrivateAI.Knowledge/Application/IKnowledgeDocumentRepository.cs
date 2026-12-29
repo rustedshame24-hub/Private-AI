@@ -39,9 +39,18 @@ public interface IKnowledgeDocumentRepository
     void Add(KnowledgeDocument document);
 
     /// <summary>
-    /// Deletes a document and its text immediately, without waiting for the unit of work, so the (possibly megabytes
-    /// of) text is never loaded just to be deleted.
+    /// Marks a document as <see cref="DocumentStatus.Deleting"/> immediately, without waiting for the unit of work and without
+    /// loading its text. From then on nothing but <see cref="IsDeletingAsync"/> and <see cref="RemoveAsync"/> sees it.
     /// </summary>
-    /// <returns><c>false</c> when there was no such document.</returns>
-    Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken);
+    /// <returns>What is left to do for it; <c>null</c> when there was no such document.</returns>
+    Task<UnfinishedDocument?> MarkDeletingAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Whether the document is marked as <see cref="DocumentStatus.Deleting"/> and still there.</summary>
+    Task<bool> IsDeletingAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes a document marked as <see cref="DocumentStatus.Deleting"/>, and its text, for good. Immediately, without waiting
+    /// for the unit of work.
+    /// </summary>
+    Task RemoveAsync(Guid id, CancellationToken cancellationToken);
 }

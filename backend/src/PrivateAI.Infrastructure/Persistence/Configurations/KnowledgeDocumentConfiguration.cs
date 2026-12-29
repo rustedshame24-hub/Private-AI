@@ -44,7 +44,9 @@ internal sealed class KnowledgeDocumentConfiguration : IEntityTypeConfiguration<
         builder.Property(document => document.Status)
             .HasColumnName("status")
             .HasConversion<string>()
-            .HasMaxLength(EnumMaxLength);
+            .HasMaxLength(EnumMaxLength)
+            // Only saved when nobody changed it meanwhile: indexing that ends must not bring back a document deleted during it.
+            .IsConcurrencyToken();
         builder.Property(document => document.FailureReason)
             .HasColumnName("failure_reason")
             .HasMaxLength(KnowledgeDocument.MaxFailureReasonLength);
@@ -61,8 +63,11 @@ internal sealed class KnowledgeDocumentConfiguration : IEntityTypeConfiguration<
             .IsRequired();
 
         // The same file uploaded twice: the database has the final word, even for two uploads at once. Per tenant:
-        // being refused a file must not tell that another organisation has it.
-        builder.HasIndex(document => new { document.TenantId, document.ContentHash }).IsUnique().HasDatabaseName(ContentHashIndexName);
+        // being refused a file must not tell that another organisation has it. One that is being deleted does not count.
+        builder.HasIndex(document => new { document.TenantId, document.ContentHash })
+            .IsUnique()
+            .HasFilter("status <> 'Deleting'")
+            .HasDatabaseName(ContentHashIndexName);
 
         // The document list: one tenant's documents, sorted by upload time.
         builder.HasIndex(document => new { document.TenantId, document.UploadedAt })

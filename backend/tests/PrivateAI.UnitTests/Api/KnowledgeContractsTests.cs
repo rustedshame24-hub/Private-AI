@@ -26,8 +26,14 @@ public sealed class KnowledgeContractsTests
     {
         // A new enum member without a name would otherwise only fail when such a document is listed.
         Assert.All(Enum.GetValues<DocumentKind>(), kind => Assert.NotEmpty(KnowledgeDocumentResponse.KindName(kind)));
-        Assert.All(Enum.GetValues<DocumentStatus>(), status => Assert.NotEmpty(KnowledgeDocumentResponse.StatusName(status)));
+        Assert.All(
+            Enum.GetValues<DocumentStatus>().Except([DocumentStatus.Deleting]),
+            status => Assert.NotEmpty(KnowledgeDocumentResponse.StatusName(status)));
     }
+
+    [Fact]
+    public void A_document_being_deleted_is_never_shown() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => KnowledgeDocumentResponse.StatusName(DocumentStatus.Deleting));
 
     [Fact]
     public void Unknown_values_are_refused()

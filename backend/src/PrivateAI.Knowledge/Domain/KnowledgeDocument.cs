@@ -9,7 +9,8 @@ namespace PrivateAI.Knowledge.Domain;
 /// <remarks>
 /// Life cycle: <see cref="DocumentStatus.Processing"/> right after upload, then exactly once either
 /// <see cref="DocumentStatus.Ready"/> or <see cref="DocumentStatus.Failed"/>. A failed document is
-/// deleted and uploaded again rather than retried in place.
+/// deleted and uploaded again rather than retried in place. Deleting sets <see cref="DocumentStatus.Deleting"/> straight in
+/// the database, whatever the status was, so the text is never loaded for it.
 /// </remarks>
 public sealed class KnowledgeDocument
 {

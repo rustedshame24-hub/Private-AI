@@ -41,8 +41,7 @@ internal static class KnowledgeEndpoints
 
         knowledge.MapDelete("/documents/{id:guid}", DeleteAsync)
             .WithName("DeleteDocument")
-            .WithSummary("Delete a document, its text and its search index entries")
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .WithSummary("Delete a document: hidden at once, then its search index entries and its text are removed in the background");
 
         knowledge.MapPost("/search", SearchAsync)
             .WithName("SearchKnowledge")

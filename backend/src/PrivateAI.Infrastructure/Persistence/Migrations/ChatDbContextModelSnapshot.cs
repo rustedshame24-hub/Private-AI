@@ -195,6 +195,7 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnName("size_bytes");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
@@ -212,7 +213,8 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "ContentHash")
                         .IsUnique()
-                        .HasDatabaseName("ux_knowledge_documents_tenant_content_hash");
+                        .HasDatabaseName("ux_knowledge_documents_tenant_content_hash")
+                        .HasFilter("status <> 'Deleting'");
 
                     b.HasIndex("TenantId", "UploadedAt")
                         .HasDatabaseName("ix_knowledge_documents_tenant_uploaded_at");

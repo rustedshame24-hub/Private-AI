@@ -234,7 +234,7 @@ internal sealed class InMemoryKnowledgeDocumentRepository
     /// <summary>Removed by "another request" just before the next save.</summary>
     public Guid? DeletedConcurrently { get; set; }
 
-    /// <summary>Thrown by <see cref="ListUnprocessedAsync"/>, like a database that is down.</summary>
+    /// <summary>Thrown by <see cref="ListUnfinishedAsync"/>, like a database that is down.</summary>
     public Exception? ListFailure { get; set; }
 
     /// <summary>Documents whose loading throws, like a database failing in the middle of processing.</summary>
@@ -250,13 +250,14 @@ internal sealed class InMemoryKnowledgeDocumentRepository
     public Task<IReadOnlyList<KnowledgeDocumentSummary>> ListAsync(int limit, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Not used by the use case tests.");
 
-    public Task<IReadOnlyList<UnprocessedDocument>> ListUnprocessedAsync(CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<UnfinishedDocument>> ListUnfinishedAsync(CancellationToken cancellationToken) =>
         ListFailure is not null
             ? throw ListFailure
-            : Task.FromResult<IReadOnlyList<UnprocessedDocument>>([.. _saved.Values
+            : Task.FromResult<IReadOnlyList<UnfinishedDocument>>([.. _saved.Values
                 .Where(document => document.Status == DocumentStatus.Processing)
                 .OrderBy(document => document.UploadedAt)
-                .Select(UnprocessedDocument.From)]);
+                .Select(UnfinishedDocument.From)
+                .Concat(Deleting.Values)]);
 
     public Task<KnowledgeDocumentSummary?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken) =>
         Task.FromResult(_saved.Values
@@ -277,7 +278,27 @@ internal sealed class InMemoryKnowledgeDocumentRepository
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(_saved.ContainsKey(id));
 
-    public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(_saved.Remove(id));
+    /// <summary>Documents marked as being deleted; nothing else sees them.</summary>
+    public Dictionary<Guid, UnfinishedDocument> Deleting { get; } = [];
+
+    public Task<UnfinishedDocument?> MarkDeletingAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (!_saved.Remove(id, out var document))
+        {
+            return Task.FromResult<UnfinishedDocument?>(null);
+        }
+
+        Deleting[id] = UnfinishedDocument.From(document) with { Status = DocumentStatus.Deleting };
+        return Task.FromResult<UnfinishedDocument?>(Deleting[id]);
+    }
+
+    public Task<bool> IsDeletingAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(Deleting.ContainsKey(id));
+
+    public Task RemoveAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Deleting.Remove(id);
+        return Task.CompletedTask;
+    }
 
     public Task<IReadOnlyList<Guid>> ListReadyOfEveryTenantAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Guid>>([.. _saved.Values
@@ -330,9 +351,9 @@ internal sealed class InMemoryKnowledgeDocumentRepository
 /// <summary>Remembers which documents were handed to background processing.</summary>
 internal sealed class RecordingProcessingScheduler : IDocumentProcessingScheduler
 {
-    public List<UnprocessedDocument> Scheduled { get; } = [];
+    public List<UnfinishedDocument> Scheduled { get; } = [];
 
-    public void Schedule(UnprocessedDocument document) => Scheduled.Add(document);
+    public void Schedule(UnfinishedDocument document) => Scheduled.Add(document);
 }
 
 /// <summary>Builds chunks and hits for tests: without a heading, a paragraph of their own.</summary>

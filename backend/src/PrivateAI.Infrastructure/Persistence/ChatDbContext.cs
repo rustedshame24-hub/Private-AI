@@ -11,13 +11,14 @@ namespace PrivateAI.Infrastructure.Persistence;
 /// </summary>
 /// <remarks>
 /// Every query only sees the current user's data: a conversation is its owner's, a document is its tenant's
-/// (ADR-0024). The filters are here, not in the repositories, so that a query written later cannot forget them.
+/// (ADR-0024). A document that is being deleted is hidden from everyone. The filters are here, not in the repositories, so that a query written later cannot forget them.
 /// They also apply to ExecuteDelete and ExecuteUpdate. Skipping one takes IgnoreQueryFilters with its name.
 /// </remarks>
 public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurrentUser user) : DbContext(options)
 {
     internal const string OwnerFilter = "Owner";
     internal const string TenantFilter = "Tenant";
+    internal const string DeletingFilter = "Deleting";
 
     public DbSet<Conversation> Conversations => Set<Conversation>();
 
@@ -39,6 +40,7 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurr
             .HasQueryFilter(TenantFilter, conversation => conversation.TenantId == CurrentTenantId)
             .HasQueryFilter(OwnerFilter, conversation => conversation.OwnerId == CurrentUserId);
         modelBuilder.Entity<KnowledgeDocument>()
-            .HasQueryFilter(TenantFilter, document => document.TenantId == CurrentTenantId);
+            .HasQueryFilter(TenantFilter, document => document.TenantId == CurrentTenantId)
+            .HasQueryFilter(DeletingFilter, document => document.Status != DocumentStatus.Deleting);
     }
 }

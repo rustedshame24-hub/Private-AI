@@ -17,7 +17,7 @@ internal sealed class KnowledgeUnitOfWork(ChatDbContext db) : IKnowledgeUnitOfWo
         }
         catch (DbUpdateConcurrencyException exception)
         {
-            // An UPDATE matched no row: another request deleted the document after it was loaded.
+            // An UPDATE matched no row with the status it was loaded with: another request deleted the document meanwhile.
             var documentId = exception.Entries.Select(entry => entry.Entity).OfType<KnowledgeDocument>().First().Id;
             throw new KnowledgeDocumentDeletedException(documentId, exception);
         }

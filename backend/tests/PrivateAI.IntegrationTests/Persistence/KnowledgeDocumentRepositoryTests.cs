@@ -171,7 +171,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         var error = await Assert.ThrowsAsync<KnowledgeDocumentDeletedException>(() => SaveInNewScopeAsync(async repository =>
         {
             var loaded = await repository.GetAsync(document.Id, Ct);
-            await InNewScopeAsync(other => other.DeleteAsync(document.Id, Ct)); // another request deletes it
+            await InNewScopeAsync(other => other.MarkDeletingAsync(document.Id, Ct)); // another request deletes it
             loaded!.MarkReady(3, T0.AddMinutes(1));
         }));
 
@@ -243,37 +243,81 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
             await SaveNewAsync(document);
         }
 
-        var ids = (await ReadInNewScopeAsync(repository => repository.ListUnprocessedAsync(Ct))).Select(document => document.Id).ToList();
+        var ids = (await ReadInNewScopeAsync(repository => repository.ListUnfinishedAsync(Ct))).Select(document => document.Id).ToList();
 
         // The shared test database holds other tests' documents too, so only look at these four.
         Assert.Equal([earlier.Id, later.Id], ids.Where(id => id == earlier.Id || id == later.Id || id == ready.Id || id == failed.Id));
     }
 
     [Fact]
-    public async Task Deleting_removes_the_document_once()
+    public async Task A_document_being_deleted_is_hidden_from_everything_but_the_background_work()
     {
         postgres.SkipIfUnavailable();
         var document = NewDocument("hapus.pdf");
+        document.MarkReady(2, T0);
         await SaveNewAsync(document);
 
-        var deleted = await InNewScopeAsync(repository => repository.DeleteAsync(document.Id, Ct));
-        var deletedAgain = await InNewScopeAsync(repository => repository.DeleteAsync(document.Id, Ct));
+        var marked = await InNewScopeAsync(repository => repository.MarkDeletingAsync(document.Id, Ct));
+        var markedAgain = await InNewScopeAsync(repository => repository.MarkDeletingAsync(document.Id, Ct));
 
-        Assert.True(deleted);
-        Assert.False(deletedAgain);
+        Assert.Equal(new UnfinishedDocument(document.Id, document.OwnerId, document.TenantId, DocumentStatus.Deleting), marked);
+        Assert.Null(markedAgain);
         Assert.Null(await InNewScopeAsync(repository => repository.GetAsync(document.Id, Ct)));
+        Assert.Null(await InNewScopeAsync(repository => repository.FindByContentHashAsync(document.ContentHash, Ct)));
+        Assert.Empty(await ReadInNewScopeAsync(repository => repository.GetReadyFileNamesAsync([document.Id], Ct)));
+        Assert.DoesNotContain(await ReadInNewScopeAsync(repository => repository.ListAsync(1000, Ct)), listed => listed.Id == document.Id);
+        Assert.Contains(marked, await ReadInNewScopeAsync(repository => repository.ListUnfinishedAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Only_a_document_marked_for_it_is_removed_for_good()
+    {
+        postgres.SkipIfUnavailable();
+        var document = NewDocument("hapus-tuntas.pdf");
+        await SaveNewAsync(document);
+
+        await InNewScopeAsync(repository => RemoveAsync(repository, document.Id));
+        Assert.NotNull(await InNewScopeAsync(repository => repository.GetAsync(document.Id, Ct)));
+
+        await InNewScopeAsync(repository => repository.MarkDeletingAsync(document.Id, Ct));
+        Assert.True(await InNewScopeAsync(repository => repository.IsDeletingAsync(document.Id, Ct)));
+        await InNewScopeAsync(repository => RemoveAsync(repository, document.Id));
+
+        Assert.False(await InNewScopeAsync(repository => repository.IsDeletingAsync(document.Id, Ct)));
+    }
+
+    /// <summary>The user deletes a file and uploads it again while the first one is still being removed.</summary>
+    [Fact]
+    public async Task The_file_of_a_document_being_deleted_can_be_uploaded_again()
+    {
+        postgres.SkipIfUnavailable();
+        var first = NewDocument("sama.pdf");
+        await SaveNewAsync(first);
+        await InNewScopeAsync(repository => repository.MarkDeletingAsync(first.Id, Ct));
+
+        var second = NewDocument("sama.pdf", contentHash: first.ContentHash);
+        await SaveNewAsync(second);
+
+        Assert.Equal(second.Id, (await InNewScopeAsync(repository => repository.FindByContentHashAsync(first.ContentHash, Ct)))?.Id);
+    }
+
+    private static async Task<bool> RemoveAsync(IKnowledgeDocumentRepository repository, Guid id)
+    {
+        await repository.RemoveAsync(id, Ct);
+        return true;
     }
 
     private static KnowledgeDocument NewDocument(
         string fileName,
         DocumentKind kind = DocumentKind.Pdf,
         DocumentSection[]? sections = null,
-        DateTimeOffset? uploadedAt = null) =>
+        DateTimeOffset? uploadedAt = null,
+        string? contentHash = null) =>
         KnowledgeDocument.Upload(
             fileName,
             kind,
             sizeBytes: 2048,
-            contentHash: HashOf(Guid.NewGuid().ToString()), // unique per test run: the table is shared
+            contentHash ?? HashOf(Guid.NewGuid().ToString()), // unique per test run: the table is shared
             sections ?? [new DocumentSection(1, "Isi dokumen.")],
             uploadedAt ?? T0);
 

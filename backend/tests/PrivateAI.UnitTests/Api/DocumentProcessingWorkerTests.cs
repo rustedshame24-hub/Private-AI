@@ -54,7 +54,7 @@ public sealed class DocumentProcessingWorkerTests
         {
             await WaitUntilAsync(() => leftOver.Status == DocumentStatus.Ready);
             repository.Seed(uploaded);
-            services.GetRequiredService<IDocumentProcessingScheduler>().Schedule(UnprocessedDocument.From(uploaded));
+            services.GetRequiredService<IDocumentProcessingScheduler>().Schedule(UnfinishedDocument.From(uploaded));
             await WaitUntilAsync(() => uploaded.Status == DocumentStatus.Ready);
         });
 
@@ -108,7 +108,7 @@ public sealed class DocumentProcessingWorkerTests
         await RunWorkerAsync(services, async () =>
         {
             repository.Seed(uploaded);
-            services.GetRequiredService<IDocumentProcessingScheduler>().Schedule(UnprocessedDocument.From(uploaded));
+            services.GetRequiredService<IDocumentProcessingScheduler>().Schedule(UnfinishedDocument.From(uploaded));
             await WaitUntilAsync(() => uploaded.Status == DocumentStatus.Ready);
         });
 
@@ -127,6 +127,22 @@ public sealed class DocumentProcessingWorkerTests
         await RunWorkerAsync(services, async () => await embedder.Started.Task.WaitAsync(WaitLimit, Ct));
 
         Assert.Equal(DocumentStatus.Processing, document.Status);
+    }
+
+    [Fact]
+    public async Task Documents_left_half_deleted_by_an_earlier_run_are_removed_on_start()
+    {
+        var repository = new InMemoryKnowledgeDocumentRepository();
+        var document = TestDocuments.Ready("dihapus.pdf");
+        repository.Seed(document);
+        await repository.MarkDeletingAsync(document.Id, Ct);
+        var index = new InMemoryKnowledgeIndex();
+        index.Seed(TestChunks.Of(document, 0, 1, "Isi yang dihapus."));
+        using var services = BuildServices(repository, index: index);
+
+        await RunWorkerAsync(services, async () => await WaitUntilAsync(() => repository.Deleting.Count == 0));
+
+        Assert.Empty(index.Chunks);
     }
 
     // --- The index ---

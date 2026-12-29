@@ -15,10 +15,11 @@ public interface IKnowledgeDocumentReadOnlyRepository
     Task<IReadOnlyList<KnowledgeDocumentSummary>> ListAsync(int limit, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Documents still <see cref="DocumentStatus.Processing"/>, oldest upload first. The one read that covers every
-    /// tenant: the background worker resumes them all after a restart, each on behalf of who uploaded it.
+    /// Documents still <see cref="DocumentStatus.Processing"/> or <see cref="DocumentStatus.Deleting"/>, oldest upload first.
+    /// The one read that covers every tenant: the background worker resumes them all after a restart, each on behalf of who
+    /// uploaded it.
     /// </summary>
-    Task<IReadOnlyList<UnprocessedDocument>> ListUnprocessedAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<UnfinishedDocument>> ListUnfinishedAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// File names of the given documents that are <see cref="DocumentStatus.Ready"/>. Documents that are

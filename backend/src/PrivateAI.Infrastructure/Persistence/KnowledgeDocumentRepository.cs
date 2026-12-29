@@ -39,8 +39,25 @@ internal sealed class KnowledgeDocumentRepository(ChatDbContext db) : IKnowledge
 
     public void Add(KnowledgeDocument document) => db.KnowledgeDocuments.Add(document);
 
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
-        await db.KnowledgeDocuments.Where(document => document.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
+    public async Task<UnfinishedDocument?> MarkDeletingAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var document = db.KnowledgeDocuments.Where(document => document.Id == id);
+        var found = await document
+            .Select(row => new UnfinishedDocument(row.Id, row.OwnerId, row.TenantId, DocumentStatus.Deleting))
+            .SingleOrDefaultAsync(cancellationToken);
+        var marked = await document.ExecuteUpdateAsync(
+            update => update.SetProperty(row => row.Status, DocumentStatus.Deleting), cancellationToken);
+        return marked > 0 ? found : null; // of two requests that delete it at once, one gets it
+    }
+
+    public Task<bool> IsDeletingAsync(Guid id, CancellationToken cancellationToken) => Deleting(id).AnyAsync(cancellationToken);
+
+    public Task RemoveAsync(Guid id, CancellationToken cancellationToken) => Deleting(id).ExecuteDeleteAsync(cancellationToken);
+
+    private IQueryable<KnowledgeDocument> Deleting(Guid id) =>
+        db.KnowledgeDocuments
+            .IgnoreQueryFilters([ChatDbContext.DeletingFilter])
+            .Where(document => document.Id == id && document.Status == DocumentStatus.Deleting);
 
     private IQueryable<KnowledgeDocument> OfEveryTenant() =>
         db.KnowledgeDocuments.IgnoreQueryFilters([ChatDbContext.TenantFilter]);

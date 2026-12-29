@@ -45,6 +45,7 @@ internal sealed record KnowledgeDocumentResponse(
         DocumentStatus.Processing => "processing",
         DocumentStatus.Ready => "ready",
         DocumentStatus.Failed => "failed",
+        DocumentStatus.Deleting => throw new ArgumentOutOfRangeException(nameof(status), status, "A document being deleted is not shown."),
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown document status."),
     };
 }

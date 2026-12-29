@@ -347,25 +347,42 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
         Assert.DoesNotContain((await SearchAsync(client, "kebakaran")).EnumerateArray(), hit => hit.GetProperty("documentId").GetGuid() == id);
     }
 
+    /// <summary>The API stops after the user deleted the document and before its chunks could be removed.</summary>
     [Fact]
-    public async Task Delete_while_qdrant_is_down_returns_503_and_keeps_the_document()
+    public async Task Deleting_is_finished_after_a_restart()
     {
         SkipUnlessServicesRun();
-        var document = KnowledgeDocument.Upload(
-            "simpan.txt", DocumentKind.PlainText, 64, HashOf(Guid.NewGuid().ToString()),
-            [new DocumentSection(null, "Isi.")], DateTimeOffset.UtcNow);
-        document.MarkReady(1, DateTimeOffset.UtcNow);
-        await AddDocumentAsync(document);
+        var settings = qdrant.Settings($"api_{Guid.NewGuid():N}", KeywordEmbedder.Dimensions);
+        Guid id;
+        await using (var first = new ApiTestHost(Database, ScriptedChatModel.Replying(Stats, "x"), settings))
+        {
+            using var client = first.CreateClient();
+            id = await UploadReadyOrNotAsync(client, "kebakaran.txt", UniqueText("Saat kebakaran, gunakan tangga darurat."));
+            await WaitForStatusAsync(client, id, "ready");
+        }
 
-        await using var api = CreateApi(qdrantUrl: ApiTestHost.NoQdrantUrl);
-        using var client = api.CreateClient();
+        await using (var withoutQdrant = new ApiTestHost(
+            Database, ScriptedChatModel.Replying(Stats, "x"), new Dictionary<string, string?>(settings) { ["Qdrant:Url"] = ApiTestHost.NoQdrantUrl }))
+        {
+            using var client = withoutQdrant.CreateClient();
+            using var deleted = await client.DeleteAsync($"{DocumentsPath}/{id}", Ct);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            Assert.Empty((await client.GetFromJsonAsync<JsonElement>(DocumentsPath, Ct)).EnumerateArray());
+        }
 
-        using var response = await client.DeleteAsync($"{DocumentsPath}/{document.Id}", Ct);
+        Assert.True(await IsDeletingAsync(id));
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        Assert.Equal("KnowledgeIndexUnavailable", problem.GetProperty("code").GetString());
-        Assert.NotNull(await GetDocumentAsync(document.Id));
+        await using var restarted = new ApiTestHost(Database, ScriptedChatModel.Replying(Stats, "x"), settings);
+        using var reopened = restarted.CreateClient();
+        await WaitForIndexAsync(reopened, "ready");
+        for (var attempt = 0; attempt < 100 && await IsDeletingAsync(id); attempt++)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
+        }
+
+        Assert.False(await IsDeletingAsync(id));
+        using var raw = new Qdrant.Client.QdrantClient(new Uri(qdrant.Url), qdrant.ApiKey);
+        Assert.Equal(0UL, await raw.CountAsync($"{settings["Qdrant:CollectionName"]}_active", cancellationToken: Ct));
     }
 
     // --- The index ---
@@ -430,11 +447,11 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
         await scope.ServiceProvider.GetRequiredService<IKnowledgeUnitOfWork>().SaveChangesAsync(Ct);
     }
 
-    private async Task<KnowledgeDocument?> GetDocumentAsync(Guid id)
+    private async Task<bool> IsDeletingAsync(Guid id)
     {
         await using var services = PostgresFixture.BuildServices(Database);
         await using var scope = services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().GetAsync(id, Ct);
+        return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().IsDeletingAsync(id, Ct);
     }
 
     /// <summary>The API against the throwaway services, with a database and a Qdrant collection of this test's own.</summary>

@@ -3414,3 +3414,13 @@ R3b dan R3c ditulis urutannya saat dimulai.
 - **Menutup potongan di akhir kalimat,** bukan hanya di akhir paragraf, juga dicoba. Hasilnya tidak lebih baik, jadi tidak dipakai.
 - **Waktu membuat index hampir sama:** 6.000 karakter 2,9–3,1 detik dengan potongan 1.500, dan 3,2–3,7 detik dengan potongan 400.
 - **Test:** unit 2251, integrasi 195.
+
+**R3a langkah 4 (2026-12-29): hapus yang tahan restart**
+
+- **Menghapus dokumen sekarang satu tulisan:** statusnya menjadi "sedang dihapus". Sejak itu dokumennya tidak terlihat di daftar, pencarian, dan pemeriksaan file kembar, dan file yang sama boleh langsung diunggah lagi.
+- **Worker yang membereskannya:** potongannya di index dulu, lalu barisnya. Barisnya terakhir, karena baris itu yang mengingat bahwa masih ada yang harus dihapus.
+- **Yang belum selesai dilanjutkan** saat API mulai, bersama dokumen yang belum selesai diproses.
+- **Dihapus saat masih diproses:** penyimpanan statusnya ditolak database, karena status yang dibaca sudah berubah. Potongan yang terlanjur masuk dihapus lagi.
+- **Yang berubah di API:** `DELETE /api/knowledge/documents/{id}` tidak lagi menjawab 503 kalau Qdrant mati. Jawabannya 204, dan sisanya diselesaikan nanti.
+- **Dibuktikan lewat test:** dokumen dihapus saat Qdrant mati, API dimatikan, lalu dijalankan lagi. Baris dan potongannya hilang.
+- **Test:** unit 2255, integrasi 197.
