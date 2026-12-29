@@ -3449,3 +3449,22 @@ R3b dan R3c ditulis urutannya saat dimulai.
 - **Pemberitahuan index** tampil selama index dibuat atau belum bisa dibuat, dengan kemajuan dan alasannya.
 - **Dicoba di browser** dengan bge-m3, PostgreSQL, dan Qdrant sementara: Qdrant baru dinyalakan setelah halaman terbuka, tiga versi berturut-turut, unggah ulang versi lama, dan hapus. Tidak ada error di console, dan di lebar HP tidak ada geser ke samping.
 - **Test frontend:** 181.
+
+**R3a langkah 7 (2026-12-30): dokumen dan uji mutu**
+
+- **Dokumen:** ADR-0032 (index mencatat resepnya), ADR-0033 (potongan kecil), dan ADR-0034 (versi dan penghapusan); alur dokumen di cara kerja, troubleshooting, dan README.
+
+| Kelas | R0 | R3a |
+|---|---|---|
+| `RagAnswerQualityTests` | 0 cek gagal | 0 |
+| `IndonesianRetrievalQualityTests` | semua lolos | semua lolos |
+| `DocumentSearchQualityTests`, satu file per topik | kode 7, makna 20, di luar topik 6 dari 6 | kode 9, makna 20, di luar topik 12 dari 12, versi 3 dari 3 |
+| `AnswerSourceScenarioQualityTests` | 2 cek gagal | 0 |
+| `AnswerSourcePickerQualityTests` | 268 dari 274 | **267** |
+
+- **`DocumentSearchQualityTests` masih merah,** karena menuntut semua jenis soal benar. Yang tersisa adalah kode, kode tidak ada, dan percakapan (R3b), dan satu soal versi di file panjang yang topiknya hanya dipisah ganti baris (dokumennya ketemu, tetapi tidak di urutan pertama).
+- **Satu soal pemilih sumber berubah menjadi salah:** "kalau Produksi?" setelah pertanyaan absensi. Penyebabnya terukur: vektor sekarang memuat nama file, jadi `k3-produksi.md` naik dari skor 0,475 ke 0,503 dan ikut ditunjukkan ke pemilih.
+  - **Nama file tetap dipakai,** karena menaikkan soal kode dari 7 ke 9 dari 10, tanpa mengubah jenis lain dan tanpa menaikkan skor di luar topik (tertinggi 0,457; tanpa nama file 0,465).
+  - **Di aplikasi pesan itu tidak sampai ke pemilih:** sejak R2e pesan lanjutan tetap di sumbernya. Itu sekarang dijaga test (`A_follow_up_that_only_names_a_department_does_not_reach_the_picker`).
+- **Tiga kelas tidak dijalankan sampai selesai:** connector, absensi dan karyawan, dan percakapan. Prosesnya dihentikan sistem karena memori laptop habis. Penggantinya perbandingan permintaan ke model: 136 permintaan di 9 percakapan tetap (chat, absensi, karyawan, connector, dan dokumen) sama persis dengan sebelum R3a, jadi R3a tidak bisa mengubah hasil kelas-kelas itu.
+- **Test:** unit 2275, integrasi 208, frontend 181, semuanya lolos.

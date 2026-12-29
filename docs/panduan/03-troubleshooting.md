@@ -181,7 +181,9 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | `CS1620: Argument 2 must be passed with the 'ref' keyword` pada `string.Create(CultureInfo..., $"..." + "...")` | *Interpolated string* yang disambung `+` bukan lagi interpolated string. Tulis pesannya dalam **satu** literal `$"..."` |
 | API menolak start: "Qdrant:ApiKey is missing" | Jalankan `powershell -ExecutionPolicy Bypass -File scripts\set-api-secrets.ps1` (step 19) |
 | "Qdrant rejected the API key" | Key di user-secrets berbeda dengan `QDRANT_API_KEY` di `infrastructure\.env`, misalnya karena `.env` dibuat ulang. Jalankan `set-api-secrets.ps1` lagi |
-| "stores vectors of 768 numbers, but the embedding model makes 1024" | Model embedding diganti. Ganti `Qdrant:CollectionName` (misalnya `knowledge_chunks_bge_m3`), sesuaikan `VectorSize`, lalu unggah ulang dokumennya |
+| "A vector has 768 numbers, but the index stores vectors of 1024" | Model embedding diganti, tetapi `Qdrant:VectorSize` belum. Sesuaikan (bge-m3: 1024, nomic-embed-text: 768), lalu jalankan ulang API. Index dibuat ulang sendiri dari teks yang tersimpan; dokumen tidak perlu diunggah lagi |
+| Log: "The document index is not ready and is tried again" | Ollama atau Qdrant belum jalan saat API mulai. Alasannya ada di baris log itu dan di halaman Pengetahuan. Dicoba lagi sendiri, paling lama setiap 1 menit |
+| Index dibuat ulang padahal dokumennya tidak berubah | Pengaturan `Embedding` atau `Knowledge:Chunking` berubah, atau versi aplikasinya memakai bentuk index yang baru. Log "The document index was built … It replaces: …" menyebut resep yang lama |
 | "Embedding model ... is not installed" | Jalankan `docker exec privateai-ollama-1 ollama pull bge-m3:567m` |
 | Setiap pertanyaan chat tertahan 10–20 detik | Model embedding masuk ke GPU dan mendorong Llama keluar. Cek `docker exec privateai-ollama-1 ollama ps`: bge-m3 harus `100% CPU`. Pastikan `Embedding:CpuOnly` bernilai `true` |
 | Upload dokumen lama "Processing" | Wajar di CPU: ±1,2 detik per chunk (dokumen 10 halaman ±25 detik). Kalau sering terjadi pada dokumen besar, pertimbangkan pilihan hybrid di ADR-0011 |
@@ -199,7 +201,12 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Upload 413 | Body di atas batas Kestrel (±28,6 MB). Batas aplikasi 20 MB (`Knowledge:MaxUploadBytes`) |
 | Dokumen lama di "processing" | Normal di CPU: ±1,2 detik per chunk, satu dokumen per waktu. Lihat log `Document ... is ready`. Kalau API sempat mati, dokumen dilanjutkan saat API start |
 | Dokumen "failed": "Ollama is not reachable" / "not installed" | Nyalakan Ollama (`docker compose start ollama`) atau `docker exec privateai-ollama-1 ollama pull bge-m3:567m`. Hapus dokumennya, lalu upload ulang |
-| Log: "Could not look up documents left processing" | Database belum siap saat API start. Upload baru tetap jalan; restart API supaya dokumen yang tertunda dilanjutkan |
+| Log: "Could not look up documents left unfinished" | Database belum siap saat API start. Upload baru tetap jalan; restart API supaya dokumen yang tertunda dilanjutkan |
+| 503 `KnowledgeIndexPreparing` | Index pertama masih dibuat. Tunggu sampai `GET /api/knowledge/index` menjawab `ready` |
+| Upload 409 `SameFileName` | Ada dokumen dengan nama file yang sama. Kirim ulang dengan field `replaces` (id dokumen itu) kalau ini versi barunya, atau `keepBoth=true` kalau memang dokumen lain. UI menanyakannya sendiri |
+| Upload 409 `DocumentNotReplaceable` | Dokumen di `replaces` belum siap, sudah dihapus atau diganti, atau versi barunya masih diproses |
+| Upload 409 `DuplicateDocument` dengan `status` "replaced" | Isinya sama dengan versi yang sudah diganti. Kalau versi itu memang mau dipakai lagi, hapus dulu dari daftar |
+| Dokumen sudah dihapus tetapi potongannya masih ada di Qdrant | Qdrant mati saat worker membereskannya. Potongan itu tidak dipakai di pencarian, dan dihapus saat API mulai lagi |
 | Pencarian selalu kosong | Dokumen belum "ready", atau pertanyaannya memang tidak terjawab dokumen (skor < 0,5) |
 
 ## RAG di chat: jawaban dari dokumen, dengan sumber

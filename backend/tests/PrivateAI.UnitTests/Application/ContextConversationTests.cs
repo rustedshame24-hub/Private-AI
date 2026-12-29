@@ -59,6 +59,26 @@ public sealed class ContextConversationTests
         }
     }
 
+    /// <summary>
+    /// Asked on its own, the picker takes this for plain chat when a document has "produksi" in its file name (R3a). It is never
+    /// asked: a follow-up stays with the source of the answer before it.
+    /// </summary>
+    [Fact]
+    public async Task A_follow_up_that_only_names_a_department_does_not_reach_the_picker()
+    {
+        var model = new PlayedModel { Picks = ContextConversations.Attendance };
+        var turns = Turns(model);
+        var first = (await turns.StartAsync(new SendChatMessageCommand(null, "siapa yang terlambat bulan Desember 2026?", null, SourceId.Auto), Ct)).Reply;
+        await ChosenAsync(first);
+        model.Picks = ContextConversations.Chat;
+
+        var reply = (await turns.StartAsync(new SendChatMessageCommand(first.ConversationId, "kalau Produksi?", null, SourceId.Auto), Ct)).Reply;
+        var chosen = await ChosenAsync(reply);
+
+        Assert.Equal((ContextConversations.Attendance, AnswerSourceChosenBy.Conversation), (chosen.Source.Value, chosen.ChosenBy));
+        Assert.Equal(1, model.PickerRounds);
+    }
+
     /// <summary>The one new question of the benchmark that leaves its period out, where the system cannot be asked without one.</summary>
     [Fact]
     public async Task A_new_question_without_a_period_gets_the_one_of_the_question_before_it()
