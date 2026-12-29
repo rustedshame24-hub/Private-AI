@@ -134,6 +134,42 @@ public sealed class ConversationTests
         Assert.Null(conversation.Messages[0].TraceId);
     }
 
+    // --- What a message is answered as ---
+
+    [Fact]
+    public void A_follow_up_keeps_the_question_it_was_answered_as_next_to_its_own_words()
+    {
+        var conversation = Conversation.Start("absensi Produksi minggu lalu", StartTime);
+        conversation.AddAssistantMessage("Ada 4.", ChatModel, SomeStats, StartTime);
+        var message = conversation.AddUserMessage("kalau Gudang?", StartTime);
+
+        conversation.AnswerLastMessageAs("absensi Gudang minggu lalu");
+
+        Assert.Equal(("kalau Gudang?", "absensi Gudang minggu lalu"), (message.Content, message.StandaloneQuestion));
+        Assert.Equal("absensi Gudang minggu lalu", message.Question);
+    }
+
+    [Fact]
+    public void A_message_answered_as_typed_is_its_own_question()
+    {
+        var conversation = Conversation.Start("absensi Produksi minggu lalu", StartTime);
+
+        conversation.AnswerLastMessageAs("absensi Produksi minggu lalu");
+
+        Assert.Null(conversation.Messages[0].StandaloneQuestion);
+        Assert.Equal("absensi Produksi minggu lalu", conversation.Messages[0].Question);
+    }
+
+    [Fact]
+    public void Only_a_user_message_is_answered_as_a_question()
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+        Assert.Throws<ArgumentException>(() => conversation.AnswerLastMessageAs(" "));
+        conversation.AddAssistantMessage("Halo juga!", ChatModel, SomeStats, StartTime);
+
+        Assert.Throws<InvalidOperationException>(() => conversation.AnswerLastMessageAs("absensi"));
+    }
+
     [Fact]
     public void Adding_a_message_moves_UpdatedAt_but_not_CreatedAt()
     {

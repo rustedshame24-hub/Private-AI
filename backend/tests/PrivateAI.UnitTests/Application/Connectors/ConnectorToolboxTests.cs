@@ -426,7 +426,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     [InlineData("stok per rak", "yang bukan kardus", "stok kardus per rak", "it lost \"bukan kardus\" of the last message")]
     [InlineData("stok kardus", "bikin pie", "stok kardus", "it lost \"pie\" of the last message")]
     public void A_rewrite_must_keep_what_the_message_names_of_the_files_word_lists(string earlier, string message, string rewritten, string problem) =>
-        Assert.Equal([problem], WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], Today)).Select(problem => problem.Clause));
+        Assert.Equal([problem], WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, Today)).Select(problem => problem.Clause));
 
     [Theory]
     [InlineData("stok mana yang menipis?", "yang kardus aja", "stok kardus mana yang menipis?")]
@@ -435,7 +435,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
     [InlineData("stok kardus", "kalau palet kayu?", "stok palet kayu")]
     [InlineData("stok kardus", "rak mana yang kosong?", "rak mana yang kosong?")]
     public void A_rewrite_that_names_the_same_values_has_no_problems(string earlier, string message, string rewritten) =>
-        Assert.Empty(WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], Today)));
+        Assert.Empty(WithTwoItems().RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, Today)));
 
     // --- What the log is told ---
 

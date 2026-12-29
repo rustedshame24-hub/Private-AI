@@ -78,7 +78,7 @@ public sealed class WriteReplyHandler(
         var help = prepared.Tools?.Toolbox.HelpCall(prepared.Request.Messages[^1].Content);
         var firstRound = prepared.Tools is null ? prepared.Request
             : help is not null ? QuestionAlone(prepared.Request, prepared.Request.Messages[^1].Content)
-            : await QuestionAloneAsync(reply.Conversation, prepared, rounds, cancellationToken);
+            : QuestionAlone(prepared.Request, await CompleteAsync(reply.Conversation, source, prepared, rounds, cancellationToken));
         if (help is not null)
         {
             requested.Add(help);
@@ -179,28 +179,32 @@ public sealed class WriteReplyHandler(
     }
 
     /// <summary>
-    /// The first round with tools: the system prompt and the question alone. A follow-up is first rewritten from
-    /// the conversation's exchanges of the same answer source into a question that stands on its own; that round's
-    /// cost is counted, its text is not shown.
+    /// The new message as a question that stands on its own: a follow-up is rewritten from the last question the same answer
+    /// source got. That round's cost is counted, its text is not shown. What came out of it is saved before the answer is
+    /// written, for the message after this one.
     /// </summary>
-    private async Task<ChatRequest> QuestionAloneAsync(
-        Conversation conversation, PreparedReply prepared, List<GenerationStats> rounds, CancellationToken cancellationToken)
+    private async Task<string> CompleteAsync(
+        Conversation conversation, SourceId source, PreparedReply prepared, List<GenerationStats> rounds, CancellationToken cancellationToken)
     {
-        var request = prepared.Request;
-        var question = request.Messages[^1].Content;
-        var tools = prepared.Tools!;
-        var history = FollowUpQuestion.SameSource(conversation.Messages, [.. tools.Toolbox.Tools.Select(tool => tool.Name)]);
-        if (FollowUpQuestion.IsNeeded(history))
+        var message = prepared.Request.Messages[^1].Content;
+        var (toolbox, today) = (prepared.Tools!.Toolbox, prepared.Tools.Today);
+        if (FollowUpQuestion.Earlier(conversation.Messages, source, earlierMessage => toolbox.HelpCall(earlierMessage) is not null) is not { } earlier)
         {
-            var ask = FollowUpQuestion.Request(request, history, tools.Toolbox.FollowUp);
-            var rewrite = new FollowUpRewrite(question, question, FollowUpQuestion.EarlierQuestions(history), tools.Today);
-            question = await RewrittenAsync(ask, rewrite, tools.Toolbox, rounds, cancellationToken) ?? question;
+            return message;
         }
 
-        return QuestionAlone(request, question);
+        var ask = FollowUpQuestion.Request(prepared.Request, earlier, message, toolbox.FollowUp);
+        var question = await RewrittenAsync(ask, new FollowUpRewrite(message, message, earlier, today), toolbox, rounds, cancellationToken) ?? message;
+        conversation.AnswerLastMessageAs(question);
+        if (conversation.Messages[^1].StandaloneQuestion is not null)
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        return question;
     }
 
-    /// <summary>The request with the system prompt and one question, without the history.</summary>
+    /// <summary>The system prompt and one question, without the history.</summary>
     private static ChatRequest QuestionAlone(ChatRequest request, string question) =>
         request.Continue([request.Messages[0], new ChatTurn(ChatRole.User, question)], request.Tools);
 

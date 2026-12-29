@@ -98,19 +98,10 @@ public sealed class FollowUpCheckTests
         Assert.Empty(Problems("pesanan mana yang tertunda?", message, message));
 
     [Fact]
-    public void The_period_may_come_from_any_of_the_earlier_questions()
-    {
-        var rewrite = new FollowUpRewrite(
-            "bikin pie", "bikin pie pesanan rak R-07 minggu lalu", ["pesanan rak R-07 minggu lalu", "pesanan rak R-12 bulan ini"], Today);
-
-        Assert.Empty(FollowUpCheck.Problems(rewrite, past: true));
-    }
-
-    [Fact]
     public void A_month_without_a_year_is_the_same_month_in_both()
     {
         // "Januari" asked in December is last January for what has been, and next January for what is still to come.
-        var rewrite = new FollowUpRewrite("bikin pie", "bikin pie pesanan Januari", ["pesanan Januari"], Today);
+        var rewrite = new FollowUpRewrite("bikin pie", "bikin pie pesanan Januari", "pesanan Januari", Today);
 
         Assert.Empty(FollowUpCheck.Problems(rewrite, past: true));
         Assert.Empty(FollowUpCheck.Problems(rewrite, past: false));
@@ -135,8 +126,8 @@ public sealed class FollowUpCheckTests
     public void A_problem_has_a_kind(string earlier, string message, string rewritten, RewriteProblemKind? kind) =>
         Assert.Equal(
             kind is { } one ? [one] : [],
-            FollowUpCheck.Problems(new FollowUpRewrite(message, rewritten, [earlier], Today), past: true).Select(problem => problem.Kind));
+            FollowUpCheck.Problems(new FollowUpRewrite(message, rewritten, earlier, Today), past: true).Select(problem => problem.Kind));
 
     private static List<string> Problems(string earlier, string message, string rewritten) =>
-        [.. FollowUpCheck.Problems(new FollowUpRewrite(message, rewritten, [earlier], Today), past: true).Select(problem => problem.Clause)];
+        [.. FollowUpCheck.Problems(new FollowUpRewrite(message, rewritten, earlier, Today), past: true).Select(problem => problem.Clause)];
 }

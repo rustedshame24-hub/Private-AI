@@ -102,6 +102,10 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("sources");
 
+                    b.Property<string>("StandaloneQuestion")
+                        .HasColumnType("text")
+                        .HasColumnName("standalone_question");
+
                     b.Property<string>("ToolCalls")
                         .HasColumnType("jsonb")
                         .HasColumnName("tool_calls");

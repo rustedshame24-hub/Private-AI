@@ -1,5 +1,5 @@
-using System.Text;
 using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application;
@@ -20,14 +20,11 @@ namespace PrivateAI.Chat.Application;
 internal static class FollowUpQuestion
 {
     /// <summary>
-    /// The user's earlier questions the follow-up is rewritten from, and how much of each. Who and when are in the
-    /// user's own questions; the model's answers are left out, as a wrong one then spread to every later question:
-    /// measured with qwen3:8b, one answer "... di departemen Gudang" made four later questions about everyone count
-    /// Gudang only (4 of 4). Three questions of 400 characters stay far below the context window.
+    /// How much of the earlier question the follow-up is rewritten from. Who and when are in the user's own question; the
+    /// model's answers are left out, as a wrong one then spread to every later question: measured with qwen3:8b, one answer
+    /// "... di departemen Gudang" made four later questions about everyone count Gudang only (4 of 4).
     /// </summary>
-    private const int MaxEarlierQuestions = 3;
-
-    private const int MaxCharactersPerMessage = 400;
+    private const int MaxCharacters = 400;
 
     /// <summary>
     /// Longer than this, the model answered or explained instead of rewriting; the message is used as written.
@@ -69,50 +66,39 @@ internal static class FollowUpQuestion
 
     private static readonly char[] Quotes = ['"', '\'', '`', '“', '”', '‘', '’'];
 
-    /// <summary>True when the conversation has earlier messages besides the new one.</summary>
-    public static bool IsNeeded(IReadOnlyList<Message> conversation) => conversation.Count > 1;
-
     /// <summary>
-    /// The conversation without the exchanges of another answer source: a reply that used the knowledge base, or tools
-    /// of which none is in <paramref name="toolNames"/>, is left out with its question. Measured with qwen3:8b (2 of 2):
-    /// a summary of everyone per year of service, asked of one source after "siapa aja yng tidak hadir bagian gudang bulan
-    /// desember ?" of another, was rewritten for Gudang, so only the people of Gudang were counted.
-    /// Plain replies stay (a greeting, a question back), as does a question the model did not answer.
+    /// The question the new message may go on from: the last one <paramref name="source"/> answered, with everything it took
+    /// from the ones before it (<see cref="Message.Question"/>), and cut. <c>null</c> when there is none.
     /// </summary>
-    /// <param name="toolNames">The tools of the answer source the new message is sent with.</param>
-    public static IReadOnlyList<Message> SameSource(IReadOnlyList<Message> conversation, IReadOnlyCollection<string> toolNames)
+    /// <remarks>
+    /// One question, not the last three: "dalam chart pie" after "semua statusnya" after "pesanan yang terlambat bulan lalu"
+    /// needs the second with the month of the first, and that is what was stored for it. A question the model did not answer
+    /// counts too: it was sent, and the user goes on from it. One that another source answered does not. Measured with qwen3:8b
+    /// (2 of 2): a summary of everyone per year of service, asked of one source after "siapa aja yng tidak hadir bagian gudang
+    /// bulan desember ?" of another, was rewritten for Gudang, so only the people of Gudang were counted.
+    /// </remarks>
+    /// <param name="asksForHelp">Tells a message that only asks what can be asked: "bikin pie" after it goes on from the data before it.</param>
+    public static string? Earlier(IReadOnlyList<Message> conversation, SourceId source, Func<string, bool> asksForHelp)
     {
         ArgumentNullException.ThrowIfNull(conversation);
-        ArgumentNullException.ThrowIfNull(toolNames);
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(asksForHelp);
 
-        var kept = new List<Message>();
-        for (var index = 0; index < conversation.Count - 1; index++)
+        for (var index = conversation.Count - 2; index >= 0; index--)
         {
-            if (conversation[index].Role != MessageRole.User)
-            {
-                continue;
-            }
-
             var reply = conversation[index + 1].Role == MessageRole.Assistant ? conversation[index + 1] : null;
-            if (reply is not null && FromAnotherSource(reply, toolNames))
+            if (conversation[index].Role == MessageRole.User
+                && (reply is null || reply.AnswerSource == source)
+                && !asksForHelp(conversation[index].Content))
             {
-                continue;
-            }
-
-            kept.Add(conversation[index]);
-            if (reply is not null)
-            {
-                kept.Add(reply);
+                return Cut(conversation[index].Question.Trim());
             }
         }
 
-        kept.Add(conversation[^1]);
-        return kept;
+        return null;
     }
 
-    private static bool FromAnotherSource(Message reply, IReadOnlyCollection<string> toolNames) =>
-        reply.Sources is not null
-        || reply.ToolCalls is { Count: > 0 } calls && !calls.Any(call => toolNames.Contains(call.Name));
+    private static string Cut(string question) => question.Length > MaxCharacters ? $"{question[..MaxCharacters]}…" : question;
 
     /// <summary>
     /// The instructions for rewriting: what every rewrite is told, around the rules and examples of the toolbox, or the
@@ -138,34 +124,16 @@ internal static class FollowUpQuestion
     }
 
     /// <summary>
-    /// The user's earlier questions the last message of <paramref name="conversation"/> is rewritten from, oldest first,
-    /// each cut: what the model is given, and what its rewrite is held against.
+    /// The request that rewrites a message: the earlier question and the message as one transcript, without the model's
+    /// answers and without tools, so the model rewrites the message instead of answering it.
     /// </summary>
-    public static IReadOnlyList<string> EarlierQuestions(IReadOnlyList<Message> conversation) =>
-    [
-        .. conversation.SkipLast(1)
-            .Where(message => message.Role == MessageRole.User)
-            .TakeLast(MaxEarlierQuestions)
-            .Select(message => message.Content.Trim())
-            .Select(content => content.Length > MaxCharactersPerMessage ? $"{content[..MaxCharactersPerMessage]}…" : content),
-    ];
-
-    /// <summary>
-    /// The request that rewrites the last message of <paramref name="conversation"/>: the user's earlier questions as
-    /// one transcript, without the model's answers, so the model rewrites the message instead of answering it,
-    /// without tools.
-    /// </summary>
-    public static ChatRequest Request(ChatRequest firstRound, IReadOnlyList<Message> conversation, FollowUpGuide guide)
-    {
-        var transcript = new StringBuilder("Earlier messages:\n");
-        foreach (var question in EarlierQuestions(conversation))
-        {
-            transcript.Append("User: ").AppendLine(question);
-        }
-
-        transcript.Append("\nLast message: ").Append(conversation[^1].Content.Trim());
-        return firstRound.Continue([new ChatTurn(ChatRole.System, Instructions(guide)), new ChatTurn(ChatRole.User, transcript.ToString())], tools: null);
-    }
+    public static ChatRequest Request(ChatRequest firstRound, string earlier, string message, FollowUpGuide guide) =>
+        firstRound.Continue(
+            [
+                new ChatTurn(ChatRole.System, Instructions(guide)),
+                new ChatTurn(ChatRole.User, $"Earlier messages:\nUser: {earlier}\n\nLast message: {message.Trim()}"),
+            ],
+            tools: null);
 
     /// <summary>
     /// The request that asks for the rewrite once more: the first request, what the model wrote, and what is wrong with it.

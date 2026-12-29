@@ -777,7 +777,7 @@ public sealed partial class EmployeeToolboxTests
     [InlineData("siapa saja karyawan Gudang?", "yang lulusan D3 saja", "siapa saja karyawan Gudang yang lulusan S1?", "it lost \"D3\" of the last message")]
     [InlineData("karyawan yang umurnya di atas 30", "bikin chart berdasarkan umur", "karyawan yang umurnya di atas 30 berdasarkan umur", "it lost \"chart\" of the last message")]
     public void A_rewrite_must_keep_the_names_numbers_and_chart_of_the_message(string earlier, string message, string rewritten, string problem) =>
-        Assert.Equal([problem], Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20))).Select(problem => problem.Clause));
+        Assert.Equal([problem], Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, new DateOnly(2026, 12, 20))).Select(problem => problem.Clause));
 
     [Theory]
     [InlineData("jumlah pegawai Gudang per lama kerja", "kalau Produksi?", "jumlah pegawai Produksi per lama kerja")]
@@ -785,7 +785,7 @@ public sealed partial class EmployeeToolboxTests
     [InlineData("siapa yang ulang tahun bulan ini?", "kalau bulan depan?", "siapa yang ulang tahun bulan depan?")]
     [InlineData("siapa saja karyawan Gudang?", "siapa yang ulang tahun kerja Januari?", "siapa yang ulang tahun kerja Januari?")]
     public void A_rewrite_that_keeps_them_has_no_problems(string earlier, string message, string rewritten) =>
-        Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20))));
+        Assert.Empty(Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, new DateOnly(2026, 12, 20))));
 
     /// <summary>
     /// Found by the project owner: after "karyawan yang tinggal di Bekasi siapa saja?" the pie chart of everyone per city showed
@@ -816,7 +816,7 @@ public sealed partial class EmployeeToolboxTests
         Assert.Empty(Problems("karyawan yang tinggal di Bekasi siapa saja?", message, rewritten));
 
     private IEnumerable<string> Problems(string earlier, string message, string rewritten) =>
-        Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, [earlier], new DateOnly(2026, 12, 20))).Select(problem => problem.Clause);
+        Toolbox.RewriteProblems(new FollowUpRewrite(message, rewritten, earlier, new DateOnly(2026, 12, 20))).Select(problem => problem.Clause);
 
     // --- "bukan" that nobody asked for ---
 

@@ -259,30 +259,92 @@ public sealed class ChatWithAttendanceTests
     }
 
     [Fact]
-    public async Task A_follow_up_is_rewritten_from_the_last_three_earlier_questions_each_shortened()
+    public async Task A_follow_up_is_rewritten_from_the_last_question_alone_and_only_its_start()
     {
         // Measured: after a 14-record answer, the history left beside the tools' reserved room was empty, so
         // "bikin pie untuk november 2026" was never rewritten and lost K-002 (2 of 2). Who and when are in the
-        // user's questions, so only those are given, each cut.
-        var conversation = Conversation.Start("pertanyaan satu", Now);
-        conversation.AddAssistantMessage("jawaban satu", DefaultModel, RoundStats, Now);
-        foreach (var turn in new[] { "dua", "tiga", "empat" })
-        {
-            conversation.AddUserMessage(turn == "empat" ? new string('b', 3000) : $"pertanyaan {turn}", Now);
-            conversation.AddAssistantMessage($"jawaban {turn}", DefaultModel, RoundStats, Now);
-        }
-
-        _conversations.Seed(conversation);
+        // user's question, so only that is given, cut.
+        var conversation = SeedConversation("pertanyaan satu", "jawaban satu");
+        conversation.AddUserMessage(new string('b', 3000), Now);
+        conversation.AddAssistantMessage("jawaban dua", DefaultModel, RoundStats, Now, answerSource: AttendanceFile.Id);
         var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
 
         await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
 
-        var transcript = model.Requests[0].Messages[^1].Content;
-        Assert.DoesNotContain("satu", transcript, StringComparison.Ordinal);
-        Assert.Contains("User: pertanyaan dua", transcript, StringComparison.Ordinal);
-        Assert.Contains($"User: {new string('b', 400)}…", transcript, StringComparison.Ordinal);
-        Assert.DoesNotContain(new string('b', 401), transcript, StringComparison.Ordinal);
-        Assert.DoesNotContain("jawaban", transcript, StringComparison.Ordinal);
+        Assert.Equal($"Earlier messages:\nUser: {new string('b', 400)}…\n\nLast message: bikin pie", model.Requests[0].Messages[^1].Content);
+    }
+
+    /// <summary>
+    /// Measured in R2b, 3 of 10: "yang prioritas tinggi aja" after "kalau di M-03?" lost M-03, as the model was given the three
+    /// messages as typed and had to complete the one before the last by itself.
+    /// </summary>
+    [Fact]
+    public async Task A_follow_up_of_a_follow_up_goes_on_from_the_completed_question()
+    {
+        var conversation = SeedConversation("siapa yang terlambat bulan desember 2026?", "Budi.");
+        var first = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("semua status absensi bulan desember 2026"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
+        await CollectAsync(await StartAsync(first, "kalau semua status absensi?", conversationId: conversation.Id));
+
+        Assert.Equal("kalau semua status absensi?", conversation.Messages[^2].Content);
+        Assert.Equal("semua status absensi bulan desember 2026", conversation.Messages[^2].StandaloneQuestion);
+
+        var second = ScriptedChatModel.Replying(RoundStats, "dalam chart pie semua status absensi bulan desember 2026");
+        await CollectAsync(await StartAsync(second, "dalam chart pie", conversationId: conversation.Id));
+
+        Assert.Equal(
+            "Earlier messages:\nUser: semua status absensi bulan desember 2026\n\nLast message: dalam chart pie", second.Requests[0].Messages[^1].Content);
+    }
+
+    /// <summary>"Ada pilihan chart apa aja?" is asked to choose one, and the chart is still about the data before it.</summary>
+    [Fact]
+    public async Task A_follow_up_goes_on_from_the_data_and_not_from_a_question_about_what_can_be_asked()
+    {
+        var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari.");
+        conversation.AddUserMessage("ada pilihan chart apa aja?", Now);
+        conversation.AddAssistantMessage("Pie dan bar.", DefaultModel, RoundStats, Now, answerSource: AttendanceFile.Id);
+        var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
+
+        await CollectAsync(await StartAsync(model, "bikin pie", conversationId: conversation.Id));
+
+        Assert.Equal(
+            "Earlier messages:\nUser: absensi K-002 tanggal 1 sampai 5 Desember 2026\n\nLast message: bikin pie", model.Requests[0].Messages[^1].Content);
+    }
+
+    /// <summary>The user stops a slow answer and goes on: the question was completed, so nothing of it is lost.</summary>
+    [Fact]
+    public async Task The_completed_question_is_saved_before_the_answer_is_written()
+    {
+        var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari.");
+        var saved = _conversations.SaveCount;
+        var model = ScriptedChatModel.Rounds(
+            [new ChatTextDelta("bikin pie absensi K-002 tanggal 1 sampai 5 Desember 2026"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Siti ")]);
+
+        await foreach (var update in (await StartAsync(model, "bikin pie", conversationId: conversation.Id)).StreamAsync(Ct))
+        {
+            if (update is ReplyText)
+            {
+                break;
+            }
+        }
+
+        Assert.Equal(MessageRole.User, conversation.Messages[^1].Role);
+        Assert.Equal("bikin pie absensi K-002 tanggal 1 sampai 5 Desember 2026", conversation.Messages[^1].StandaloneQuestion);
+        Assert.Equal(2, _conversations.SaveCount - saved); // the message, and what it is answered as
+    }
+
+    [Fact]
+    public async Task A_message_answered_as_typed_is_not_kept_twice_and_not_saved_again()
+    {
+        var conversation = SeedConversation("absensi K-002 tanggal 1 sampai 5 Desember 2026", "Siti hadir 2 hari.");
+        var saved = _conversations.SaveCount;
+
+        await CollectAsync(await StartAsync(RefusedTwice("bikin pie absensi K-002 bulan ini"), "bikin pie", conversationId: conversation.Id));
+
+        Assert.Null(conversation.Messages[^2].StandaloneQuestion);
+        Assert.Equal(2, _conversations.SaveCount - saved); // the message and the answer
     }
 
     [Fact]
@@ -293,7 +355,8 @@ public sealed class ChatWithAttendanceTests
         var conversation = Conversation.Start("bisa bikin summary jumlah karyawan bedasarkan masa kerja", Now);
         conversation.AddAssistantMessage(
             "Berikut adalah summary jumlah karyawan berdasarkan masa kerja di departemen Gudang: ...", DefaultModel, RoundStats, Now,
-            toolCalls: [ToolCall(EmployeesFile.CountTool, ("per", "masa kerja"), ("dept", "Gudang"))]);
+            toolCalls: [ToolCall(EmployeesFile.CountTool, ("per", "masa kerja"), ("dept", "Gudang"))],
+            answerSource: EmployeesFile.Id);
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
 
@@ -389,7 +452,7 @@ public sealed class ChatWithAttendanceTests
         // Measured with qwen3:8b (2 of 2): "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan) after
         // "siapa aja yng tidak hadir bagian gudang bulan desember ?" (Absensi) was rewritten for Gudang only.
         var conversation = Conversation.Start("siapa aja yng tidak hadir bagian gudang bulan desember ?", Now);
-        conversation.AddAssistantMessage("Rina Marlina cuti 18 Desember.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(AttendanceTools.DataTool, ("dept", "gudang"))]);
+        conversation.AddAssistantMessage("Rina Marlina cuti 18 Desember.", DefaultModel, RoundStats, Now, answerSource: AttendanceFile.Id);
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
 
@@ -401,27 +464,22 @@ public sealed class ChatWithAttendanceTests
     }
 
     [Fact]
-    public async Task A_follow_up_is_rewritten_only_from_the_exchanges_of_its_own_answer_source()
+    public async Task A_follow_up_goes_on_from_the_last_question_of_its_own_answer_source()
     {
         var conversation = Conversation.Start("absensi gudang 7 Desember 2026", Now);
-        conversation.AddAssistantMessage("Agus hadir.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(AttendanceTools.DataTool, ("dept", "Gudang"))]);
+        conversation.AddAssistantMessage("Agus hadir.", DefaultModel, RoundStats, Now, answerSource: AttendanceFile.Id);
         conversation.AddUserMessage("data karyawan K-001", Now);
-        conversation.AddAssistantMessage("Budi di Produksi.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(EmployeesFile.ListTool, ("karyawan", "K-001"))]);
+        conversation.AddAssistantMessage("Budi di Produksi.", DefaultModel, RoundStats, Now, answerSource: EmployeesFile.Id);
         conversation.AddUserMessage("apa isi SOP Produksi?", Now);
-        conversation.AddAssistantMessage("SOP Produksi mengatur ... [1]", DefaultModel, RoundStats, Now, sources: [new MessageSource(1, Guid.NewGuid(), "sop.md", null, 0, "SOP Produksi", 0.7)]);
+        conversation.AddAssistantMessage("SOP Produksi mengatur ... [1]", DefaultModel, RoundStats, Now, answerSource: BuiltInSources.Documents);
         conversation.AddUserMessage("Halo", Now);
-        conversation.AddAssistantMessage("Halo juga!", DefaultModel, RoundStats, Now);
+        conversation.AddAssistantMessage("Halo juga!", DefaultModel, RoundStats, Now, answerSource: BuiltInSources.Chat);
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Replying(RoundStats, "Oke.");
 
         await CollectAsync(await StartAsync(model, "kalau tanggal 8?", conversationId: conversation.Id));
 
-        var transcript = model.Requests[0].Messages[^1].Content;
-        Assert.Contains("User: absensi gudang 7 Desember 2026", transcript, StringComparison.Ordinal);
-        Assert.Contains("User: Halo", transcript, StringComparison.Ordinal); // a reply without tools or documents stays
-        Assert.DoesNotContain("K-001", transcript, StringComparison.Ordinal);
-        Assert.DoesNotContain("Budi", transcript, StringComparison.Ordinal);
-        Assert.DoesNotContain("SOP", transcript, StringComparison.Ordinal);
+        Assert.Equal("Earlier messages:\nUser: absensi gudang 7 Desember 2026\n\nLast message: kalau tanggal 8?", model.Requests[0].Messages[^1].Content);
     }
 
     [Fact]
@@ -444,7 +502,7 @@ public sealed class ChatWithAttendanceTests
     [Fact]
     public async Task Without_attendance_a_follow_up_is_sent_as_written_with_the_history()
     {
-        var conversation = SeedConversation("Apa itu SOP?", "SOP adalah prosedur standar.");
+        var conversation = SeedConversation("Apa itu SOP?", "SOP adalah prosedur standar.", BuiltInSources.Chat);
         var model = ScriptedChatModel.Replying(RoundStats, "Contohnya ...");
 
         await CollectAsync(await StartAsync(model, "Contohnya?", useAttendance: false, conversationId: conversation.Id));
@@ -592,7 +650,7 @@ public sealed class ChatWithAttendanceTests
     {
         // Until R2b it got the attendance rules, with "tidak hadir, sakit, cuti, terlambat" and attendance examples.
         var conversation = Conversation.Start("siapa saja karyawan Gudang?", Now);
-        conversation.AddAssistantMessage("Agus dan Rina.", DefaultModel, RoundStats, Now, toolCalls: [ToolCall(EmployeesFile.ListTool, ("dept", "Gudang"))]);
+        conversation.AddAssistantMessage("Agus dan Rina.", DefaultModel, RoundStats, Now, answerSource: EmployeesFile.Id);
         _conversations.Seed(conversation);
         var model = ScriptedChatModel.Rounds(
             [new ChatTextDelta("siapa saja karyawan Gudang yang lulusan D3?"), new ChatCompleted(RoundStats)],
@@ -734,10 +792,10 @@ public sealed class ChatWithAttendanceTests
             [new ChatTextDelta(rewrite), new ChatCompleted(RoundStats)],
             [new ChatTextDelta("Oke."), new ChatCompleted(RoundStats)]);
 
-    private Conversation SeedConversation(string question, string answer)
+    private Conversation SeedConversation(string question, string answer, SourceId? source = null)
     {
         var conversation = Conversation.Start(question, Now);
-        conversation.AddAssistantMessage(answer, DefaultModel, RoundStats, Now);
+        conversation.AddAssistantMessage(answer, DefaultModel, RoundStats, Now, answerSource: source ?? AttendanceFile.Id);
         _conversations.Seed(conversation);
         return conversation;
     }

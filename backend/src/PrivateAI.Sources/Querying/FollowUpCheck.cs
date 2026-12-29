@@ -103,7 +103,7 @@ internal static partial class FollowUpCheck
         }
 
         var written = new QuestionText(rewrite.Message).Words.ToHashSet(StringComparer.Ordinal);
-        var earlier = rewrite.Earlier.SelectMany(question => new QuestionText(question).Words).ToHashSet(StringComparer.Ordinal);
+        var earlier = new QuestionText(rewrite.Earlier).Words.ToHashSet(StringComparer.Ordinal);
         List<string> added =
         [
             .. new QuestionText(rewrite.Rewritten).Words
@@ -205,21 +205,20 @@ internal static partial class FollowUpCheck
             return null;
         }
 
-        var earlier = rewrite.Earlier.Select(question => (Text: question, Mentions: PeriodMentions.Find(question, rewrite.Today, past))).ToList();
-        var known = earlier.SelectMany(question => question.Mentions.Periods).ToHashSet();
-        if (rewritten.Periods.All(known.Contains))
+        var earlier = PeriodMentions.Find(rewrite.Earlier, rewrite.Today, past);
+        if (rewritten.Periods.All(earlier.Periods.Contains))
         {
             return null;
         }
 
-        if (known.Count > 0)
+        if (earlier.Periods.Count > 0)
         {
             return new RewriteProblem(RewriteProblemKind.ChangedPeriod,
                 "it changes the period: the last message names none, so the period stays exactly as the earlier message wrote it");
         }
 
-        // "Dari 1/12/2026": an earlier question may have named the days in a way the code does not read.
-        return earlier.Any(question => MayNameTime(question.Text, question.Mentions))
+        // "Dari 1/12/2026": the earlier question may have named the days in a way the code does not read.
+        return MayNameTime(rewrite.Earlier, earlier)
             ? null
             : new RewriteProblem(RewriteProblemKind.AddedPeriod,
                 "it names a period, but neither the last message nor an earlier one does: leave the period out");

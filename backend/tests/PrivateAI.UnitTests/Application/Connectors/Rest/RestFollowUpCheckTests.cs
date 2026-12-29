@@ -45,7 +45,7 @@ public sealed class RestFollowUpCheckTests
         var texts = Orders.Texts with { FollowUp = Orders.Texts.FollowUp with { NewQuestionsStartFresh = startsFresh } };
 
         var problems = RestFollowUpCheck.Problems(
-            Orders with { Texts = texts }, new FollowUpRewrite("berapa order per status?", "berapa order per status di rak A?", ["order apa saja di rak A?"], Today));
+            Orders with { Texts = texts }, new FollowUpRewrite("berapa order per status?", "berapa order per status di rak A?", "order apa saja di rak A?", Today));
 
         Assert.Equal(startsFresh, problems.Any(problem => problem.Kind == RewriteProblemKind.AddedCondition));
     }
@@ -53,8 +53,8 @@ public sealed class RestFollowUpCheckTests
     /// <summary>What was not asked of the file is not checked: no words to keep, and no codes.</summary>
     [Fact]
     public void A_file_without_these_keys_only_has_the_checks_for_any_data() =>
-        Assert.Empty(RestFollowUpCheck.Problems(WarehouseFile.Read(), new FollowUpRewrite("siapa yang simpan?", "siapa yang simpan B-02?", ["barang B-02"], Today)));
+        Assert.Empty(RestFollowUpCheck.Problems(WarehouseFile.Read(), new FollowUpRewrite("siapa yang simpan?", "siapa yang simpan B-02?", "barang B-02", Today)));
 
-    private static IReadOnlyList<RewriteProblem> Problems(string message, string rewritten, params string[] earlier) =>
+    private static IReadOnlyList<RewriteProblem> Problems(string message, string rewritten, string earlier) =>
         RestFollowUpCheck.Problems(Orders, new FollowUpRewrite(message, rewritten, earlier, Today));
 }

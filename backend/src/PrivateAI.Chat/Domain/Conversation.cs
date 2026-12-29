@@ -70,6 +70,24 @@ public sealed class Conversation
         return Append(MessageRole.User, content, model: null, stats: null, now);
     }
 
+    /// <summary>
+    /// Keeps what the latest message is answered as, so the message after it can go on from the whole question. Kept before
+    /// the answer is written: a reply that was stopped can then be continued too.
+    /// </summary>
+    /// <param name="question">The message, completed so that it can be understood without the conversation.</param>
+    /// <exception cref="InvalidOperationException">The latest message is a reply.</exception>
+    public void AnswerLastMessageAs(string question)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(question);
+
+        if (_messages[^1].Role != MessageRole.User)
+        {
+            throw new InvalidOperationException("Only a user message is answered as a question.");
+        }
+
+        _messages[^1].AnswerAs(question);
+    }
+
     /// <summary>Records the model's reply. A reply always answers the latest user message.</summary>
     /// <param name="content">The reply text.</param>
     /// <param name="model">Model that wrote it.</param>

@@ -56,6 +56,10 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasConversion<string>() // Stored as "User" / "Assistant": readable in psql.
             .HasMaxLength(RoleMaxLength);
         builder.Property(message => message.Content).HasColumnName("content").IsRequired();
+
+        // What a user message was answered as when its own words do not say it all. NULL when it was answered as typed, for
+        // replies, and for messages saved before it existed. As private as the message, and deleted with it.
+        builder.Property(message => message.StandaloneQuestion).HasColumnName("standalone_question");
         builder.Property(message => message.Model).HasColumnName("model").HasMaxLength(ModelMaxLength);
         builder.Property(message => message.CreatedAt).HasColumnName("created_at");
 

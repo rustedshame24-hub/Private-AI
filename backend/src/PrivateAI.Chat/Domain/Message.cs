@@ -50,6 +50,15 @@ public sealed class Message
 
     public string Content { get; private set; }
 
+    /// <summary>
+    /// What a user message was answered as, when its own words do not say it all: "kalau rak B?" as "pesanan rak B minggu
+    /// lalu". <c>null</c> when it was answered as typed, and for replies.
+    /// </summary>
+    public string? StandaloneQuestion { get; private set; }
+
+    /// <summary>What was asked, in words that can be understood without the conversation as far as they are known.</summary>
+    public string Question => StandaloneQuestion ?? Content;
+
     /// <summary>Model that generated the reply; <c>null</c> for user messages.</summary>
     public string? Model { get; private set; }
 
@@ -82,4 +91,7 @@ public sealed class Message
     /// <c>null</c> for user messages and replies saved before it was stored.
     /// </summary>
     public string? TraceId { get; private set; }
+
+    /// <summary>Keeps what the message is answered as; its own words are not kept twice.</summary>
+    internal void AnswerAs(string question) => StandaloneQuestion = question == Content ? null : question;
 }

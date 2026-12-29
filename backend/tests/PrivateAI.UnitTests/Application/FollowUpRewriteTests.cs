@@ -83,14 +83,14 @@ public sealed class FollowUpRewriteTests
     }
 
     [Fact]
-    public async Task The_toolbox_is_asked_about_the_rewrite_with_the_message_the_earlier_questions_and_today()
+    public async Task The_toolbox_is_asked_about_the_rewrite_with_the_message_the_earlier_question_and_today()
     {
         var tools = new StubToolbox(ToolName, "lusa hujan");
         var model = ScriptedChatModel.Rounds(Says("bagaimana cuaca Garut lusa?"), Says("Hujan."));
 
         await AskAsync(model, tools);
 
-        Assert.Equal(new FollowUpRewrite(FollowUp, "bagaimana cuaca Garut lusa?", [Earlier], new DateOnly(2026, 12, 26)), Assert.Single(tools.Rewrites), Same);
+        Assert.Equal(new FollowUpRewrite(FollowUp, "bagaimana cuaca Garut lusa?", Earlier, new DateOnly(2026, 12, 26)), Assert.Single(tools.Rewrites));
         Assert.Equal("bagaimana cuaca Garut lusa?", model.Requests[1].Messages[^1].Content);
     }
 
@@ -180,11 +180,6 @@ public sealed class FollowUpRewriteTests
     /// <summary>The one rewrite of the turn, as the log got it.</summary>
     private string Logged => Assert.Single(_rewrites!.Runs) is var run ? $"{run.Outcome} [{string.Join(", ", run.Problems)}]" : string.Empty;
 
-    // Records compare their lists by reference.
-    private static bool Same(FollowUpRewrite expected, FollowUpRewrite actual) =>
-        (expected.Message, expected.Rewritten, expected.Today) == (actual.Message, actual.Rewritten, actual.Today)
-        && expected.Earlier.SequenceEqual(actual.Earlier);
-
     private static IReadOnlyList<ChatStreamUpdate> Says(string text) => [new ChatTextDelta(text), new ChatCompleted(Stats)];
 
     /// <summary>Asks <see cref="FollowUp"/> after <see cref="Earlier"/> was answered with the toolbox's tool.</summary>
@@ -193,7 +188,7 @@ public sealed class FollowUpRewriteTests
         var conversation = Conversation.Start(Earlier, Now);
         conversation.AddAssistantMessage(
             "Besok cerah.", Model, Stats, Now,
-            toolCalls: [new MessageToolCall(ToolName, new Dictionary<string, string>(), Succeeded: true, RecordCount: 1)]);
+            answerSource: new SourceId("cuaca"));
         _conversations.Seed(conversation);
         var turns = new ChatTurns(
             _conversations,
