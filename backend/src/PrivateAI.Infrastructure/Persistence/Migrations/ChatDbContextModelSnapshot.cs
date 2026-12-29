@@ -185,6 +185,10 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at");
 
+                    b.Property<Guid?>("ReplacesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_id");
+
                     b.Property<string>("Sections")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -209,7 +213,17 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("uploaded_at");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ReplacesId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_knowledge_documents_replaces_id")
+                        .HasFilter("status NOT IN ('Failed', 'Deleting')");
 
                     b.HasIndex("TenantId", "ContentHash")
                         .IsUnique()

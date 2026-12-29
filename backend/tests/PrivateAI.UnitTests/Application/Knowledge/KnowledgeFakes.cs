@@ -254,7 +254,7 @@ internal sealed class InMemoryKnowledgeDocumentRepository
         ListFailure is not null
             ? throw ListFailure
             : Task.FromResult<IReadOnlyList<UnfinishedDocument>>([.. _saved.Values
-                .Where(document => document.Status == DocumentStatus.Processing)
+                .Where(document => document.Status == DocumentStatus.Processing || document is { Status: DocumentStatus.Replaced, ChunkCount: > 0 })
                 .OrderBy(document => document.UploadedAt)
                 .Select(UnfinishedDocument.From)
                 .Concat(Deleting.Values)]);
@@ -276,7 +276,17 @@ internal sealed class InMemoryKnowledgeDocumentRepository
 
     public void Add(KnowledgeDocument document) => _added.Add(document);
 
-    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(_saved.ContainsKey(id));
+    public Task<KnowledgeDocumentSummary?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(_saved.TryGetValue(id, out var document) ? KnowledgeDocumentSummary.From(document) : null);
+
+    public Task<KnowledgeDocumentSummary?> FindByFileNameAsync(string fileName, CancellationToken cancellationToken) =>
+        Task.FromResult(_saved.Values
+            .Where(document => document.Status is DocumentStatus.Ready or DocumentStatus.Processing
+                && document.FileName.Equals(fileName, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(document => document.Status == DocumentStatus.Ready)
+            .ThenByDescending(document => document.UploadedAt)
+            .Select(KnowledgeDocumentSummary.From)
+            .FirstOrDefault());
 
     /// <summary>Documents marked as being deleted; nothing else sees them.</summary>
     public Dictionary<Guid, UnfinishedDocument> Deleting { get; } = [];
@@ -292,7 +302,8 @@ internal sealed class InMemoryKnowledgeDocumentRepository
         return Task.FromResult<UnfinishedDocument?>(Deleting[id]);
     }
 
-    public Task<bool> IsDeletingAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(Deleting.ContainsKey(id));
+    public Task<DocumentStatus?> GetStatusAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(Deleting.ContainsKey(id) ? DocumentStatus.Deleting : _saved.GetValueOrDefault(id)?.Status);
 
     public Task RemoveAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -328,6 +339,12 @@ internal sealed class InMemoryKnowledgeDocumentRepository
             {
                 _added.Clear();
                 throw new DuplicateKnowledgeDocumentException(winner.ContentHash, new InvalidOperationException("unique index"));
+            }
+
+            if (winner.ReplacesId is { } replacesId && _added.Any(document => document.ReplacesId == replacesId))
+            {
+                _added.Clear();
+                throw new DocumentAlreadyReplacedException(replacesId, new InvalidOperationException("unique index"));
             }
         }
 
@@ -404,6 +421,17 @@ internal static class TestDocuments
         document.MarkReady(1, document.UploadedAt);
         return document;
     }
+
+    /// <summary>A newer version of a document, still being processed.</summary>
+    public static KnowledgeDocument NewVersionOf(KnowledgeDocument document, string fileName = "sop-mold-baru.pdf") =>
+        KnowledgeDocument.Upload(
+            fileName,
+            DocumentKind.Pdf,
+            sizeBytes: 1024,
+            contentHash: HashOf(fileName),
+            [new DocumentSection(1, "Prosedur ganti mold yang baru.")],
+            document.UploadedAt.AddDays(1),
+            new PreviousVersion(document.Id, document.Version));
 
     /// <summary>A valid, distinct SHA-256 per name, so seeded documents never look like duplicates.</summary>
     public static string HashOf(string name) =>

@@ -1,7 +1,8 @@
 namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
-/// A document was deleted while it was still being processed, so its status change could not be saved.
+/// A document was deleted while its status was being changed, so nothing was saved. The deleted document is left out of the
+/// unit of work from then on: what else was changed can be saved again.
 /// </summary>
 public sealed class KnowledgeDocumentDeletedException : Exception
 {

@@ -195,6 +195,131 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
         Assert.Equal("lembur.txt", problem.GetProperty("fileName").GetString());
     }
 
+    // --- Versions ---
+
+    [Fact]
+    public async Task A_newer_version_replaces_the_older_one_in_search_and_both_stay_in_the_list()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        var first = await UploadReadyOrNotAsync(client, "kebakaran.txt", UniqueText("Saat kebakaran, tunggu di ruangan."));
+        await WaitForStatusAsync(client, first, "ready");
+
+        var second = await UploadReadyOrNotAsync(client, "kebakaran-2027.txt", UniqueText("Saat kebakaran, gunakan tangga darurat."), replaces: first);
+        var newer = await WaitForStatusAsync(client, second, "ready");
+        var older = await WaitForStatusAsync(client, first, "replaced");
+
+        Assert.Equal((2, first), (newer.GetProperty("version").GetInt32(), newer.GetProperty("replacesId").GetGuid()));
+        Assert.Equal((1, JsonValueKind.Null), (older.GetProperty("version").GetInt32(), older.GetProperty("replacesId").ValueKind));
+        Assert.Equal([second], (await SearchAsync(client, "kebakaran")).EnumerateArray().Select(hit => hit.GetProperty("documentId").GetGuid()).Distinct());
+
+        // Deleting the newer one must not quietly bring back the rules it replaced.
+        using var deleted = await client.DeleteAsync($"{DocumentsPath}/{second}", Ct);
+        Assert.Equal(0, (await SearchAsync(client, "kebakaran")).GetArrayLength());
+        await WaitForStatusAsync(client, first, "replaced");
+    }
+
+    [Fact]
+    public async Task Same_file_name_returns_409_with_the_existing_document_until_the_user_says_what_it_is()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        var first = await UploadReadyOrNotAsync(client, "lembur.txt", UniqueText("Lembur harus disetujui supervisor."));
+        await WaitForStatusAsync(client, first, "ready");
+        var content = UniqueText("Lembur harus disetujui manajer.");
+
+        using var asked = await UploadAsync(client, "Lembur.txt", content);
+        using var kept = await UploadAsync(client, "Lembur.txt", content, keepBoth: "true");
+
+        Assert.Equal(HttpStatusCode.Conflict, asked.StatusCode);
+        var problem = await asked.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("SameFileName", problem.GetProperty("code").GetString());
+        Assert.Equal(first, problem.GetProperty("documentId").GetGuid());
+        Assert.Equal(("lembur.txt", "ready", 1), (
+            problem.GetProperty("fileName").GetString(), problem.GetProperty("status").GetString(), problem.GetProperty("version").GetInt32()));
+        Assert.True(problem.GetProperty("uploadedAt").GetDateTimeOffset() > DateTimeOffset.UnixEpoch);
+        Assert.Equal(HttpStatusCode.Accepted, kept.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_document_that_cannot_get_a_newer_version_returns_409()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+        var missing = Guid.CreateVersion7();
+
+        using var response = await UploadAsync(client, "lembur.txt", UniqueText("Lembur."), replaces: missing.ToString());
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(("DocumentNotReplaceable", missing), (problem.GetProperty("code").GetString(), problem.GetProperty("documentId").GetGuid()));
+    }
+
+    [Fact]
+    public async Task Version_fields_that_cannot_be_read_return_400()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+
+        using var replaces = await UploadAsync(client, "lembur.txt", UniqueText("Lembur."), replaces: "yang-lama");
+        using var keepBoth = await UploadAsync(client, "lembur.txt", UniqueText("Lembur."), keepBoth: "mungkin");
+
+        await AssertValidationErrorAsync(replaces, "replaces", "id of the document");
+        await AssertValidationErrorAsync(keepBoth, "keepBoth", "true or false");
+    }
+
+    /// <summary>The API stopped while the newer version was being processed, and earlier before old chunks were removed.</summary>
+    [Fact]
+    public async Task Versions_are_finished_after_a_restart()
+    {
+        SkipUnlessServicesRun();
+        var older = StoredDocument("Prosedur kebakaran: tunggu di ruangan.");
+        older.MarkReady(1, DateTimeOffset.UtcNow);
+        var newer = StoredDocument("Prosedur kebakaran: keluar lewat jalur evakuasi.", new PreviousVersion(older.Id, older.Version));
+        var replaced = StoredDocument("Aturan sandi yang lama.");
+        replaced.MarkReady(3, DateTimeOffset.UtcNow);
+        replaced.MarkReplaced();
+        foreach (var document in new[] { older, newer, replaced })
+        {
+            await AddDocumentAsync(document);
+        }
+
+        await using var api = CreateApi();
+        using var client = api.CreateClient();
+
+        await WaitForStatusAsync(client, newer.Id, "ready");
+        await WaitForStatusAsync(client, older.Id, "replaced");
+        foreach (var id in new[] { older.Id, replaced.Id })
+        {
+            for (var attempt = 0; attempt < 100 && await ChunkCountAsync(client, id) > 0; attempt++)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
+            }
+
+            Assert.Equal(0, await ChunkCountAsync(client, id));
+        }
+
+        Assert.Equal([newer.Id], (await SearchAsync(client, "kebakaran")).EnumerateArray().Select(hit => hit.GetProperty("documentId").GetGuid()).Distinct());
+    }
+
+    private static KnowledgeDocument StoredDocument(string text, PreviousVersion? previous = null) =>
+        KnowledgeDocument.Upload(
+            $"{Guid.NewGuid():N}.txt",
+            DocumentKind.PlainText,
+            64,
+            HashOf(Guid.NewGuid().ToString()),
+            [new DocumentSection(null, text)],
+            DateTimeOffset.UtcNow,
+            previous);
+
+    private static async Task<int> ChunkCountAsync(HttpClient client, Guid id) =>
+        (await client.GetFromJsonAsync<JsonElement>($"{DocumentsPath}?limit=200", Ct))
+            .EnumerateArray().Single(document => document.GetProperty("id").GetGuid() == id).GetProperty("chunkCount").GetInt32();
+
     // --- Cross-site request protection ---
 
     [Fact]
@@ -370,17 +495,17 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
             Assert.Empty((await client.GetFromJsonAsync<JsonElement>(DocumentsPath, Ct)).EnumerateArray());
         }
 
-        Assert.True(await IsDeletingAsync(id));
+        Assert.Equal(DocumentStatus.Deleting, await StatusAsync(id));
 
         await using var restarted = new ApiTestHost(Database, ScriptedChatModel.Replying(Stats, "x"), settings);
         using var reopened = restarted.CreateClient();
         await WaitForIndexAsync(reopened, "ready");
-        for (var attempt = 0; attempt < 100 && await IsDeletingAsync(id); attempt++)
+        for (var attempt = 0; attempt < 100 && await StatusAsync(id) is DocumentStatus.Deleting; attempt++)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
         }
 
-        Assert.False(await IsDeletingAsync(id));
+        Assert.Null(await StatusAsync(id));
         using var raw = new Qdrant.Client.QdrantClient(new Uri(qdrant.Url), qdrant.ApiKey);
         Assert.Equal(0UL, await raw.CountAsync($"{settings["Qdrant:CollectionName"]}_active", cancellationToken: Ct));
     }
@@ -447,11 +572,11 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
         await scope.ServiceProvider.GetRequiredService<IKnowledgeUnitOfWork>().SaveChangesAsync(Ct);
     }
 
-    private async Task<bool> IsDeletingAsync(Guid id)
+    private async Task<DocumentStatus?> StatusAsync(Guid id)
     {
         await using var services = PostgresFixture.BuildServices(Database);
         await using var scope = services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().IsDeletingAsync(id, Ct);
+        return await scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>().GetStatusAsync(id, Ct);
     }
 
     /// <summary>The API against the throwaway services, with a database and a Qdrant collection of this test's own.</summary>

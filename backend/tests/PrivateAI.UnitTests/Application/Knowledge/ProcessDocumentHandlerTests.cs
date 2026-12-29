@@ -15,6 +15,7 @@ public sealed class ProcessDocumentHandlerTests
     private readonly FakeTextChunker _chunker = new();
     private readonly FakeTextEmbedder _embedder = new();
     private readonly InMemoryKnowledgeIndex _index = new();
+    private readonly RecordingProcessingScheduler _scheduler = new();
     private readonly FixedTimeProvider _clock = new(Done);
     private readonly KnowledgeOptions _options = new() { EmbeddingBatchSize = 2 };
     private readonly ChatActivity _chatActivity = new();
@@ -218,6 +219,68 @@ public sealed class ProcessDocumentHandlerTests
         Assert.Empty(_index.Chunks);
     }
 
+    // --- Versions ---
+
+    [Fact]
+    public async Task A_newer_version_that_is_ready_replaces_the_older_one_in_the_same_save()
+    {
+        var (older, newer) = SeedTwoVersions();
+
+        await ProcessAsync(newer.Id);
+
+        Assert.Equal((DocumentStatus.Replaced, DocumentStatus.Ready), (older.Status, newer.Status));
+        Assert.Equal(1, _repository.SaveCount);
+        // Its chunks are removed by the background worker, which also finishes that after a restart.
+        Assert.Equal([new UnfinishedDocument(older.Id, older.OwnerId, older.TenantId, DocumentStatus.Replaced)], _scheduler.Scheduled);
+    }
+
+    [Fact]
+    public async Task A_newer_version_that_fails_leaves_the_older_one_in_force()
+    {
+        var (older, newer) = SeedTwoVersions();
+        _embedder.FailOnBatch = (1, new EmbeddingModelException(EmbeddingModelError.Unavailable, "Ollama is not reachable."));
+
+        await ProcessAsync(newer.Id);
+
+        Assert.Equal((DocumentStatus.Ready, DocumentStatus.Failed), (older.Status, newer.Status));
+        Assert.Empty(_scheduler.Scheduled);
+    }
+
+    [Fact]
+    public async Task A_newer_version_is_ready_even_when_the_older_one_is_deleted_at_the_same_moment()
+    {
+        var (older, newer) = SeedTwoVersions();
+        _repository.DeletedConcurrently = older.Id;
+
+        var outcome = await ProcessAsync(newer.Id);
+
+        Assert.IsType<DocumentIndexed>(outcome);
+        Assert.Equal(DocumentStatus.Ready, newer.Status);
+        Assert.Equal(2, _repository.SaveCount);
+        Assert.NotEmpty(_index.Chunks);
+    }
+
+    [Fact]
+    public async Task A_newer_version_whose_older_one_is_gone_is_simply_ready()
+    {
+        var (older, newer) = SeedTwoVersions();
+        await _repository.MarkDeletingAsync(older.Id, Ct);
+
+        await ProcessAsync(newer.Id);
+
+        Assert.Equal(DocumentStatus.Ready, newer.Status);
+        Assert.Empty(_scheduler.Scheduled);
+    }
+
+    private (KnowledgeDocument Older, KnowledgeDocument Newer) SeedTwoVersions()
+    {
+        var older = TestDocuments.Ready("sop-mold.pdf", T0.AddDays(-1));
+        var newer = TestDocuments.NewVersionOf(older);
+        _repository.Seed(older);
+        _repository.Seed(newer);
+        return (older, newer);
+    }
+
     // --- Chat comes first ---
 
     [Fact]
@@ -300,5 +363,5 @@ public sealed class ProcessDocumentHandlerTests
         CreateHandler().Handle(new ProcessDocumentCommand(documentId), Ct).AsTask();
 
     private ProcessDocumentHandler CreateHandler() =>
-        new(_repository, _repository, new DocumentIndexer(_chunker, _embedder, _chatActivity, _options), _index, _clock);
+        new(_repository, _repository, new DocumentIndexer(_chunker, _embedder, _chatActivity, _options), _index, _scheduler, _clock);
 }

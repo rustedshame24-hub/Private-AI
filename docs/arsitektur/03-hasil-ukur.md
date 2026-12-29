@@ -3424,3 +3424,18 @@ R3b dan R3c ditulis urutannya saat dimulai.
 - **Yang berubah di API:** `DELETE /api/knowledge/documents/{id}` tidak lagi menjawab 503 kalau Qdrant mati. Jawabannya 204, dan sisanya diselesaikan nanti.
 - **Dibuktikan lewat test:** dokumen dihapus saat Qdrant mati, API dimatikan, lalu dijalankan lagi. Baris dan potongannya hilang.
 - **Test:** unit 2255, integrasi 197.
+
+**R3a langkah 5 (2026-12-29): versi dokumen**
+
+- **Yang disimpan:** nomor versi dan dokumen yang digantikannya. Dokumen lama semuanya versi 1.
+- **Versi baru siap dan versi lama "Diganti" dalam satu simpanan,** jadi selalu tepat satu versi yang berlaku. Potongan versi lama lalu dihapus worker, dan dilanjutkan setelah restart kalau belum selesai.
+- **Versi baru gagal:** versi lama tetap berlaku, dan boleh dicoba lagi.
+- **Satu versi baru sekaligus** dijaga database, bukan hanya diperiksa di kode.
+- **Versi lama dihapus tepat saat versi baru selesai:** versi barunya tetap menjadi siap.
+- **API:** isian form `replaces` (id dokumen lama) dan `keepBoth`. Nama file yang sama tanpa isian itu dijawab 409 `SameFileName` dengan dokumen yang sudah ada; dokumen yang tidak bisa diganti dijawab 409 `DocumentNotReplaceable`. Daftar dokumen mendapat `version` dan `replacesId`, dan status `replaced`.
+- **OpenAPI hanya bertambah,** kecuali jawaban 503 di `DELETE` yang sudah tidak ada sejak langkah 4.
+- **Dua hal yang diputuskan saat mengerjakan:**
+  - Nama yang sama juga ditanyakan kalau dokumen lamanya masih diproses. Kalau tidak, dua versi bisa sama-sama berlaku hanya karena diunggah berdekatan.
+  - File yang isinya sama dengan versi yang sudah diganti tetap ditolak sebagai file kembar. Aturan lama tidak boleh berlaku lagi karena salah unggah; kalau memang mau dipakai lagi, versi lamanya dihapus dulu.
+- **Benchmark, satu file per topik:** versi 0 → **3 dari 3**. Jenis lain tidak berubah dari langkah 3.
+- **Test:** unit 2274, integrasi 208.

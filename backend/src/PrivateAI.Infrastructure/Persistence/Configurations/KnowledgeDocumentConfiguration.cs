@@ -11,6 +11,7 @@ namespace PrivateAI.Infrastructure.Persistence.Configurations;
 internal sealed class KnowledgeDocumentConfiguration : IEntityTypeConfiguration<KnowledgeDocument>
 {
     public const string ContentHashIndexName = "ux_knowledge_documents_tenant_content_hash";
+    public const string ReplacesIndexName = "ux_knowledge_documents_replaces_id";
 
     private const int EnumMaxLength = 16;
     private const int Sha256HexLength = 64;
@@ -53,6 +54,12 @@ internal sealed class KnowledgeDocumentConfiguration : IEntityTypeConfiguration<
         builder.Property(document => document.ChunkCount).HasColumnName("chunk_count");
         builder.Property(document => document.UploadedAt).HasColumnName("uploaded_at");
         builder.Property(document => document.ProcessedAt).HasColumnName("processed_at");
+        builder.Property(document => document.Version)
+            .HasColumnName("version")
+            .HasDefaultValue(KnowledgeDocument.FirstVersion) // for the documents uploaded before there were versions
+            .ValueGeneratedNever();
+        // Not a foreign key: the older version may be deleted at any moment, and the number of this one stays what it is.
+        builder.Property(document => document.ReplacesId).HasColumnName("replaces_id");
 
         // The extracted text: one JSON array of {pageNumber, text}. It is only ever read and written
         // whole, never queried, so a jsonb column keeps it simple. List queries never select it.
@@ -68,6 +75,12 @@ internal sealed class KnowledgeDocumentConfiguration : IEntityTypeConfiguration<
             .IsUnique()
             .HasFilter("status <> 'Deleting'")
             .HasDatabaseName(ContentHashIndexName);
+
+        // One newer version at a time. One that failed or is being deleted does not count: the user may try again.
+        builder.HasIndex(document => document.ReplacesId)
+            .IsUnique()
+            .HasFilter("status NOT IN ('Failed', 'Deleting')")
+            .HasDatabaseName(ReplacesIndexName);
 
         // The document list: one tenant's documents, sorted by upload time.
         builder.HasIndex(document => new { document.TenantId, document.UploadedAt })

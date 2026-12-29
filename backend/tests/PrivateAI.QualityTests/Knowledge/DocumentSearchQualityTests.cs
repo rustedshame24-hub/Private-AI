@@ -44,9 +44,10 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
         using var models = RagAnswerQualityTests.BuildRealModels();
         await using var api = await StartAsync(models);
         using var client = Client(api);
-        foreach (var topic in DocumentSearchDataset.Topics.Prepend(DocumentSearchDataset.OldShiftHandover))
+        var older = await UploadReadyAsync(client, DocumentSearchDataset.OldShiftHandover.FileName, DocumentSearchDataset.OldShiftHandover.Text);
+        foreach (var topic in DocumentSearchDataset.Topics)
         {
-            await UploadReadyAsync(client, topic.FileName, topic.Text);
+            await UploadReadyAsync(client, topic.FileName, topic.Text, topic == DocumentSearchDataset.ShiftHandover ? older : null);
         }
 
         await MeasureAsync(client, DocumentSearchDataset.Questions, (hit, question) => hit.FileName == question.Topic);
@@ -105,8 +106,12 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
         return client;
     }
 
-    private static async Task UploadReadyAsync(HttpClient client, string fileName, string text) =>
-        await WaitForStatusAsync(client, await UploadReadyOrNotAsync(client, fileName, Encoding.UTF8.GetBytes(text)), "ready");
+    private static async Task<Guid> UploadReadyAsync(HttpClient client, string fileName, string text, Guid? replaces = null)
+    {
+        var id = await UploadReadyOrNotAsync(client, fileName, Encoding.UTF8.GetBytes(text), replaces);
+        await WaitForStatusAsync(client, id, "ready");
+        return id;
+    }
 
     /// <summary>Asks every question, writes what was found, and fails when a kind does not get all of its questions.</summary>
     private static async Task MeasureAsync(

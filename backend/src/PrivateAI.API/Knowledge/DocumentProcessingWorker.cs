@@ -13,8 +13,8 @@ using PrivateAI.SharedKernel.Diagnostics;
 namespace PrivateAI.API.Knowledge;
 
 /// <summary>
-/// Makes uploaded documents searchable and removes deleted ones in the background, one at a time (the embedding model runs on
-/// the CPU; several at once would only compete for it). On start it first makes sure the index was built with today's
+/// Makes uploaded documents searchable and cleans up deleted and replaced ones in the background, one at a time (the embedding model
+/// runs on the CPU; several at once would only compete for it). On start it first makes sure the index was built with today's
 /// settings, building it again when not, and then queues documents an earlier run left unfinished. Each document is handled as
 /// the user who uploaded it, and logged with an id of its own. A failing document is logged and never stops the worker or the API.
 /// </summary>
@@ -102,9 +102,9 @@ internal sealed partial class DocumentProcessingWorker(
     }
 
     private Task FinishAsync(UnfinishedDocument document, CancellationToken stoppingToken) =>
-        document.Status == DocumentStatus.Deleting
-            ? RunAsync(document, "delete document", CleanUpAsync, stoppingToken)
-            : RunAsync(document, "process document", ProcessAsync, stoppingToken);
+        document.Status == DocumentStatus.Processing
+            ? RunAsync(document, "process document", ProcessAsync, stoppingToken)
+            : RunAsync(document, "clean up document", CleanUpAsync, stoppingToken);
 
     /// <summary>Runs the work on one document with an id of its own, as the user who uploaded it. A failure stays with that document.</summary>
     private async Task RunAsync(
@@ -154,7 +154,7 @@ internal sealed partial class DocumentProcessingWorker(
     {
         if (await sender.Send(new CleanUpDocumentCommand(documentId), stoppingToken))
         {
-            LogRemoved(logger, documentId);
+            LogCleanedUp(logger, documentId);
         }
     }
 
@@ -182,8 +182,8 @@ internal sealed partial class DocumentProcessingWorker(
     [LoggerMessage(Level = LogLevel.Information, Message = "Document {DocumentId} skipped: {Reason}")]
     private static partial void LogSkipped(ILogger logger, Guid documentId, string reason);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Document {DocumentId} is removed")]
-    private static partial void LogRemoved(ILogger logger, Guid documentId);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Document {DocumentId} was deleted or replaced, and is cleaned up")]
+    private static partial void LogCleanedUp(ILogger logger, Guid documentId);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Work on document {DocumentId} crashed; it stays {Status} and is retried at the next start")]
     private static partial void LogCrashed(ILogger logger, Exception exception, Guid documentId, DocumentStatus status);

@@ -280,10 +280,10 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         Assert.NotNull(await InNewScopeAsync(repository => repository.GetAsync(document.Id, Ct)));
 
         await InNewScopeAsync(repository => repository.MarkDeletingAsync(document.Id, Ct));
-        Assert.True(await InNewScopeAsync(repository => repository.IsDeletingAsync(document.Id, Ct)));
+        Assert.Equal(DocumentStatus.Deleting, await InNewScopeAsync(repository => repository.GetStatusAsync(document.Id, Ct)));
         await InNewScopeAsync(repository => RemoveAsync(repository, document.Id));
 
-        Assert.False(await InNewScopeAsync(repository => repository.IsDeletingAsync(document.Id, Ct)));
+        Assert.Null(await InNewScopeAsync(repository => repository.GetStatusAsync(document.Id, Ct)));
     }
 
     /// <summary>The user deletes a file and uploads it again while the first one is still being removed.</summary>
@@ -301,6 +301,119 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         Assert.Equal(second.Id, (await InNewScopeAsync(repository => repository.FindByContentHashAsync(first.ContentHash, Ct)))?.Id);
     }
 
+    // --- Versions ---
+
+    [Fact]
+    public async Task The_version_and_what_it_replaces_are_saved()
+    {
+        postgres.SkipIfUnavailable();
+        var first = NewReadyDocument("lembur.pdf");
+        await SaveNewAsync(first);
+        var second = NewDocument("lembur-2027.pdf", replaces: first);
+        await SaveNewAsync(second);
+
+        var summary = await InNewScopeAsync(repository => repository.FindAsync(second.Id, Ct));
+
+        Assert.Equal((2, first.Id), (summary!.Version, summary.ReplacesId));
+        Assert.Equal((1, null), ((await InNewScopeAsync(repository => repository.FindAsync(first.Id, Ct)))!.Version, first.ReplacesId));
+    }
+
+    [Fact]
+    public async Task A_document_gets_one_newer_version_at_a_time_and_a_failed_one_does_not_count()
+    {
+        postgres.SkipIfUnavailable();
+        var first = NewReadyDocument("cuti.pdf");
+        await SaveNewAsync(first);
+        var failed = NewDocument("cuti-rusak.pdf", replaces: first);
+        failed.MarkFailed("Qdrant is not reachable.", T0);
+        await SaveNewAsync(failed);
+        await SaveNewAsync(NewDocument("cuti-2027.pdf", replaces: first));
+
+        var error = await Assert.ThrowsAsync<DocumentAlreadyReplacedException>(() => SaveNewAsync(NewDocument("cuti-lain.pdf", replaces: first)));
+
+        Assert.Equal(first.Id, error.DocumentId);
+    }
+
+    [Fact]
+    public async Task A_replaced_document_is_unfinished_until_its_chunks_are_gone_and_is_never_cited()
+    {
+        postgres.SkipIfUnavailable();
+        var document = NewReadyDocument("seragam.pdf");
+        document.MarkReplaced();
+        await SaveNewAsync(document);
+        var left = new UnfinishedDocument(document.Id, document.OwnerId, document.TenantId, DocumentStatus.Replaced);
+
+        Assert.Contains(left, await ReadInNewScopeAsync(repository => repository.ListUnfinishedAsync(Ct)));
+        Assert.Empty(await ReadInNewScopeAsync(repository => repository.GetReadyFileNamesAsync([document.Id], Ct)));
+
+        await SaveInNewScopeAsync(repository => repository.SetChunkCountAsync(document.Id, 0, Ct));
+
+        Assert.DoesNotContain(left, await ReadInNewScopeAsync(repository => repository.ListUnfinishedAsync(Ct)));
+        Assert.Contains(await ReadInNewScopeAsync(repository => repository.ListAsync(1000, Ct)), listed => listed.Id == document.Id);
+    }
+
+    /// <summary>Both documents change in one save, so the one that is still there must not be lost with the one that is gone.</summary>
+    [Fact]
+    public async Task When_the_older_version_is_deleted_during_the_change_the_newer_one_can_still_be_saved()
+    {
+        postgres.SkipIfUnavailable();
+        var older = NewReadyDocument("parkir.pdf");
+        await SaveNewAsync(older);
+        var newer = NewDocument("parkir-2027.pdf", replaces: older);
+        await SaveNewAsync(newer);
+        await using var scope = postgres.Services.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IKnowledgeDocumentRepository>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IKnowledgeUnitOfWork>();
+        (await repository.GetAsync(newer.Id, Ct))!.MarkReady(4, T0);
+        (await repository.GetAsync(older.Id, Ct))!.MarkReplaced();
+        await InNewScopeAsync(other => other.MarkDeletingAsync(older.Id, Ct));
+
+        var error = await Assert.ThrowsAsync<KnowledgeDocumentDeletedException>(() => unitOfWork.SaveChangesAsync(Ct));
+        Assert.Equal(DocumentStatus.Processing, await InNewScopeAsync(other => other.GetStatusAsync(newer.Id, Ct))); // nothing was saved
+        await unitOfWork.SaveChangesAsync(Ct);
+
+        Assert.Equal(older.Id, error.DocumentId);
+        Assert.Equal(DocumentStatus.Ready, await InNewScopeAsync(other => other.GetStatusAsync(newer.Id, Ct)));
+        Assert.Equal(DocumentStatus.Deleting, await InNewScopeAsync(other => other.GetStatusAsync(older.Id, Ct)));
+    }
+
+    [Fact]
+    public async Task A_file_name_is_found_whatever_its_capitals_and_never_as_a_pattern()
+    {
+        postgres.SkipIfUnavailable();
+        var name = $"Stok_100%-{Guid.NewGuid():N}.pdf";
+        var document = NewReadyDocument(name);
+        await SaveNewAsync(document);
+
+        Assert.Equal(document.Id, (await FindByNameAsync(name.ToUpperInvariant()))?.Id);
+        Assert.Null(await FindByNameAsync(name.Replace("Stok_", "StokX", StringComparison.Ordinal)));
+        await SaveNewAsync(NewReadyDocument(name.Replace("Stok_", "StokY", StringComparison.Ordinal), T0.AddDays(1)));
+        Assert.Equal(document.Id, (await FindByNameAsync(name))?.Id);
+    }
+
+    [Fact]
+    public async Task Of_documents_with_the_same_name_the_newest_that_is_ready_comes_first_and_others_not_in_force_never()
+    {
+        postgres.SkipIfUnavailable();
+        var name = $"{Guid.NewGuid():N}.pdf";
+        var replaced = NewReadyDocument(name, T0.AddDays(3));
+        replaced.MarkReplaced();
+        await SaveNewAsync(replaced);
+        Assert.Null(await FindByNameAsync(name));
+
+        var processing = NewDocument(name, uploadedAt: T0.AddDays(2));
+        await SaveNewAsync(processing);
+        Assert.Equal(processing.Id, (await FindByNameAsync(name))?.Id);
+
+        var ready = NewReadyDocument(name, T0.AddDays(1));
+        await SaveNewAsync(NewReadyDocument(name));
+        await SaveNewAsync(ready);
+        Assert.Equal(ready.Id, (await FindByNameAsync(name))?.Id);
+    }
+
+    private Task<KnowledgeDocumentSummary?> FindByNameAsync(string fileName) =>
+        InNewScopeAsync(repository => repository.FindByFileNameAsync(fileName, Ct));
+
     private static async Task<bool> RemoveAsync(IKnowledgeDocumentRepository repository, Guid id)
     {
         await repository.RemoveAsync(id, Ct);
@@ -312,14 +425,23 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         DocumentKind kind = DocumentKind.Pdf,
         DocumentSection[]? sections = null,
         DateTimeOffset? uploadedAt = null,
-        string? contentHash = null) =>
+        string? contentHash = null,
+        KnowledgeDocument? replaces = null) =>
         KnowledgeDocument.Upload(
             fileName,
             kind,
             sizeBytes: 2048,
             contentHash ?? HashOf(Guid.NewGuid().ToString()), // unique per test run: the table is shared
             sections ?? [new DocumentSection(1, "Isi dokumen.")],
-            uploadedAt ?? T0);
+            uploadedAt ?? T0,
+            replaces is null ? null : new PreviousVersion(replaces.Id, replaces.Version));
+
+    private static KnowledgeDocument NewReadyDocument(string fileName, DateTimeOffset? uploadedAt = null)
+    {
+        var document = NewDocument(fileName, uploadedAt: uploadedAt);
+        document.MarkReady(2, T0);
+        return document;
+    }
 
     private static string HashOf(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 

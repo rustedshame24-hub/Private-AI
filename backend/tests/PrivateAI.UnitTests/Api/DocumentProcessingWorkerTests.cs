@@ -145,6 +145,23 @@ public sealed class DocumentProcessingWorkerTests
         Assert.Empty(index.Chunks);
     }
 
+    [Fact]
+    public async Task Chunks_of_a_replaced_document_that_an_earlier_run_left_are_removed_on_start()
+    {
+        var repository = new InMemoryKnowledgeDocumentRepository();
+        var document = TestDocuments.Ready("versi-lama.pdf");
+        document.MarkReplaced();
+        repository.Seed(document);
+        var index = new InMemoryKnowledgeIndex();
+        index.Seed(TestChunks.Of(document, 0, 1, "Aturan yang lama."));
+        using var services = BuildServices(repository, index: index);
+
+        await RunWorkerAsync(services, async () => await WaitUntilAsync(() => repository.ChunkCounts.ContainsKey(document.Id)));
+
+        Assert.Empty(index.Chunks);
+        Assert.Single(repository.Documents);
+    }
+
     // --- The index ---
 
     [Fact]

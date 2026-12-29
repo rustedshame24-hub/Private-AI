@@ -1,28 +1,35 @@
 using Mediator;
 using PrivateAI.Knowledge.Contracts;
+using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.Knowledge.Application.CleanUpDocument;
 
-/// <summary>Use case "remove a deleted document": its chunks from the index, then its text.</summary>
+/// <summary>
+/// Use case "remove what is left of a document": of a deleted one its chunks and then its text, of one replaced by a newer version
+/// only its chunks.
+/// </summary>
 /// <remarks>
-/// The chunks go before the row, because the row is what remembers that something is left to do: the other order could leave
-/// chunks behind that nothing points to.
+/// The chunks go first, because the row is what remembers that something is left to do: the other order could leave chunks
+/// behind that nothing points to.
 /// </remarks>
 public sealed class CleanUpDocumentHandler(IKnowledgeDocumentRepository repository, IKnowledgeIndex index)
     : ICommandHandler<CleanUpDocumentCommand, bool>
 {
-    /// <exception cref="KnowledgeIndexException">The index is unreachable; the document stays marked and is tried again.</exception>
+    /// <exception cref="KnowledgeIndexException">The index is unreachable; the document keeps its status and is tried again.</exception>
     public async ValueTask<bool> Handle(CleanUpDocumentCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        if (!await repository.IsDeletingAsync(command.DocumentId, cancellationToken))
+        var status = await repository.GetStatusAsync(command.DocumentId, cancellationToken);
+        if (status is not (DocumentStatus.Deleting or DocumentStatus.Replaced))
         {
             return false;
         }
 
         await index.DeleteDocumentAsync(command.DocumentId, cancellationToken);
-        await repository.RemoveAsync(command.DocumentId, cancellationToken);
+        await (status is DocumentStatus.Deleting
+            ? repository.RemoveAsync(command.DocumentId, cancellationToken)
+            : repository.SetChunkCountAsync(command.DocumentId, 0, cancellationToken));
         return true;
     }
 }

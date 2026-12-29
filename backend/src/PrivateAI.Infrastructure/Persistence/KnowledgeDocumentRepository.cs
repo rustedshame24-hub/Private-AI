@@ -10,6 +10,8 @@ namespace PrivateAI.Infrastructure.Persistence;
 /// </summary>
 internal sealed class KnowledgeDocumentRepository(ChatDbContext db) : IKnowledgeDocumentRepository
 {
+    private const string LikeEscape = "\\";
+
     public Task<KnowledgeDocument?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.KnowledgeDocuments.SingleOrDefaultAsync(document => document.Id == id, cancellationToken);
 
@@ -29,13 +31,26 @@ internal sealed class KnowledgeDocumentRepository(ChatDbContext db) : IKnowledge
             .Where(document => document.Id == id)
             .ExecuteUpdateAsync(document => document.SetProperty(row => row.ChunkCount, chunkCount), cancellationToken);
 
-    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken) =>
-        db.KnowledgeDocuments.AnyAsync(document => document.Id == id, cancellationToken);
+    public Task<KnowledgeDocumentSummary?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        KnowledgeDocumentReadOnlyRepository
+            .Summaries(db.KnowledgeDocuments.AsNoTracking().Where(document => document.Id == id))
+            .SingleOrDefaultAsync(cancellationToken);
 
     public Task<KnowledgeDocumentSummary?> FindByContentHashAsync(string contentHash, CancellationToken cancellationToken) =>
         KnowledgeDocumentReadOnlyRepository
             .Summaries(db.KnowledgeDocuments.AsNoTracking().Where(document => document.ContentHash == contentHash))
             .SingleOrDefaultAsync(cancellationToken);
+
+    public Task<KnowledgeDocumentSummary?> FindByFileNameAsync(string fileName, CancellationToken cancellationToken) =>
+        KnowledgeDocumentReadOnlyRepository
+            .Summaries(db.KnowledgeDocuments
+                .AsNoTracking()
+                .Where(document => document.Status == DocumentStatus.Ready || document.Status == DocumentStatus.Processing)
+                .Where(document => EF.Functions.ILike(document.FileName, LiteralPattern(fileName), LikeEscape))
+                .OrderByDescending(document => document.Status == DocumentStatus.Ready)
+                .ThenByDescending(document => document.UploadedAt)
+                .ThenByDescending(document => document.Id))
+            .FirstOrDefaultAsync(cancellationToken);
 
     public void Add(KnowledgeDocument document) => db.KnowledgeDocuments.Add(document);
 
@@ -50,15 +65,21 @@ internal sealed class KnowledgeDocumentRepository(ChatDbContext db) : IKnowledge
         return marked > 0 ? found : null; // of two requests that delete it at once, one gets it
     }
 
-    public Task<bool> IsDeletingAsync(Guid id, CancellationToken cancellationToken) => Deleting(id).AnyAsync(cancellationToken);
+    public Task<DocumentStatus?> GetStatusAsync(Guid id, CancellationToken cancellationToken) =>
+        EvenDeleting(id).Select(document => (DocumentStatus?)document.Status).SingleOrDefaultAsync(cancellationToken);
 
-    public Task RemoveAsync(Guid id, CancellationToken cancellationToken) => Deleting(id).ExecuteDeleteAsync(cancellationToken);
+    public Task RemoveAsync(Guid id, CancellationToken cancellationToken) =>
+        EvenDeleting(id).Where(document => document.Status == DocumentStatus.Deleting).ExecuteDeleteAsync(cancellationToken);
 
-    private IQueryable<KnowledgeDocument> Deleting(Guid id) =>
-        db.KnowledgeDocuments
-            .IgnoreQueryFilters([ChatDbContext.DeletingFilter])
-            .Where(document => document.Id == id && document.Status == DocumentStatus.Deleting);
+    private IQueryable<KnowledgeDocument> EvenDeleting(Guid id) =>
+        db.KnowledgeDocuments.IgnoreQueryFilters([ChatDbContext.DeletingFilter]).Where(document => document.Id == id);
 
     private IQueryable<KnowledgeDocument> OfEveryTenant() =>
         db.KnowledgeDocuments.IgnoreQueryFilters([ChatDbContext.TenantFilter]);
+
+    /// <summary>A file name may contain the signs that mean "anything" in a pattern: "stok_100%.pdf".</summary>
+    private static string LiteralPattern(string text) => text
+        .Replace(LikeEscape, LikeEscape + LikeEscape, StringComparison.Ordinal)
+        .Replace("%", LikeEscape + "%", StringComparison.Ordinal)
+        .Replace("_", LikeEscape + "_", StringComparison.Ordinal);
 }

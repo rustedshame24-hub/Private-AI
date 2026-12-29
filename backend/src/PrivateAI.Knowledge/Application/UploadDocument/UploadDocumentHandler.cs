@@ -10,7 +10,8 @@ namespace PrivateAI.Knowledge.Application.UploadDocument;
 /// <summary>
 /// Use case "the user uploads a document": read the file, extract and clean its text, store it, and hand it to
 /// background processing. The file name is already checked by <see cref="UploadDocumentValidator"/>, so a file of the
-/// wrong type is never read.
+/// wrong type is never read. A newer version is stored next to the document it replaces, which stays in force until the
+/// newer one is ready.
 /// </summary>
 public sealed class UploadDocumentHandler(
     IKnowledgeDocumentRepository repository,
@@ -35,19 +36,21 @@ public sealed class UploadDocumentHandler(
 
         return content.Length == 0
             ? Refused("File is empty.")
-            : Validated.Accept(await StoreAsync(UploadText.CleanFileName(command.FileName), content, cancellationToken));
+            : Validated.Accept(await StoreAsync(command, content, cancellationToken));
     }
 
     private static Validated<UploadDocumentOutcome> Refused(string error) =>
         Validated.Reject<UploadDocumentOutcome>(new InvalidInput(UploadDocumentValidator.FileField, error));
 
-    private async Task<UploadDocumentOutcome> StoreAsync(string fileName, byte[] content, CancellationToken cancellationToken)
+    private async Task<UploadDocumentOutcome> StoreAsync(UploadDocumentCommand command, byte[] content, CancellationToken cancellationToken)
     {
+        var fileName = UploadText.CleanFileName(command.FileName);
         var kind = DocumentFileTypes.KindOf(fileName);
         var contentHash = Convert.ToHexStringLower(SHA256.HashData(content));
-        if (await repository.FindByContentHashAsync(contentHash, cancellationToken) is { } existing)
+        var previous = command.ReplacesId is { } replacesId ? await repository.FindAsync(replacesId, cancellationToken) : null;
+        if (await FindConflictAsync(command, fileName, contentHash, previous, cancellationToken) is { } conflict)
         {
-            return new DuplicateDocument(existing);
+            return conflict;
         }
 
         using var stream = new MemoryStream(content, writable: false);
@@ -58,7 +61,15 @@ public sealed class UploadDocumentHandler(
         }
 
         var document = KnowledgeDocument.Upload(
-            user.UserId, user.TenantId, fileName, kind, content.Length, contentHash, sections, timeProvider.GetUtcNow());
+            user.UserId,
+            user.TenantId,
+            fileName,
+            kind,
+            content.Length,
+            contentHash,
+            sections,
+            timeProvider.GetUtcNow(),
+            previous is null ? null : new PreviousVersion(previous.Id, previous.Version));
         repository.Add(document);
         try
         {
@@ -71,9 +82,36 @@ public sealed class UploadDocumentHandler(
                 ?? throw new InvalidOperationException($"Duplicate of {contentHash} reported but not found.");
             return new DuplicateDocument(winner);
         }
+        catch (DocumentAlreadyReplacedException replaced)
+        {
+            return new DocumentNotReplaceable(replaced.DocumentId);
+        }
 
         scheduler.Schedule(UnfinishedDocument.From(document));
         return new DocumentAccepted(KnowledgeDocumentSummary.From(document));
+    }
+
+    /// <summary>What another document already takes: this content, this name, or the place of the one to replace.</summary>
+    private async Task<UploadDocumentOutcome?> FindConflictAsync(
+        UploadDocumentCommand command,
+        string fileName,
+        string contentHash,
+        KnowledgeDocumentSummary? previous,
+        CancellationToken cancellationToken)
+    {
+        if (await repository.FindByContentHashAsync(contentHash, cancellationToken) is { } sameContent)
+        {
+            return new DuplicateDocument(sameContent);
+        }
+
+        if (command.ReplacesId is { } replacesId)
+        {
+            return previous?.Status == DocumentStatus.Ready ? null : new DocumentNotReplaceable(replacesId);
+        }
+
+        return !command.KeepBoth && await repository.FindByFileNameAsync(fileName, cancellationToken) is { } sameName
+            ? new SameFileName(sameName)
+            : null;
     }
 
     private UnreadableDocument? ReadSections(TextExtractionResult extraction, out List<DocumentSection> sections)

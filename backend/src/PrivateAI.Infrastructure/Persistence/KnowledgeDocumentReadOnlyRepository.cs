@@ -25,7 +25,9 @@ internal sealed class KnowledgeDocumentReadOnlyRepository(ChatDbContext db) : IK
         await db.KnowledgeDocuments
             .IgnoreQueryFilters([ChatDbContext.TenantFilter, ChatDbContext.DeletingFilter])
             .AsNoTracking()
-            .Where(document => document.Status == DocumentStatus.Processing || document.Status == DocumentStatus.Deleting)
+            .Where(document => document.Status == DocumentStatus.Processing
+                || document.Status == DocumentStatus.Deleting
+                || (document.Status == DocumentStatus.Replaced && document.ChunkCount > 0))
             .OrderBy(document => document.UploadedAt)
             .ThenBy(document => document.Id)
             .Select(document => new UnfinishedDocument(document.Id, document.OwnerId, document.TenantId, document.Status))
@@ -57,5 +59,7 @@ internal sealed class KnowledgeDocumentReadOnlyRepository(ChatDbContext db) : IK
             document.FailureReason,
             document.ChunkCount,
             document.UploadedAt,
-            document.ProcessedAt));
+            document.ProcessedAt,
+            document.Version,
+            document.ReplacesId));
 }

@@ -87,6 +87,7 @@ public sealed class KnowledgePipelineTests
                 _repository,
                 new DocumentIndexer(new TextChunker(new TextChunkerOptions()), new FakeTextEmbedder(), new ChatActivity(), _options),
                 _index,
+                new RecordingProcessingScheduler(),
                 _clock)
             .Handle(new ProcessDocumentCommand(documentId), Ct);
 }

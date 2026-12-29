@@ -15,7 +15,8 @@ public interface IKnowledgeDocumentReadOnlyRepository
     Task<IReadOnlyList<KnowledgeDocumentSummary>> ListAsync(int limit, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Documents still <see cref="DocumentStatus.Processing"/> or <see cref="DocumentStatus.Deleting"/>, oldest upload first.
+    /// Documents still <see cref="DocumentStatus.Processing"/> or <see cref="DocumentStatus.Deleting"/>, and those
+    /// <see cref="DocumentStatus.Replaced"/> that still have chunks in the index, oldest upload first.
     /// The one read that covers every tenant: the background worker resumes them all after a restart, each on behalf of who
     /// uploaded it.
     /// </summary>
@@ -23,7 +24,7 @@ public interface IKnowledgeDocumentReadOnlyRepository
 
     /// <summary>
     /// File names of the given documents that are <see cref="DocumentStatus.Ready"/>. Documents that are
-    /// still processing, failed or deleted are left out, so search never cites them.
+    /// still processing, failed, replaced or deleted are left out, so search never cites them.
     /// </summary>
     Task<IReadOnlyDictionary<Guid, string>> GetReadyFileNamesAsync(
         IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);

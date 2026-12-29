@@ -18,17 +18,24 @@ internal sealed class KnowledgeUnitOfWork(ChatDbContext db) : IKnowledgeUnitOfWo
         catch (DbUpdateConcurrencyException exception)
         {
             // An UPDATE matched no row with the status it was loaded with: another request deleted the document meanwhile.
-            var documentId = exception.Entries.Select(entry => entry.Entity).OfType<KnowledgeDocument>().First().Id;
-            throw new KnowledgeDocumentDeletedException(documentId, exception);
+            var deleted = exception.Entries.First(entry => entry.Entity is KnowledgeDocument);
+            deleted.State = EntityState.Detached;
+            throw new KnowledgeDocumentDeletedException(((KnowledgeDocument)deleted.Entity).Id, exception);
         }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        catch (DbUpdateException exception) when (Violates(exception, KnowledgeDocumentConfiguration.ContentHashIndexName))
         {
-            SqlState: PostgresErrorCodes.UniqueViolation,
-            ConstraintName: KnowledgeDocumentConfiguration.ContentHashIndexName,
-        })
+            throw new DuplicateKnowledgeDocumentException(Refused(exception).ContentHash, exception);
+        }
+        catch (DbUpdateException exception) when (Violates(exception, KnowledgeDocumentConfiguration.ReplacesIndexName))
         {
-            var contentHash = exception.Entries.Select(entry => entry.Entity).OfType<KnowledgeDocument>().First().ContentHash;
-            throw new DuplicateKnowledgeDocumentException(contentHash, exception);
+            throw new DocumentAlreadyReplacedException(Refused(exception).ReplacesId!.Value, exception);
         }
     }
+
+    private static bool Violates(DbUpdateException exception, string uniqueIndex) =>
+        exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } violation
+        && violation.ConstraintName == uniqueIndex;
+
+    private static KnowledgeDocument Refused(DbUpdateException exception) =>
+        exception.Entries.Select(entry => entry.Entity).OfType<KnowledgeDocument>().First();
 }

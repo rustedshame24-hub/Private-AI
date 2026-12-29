@@ -1,6 +1,6 @@
 namespace PrivateAI.Knowledge.Domain;
 
-/// <summary>Where a document is in its life: just uploaded, searchable, given up on, or on its way out.</summary>
+/// <summary>Where a document is in its life: just uploaded, searchable, given up on, replaced, or on its way out.</summary>
 public enum DocumentStatus
 {
     /// <summary>Text is stored; chunks and embeddings are still being made in the background.</summary>
@@ -14,4 +14,7 @@ public enum DocumentStatus
 
     /// <summary>The user deleted it: hidden everywhere, while its chunks and then its text are removed in the background.</summary>
     Deleting = 3,
+
+    /// <summary>A newer version is ready: kept in the list, but no longer searched.</summary>
+    Replaced = 4,
 }

@@ -15,7 +15,9 @@ public sealed record KnowledgeDocumentSummary(
     string? FailureReason,
     int ChunkCount,
     DateTimeOffset UploadedAt,
-    DateTimeOffset? ProcessedAt)
+    DateTimeOffset? ProcessedAt,
+    int Version,
+    Guid? ReplacesId)
 {
     public static KnowledgeDocumentSummary From(KnowledgeDocument document)
     {
@@ -30,6 +32,8 @@ public sealed record KnowledgeDocumentSummary(
             document.FailureReason,
             document.ChunkCount,
             document.UploadedAt,
-            document.ProcessedAt);
+            document.ProcessedAt,
+            document.Version,
+            document.ReplacesId);
     }
 }

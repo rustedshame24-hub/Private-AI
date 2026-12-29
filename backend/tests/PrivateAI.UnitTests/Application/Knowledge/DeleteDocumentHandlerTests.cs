@@ -6,7 +6,10 @@ using PrivateAI.Knowledge.Domain;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
-/// <summary>Deleting is two use cases: the user's marks the document, the background worker's removes it.</summary>
+/// <summary>
+/// Deleting is two use cases: the user's marks the document, the background worker's cleans it up. The second one also cleans up a
+/// document that a newer version replaced.
+/// </summary>
 public sealed class DeleteDocumentHandlerTests
 {
     private readonly InMemoryKnowledgeDocumentRepository _repository = new();
@@ -62,7 +65,20 @@ public sealed class DeleteDocumentHandlerTests
     }
 
     [Fact]
-    public async Task A_document_nobody_deleted_is_not_cleaned_up()
+    public async Task Of_a_replaced_document_only_the_chunks_are_removed()
+    {
+        var document = Seed();
+        document.MarkReplaced();
+
+        Assert.True(await CleanUpAsync(document.Id));
+
+        Assert.Empty(_index.Chunks);
+        Assert.Single(_repository.Documents);
+        Assert.Equal(0, _repository.ChunkCounts[document.Id]); // so the next start does not clean it up again
+    }
+
+    [Fact]
+    public async Task A_document_in_force_is_not_cleaned_up()
     {
         var document = Seed();
 

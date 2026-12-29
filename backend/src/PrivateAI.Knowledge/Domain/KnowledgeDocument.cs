@@ -9,8 +9,10 @@ namespace PrivateAI.Knowledge.Domain;
 /// <remarks>
 /// Life cycle: <see cref="DocumentStatus.Processing"/> right after upload, then exactly once either
 /// <see cref="DocumentStatus.Ready"/> or <see cref="DocumentStatus.Failed"/>. A failed document is
-/// deleted and uploaded again rather than retried in place. Deleting sets <see cref="DocumentStatus.Deleting"/> straight in
-/// the database, whatever the status was, so the text is never loaded for it.
+/// deleted and uploaded again rather than retried in place. A ready document becomes <see cref="DocumentStatus.Replaced"/>
+/// when a newer version of it is ready, and stays so: deleting that newer version never brings the old rules back into force.
+/// Deleting sets <see cref="DocumentStatus.Deleting"/> straight in the database, whatever the status was, so the text is never
+/// loaded for it.
 /// </remarks>
 public sealed class KnowledgeDocument
 {
@@ -19,6 +21,9 @@ public sealed class KnowledgeDocument
 
     /// <summary>Longest failure reason kept; longer ones are cut so a chatty error cannot bloat the table.</summary>
     public const int MaxFailureReasonLength = 500;
+
+    /// <summary>Version of a document that replaces nothing.</summary>
+    public const int FirstVersion = 1;
 
     private const int Sha256HexLength = 64;
 
@@ -40,7 +45,8 @@ public sealed class KnowledgeDocument
         long sizeBytes,
         string contentHash,
         IReadOnlyList<DocumentSection> sections,
-        DateTimeOffset uploadedAt)
+        DateTimeOffset uploadedAt,
+        PreviousVersion? previous)
     {
         Id = Guid.CreateVersion7(uploadedAt);
         OwnerId = ownerId;
@@ -52,6 +58,8 @@ public sealed class KnowledgeDocument
         Sections = sections;
         Status = DocumentStatus.Processing;
         UploadedAt = uploadedAt;
+        Version = previous is null ? FirstVersion : previous.Number + 1;
+        ReplacesId = previous?.Id;
     }
 
     public Guid Id { get; private set; }
@@ -78,7 +86,15 @@ public sealed class KnowledgeDocument
     /// <summary>Why processing failed; <c>null</c> unless <see cref="Status"/> is <see cref="DocumentStatus.Failed"/>.</summary>
     public string? FailureReason { get; private set; }
 
-    /// <summary>Number of chunks in the vector index; 0 until the document is ready.</summary>
+    /// <summary>1 for a document of its own, one more than the document it replaces for a new version.</summary>
+    public int Version { get; private set; }
+
+    /// <summary>
+    /// The document this one is a newer version of; <c>null</c> when it is the first. That document may be deleted since.
+    /// </summary>
+    public Guid? ReplacesId { get; private set; }
+
+    /// <summary>Number of chunks in the vector index; 0 until the document is ready and once a replaced one is cleaned up.</summary>
     public int ChunkCount { get; private set; }
 
     public DateTimeOffset UploadedAt { get; private set; }
@@ -98,6 +114,7 @@ public sealed class KnowledgeDocument
     /// <param name="contentHash">SHA-256 of the uploaded file as 64 lowercase hex characters.</param>
     /// <param name="sections">Extracted text; at least one section.</param>
     /// <param name="now">Current time, passed in so the domain never reads the clock itself.</param>
+    /// <param name="previous">The document this is a newer version of; <c>null</c> for a document of its own.</param>
     public static KnowledgeDocument Upload(
         UserId owner,
         TenantId tenant,
@@ -106,7 +123,8 @@ public sealed class KnowledgeDocument
         long sizeBytes,
         string contentHash,
         IReadOnlyList<DocumentSection> sections,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        PreviousVersion? previous = null)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(tenant);
@@ -129,7 +147,7 @@ public sealed class KnowledgeDocument
             throw new ArgumentException("A document needs at least one section of text.", nameof(sections));
         }
 
-        return new KnowledgeDocument(owner, tenant, fileName, kind, sizeBytes, contentHash, [.. sections], now);
+        return new KnowledgeDocument(owner, tenant, fileName, kind, sizeBytes, contentHash, [.. sections], now, previous);
     }
 
     /// <summary>Every chunk is indexed: the document can now be searched.</summary>
@@ -154,6 +172,18 @@ public sealed class KnowledgeDocument
         Status = DocumentStatus.Failed;
         FailureReason = reason.Length <= MaxFailureReasonLength ? reason : reason[..MaxFailureReasonLength];
         ProcessedAt = now;
+    }
+
+    /// <summary>A newer version of this document is ready, so this one is no longer searched.</summary>
+    /// <exception cref="InvalidOperationException">The document is not ready, so there was nothing to replace.</exception>
+    public void MarkReplaced()
+    {
+        if (Status != DocumentStatus.Ready)
+        {
+            throw new InvalidOperationException($"Document {Id} cannot be replaced: it is {Status}.");
+        }
+
+        Status = DocumentStatus.Replaced;
     }
 
     private void EnsureProcessing()
