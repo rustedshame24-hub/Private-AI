@@ -291,7 +291,7 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R2b | Pertanyaan lanjutan untuk semua sumber; pertanyaan bantuan; nama ke kode | O1, O5 | ✅ Selesai 2026-12-27 | #14 |
 | R2c | Connector REST generik; Karyawan pindah dari kode ke konfigurasi | C1, C2 | ✅ Selesai 2026-12-28 | #15 |
 | R2d | Log diagnostik; Absensi pindah ke konfigurasi; kode khusus HR dihapus | C2, sebagian F4 | ✅ Selesai 2026-12-28 | #16, #17 |
-| R2e | Konteks percakapan: pertanyaan baru dibedakan dari lanjutan | O8 | ⬜ Belum | — |
+| R2e | Konteks percakapan: pertanyaan baru dibedakan dari lanjutan | O8 | 📝 Rancangan | — |
 | R3 | Pipeline pencarian dokumen dan pemeriksa jawabannya | S1–S5, S7, S8, K3 | ⬜ Belum | — |
 | R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
 | R5 | Memori | L2 | ⬜ Belum | — |
@@ -383,15 +383,14 @@ Riwayat percakapan adalah semua yang pernah ditanyakan. Konteks aktif adalah par
 
 Dikerjakan setelah R2d, karena saat itu Karyawan dan Absensi sudah memakai kode yang sama. Langkahnya:
 
-1. **Benchmark dulu,** 30 skenario: 10 pertanyaan baru, 10 lanjutan, 5 ganti topik, dan 5 yang ambigu. Jawaban yang benar untuk yang ambigu ditentukan pemilik project. Angka awalnya diukur sebelum kode diubah.
-2. **Deteksi dan isolasi.** Backend memutuskan pertanyaannya baru atau lanjutan, dan saringan lama tidak ikut ke pertanyaan baru. Penjaga dari R2c (`FollowUpCheck.AddedToNewQuestion`) adalah awalnya.
-3. **Konteks aktif sebagai data,** bukan kalimat: alat dan parameter dari jawaban terakhir di sumber yang sama. Keduanya sudah tersimpan bersama jawabannya. Bentuknya harus umum, karena alat connector MCP punya parameter sendiri.
-4. **Backend yang menggabungkan** konteks lama dengan yang diminta sekarang.
-5. **Pemeriksaan parameter yang sama untuk semua sumber.** Connector MCP sudah punya (R2b); mesin query baru sebagian.
+1. **Benchmark dulu,** 30 percakapan: 10 pertanyaan baru, 10 lanjutan, 5 ganti topik, dan 5 yang ambigu. Dua puluh di antaranya dari chat pemilik project. Angka awalnya diukur sebelum kode diubah.
+2. **Kalimat lengkap disimpan.** Pertanyaan lanjutan dilengkapi dari kalimat lengkap terakhir, bukan dari pesan mentah.
+3. **Kode yang memutuskan** pesannya baru, lanjutan, atau ganti topik. Pertanyaan baru tidak ditulis ulang, dan lanjutan tetap di sumber yang sama.
+4. **Yang ambigu ditanyakan** dengan pilihan A atau B, di backend dan di UI.
 
-- **Langkah 3 dan 4 membuka lagi keputusan lama.** Membawa argumen sebelumnya di kode pernah ditolak di [ADR-0016](../arsitektur/02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat): kode tidak bisa membedakan pertanyaan baru dari lanjutan, dan model mengisi tanggal yang tidak disebut. Keduanya baru dikerjakan kalau benchmark menunjukkan langkah 2 dan 5 sudah menjawab dua hal itu.
+- **Konteks sebagai data,** yang digabungkan backend, hanya dirancang kalau benchmark menunjukkan langkah di atas belum cukup. Cara itu pernah ditolak di [ADR-0016](../arsitektur/02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat).
 - Izin per pengguna atas parameter dan data tetap di R7.
-- Rancangannya ditulis setelah R2d selesai.
+- Rancangannya ada di [Rancangan R2e](../arsitektur/03-hasil-ukur.md#rancangan-r2e-konteks-percakapan).
 - **Selesai kalau:** di benchmark tidak ada saringan lama yang ikut ke pertanyaan baru; pertanyaan lanjutan tetap membawa saringan yang masih berlaku; quality test memenuhi aturan section 2.
 
 ### R3. Pipeline pencarian dokumen (S1–S5, S7, S8, K3)
@@ -561,6 +560,7 @@ Yang diputuskan di rancangan R7:
 - **Absensi tetap dipindah ke konfigurasi, tidak dibiarkan di kode.** Connector REST baru bisa data master; data transaksi pelanggan berikutnya butuh kemampuan yang sama dengan Absensi.
 - **Log diagnostik masuk R2d dan dikerjakan sebelum Absensi dipindah.** Yang berisi teks tetap di R4, dan OpenTelemetry, audit, serta retensi tetap di R7.
 - **Konteks percakapan menjadi tahap sendiri, R2e, setelah R2d.** Di R2c hanya diperbaiki kasus yang ditemukan saat uji UI: saringan lama tidak ikut ke pertanyaan baru tentang karyawan, dan "bukan" yang tidak ada di pertanyaan dibuang.
+- **R2e: pertanyaan yang ambigu ditanyakan dulu,** dengan pilihan berhuruf, dan hanya kalau pesannya tidak menyebut datanya maupun periodenya sendiri. Kalimat lanjutan dilengkapi dan disimpan; konteks sebagai data menunggu hasil ukur.
 
 ### 8.2 Masih terbuka
 
