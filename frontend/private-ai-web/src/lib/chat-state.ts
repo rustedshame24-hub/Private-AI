@@ -4,6 +4,7 @@ import type {
   ChatStreamEvent,
   ConversationDto,
   GenerationStats,
+  MessageChoiceDto,
   MessageDto,
   MessageRole,
   MessageSourceDto,
@@ -31,6 +32,8 @@ export interface ChatMessage {
   answerSource: AnswerSource | null;
   /** The name to show for a connector's answer source; null for the built-in sources. */
   answerSourceLabel: string | null;
+  /** The questions this reply asks to choose from; null when it is an answer. */
+  choices: MessageChoiceDto[] | null;
   state: MessageState;
 }
 
@@ -102,6 +105,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
             toolCalls: null,
             answerSource: null,
             answerSourceLabel: null,
+            choices: null,
             state: "sending",
           },
         ],
@@ -140,6 +144,7 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
             toolCalls: null,
             answerSource: state.answerSource,
             answerSourceLabel: null,
+            choices: null,
             state: "streaming",
           },
         ],
@@ -175,6 +180,11 @@ function endReply(state: ChatState, replyState: "interrupted" | "stopped", error
   return { ...state, phase: "idle", answerSource: null, error, messages };
 }
 
+/** Whether the choices of a message can be chosen: only right after they were asked, as the API understands a letter only then. */
+export function canChoose(messages: ChatMessage[], message: ChatMessage, phase: ChatPhase): boolean {
+  return phase === "idle" && message.choices !== null && messages.at(-1) === message;
+}
+
 function isSending(state: ChatState): boolean {
   return state.phase === "waiting" || state.phase === "streaming";
 }
@@ -190,6 +200,7 @@ function fromSaved(message: MessageDto): ChatMessage {
     toolCalls: message.toolCalls ?? null,
     answerSource: message.answerSource ?? null,
     answerSourceLabel: message.answerSourceLabel ?? null,
+    choices: message.choices ?? null,
     state: "saved",
   };
 }

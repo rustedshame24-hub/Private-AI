@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { AnswerSourceDto, KnowledgeDocumentDto, ModelsDto } from "@/lib/api-types";
+import type { AnswerSourceDto, KnowledgeDocumentDto, MessageChoiceDto, ModelsDto } from "@/lib/api-types";
 import { waitingAnnouncement } from "@/lib/answer-source";
 import { chatApi, knowledgeApi } from "@/lib/api-client";
 import { chatReducer, initialChatState, type ChatState } from "@/lib/chat-state";
@@ -75,6 +75,12 @@ export function ChatApp() {
       }
       refreshList();
     }
+  };
+
+  // The letter is what the user would have typed. The button that had the focus is gone after this, so the message box gets it.
+  const choose = (choice: MessageChoiceDto) => {
+    inputRef.current?.focus();
+    void send(choice.letter);
   };
 
   const stop = () => {
@@ -167,7 +173,14 @@ export function ChatApp() {
           </label>
         </header>
 
-        <MessageList messages={chat.messages} phase={chat.phase} model={model} sources={sources} readyDocuments={readyDocuments} />
+        <MessageList
+          messages={chat.messages}
+          phase={chat.phase}
+          model={model}
+          sources={sources}
+          readyDocuments={readyDocuments}
+          onChoose={choose}
+        />
 
         <div className="mx-auto w-full max-w-[46rem] space-y-3 px-5 pt-2 pb-5 md:px-8">
           {chat.error !== null && <ErrorBanner error={chat.error} onDismiss={() => dispatch({ type: "errorDismissed" })} />}
@@ -194,5 +207,8 @@ function announce(chat: ChatState, sources: AnswerSourceDto[]): string {
   if (chat.phase === "streaming") {
     return "Model sedang menjawab.";
   }
-  return last?.role === "assistant" && last.state === "saved" ? "Jawaban selesai." : "";
+  if (last?.role !== "assistant" || last.state !== "saved") {
+    return "";
+  }
+  return last.choices ? "Ada lebih dari satu maksud. Pilih pertanyaannya, atau ketik hurufnya." : "Jawaban selesai.";
 }
