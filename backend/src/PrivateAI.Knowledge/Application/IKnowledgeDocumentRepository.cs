@@ -12,6 +12,23 @@ public interface IKnowledgeDocumentRepository
     /// <summary>Loads a document with its text, or <c>null</c> when it does not exist.</summary>
     Task<KnowledgeDocument?> GetAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Every document that is <see cref="DocumentStatus.Ready"/>, oldest upload first. Covers every tenant, as all of them
+    /// share one index: only for building it again.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListReadyOfEveryTenantAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A document with its text whichever tenant it belongs to, not tracked; <c>null</c> when it no longer exists. Only for
+    /// building the index again.
+    /// </summary>
+    Task<KnowledgeDocument?> ReadOfAnyTenantAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores how many chunks a document has in the index that was built again, immediately and whichever tenant it belongs to.
+    /// </summary>
+    Task SetChunkCountAsync(Guid id, int chunkCount, CancellationToken cancellationToken);
+
     /// <summary>Whether the document exists, without loading its text.</summary>
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken);
 

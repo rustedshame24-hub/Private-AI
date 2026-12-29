@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.API.Knowledge;
 using PrivateAI.API.Pipeline;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Diagnostics;
@@ -128,9 +129,56 @@ public sealed class DocumentProcessingWorkerTests
         Assert.Equal(DocumentStatus.Processing, document.Status);
     }
 
+    // --- The index ---
+
+    [Fact]
+    public async Task An_index_built_with_other_settings_is_built_again_before_uploads_are_processed()
+    {
+        var repository = new InMemoryKnowledgeDocumentRepository();
+        var (ready, uploaded) = (TestDocuments.Ready("lama.pdf"), TestDocuments.Upload("baru.pdf"));
+        repository.Seed(ready);
+        repository.Seed(uploaded);
+        var index = new InMemoryKnowledgeIndex { Recipe = InMemoryKnowledgeIndex.CurrentRecipe with { Passages = "other rules" } };
+        using var services = BuildServices(repository, index: index);
+
+        await RunWorkerAsync(services, async () => await WaitUntilAsync(() => uploaded.Status == DocumentStatus.Ready));
+
+        Assert.Equal(InMemoryKnowledgeIndex.CurrentRecipe, index.Recipe);
+        Assert.Equal([ready.Id, uploaded.Id], index.Chunks.Select(chunk => chunk.DocumentId));
+        Assert.Equal(["begin build", "build 1", "finish build", $"delete {uploaded.Id}", "upsert 1"], index.Calls);
+    }
+
+    /// <summary>An upload while the index server is down used to fail; now it waits, as the server is often just starting too.</summary>
+    [Fact]
+    public async Task The_index_is_tried_again_until_it_answers_and_uploads_wait_for_it()
+    {
+        var repository = new InMemoryKnowledgeDocumentRepository();
+        var uploaded = TestDocuments.Upload("baru.pdf");
+        repository.Seed(uploaded);
+        var index = new InMemoryKnowledgeIndex { Failure = new KnowledgeIndexException("Qdrant is not reachable.") };
+        using var services = BuildServices(repository, index: index);
+        var progress = services.GetRequiredService<IndexProgress>();
+
+        await RunWorkerAsync(services, async () =>
+        {
+            await WaitUntilAsync(() => progress.Current.State == IndexState.Waiting);
+            Assert.Equal("Qdrant is not reachable.", progress.Current.Problem);
+            Assert.Equal(DocumentStatus.Processing, uploaded.Status);
+
+            index.Failure = null;
+            await WaitUntilAsync(() => uploaded.Status == DocumentStatus.Ready);
+        });
+
+        Assert.Equal(IndexState.Ready, progress.Current.State);
+        Assert.Null(progress.Current.Problem);
+    }
+
     /// <summary>The same registrations as the API, with in-memory adapters.</summary>
     private static ServiceProvider BuildServices(
-        InMemoryKnowledgeDocumentRepository repository, ITextEmbedder? embedder = null, IAccessPolicy? policy = null)
+        InMemoryKnowledgeDocumentRepository repository,
+        ITextEmbedder? embedder = null,
+        IAccessPolicy? policy = null,
+        IKnowledgeIndex? index = null)
     {
         var services = new ServiceCollection()
             .AddLogging()
@@ -140,7 +188,9 @@ public sealed class DocumentProcessingWorkerTests
             .AddSingleton<IKnowledgeDocumentReadOnlyRepository>(repository)
             .AddSingleton<ITextChunker>(new FakeTextChunker())
             .AddSingleton(embedder ?? new FakeTextEmbedder())
-            .AddSingleton<IKnowledgeIndex>(new InMemoryKnowledgeIndex())
+            .AddSingleton(index ?? new InMemoryKnowledgeIndex())
+            .AddSingleton<DocumentIndexer>()
+            .AddSingleton<IndexProgress>()
             .AddSingleton(new KnowledgeOptions())
             .AddSingleton<ChatActivity>()
             .AddSingleton(TimeProvider.System)
@@ -188,7 +238,9 @@ public sealed class DocumentProcessingWorkerTests
             throw new InvalidOperationException("Unreachable: the delay only ends by cancellation.");
         }
 
-        public Task<ReadOnlyMemory<float>> EmbedQueryAsync(string text, CancellationToken cancellationToken) =>
+        public EmbeddingRecipe Recipe { get; } = new FakeTextEmbedder().Recipe;
+
+        public Task<ReadOnlyMemory<float>> EmbedQueryAsync(string text, EmbeddingRecipe recipe, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
 }

@@ -49,6 +49,26 @@ internal sealed record KnowledgeDocumentResponse(
     };
 }
 
+/// <summary>Answer of GET /api/knowledge/index.</summary>
+/// <param name="State">"building", "waiting" (it failed and is tried again by itself) or "ready".</param>
+/// <param name="Searchable">Whether the documents can be searched now: with the older index while a new one is built.</param>
+/// <param name="DocumentsDone">Documents already in the index being built.</param>
+/// <param name="DocumentsTotal">Documents it will have.</param>
+/// <param name="Problem">Why it waits; null unless the state is "waiting".</param>
+internal sealed record KnowledgeIndexResponse(string State, bool Searchable, int DocumentsDone, int DocumentsTotal, string? Problem)
+{
+    public static KnowledgeIndexResponse From(IndexStatus status) =>
+        new(StateName(status.State), status.Searchable, status.DocumentsDone, status.DocumentsTotal, status.Problem);
+
+    private static string StateName(IndexState state) => state switch
+    {
+        IndexState.Building => "building",
+        IndexState.Waiting => "waiting",
+        IndexState.Ready => "ready",
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Unknown index state."),
+    };
+}
+
 /// <summary>Body of POST /api/knowledge/search.</summary>
 /// <param name="Query">The question to look up.</param>
 /// <param name="Limit">Most passages to return; the configured default when omitted.</param>

@@ -3378,3 +3378,14 @@ R3b dan R3c ditulis urutannya saat dimulai.
 | Di luar topik, kosong | 12/12 | 12/12 |
 
 - **Dokumen panjang jauh lebih sulit,** seperti di percobaan sebelum rancangan. Itu yang diperbaiki di langkah 3.
+
+**R3a langkah 2 (2026-12-29): index mencatat resepnya dan dibuat ulang sendiri**
+
+- **Setiap index adalah collection sendiri** (`knowledge_chunks_b…`) dengan resepnya di metadata Qdrant. Alias `knowledge_chunks_active` menunjuk ke yang dipakai, dan pertukarannya satu langkah.
+- **Resepnya:** versi bentuk, model embedding dengan kedua awalannya, dan aturan potongan. Aturan potongan dan bentuk punya nomor sendiri di kode, jadi perubahan cara memotong ikut terdeteksi.
+- **Worker memastikan index dulu,** baru mengerjakan unggahan. Kalau Ollama atau Qdrant belum siap, dicoba lagi setelah 1, 2, 4 detik, dan seterusnya, paling lama tiap 1 menit. Sebelumnya unggahan yang masuk saat Qdrant belum hidup langsung gagal.
+- **Selama index baru dibuat,** pertanyaan di-embed dengan model dari resep index yang masih dipakai, termasuk kalau panjang vektornya berbeda.
+- **Index lama dan sisa pembuatan yang terputus dihapus,** hanya untuk nama yang persis dibuat aplikasi ini.
+- **API bertambah satu:** `GET /api/knowledge/index` (keadaan, bisa dicari atau belum, kemajuan, dan alasan menunggu). Kode error baru `KnowledgeIndexPreparing`, dengan pesannya di UI.
+- **Memotong dan membuat vektor pindah ke `DocumentIndexer`,** dipakai unggahan dan index ulang.
+- **Test:** unit 2243, integrasi 193, frontend 167.

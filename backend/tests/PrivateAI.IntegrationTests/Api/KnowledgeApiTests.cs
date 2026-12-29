@@ -301,6 +301,8 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
         await using var api = CreateApi(embedder: KeywordEmbedder.Failing(new EmbeddingModelException(error, "Ollama said no.")));
         using var client = api.CreateClient();
 
+        await WaitForIndexAsync(client, "ready");
+
         using var response = await client.PostAsJsonAsync(SearchPath, new { query = "cuti" }, Ct);
 
         Assert.Equal(expectedStatus, response.StatusCode);
@@ -364,6 +366,49 @@ public sealed class KnowledgeApiTests(PostgresFixture postgres, QdrantFixture qd
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.Equal("KnowledgeIndexUnavailable", problem.GetProperty("code").GetString());
         Assert.NotNull(await GetDocumentAsync(document.Id));
+    }
+
+    // --- The index ---
+
+    [Fact]
+    public async Task After_the_passage_settings_change_the_index_is_built_again_when_the_api_starts()
+    {
+        SkipUnlessServicesRun();
+        var settings = qdrant.Settings($"api_{Guid.NewGuid():N}", KeywordEmbedder.Dimensions);
+        Guid id;
+        await using (var before = new ApiTestHost(Database, ScriptedChatModel.Replying(Stats, "x"), settings))
+        {
+            using var client = before.CreateClient();
+            id = await UploadReadyOrNotAsync(client, "cuti.txt", Encoding.UTF8.GetBytes(
+                string.Join("\n\n", Enumerable.Range(1, 12).Select(number => $"Aturan cuti nomor {number}: ajukan ke atasan langsung paling lambat tujuh hari sebelumnya."))));
+            Assert.Equal(1, (await WaitForStatusAsync(client, id, "ready")).GetProperty("chunkCount").GetInt32());
+        }
+
+        settings["Knowledge:Chunking:MaxChunkCharacters"] = "300";
+        settings["Knowledge:Chunking:OverlapCharacters"] = "0";
+        await using var after = new ApiTestHost(Database, ScriptedChatModel.Replying(Stats, "x"), settings);
+        using var reopened = after.CreateClient();
+        var index = await WaitForIndexAsync(reopened, "ready");
+
+        Assert.Equal((1, 1, true), (index.GetProperty("documentsDone").GetInt32(), index.GetProperty("documentsTotal").GetInt32(), index.GetProperty("searchable").GetBoolean()));
+        var chunks = (await WaitForStatusAsync(reopened, id, "ready")).GetProperty("chunkCount").GetInt32();
+        Assert.InRange(chunks, 4, 6);
+        Assert.All((await SearchAsync(reopened, "cuti")).EnumerateArray(), hit => Assert.InRange(hit.GetProperty("text").GetString()!.Length, 1, 300));
+    }
+
+    [Fact]
+    public async Task While_qdrant_is_down_the_index_says_why_it_waits_and_uploads_are_kept()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi(qdrantUrl: ApiTestHost.NoQdrantUrl);
+        using var client = api.CreateClient();
+
+        var index = await WaitForIndexAsync(client, "waiting");
+        var id = await UploadReadyOrNotAsync(client, "menunggu.txt", UniqueText("Lembur maksimal 4 jam."));
+
+        Assert.False(index.GetProperty("searchable").GetBoolean());
+        Assert.Contains("Qdrant is not reachable", index.GetProperty("problem").GetString(), StringComparison.Ordinal);
+        await WaitForStatusAsync(client, id, "processing");
     }
 
     // --- Helpers ---

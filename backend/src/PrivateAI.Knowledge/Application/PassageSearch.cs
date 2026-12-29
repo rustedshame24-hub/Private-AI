@@ -17,10 +17,11 @@ public sealed class PassageSearch(
     /// <param name="cancellationToken">Cancels the search.</param>
     /// <returns>The passages, most similar first; empty when none is similar enough.</returns>
     /// <exception cref="EmbeddingModelException">The embedding model is unavailable.</exception>
-    /// <exception cref="KnowledgeIndexException">The index is unavailable.</exception>
+    /// <exception cref="KnowledgeIndexException">The index is unavailable, or the first one is not finished.</exception>
     public async Task<IReadOnlyList<KnowledgeSearchResult>> FindAsync(string question, int limit, CancellationToken cancellationToken)
     {
-        var vector = await embedder.EmbedQueryAsync(question, cancellationToken);
+        var recipe = await index.FindRecipeAsync(cancellationToken) ?? throw KnowledgeIndexException.Preparing();
+        var vector = await embedder.EmbedQueryAsync(question, recipe.Embedding, cancellationToken);
         var hits = await index.SearchAsync(vector, limit, options.MinRelevanceScore, cancellationToken);
         if (hits.Count == 0)
         {

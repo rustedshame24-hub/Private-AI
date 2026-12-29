@@ -91,6 +91,31 @@ public sealed class SearchKnowledgeHandlerTests
         Assert.Empty(results);
     }
 
+    // --- The index in use ---
+
+    /// <summary>While a new index is being built for another model, the old one still holds the old model's vectors.</summary>
+    [Fact]
+    public async Task Question_is_embedded_the_way_the_index_in_use_was_built()
+    {
+        var old = new EmbeddingRecipe("previous-model", "passage: ", "query: ");
+        _index.Recipe = InMemoryKnowledgeIndex.CurrentRecipe with { Embedding = old };
+
+        await SearchAsync("ganti mold");
+
+        Assert.Equal([old], _embedder.QueryRecipes);
+    }
+
+    [Fact]
+    public async Task Without_an_index_the_caller_is_told_that_it_is_being_prepared()
+    {
+        _index.Recipe = null;
+
+        var error = await Assert.ThrowsAsync<KnowledgeIndexException>(() => SearchAsync("ganti mold"));
+
+        Assert.Equal(KnowledgeIndexError.Preparing, error.Error);
+        Assert.Empty(_embedder.Queries);
+    }
+
     // --- Outages ---
 
     [Fact]

@@ -19,6 +19,8 @@ internal sealed partial class OllamaTextEmbedder(
 
     private static readonly OllamaEmbedOptions CpuOnly = new(GpuLayers: 0);
 
+    public EmbeddingRecipe Recipe => options.Recipe;
+
     public async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedDocumentsAsync(
         IReadOnlyList<string> texts, CancellationToken cancellationToken)
     {
@@ -26,26 +28,27 @@ internal sealed partial class OllamaTextEmbedder(
 
         return texts.Count == 0
             ? []
-            : await EmbedAsync([.. texts.Select(text => options.DocumentPrefix + text)], cancellationToken);
+            : await EmbedAsync(options.Model, [.. texts.Select(text => options.DocumentPrefix + text)], cancellationToken);
     }
 
-    public async Task<ReadOnlyMemory<float>> EmbedQueryAsync(string text, CancellationToken cancellationToken)
+    public async Task<ReadOnlyMemory<float>> EmbedQueryAsync(string text, EmbeddingRecipe recipe, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        ArgumentNullException.ThrowIfNull(recipe);
 
-        var vectors = await EmbedAsync([options.QueryPrefix + text], cancellationToken);
+        var vectors = await EmbedAsync(recipe.Model, [recipe.QueryPrefix + text], cancellationToken);
         return vectors[0];
     }
 
-    private async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(string[] inputs, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(string model, string[] inputs, CancellationToken cancellationToken)
     {
-        var request = new OllamaEmbedRequest(options.Model, inputs, options.CpuOnly ? CpuOnly : null);
+        var request = new OllamaEmbedRequest(model, inputs, options.CpuOnly ? CpuOnly : null);
         using var response = await SendAsync(request, cancellationToken);
         var answer = await ReadAnswerAsync(response, cancellationToken);
         var vectors = Validate(answer.Embeddings, inputs.Length);
 
         LogEmbedded(
-            logger, options.Model, inputs.Length, vectors[0].Length,
+            logger, model, inputs.Length, vectors[0].Length,
             (answer.TotalDurationNanoseconds ?? 0) / NanosecondsPerMillisecond);
         return [.. vectors.Select(vector => (ReadOnlyMemory<float>)vector)];
     }
@@ -82,7 +85,7 @@ internal sealed partial class OllamaTextEmbedder(
             throw response.StatusCode == HttpStatusCode.NotFound
                 ? new EmbeddingModelException(
                     EmbeddingModelError.ModelNotFound,
-                    $"Embedding model '{options.Model}' is not installed in Ollama. Install it with: ollama pull {options.Model} ({detail})")
+                    $"Embedding model '{request.Model}' is not installed in Ollama. Install it with: ollama pull {request.Model} ({detail})")
                 : new EmbeddingModelException(
                     EmbeddingModelError.Failed, $"Ollama returned HTTP {(int)response.StatusCode} for embeddings: {detail}");
         }

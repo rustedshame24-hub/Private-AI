@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using PrivateAI.AI.Ollama;
+using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Contracts;
 
 namespace PrivateAI.UnitTests.AI;
@@ -56,11 +57,24 @@ public sealed class OllamaTextEmbedderTests
     {
         var handler = Replying("""{"embeddings":[[0.5,0.6]]}""");
 
-        var vector = await CreateEmbedder(handler).EmbedQueryAsync("Bagaimana ganti mold?", Ct);
+        var vector = await CreateEmbedder(handler).EmbedQueryAsync("Bagaimana ganti mold?", NomicOptions.Recipe, Ct);
 
         Assert.Equal([0.5f, 0.6f], vector.ToArray());
         using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
         Assert.Equal("search_query: Bagaimana ganti mold?", body.RootElement.GetProperty("input")[0].GetString());
+    }
+
+    /// <summary>While an index for a new model is being built, the one in use still needs the previous model.</summary>
+    [Fact]
+    public async Task Question_is_embedded_with_the_model_and_prefix_of_the_index_it_is_compared_with()
+    {
+        var handler = Replying("""{"embeddings":[[0.5,0.6]]}""");
+
+        await CreateEmbedder(handler).EmbedQueryAsync("ganti mold", new EmbeddingRecipe("previous-model", "", "tanya: "), Ct);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.Equal("previous-model", body.RootElement.GetProperty("model").GetString());
+        Assert.Equal("tanya: ganti mold", body.RootElement.GetProperty("input")[0].GetString());
     }
 
     [Fact]
@@ -69,7 +83,7 @@ public sealed class OllamaTextEmbedderTests
         var handler = Replying("""{"embeddings":[[0.5]]}""");
         var options = new EmbeddingOptions { Model = "bge-m3", DocumentPrefix = "", QueryPrefix = "" };
 
-        await CreateEmbedder(handler, options).EmbedQueryAsync("ganti mold", Ct);
+        await CreateEmbedder(handler, options).EmbedQueryAsync("ganti mold", options.Recipe, Ct);
 
         using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
         Assert.Equal("ganti mold", body.RootElement.GetProperty("input")[0].GetString());
@@ -93,7 +107,7 @@ public sealed class OllamaTextEmbedderTests
         var handler = Replying("""{"embeddings":[[0.5]]}""");
         var options = new EmbeddingOptions { Model = "bge-m3:567m", DocumentPrefix = "", QueryPrefix = "", CpuOnly = false };
 
-        await CreateEmbedder(handler, options).EmbedQueryAsync("ganti mold", Ct);
+        await CreateEmbedder(handler, options).EmbedQueryAsync("ganti mold", options.Recipe, Ct);
 
         using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
         Assert.False(body.RootElement.TryGetProperty("options", out _), "No options should be sent.");
@@ -116,7 +130,7 @@ public sealed class OllamaTextEmbedderTests
     public async Task Blank_question_is_a_programming_error(string question)
     {
         await Assert.ThrowsAsync<ArgumentException>(
-            () => CreateEmbedder(Replying("{}")).EmbedQueryAsync(question, Ct));
+            () => CreateEmbedder(Replying("{}")).EmbedQueryAsync(question, NomicOptions.Recipe, Ct));
     }
 
     // --- Ollama problems ---
@@ -128,7 +142,7 @@ public sealed class OllamaTextEmbedderTests
             HttpStatusCode.NotFound, """{"error":"model \"nomic-embed-text:v1.5\" not found, try pulling it first"}""");
 
         var error = await Assert.ThrowsAsync<EmbeddingModelException>(
-            () => CreateEmbedder(handler).EmbedQueryAsync("halo", Ct));
+            () => CreateEmbedder(handler).EmbedQueryAsync("halo", NomicOptions.Recipe, Ct));
 
         Assert.Equal(EmbeddingModelError.ModelNotFound, error.Error);
         Assert.Contains($"ollama pull {Model}", error.Message, StringComparison.Ordinal);
@@ -152,7 +166,7 @@ public sealed class OllamaTextEmbedderTests
         var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.BadGateway, "upstream proxy error", "text/plain");
 
         var error = await Assert.ThrowsAsync<EmbeddingModelException>(
-            () => CreateEmbedder(handler).EmbedQueryAsync("halo", Ct));
+            () => CreateEmbedder(handler).EmbedQueryAsync("halo", NomicOptions.Recipe, Ct));
 
         Assert.Contains("upstream proxy error", error.Message, StringComparison.Ordinal);
     }
@@ -174,7 +188,7 @@ public sealed class OllamaTextEmbedderTests
         var handler = FakeHttpMessageHandler.Throwing(new TaskCanceledException("HttpClient.Timeout elapsed"));
 
         var error = await Assert.ThrowsAsync<EmbeddingModelException>(
-            () => CreateEmbedder(handler).EmbedQueryAsync("halo", Ct));
+            () => CreateEmbedder(handler).EmbedQueryAsync("halo", NomicOptions.Recipe, Ct));
 
         Assert.Equal(EmbeddingModelError.Unavailable, error.Error);
     }
@@ -187,7 +201,7 @@ public sealed class OllamaTextEmbedderTests
         var handler = new FakeHttpMessageHandler((_, token) => Task.FromCanceled<HttpResponseMessage>(token));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => CreateEmbedder(handler).EmbedQueryAsync("halo", cancelled.Token));
+            () => CreateEmbedder(handler).EmbedQueryAsync("halo", NomicOptions.Recipe, cancelled.Token));
     }
 
     [Theory]

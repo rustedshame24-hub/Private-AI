@@ -97,6 +97,7 @@ public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFi
         var model = ScriptedChatModel.Replying(Stats, "Tidak terpakai.");
         await using var api = CreateApi(model, KeywordEmbedder.Failing(ollamaDown));
         using var client = api.CreateClient();
+        await WaitForIndexAsync(client, "ready");
 
         using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Berapa hari cuti?", source = "documents" }, Ct);
 

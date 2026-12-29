@@ -16,14 +16,17 @@ public sealed class QdrantOptions
         "Qdrant:ApiKey is missing. For local development run scripts/set-api-secrets.ps1, which copies it from infrastructure/.env into .NET user-secrets.")]
     public string ApiKey { get; set; } = string.Empty;
 
-    /// <summary>Collection holding every document chunk.</summary>
+    /// <summary>
+    /// What the collections with document chunks are named after: each index the application builds is
+    /// "knowledge_chunks_b" and a number, and the alias "knowledge_chunks_active" names the one in use.
+    /// </summary>
     [Required]
-    [RegularExpression("^[a-z0-9_]{1,64}$", ErrorMessage = "CollectionName may only contain a-z, 0-9 and _.")]
+    [RegularExpression("^[a-z0-9_]{1,40}$", ErrorMessage = "CollectionName may only contain a-z, 0-9 and _.")]
     public string CollectionName { get; set; } = "knowledge_chunks";
 
     /// <summary>
     /// Numbers per vector; must equal the embedding model's output (bge-m3: 1024, nomic-embed-text: 768).
-    /// A different model needs a new collection and every document indexed again.
+    /// Change it together with the model; the index is then built again when the API starts.
     /// </summary>
     [Range(1, 65_536)]
     public int VectorSize { get; set; } = 1024;

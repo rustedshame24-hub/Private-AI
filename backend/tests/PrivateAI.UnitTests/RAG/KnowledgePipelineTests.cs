@@ -85,11 +85,8 @@ public sealed class KnowledgePipelineTests
         await new ProcessDocumentHandler(
                 _repository,
                 _repository,
-                new TextChunker(new TextChunkerOptions()),
-                new FakeTextEmbedder(),
+                new DocumentIndexer(new TextChunker(new TextChunkerOptions()), new FakeTextEmbedder(), new ChatActivity(), _options),
                 _index,
-                new ChatActivity(),
-                _options,
                 _clock)
             .Handle(new ProcessDocumentCommand(documentId), Ct);
 }

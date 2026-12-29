@@ -28,14 +28,17 @@ public sealed class DataFilterTests
         Assert.DoesNotContain(typeof(ChatDbContext).GetProperties(), property => property.PropertyType == typeof(DbSet<Message>));
     }
 
-    /// <summary>The one exception: the worker looks up what an earlier run left unfinished, for every tenant.</summary>
+    /// <summary>
+    /// The exceptions are both the background worker's: it looks up what an earlier run left unfinished, and it builds the
+    /// index again, which holds the documents of every tenant.
+    /// </summary>
     [Fact]
-    public void Only_the_list_of_unprocessed_documents_skips_a_filter()
+    public void Only_the_background_work_on_documents_skips_a_filter()
     {
         var uses = Repository.SourceFiles(Repository.BackendSource)
             .SelectMany(file => File.ReadLines(file).Where(line => line.Contains(".IgnoreQueryFilters(", StringComparison.Ordinal)).Select(_ => Path.GetFileName(file)));
 
-        Assert.Equal(["KnowledgeDocumentReadOnlyRepository.cs"], uses);
+        Assert.Equal(["KnowledgeDocumentReadOnlyRepository.cs", "KnowledgeDocumentRepository.cs"], uses.Order());
     }
 
     private static IModel CreateModel()

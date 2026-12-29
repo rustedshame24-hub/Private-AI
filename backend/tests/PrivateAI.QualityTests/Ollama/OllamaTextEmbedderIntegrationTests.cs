@@ -48,7 +48,7 @@ public sealed class OllamaTextEmbedderIntegrationTests
         await UnloadAsync(client, modelName);
         using var services = BuildServices();
 
-        await services.GetRequiredService<ITextEmbedder>().EmbedQueryAsync("halo", Ct);
+        await services.GetRequiredService<ITextEmbedder>().EmbedQueryAsync("halo", new EmbeddingOptions().Recipe, Ct);
 
         var model = Assert.Single(await LoadedAsync(client), loaded => loaded.GetProperty("name").GetString() == modelName);
         Assert.Equal(0, model.GetProperty("size_vram").GetInt64());
@@ -66,7 +66,7 @@ public sealed class OllamaTextEmbedderIntegrationTests
             "Sebelum mengganti mold, matikan heater dan tunggu suhu turun di bawah 60 derajat.",
             "Karyawan tetap mendapat cuti tahunan 12 hari kerja setelah satu tahun bekerja.",
         ], Ct);
-        var question = await embedder.EmbedQueryAsync("Apa yang harus dilakukan sebelum ganti mold?", Ct);
+        var question = await embedder.EmbedQueryAsync("Apa yang harus dilakukan sebelum ganti mold?", embedder.Recipe, Ct);
 
         var toMold = Cosine(question.Span, passages[0].Span);
         var toLeave = Cosine(question.Span, passages[1].Span);
@@ -81,7 +81,7 @@ public sealed class OllamaTextEmbedderIntegrationTests
         using var services = BuildServices(model: "model-yang-tidak-ada:1b");
         var embedder = services.GetRequiredService<ITextEmbedder>();
 
-        var error = await Assert.ThrowsAsync<EmbeddingModelException>(() => embedder.EmbedQueryAsync("halo", Ct));
+        var error = await Assert.ThrowsAsync<EmbeddingModelException>(() => embedder.EmbedQueryAsync("halo", embedder.Recipe, Ct));
 
         TestContext.Current.TestOutputHelper?.WriteLine(error.Message);
         Assert.Equal(EmbeddingModelError.ModelNotFound, error.Error);

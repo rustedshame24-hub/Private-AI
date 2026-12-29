@@ -34,6 +34,8 @@ internal sealed class FakeTextChunker : ITextChunker
 {
     public IReadOnlyList<TextChunk>? Script { get; set; }
 
+    public string Rules { get; init; } = "one chunk per section";
+
     public DocumentKind? LastKind { get; private set; }
 
     public IReadOnlyList<DocumentSection>? LastSections { get; private set; }
@@ -58,7 +60,12 @@ internal sealed class FakeTextEmbedder : ITextEmbedder
 
     public static ReadOnlyMemory<float> QueryVector { get; } = new[] { 0.5f, 0.5f };
 
+    public EmbeddingRecipe Recipe { get; init; } = new("test-model", "", "");
+
     public List<string> Queries { get; } = [];
+
+    /// <summary>What each question was embedded with, in the order of <see cref="Queries"/>.</summary>
+    public List<EmbeddingRecipe> QueryRecipes { get; } = [];
 
     /// <summary>Thrown when the batch with this number (starting at 1) is requested.</summary>
     public (int Batch, Exception Failure)? FailOnBatch { get; set; }
@@ -93,21 +100,30 @@ internal sealed class FakeTextEmbedder : ITextEmbedder
         return Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(vectors);
     }
 
-    public Task<ReadOnlyMemory<float>> EmbedQueryAsync(string text, CancellationToken cancellationToken)
+    public Task<ReadOnlyMemory<float>> EmbedQueryAsync(string text, EmbeddingRecipe recipe, CancellationToken cancellationToken)
     {
         Queries.Add(text);
+        QueryRecipes.Add(recipe);
         return QueryFailure is null
             ? Task.FromResult(QueryVector)
             : Task.FromException<ReadOnlyMemory<float>>(QueryFailure);
     }
 }
 
-/// <summary>Index in memory. Logs every call in order, so tests can check deletes happen before writes.</summary>
+/// <summary>
+/// Index in memory. Logs every call in order, so tests can check deletes happen before writes. Unless a test says otherwise,
+/// it was built with the recipe of <see cref="FakeTextEmbedder"/> and <see cref="FakeTextChunker"/>.
+/// </summary>
 internal sealed class InMemoryKnowledgeIndex : IKnowledgeIndex
 {
-    private readonly List<KnowledgeChunk> _chunks = [];
+    private List<KnowledgeChunk> _chunks = [];
 
     public IReadOnlyList<KnowledgeChunk> Chunks => _chunks;
+
+    /// <summary>What the index in use was built with; <c>null</c> when there is none.</summary>
+    public IndexRecipe? Recipe { get; set; } = CurrentRecipe;
+
+    public static IndexRecipe CurrentRecipe => IndexRecipe.Of(new FakeTextEmbedder(), new FakeTextChunker());
 
     public List<string> Calls { get; } = [];
 
@@ -116,6 +132,19 @@ internal sealed class InMemoryKnowledgeIndex : IKnowledgeIndex
     public (ReadOnlyMemory<float> Vector, int Limit, double MinScore)? LastSearch { get; private set; }
 
     public Exception? Failure { get; set; }
+
+    public Task<IndexRecipe?> FindRecipeAsync(CancellationToken cancellationToken)
+    {
+        ThrowIfFailing();
+        return Task.FromResult(Recipe);
+    }
+
+    public Task<IKnowledgeIndexBuild> BeginBuildAsync(IndexRecipe recipe, CancellationToken cancellationToken)
+    {
+        Calls.Add("begin build");
+        ThrowIfFailing();
+        return Task.FromResult<IKnowledgeIndexBuild>(new Build(this, recipe));
+    }
 
     public Task UpsertAsync(IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken)
     {
@@ -149,6 +178,29 @@ internal sealed class InMemoryKnowledgeIndex : IKnowledgeIndex
         if (Failure is not null)
         {
             throw Failure;
+        }
+    }
+
+    /// <summary>A new index next to the one in use, which it replaces when finished.</summary>
+    private sealed class Build(InMemoryKnowledgeIndex index, IndexRecipe recipe) : IKnowledgeIndexBuild
+    {
+        private readonly List<KnowledgeChunk> _built = [];
+
+        public Task UpsertAsync(IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken)
+        {
+            index.Calls.Add($"build {chunks.Count}");
+            index.ThrowIfFailing();
+            _built.AddRange(chunks);
+            return Task.CompletedTask;
+        }
+
+        public Task FinishAsync(CancellationToken cancellationToken)
+        {
+            index.Calls.Add("finish build");
+            index.ThrowIfFailing();
+            index._chunks = _built;
+            index.Recipe = recipe;
+            return Task.CompletedTask;
         }
     }
 }
@@ -217,6 +269,23 @@ internal sealed class InMemoryKnowledgeDocumentRepository
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(_saved.ContainsKey(id));
 
     public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(_saved.Remove(id));
+
+    public Task<IReadOnlyList<Guid>> ListReadyOfEveryTenantAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Guid>>([.. _saved.Values
+            .Where(document => document.Status == DocumentStatus.Ready)
+            .OrderBy(document => document.UploadedAt)
+            .Select(document => document.Id)]);
+
+    public Task<KnowledgeDocument?> ReadOfAnyTenantAsync(Guid id, CancellationToken cancellationToken) => GetAsync(id, cancellationToken);
+
+    /// <summary>The numbers of chunks a rebuild wrote, by document.</summary>
+    public Dictionary<Guid, int> ChunkCounts { get; } = [];
+
+    public Task SetChunkCountAsync(Guid id, int chunkCount, CancellationToken cancellationToken)
+    {
+        ChunkCounts[id] = chunkCount;
+        return Task.CompletedTask;
+    }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {

@@ -22,6 +22,7 @@ const titleByCode: Record<string, string> = {
   EmbeddingUnavailable: embeddingDown,
   EmbeddingModelNotFound: embeddingDown,
   EmbeddingFailed: embeddingDown,
+  KnowledgeIndexPreparing: "Indeks dokumen sedang disiapkan, jadi dokumen belum bisa dicari. Coba lagi sebentar lagi.",
   KnowledgeIndexUnavailable: "Indeks dokumen (Qdrant) tidak menjawab. Cek container-nya dengan: docker compose ps",
 };
 

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Mediator;
 using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.Knowledge.Application.DeleteDocument;
+using PrivateAI.Knowledge.Application.GetIndexStatus;
 using PrivateAI.Knowledge.Application.ListDocuments;
 using PrivateAI.Knowledge.Application.SearchKnowledge;
 using PrivateAI.Knowledge.Application.UploadDocument;
@@ -48,6 +49,10 @@ internal static class KnowledgeEndpoints
             .WithSummary("Find the passages that best answer a question, with their sources")
             .ProducesProblem(StatusCodes.Status502BadGateway)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        knowledge.MapGet("/index", GetIndexAsync)
+            .WithName("GetKnowledgeIndex")
+            .WithSummary("Whether the documents can be searched, and how far the index is when it is being built again");
 
         return app;
     }
@@ -135,6 +140,9 @@ internal static class KnowledgeEndpoints
 
         return TypedResults.Ok(new SearchKnowledgeResponse([.. result.Value.Select(KnowledgeSearchResultResponse.From)]));
     }
+
+    private static async Task<Ok<KnowledgeIndexResponse>> GetIndexAsync(ISender sender, CancellationToken cancellationToken) =>
+        TypedResults.Ok(KnowledgeIndexResponse.From(await sender.Send(new GetIndexStatusQuery(), cancellationToken)));
 
     private static ValidationProblem FileError(string error) => new InvalidInput(FileField, error).ToValidationProblem();
 }

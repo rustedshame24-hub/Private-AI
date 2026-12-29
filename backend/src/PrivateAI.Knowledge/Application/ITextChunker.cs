@@ -8,6 +8,9 @@ namespace PrivateAI.Knowledge.Application;
 /// </summary>
 public interface ITextChunker
 {
+    /// <summary>The rules and sizes it splits by, in words that change whenever the same text would be split differently.</summary>
+    string Rules { get; }
+
     /// <summary>Returns the chunks in reading order, numbered from 0.</summary>
     IReadOnlyList<TextChunk> Split(DocumentKind kind, IReadOnlyList<DocumentSection> sections);
 }

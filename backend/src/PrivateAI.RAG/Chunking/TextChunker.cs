@@ -1,3 +1,4 @@
+using System.Globalization;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Domain;
 
@@ -10,6 +11,12 @@ namespace PrivateAI.RAG.Chunking;
 /// </summary>
 internal sealed class TextChunker(TextChunkerOptions options) : ITextChunker
 {
+    /// <summary>Raise it when the same text and sizes would give other chunks, so that the index is built again.</summary>
+    private const int RulesVersion = 1;
+
+    public string Rules { get; } = string.Create(
+        CultureInfo.InvariantCulture, $"v{RulesVersion}, {options.MaxChunkCharacters} characters, overlap {options.OverlapCharacters}");
+
     public IReadOnlyList<TextChunk> Split(DocumentKind kind, IReadOnlyList<DocumentSection> sections)
     {
         ArgumentNullException.ThrowIfNull(sections);

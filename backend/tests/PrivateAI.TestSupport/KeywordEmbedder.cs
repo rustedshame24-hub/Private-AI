@@ -15,6 +15,8 @@ public sealed class KeywordEmbedder(Exception? failure = null) : ITextEmbedder
 
     public static int Dimensions => Keywords.Length + 1;
 
+    public EmbeddingRecipe Recipe { get; } = new("keywords", "", "");
+
     /// <summary>An embedder that throws, like Ollama being down.</summary>
     public static KeywordEmbedder Failing(Exception failure) => new(failure);
 
@@ -24,7 +26,7 @@ public sealed class KeywordEmbedder(Exception? failure = null) : ITextEmbedder
         return Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>([.. texts.Select(Embed)]);
     }
 
-    public Task<ReadOnlyMemory<float>> EmbedQueryAsync(string text, CancellationToken cancellationToken)
+    public Task<ReadOnlyMemory<float>> EmbedQueryAsync(string text, EmbeddingRecipe recipe, CancellationToken cancellationToken)
     {
         ThrowIfFailing();
         return Task.FromResult(Embed(text));

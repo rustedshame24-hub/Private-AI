@@ -13,6 +13,22 @@ internal sealed class KnowledgeDocumentRepository(ChatDbContext db) : IKnowledge
     public Task<KnowledgeDocument?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.KnowledgeDocuments.SingleOrDefaultAsync(document => document.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Guid>> ListReadyOfEveryTenantAsync(CancellationToken cancellationToken) =>
+        await OfEveryTenant()
+            .Where(document => document.Status == DocumentStatus.Ready)
+            .OrderBy(document => document.UploadedAt)
+            .ThenBy(document => document.Id)
+            .Select(document => document.Id)
+            .ToListAsync(cancellationToken);
+
+    public Task<KnowledgeDocument?> ReadOfAnyTenantAsync(Guid id, CancellationToken cancellationToken) =>
+        OfEveryTenant().AsNoTracking().SingleOrDefaultAsync(document => document.Id == id, cancellationToken);
+
+    public Task SetChunkCountAsync(Guid id, int chunkCount, CancellationToken cancellationToken) =>
+        OfEveryTenant()
+            .Where(document => document.Id == id)
+            .ExecuteUpdateAsync(document => document.SetProperty(row => row.ChunkCount, chunkCount), cancellationToken);
+
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken) =>
         db.KnowledgeDocuments.AnyAsync(document => document.Id == id, cancellationToken);
 
@@ -25,4 +41,7 @@ internal sealed class KnowledgeDocumentRepository(ChatDbContext db) : IKnowledge
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
         await db.KnowledgeDocuments.Where(document => document.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
+
+    private IQueryable<KnowledgeDocument> OfEveryTenant() =>
+        db.KnowledgeDocuments.IgnoreQueryFilters([ChatDbContext.TenantFilter]);
 }

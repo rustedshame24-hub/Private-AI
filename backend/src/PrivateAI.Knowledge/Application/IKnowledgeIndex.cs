@@ -8,11 +8,22 @@ namespace PrivateAI.Knowledge.Application;
 /// </summary>
 public interface IKnowledgeIndex
 {
+    /// <summary>What the index in use was built with; <c>null</c> when there is none, or only one from before recipes were stored.</summary>
+    /// <exception cref="KnowledgeIndexException">The index server is unreachable or rejected the request.</exception>
+    Task<IndexRecipe?> FindRecipeAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Starts a new, empty index next to the one in use, which keeps answering until the new one is finished. What an
+    /// earlier build left unfinished is removed.
+    /// </summary>
+    /// <exception cref="KnowledgeIndexException">The index server is unreachable or rejected the request.</exception>
+    Task<IKnowledgeIndexBuild> BeginBuildAsync(IndexRecipe recipe, CancellationToken cancellationToken);
+
     /// <summary>Adds chunks, or replaces chunks with the same document and index.</summary>
     /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
     Task UpsertAsync(IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken);
 
-    /// <summary>Removes every chunk of a document. Does nothing when there are none.</summary>
+    /// <summary>Removes every chunk of a document. Does nothing when there are none, or no index.</summary>
     /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
     Task DeleteDocumentAsync(Guid documentId, CancellationToken cancellationToken);
 
@@ -26,7 +37,19 @@ public interface IKnowledgeIndex
         ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken);
 }
 
-/// <summary>A chunk with its vector, ready to be stored in the index.</summary>
+/// <summary>An index being built, which nobody searches until it is finished.</summary>
+public interface IKnowledgeIndexBuild
+{
+    /// <summary>Adds chunks, or replaces chunks with the same document and index.</summary>
+    /// <exception cref="KnowledgeIndexException">The index server is unreachable or rejected the request.</exception>
+    Task UpsertAsync(IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken);
+
+    /// <summary>Puts this index in use, in one step, and removes the one it replaces.</summary>
+    /// <exception cref="KnowledgeIndexException">The index server is unreachable or rejected the request.</exception>
+    Task FinishAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>A chunk with its vector, ready to be stored in the index. Changing it takes a new <see cref="IndexRecipe.CurrentSchema"/>.</summary>
 public sealed record KnowledgeChunk(Guid DocumentId, int Index, int? PageNumber, string Text, ReadOnlyMemory<float> Vector);
 
 /// <summary>A chunk found by a search, with how similar it is to the question (higher is closer).</summary>

@@ -53,4 +53,24 @@ public static class KnowledgeApiCalls
         Assert.Fail($"Document {id} did not become '{status}' within {ProcessingTimeout}. Last seen: {last}");
         return default;
     }
+
+    /// <summary>
+    /// Polls until the background worker has the index in this state ("ready" before the documents can be searched).
+    /// </summary>
+    public static async Task<JsonElement> WaitForIndexAsync(HttpClient client, string state)
+    {
+        for (var deadline = DateTimeOffset.UtcNow + ProcessingTimeout; DateTimeOffset.UtcNow < deadline;)
+        {
+            var index = await client.GetFromJsonAsync<JsonElement>("/api/knowledge/index", Ct);
+            if (index.GetProperty("state").GetString() == state)
+            {
+                return index;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
+        }
+
+        Assert.Fail($"The index did not become '{state}'.");
+        return default;
+    }
 }
