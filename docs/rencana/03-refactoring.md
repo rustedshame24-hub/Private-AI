@@ -292,7 +292,9 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R2c | Connector REST generik; Karyawan pindah dari kode ke konfigurasi | C1, C2 | ✅ Selesai 2026-12-28 | #15 |
 | R2d | Log diagnostik; Absensi pindah ke konfigurasi; kode khusus HR dihapus | C2, sebagian F4 | ✅ Selesai 2026-12-28 | #16, #17 |
 | R2e | Konteks percakapan: pertanyaan baru dibedakan dari lanjutan | O8 | ✅ Selesai 2026-12-29 | #18 |
-| R3 | Pipeline pencarian dokumen dan pemeriksa jawabannya | S1–S5, S7, S8, K3 | ⬜ Belum | — |
+| R3a | Index dokumen: potongan kecil, versi, index ulang, hapus yang tahan restart | S3, S5, K3 | 🔄 Dikerjakan | — |
+| R3b | Pencarian dokumen: kode, BM25, pertanyaan lanjutan, model embedding pembanding | S1, S2, S4, S7 | ⬜ Belum | — |
+| R3c | Pemeriksa jawaban dokumen, dan sitasi dengan versi | S8 | ⬜ Belum | — |
 | R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
 | R5 | Memori | L2 | ⬜ Belum | — |
 | R6 | Frontend dinamis | U1–U5 | ⬜ Belum | — |
@@ -395,13 +397,15 @@ Dikerjakan setelah R2d, karena saat itu Karyawan dan Absensi sudah memakai kode 
 
 ### R3. Pipeline pencarian dokumen (S1–S5, S7, S8, K3)
 
+Dikerjakan dalam tiga PR (R3a–R3c). Rancangan, hasil ukur sebelum mulai, dan syaratnya ada di [Rancangan R3](../arsitektur/03-hasil-ukur.md#rancangan-r3-pencarian-dokumen-dan-pemeriksa-jawabannya).
+
 - Pencarian kata persis untuk kode, digabung dengan pencarian makna. Pertanyaan di luar topik tetap kosong, dan pemilih sumber tetap menerima skor cosine.
 - Pencarian ikut membaca riwayat percakapan.
 - Potongan membawa judul dokumen, heading, metadata, serta pemilik dan tenant dari R1c. Index mencatat model embedding dan versi skemanya.
 - Perintah index ulang dari teks yang sudah tersimpan di PostgreSQL, tanpa unggah ulang. Karena pemilik dan tenant sudah ada, index ulang cukup sekali.
 - Slot reranker disiapkan, tetapi baru diisi kalau pengukuran menunjukkan perlu.
 - Model embedding pembanding: Qwen3-Embedding diukur terhadap bge-m3 dengan `DocumentSearchQualityTests` dan `IndonesianRetrievalQualityTests`, lewat perintah index ulang. Bge-m3 tetap dipakai kecuali hasilnya lebih baik dan batas "tidak ditemukan" masih bisa dipisahkan. Ketersediaannya di Ollama dicek dulu, dan unduhannya butuh persetujuan pemilik project.
-- Tata kelola sumber: dokumen mencatat klasifikasi dan versinya; sitasi menyebut versi dan tanggal dokumen.
+- Tata kelola sumber: dokumen mencatat versinya; sitasi menyebut versi dan tanggal dokumen. Klasifikasi dipindah ke R7 (keputusan 2026-12-29).
 - Hapus dokumen yang tahan restart: dokumen ditandai "sedang dihapus" dulu dan langsung hilang dari daftar dan pencarian, lalu worker dokumen yang sudah ada menghapus vektor dan datanya. Yang belum selesai dilanjutkan saat API start, sama seperti pemrosesan dokumen sekarang.
 - Pemeriksa jawaban dokumen, tanpa panggilan model tambahan:
   - Kalau tidak ada potongan di atas batas skor, backend sendiri yang menjawab "tidak ditemukan".
@@ -463,7 +467,7 @@ Dikerjakan setelah R2d, karena saat itu Karyawan dan Absensi sudah memakai kode 
    - permintaan langsung lewat API ditolak dengan 403.
 4. **Izin per alat.** Katalog alat sudah mencatat izin yang dibutuhkan tiap alat. Alat yang tidak diizinkan tidak ditawarkan ke model, dan pelaksana alat menolaknya kalau tetap dipanggil.
 5. **Batas di dalam satu sumber.** Izin per sumber dan per alat belum mengatur baris data: karyawan yang hanya boleh melihat absensi atau gajinya sendiri, atau atasan yang hanya boleh melihat departemennya. Caranya diputuskan di rancangan (nomor 3 di daftar bawah).
-6. **Dokumen.** Izin diperiksa sebelum pencarian (F2), dengan metadata yang disiapkan di R3.
+6. **Dokumen.** Izin diperiksa sebelum pencarian (F2), dengan metadata yang disiapkan di R3. Label klasifikasi dokumen dibuat di sini, bersama aturan yang menegakkannya.
 7. **Riwayat.** Percakapan lama bisa memuat jawaban dari sumber yang izinnya kemudian dicabut. Rancangan menentukan apakah jawaban itu tetap terbaca dan tetap ikut dikirim ke model.
 8. **Audit.** Dicatat: siapa bertanya ke sumber mana, alat apa yang dipanggil, dan apa yang ditolak. Isi data tidak ikut dicatat.
 9. **Test.** Dataset "izin ditolak" lewat HTTP dengan beberapa pengguna tiruan: pengguna tanpa izin Maintenance bertanya soal work order, lalu sistem vendor tidak dipanggil sama sekali dan jawabannya menyebut bahwa ia tidak punya akses.
@@ -561,6 +565,15 @@ Yang diputuskan di rancangan R7:
 - **Log diagnostik masuk R2d dan dikerjakan sebelum Absensi dipindah.** Yang berisi teks tetap di R4, dan OpenTelemetry, audit, serta retensi tetap di R7.
 - **Konteks percakapan menjadi tahap sendiri, R2e, setelah R2d.** Di R2c hanya diperbaiki kasus yang ditemukan saat uji UI: saringan lama tidak ikut ke pertanyaan baru tentang karyawan, dan "bukan" yang tidak ada di pertanyaan dibuang.
 - **R2e: pertanyaan yang ambigu ditanyakan dulu,** dengan pilihan berhuruf, dan hanya kalau pesannya tidak menyebut datanya maupun periodenya sendiri. Kalimat lanjutan dilengkapi dan disimpan; konteks sebagai data menunggu hasil ukur.
+
+**2026-12-29**
+
+- **Semua tahap R3 sampai R9 tetap dikerjakan,** walaupun tujuannya sekarang belajar, bukan menjual produk.
+- **R3 dipecah menjadi tiga PR:** index (R3a), pencarian (R3b), dan pemeriksa jawaban (R3c).
+- **Pencarian memakai makna, BM25, dan aturan kode.** BM25 hanya dinyalakan kalau menang di pengukuran, karena di percobaan awal aturan kode saja sudah cukup.
+- **Dokumen punya versi.** Versi yang sudah diganti tidak dicari lagi.
+- **Label klasifikasi dokumen dipindah dari R3 ke R7,** karena sebelum ada login labelnya tidak melindungi apa pun.
+- **Index dibuat ulang otomatis saat API mulai** kalau pengaturannya berubah.
 
 ### 8.2 Masih terbuka
 
