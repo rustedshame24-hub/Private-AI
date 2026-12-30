@@ -9,7 +9,7 @@ internal sealed class FixedDocuments(bool ready, IReadOnlyList<KnowledgeSearchRe
     public ValueTask<TResponse> Send<TResponse>(IQuery<TResponse> query, CancellationToken cancellationToken = default) => query switch
     {
         AnyDocumentReadyQuery => ValueTask.FromResult((TResponse)(object)ready),
-        FindPassagesQuery => ValueTask.FromResult((TResponse)passages),
+        FindPassagesQuery find => ValueTask.FromResult((TResponse)(object)new PassagesFound(find.Message, passages)),
         _ => throw Unexpected(query),
     };
 

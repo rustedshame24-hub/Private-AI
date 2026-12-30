@@ -1,4 +1,4 @@
-using PrivateAI.Sources.Querying;
+using PrivateAI.SharedKernel.Questions;
 
 namespace PrivateAI.UnitTests.Application.Querying;
 

@@ -32,7 +32,13 @@ public sealed class DocumentIndexer(ITextChunker chunker, ITextEmbedder embedder
             await chatActivity.WaitUntilIdleAsync(options.MaxChatPause, cancellationToken);
             var vectors = await EmbedAsync(document, batch, cancellationToken);
             await store(
-                [.. batch.Zip(vectors, (chunk, vector) => new KnowledgeChunk(document.TenantId, document.OwnerId, document.Id, chunk, vector))],
+                [.. batch.Zip(vectors, (chunk, vector) => new KnowledgeChunk(
+                    document.TenantId,
+                    document.OwnerId,
+                    document.Id,
+                    chunk,
+                    vector,
+                    DocumentCodes.KeysIn(NameOf(document), chunk.Heading, chunk.Text)))],
                 cancellationToken);
         }
 
@@ -59,5 +65,7 @@ public sealed class DocumentIndexer(ITextChunker chunker, ITextEmbedder embedder
     /// the middle of a section often does not say what it is about.
     /// </summary>
     private static string WithTopic(KnowledgeDocument document, TextChunk chunk) =>
-        $"{chunk.Heading ?? Path.GetFileNameWithoutExtension(document.FileName).Replace('-', ' ').Replace('_', ' ')}\n\n{chunk.Text}";
+        $"{chunk.Heading ?? NameOf(document).Replace('-', ' ').Replace('_', ' ')}\n\n{chunk.Text}";
+
+    private static string NameOf(KnowledgeDocument document) => Path.GetFileNameWithoutExtension(document.FileName);
 }

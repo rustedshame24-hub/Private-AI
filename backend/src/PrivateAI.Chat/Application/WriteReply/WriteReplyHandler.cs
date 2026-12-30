@@ -41,8 +41,10 @@ public sealed class WriteReplyHandler(
     /// a question that stands on its own (<see cref="FollowUpQuestion"/>), in a round that is not shown; a rewrite
     /// the source's toolbox refuses takes one round more. A new question is not rewritten: the model would add conditions
     /// of the earlier one. When a message may be either, the reply asks which (<see cref="AskedBack"/>) and nothing is looked
-    /// up; the letter the user answers with needs no picker and no rewrite. A message that only asks what can be asked needs neither
-    /// the rewrite nor the first round: the toolbox names the call itself (<see cref="IChatToolbox.HelpCall"/>).
+    /// up; the letter the user answers with needs no picker and no rewrite. A source that searches text gets a follow-up together
+    /// with the question before it instead (<see cref="IAnswerSource.RelateToLast"/>), and so does the model. A message that only
+    /// asks what can be asked needs neither the rewrite nor the first round: the toolbox names the call itself
+    /// (<see cref="IChatToolbox.HelpCall"/>).
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
@@ -73,12 +75,17 @@ public sealed class WriteReplyHandler(
         yield return new ReplySourceChosen(source, choice.ChosenBy, label, choice.HintFailure);
 
         var kind = context.KindFor(choice.Source);
-        if (kind is MessageKind.New or MessageKind.OtherTopic or MessageKind.Choice)
+        if (kind is MessageKind.New or MessageKind.OtherTopic or MessageKind.Choice || (kind == MessageKind.FollowUp && choice.Source.Questions is null))
         {
             rewriteLog.Write(new RewriteRun(kind, RewriteOutcome.NotNeeded, []));
         }
 
-        var prepared = await requests.PrepareAsync(reply.Conversation, reply.Model, choice.Source, choice.Hint, cancellationToken);
+        var prepared = await requests.PrepareAsync(reply.Conversation, reply.Model, choice.Source, choice.Hint, context.GoesOnFrom(choice.Source), cancellationToken);
+        if (prepared.Question is { } searched)
+        {
+            await SaveQuestionAsync(reply.Conversation, searched, cancellationToken);
+        }
+
         if (prepared.Sources is { } passages)
         {
             yield return new ReplySourcesFound(passages);
@@ -164,7 +171,7 @@ public sealed class WriteReplyHandler(
         var hints = new Dictionary<SourceId, SourceHint>();
         foreach (var source in offered)
         {
-            if (await source.FindHintAsync(message, cancellationToken) is { } hint)
+            if (await source.FindHintAsync(message, context.GoesOnFrom(source, clearly: true), cancellationToken) is { } hint)
             {
                 hints.Add(source.Info.Id, hint);
             }

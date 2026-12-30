@@ -17,6 +17,13 @@ namespace PrivateAI.RAG.Qdrant;
 internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOptions options, ILogger<QdrantKnowledgeIndex> logger)
     : IKnowledgeIndex
 {
+    /// <summary>
+    /// The BM25 score of one word that is in about 5% of the chunks (ln 20), or of a few that are less rare. Measured: without
+    /// it "berapa suhu di Tokyo sekarang?" found the temperature of machines. With fewer than some 25 chunks no word is that
+    /// rare, and the words add nothing; the closest chunks are then nearly all there is anyway.
+    /// </summary>
+    private const float MinWordScore = 3;
+
     private readonly QdrantCalls _calls = new(options);
 
     /// <summary>The index the alias names. Read once: only this application moves the alias.</summary>
@@ -51,12 +58,27 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
                     QdrantRecipe.ToMetadata(recipe),
                     cancellationToken: cancellationToken);
 
-                // Every search filters on the tenant, and deleting on the document; indexed, both stay fast as chunks pile up.
+                // Every search filters on the tenant, some on a code, and deleting on the document; indexed, they stay fast as chunks pile up.
                 await client.CreatePayloadIndexAsync(
                     name,
                     QdrantChunk.TenantIdField,
                     PayloadSchemaType.Keyword,
                     new PayloadIndexParams { KeywordIndexParams = new KeywordIndexParams { IsTenant = true } },
+                    cancellationToken: cancellationToken);
+                await client.CreatePayloadIndexAsync(name, QdrantChunk.CodesField, PayloadSchemaType.Keyword, cancellationToken: cancellationToken);
+                await client.CreatePayloadIndexAsync(
+                    name,
+                    QdrantChunk.TextField,
+                    PayloadSchemaType.Text,
+                    new PayloadIndexParams
+                    {
+                        TextIndexParams = new TextIndexParams
+                        {
+                            Tokenizer = TokenizerType.Word,
+                            Lowercase = true,
+                            Scoring = new TextScoringParams { Type = TextScoringType.Bm25 },
+                        },
+                    },
                     cancellationToken: cancellationToken);
                 return await client.CreatePayloadIndexAsync(
                     name, QdrantChunk.DocumentIdField, PayloadSchemaType.Keyword, cancellationToken: cancellationToken);
@@ -88,10 +110,52 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
         }
     }
 
-    public async Task<IReadOnlyList<KnowledgeIndexHit>> SearchAsync(
-        TenantId tenant, ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<KnowledgeIndexHit>> SearchAsync(
+        TenantId tenant, ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken) =>
+        QueryAsync(queryVector, OfTenant(tenant), limit, (float)minScore, cancellationToken);
+
+    public Task<IReadOnlyList<KnowledgeIndexHit>> SearchCodesAsync(
+        TenantId tenant, ReadOnlyMemory<float> queryVector, IReadOnlyCollection<string> codes, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(codes);
+        ArgumentOutOfRangeException.ThrowIfZero(codes.Count);
+
+        return QueryAsync(queryVector, OfTenant(tenant) & Match(QdrantChunk.CodesField, [.. codes]), limit, minScore: null, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<KnowledgeIndexHit>> SearchWordsAsync(
+        TenantId tenant, ReadOnlyMemory<float> queryVector, string text, int limit, double minScore, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+
+        // The words choose the candidates; the vector then gives them the same kind of score as the other searches.
+        var sameWords = new PrefetchQuery
+        {
+            Query = new TextQuery { Query = text },
+            Using = QdrantChunk.TextField,
+            Filter = OfTenant(tenant),
+            ScoreThreshold = MinWordScore,
+            Limit = (ulong)limit,
+        };
+        return QueryAsync(queryVector, OfTenant(tenant), limit, (float)minScore, cancellationToken, sameWords);
+    }
+
+    private static Condition OfTenant(TenantId tenant)
     {
         ArgumentNullException.ThrowIfNull(tenant);
+
+        return MatchKeyword(QdrantChunk.TenantIdField, tenant.Value.ToString());
+    }
+
+    private async Task<IReadOnlyList<KnowledgeIndexHit>> QueryAsync(
+        ReadOnlyMemory<float> queryVector,
+        Filter filter,
+        int limit,
+        float? minScore,
+        CancellationToken cancellationToken,
+        PrefetchQuery? candidates = null)
+    {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
 
         EnsureVectorSize(queryVector, (await GetActiveAsync(cancellationToken)).VectorSize);
@@ -99,8 +163,9 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
             () => client.QueryAsync(
                 Alias,
                 query: queryVector.ToArray(),
-                filter: MatchKeyword(QdrantChunk.TenantIdField, tenant.Value.ToString()),
-                scoreThreshold: (float)minScore,
+                prefetch: candidates is null ? null : [candidates],
+                filter: filter,
+                scoreThreshold: minScore,
                 limit: (ulong)limit,
                 payloadSelector: true,
                 cancellationToken: cancellationToken),

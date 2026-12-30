@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Questions;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Querying;
 

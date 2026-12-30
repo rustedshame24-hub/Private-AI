@@ -16,10 +16,11 @@ public sealed record EmbeddingRecipe(string Model, string DocumentPrefix, string
 public sealed record IndexRecipe(int Schema, EmbeddingRecipe Embedding, string Passages)
 {
     /// <summary>
-    /// Raise it whenever <see cref="KnowledgeChunk"/> changes, so that every index is built again. 1 was the index
-    /// before R3, which did not store its recipe.
+    /// Raise it whenever <see cref="KnowledgeChunk"/> or the rules of <see cref="DocumentCodes"/> change, so that every index is
+    /// built again. 1 was the index before R3, which did not store its recipe; 2 had no codes, and
+    /// 3 could not be searched by words.
     /// </summary>
-    public const int CurrentSchema = 2;
+    public const int CurrentSchema = 4;
 
     /// <summary>The recipe today's settings ask for.</summary>
     public static IndexRecipe Of(ITextEmbedder embedder, ITextChunker chunker)

@@ -145,7 +145,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
         async Task<Pick> PickAsync(PickerCase one, bool withClosestPassage)
         {
             var watch = Stopwatch.StartNew();
-            var hint = withClosestPassage && one.DocumentsReady ? await documents.FindHintAsync(one.Message, Ct) : null;
+            var hint = withClosestPassage && one.DocumentsReady ? await documents.FindHintAsync(one.Message, goesOnFrom: null, Ct) : null;
             var question = new PickerQuestion(
                 one.Message, one.Previous is { } label ? SourceOfLabel[label] : null, hint?.PickerLine is { } line ? [line] : []);
             var pick = await (one.DocumentsReady ? picker : pickerWithoutDocuments).PickAsync(question, QualityTestModel.Name, Ct);

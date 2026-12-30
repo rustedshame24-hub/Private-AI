@@ -3267,7 +3267,7 @@ Percobaan di luar kode project: bge-m3 di CPU, Qdrant 1.20.4 sementara, 36 dokum
 5. **Tetangga** seperti di section 5.
 
 - **Yang dianggap kode:** huruf dan angka yang ditulis menyatu atau dengan tanda hubung. "M 08", "wo 0134", dan "0131" dikenali kalau cocok dengan kode yang ada. "jam 3", "Line 3", "K3", dan "A4" tetap kata biasa.
-- **Lanjutan:** kode memutuskan dengan aturan R2e. Pesan lanjutan tetap di Dokumen tanpa pemilih sumber, dan dicari bersama pertanyaan sebelumnya. Tidak ada tulis ulang oleh model, karena riwayatnya sudah ikut saat menjawab.
+- **Lanjutan:** kode memutuskan dengan aturan R2e. Pesan lanjutan tetap di Dokumen tanpa pemilih sumber, dan dicari bersama pertanyaan sebelumnya. Tidak ada tulis ulang oleh model, karena riwayatnya sudah ikut saat menjawab. (Alasan ini ternyata salah, dan dikoreksi di langkah 5 R3b, section 13.)
 - **Pemilih sumber tetap menerima skor cosine.**
 
 ### 8. Pemeriksa jawaban (R3c)
@@ -3344,7 +3344,17 @@ Aturannya sama dengan R2e: test dulu, hasilnya di-stage untuk dibaca, dan commit
 | 6 | Halaman Pengetahuan: versi, pertanyaan nama sama, kemajuan index | Test frontend, dan dicoba di browser |
 | 7 | Dokumen, ADR, quality test lengkap | Syarat section 10 |
 
-R3b dan R3c ditulis urutannya saat dimulai.
+**Urutan kerja R3b** (ditulis 2026-12-30):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Aturan kode: potongan menyimpan kode yang disebutnya, dan pertanyaan dibaca kodenya | Kode 10/10, kode tidak ada 5/5, dan kode ditulis lain 4/4, di ketiga bentuk dokumen |
+| 2 | Pertanyaan lanjutan tentang dokumen, tanpa pemilih sumber dan tanpa tulis ulang | Percakapan minimal 8/9; benchmark percakapan R2e tidak berubah |
+| 3 | BM25 sebagai langkah yang bisa dimatikan | Diukur; bawaannya menyala hanya kalau menang |
+| 4 | `qwen3-embedding:0.6b` dibandingkan dengan bge-m3, dan batas skornya diukur | Angka kedua model tercatat, dan modelnya dipilih dari situ |
+| 5 | Dokumen, ADR, quality test | Syarat section 10 |
+
+Urutan R3c ditulis saat dimulai.
 
 ### 12. Risiko
 
@@ -3468,3 +3478,144 @@ R3b dan R3c ditulis urutannya saat dimulai.
   - **Di aplikasi pesan itu tidak sampai ke pemilih:** sejak R2e pesan lanjutan tetap di sumbernya. Itu sekarang dijaga test (`A_follow_up_that_only_names_a_department_does_not_reach_the_picker`).
 - **Tiga kelas tidak dijalankan sampai selesai:** connector, absensi dan karyawan, dan percakapan. Prosesnya dihentikan sistem karena memori laptop habis. Penggantinya perbandingan permintaan ke model: 136 permintaan di 9 percakapan tetap (chat, absensi, karyawan, connector, dan dokumen) sama persis dengan sebelum R3a, jadi R3a tidak bisa mengubah hasil kelas-kelas itu.
 - **Test:** unit 2275, integrasi 208, frontend 181, semuanya lolos.
+
+**R3b langkah 1 (2026-12-30): aturan kode**
+
+- **Kode dicatat waktu dokumen diproses,** dari nama file, judul bagian, dan isi potongan (`DocumentCodes`). Semua cara menulis menghasilkan kunci yang sama: `WO-2026-0134`, "wo 0134", "WO-134", dan "yang 0134".
+- **Pertanyaan yang memuat kode** mencari potongan dengan kode itu lebih dulu, tanpa batas skor, lalu yang terdekat maknanya. Kalau yang terdekat maknanya tidak memuat kode (cara ganti mold yang berlaku untuk semua mesin), satu tempat disisakan untuknya.
+- **Kode yang jelas tetapi tidak ada di dokumen mana pun** tidak menghasilkan apa-apa. Dokumen yang sudah diganti atau dihapus tidak dihitung.
+- **Tulisan yang belum tentu kode** ("jam 15", "M 08", "Q4-2026") hanya mengubah urutan. Tidak adanya tulisan itu di dokumen tidak membuat hasil kosong.
+- **Index dibuat ulang sendiri** waktu API menyala (`IndexRecipe.CurrentSchema` 3).
+- **Pemilih sumber** sekarang diberi tahu potongan pertama, bukan potongan dengan skor tertinggi. Keduanya hanya berbeda kalau pertanyaannya memuat kode.
+
+| Jenis soal | Per topik: R3a → sekarang | Panjang, baris kosong | Panjang, ganti baris |
+|---|---|---|---|
+| Kode | 9 → **10** dari 10 | 8 → **10** | 6 → **10** |
+| Kode tidak ada | 1 → **5** dari 5 | 2 → **5** | 2 → **5** |
+| Kode ditulis lain | 4 → 4 dari 4 | 4 → 4 | 3 → **4** |
+| Makna | 20 → 20 dari 20 | 20 → 20 | 20 → 20 |
+| Kata langka | 7 → 7 dari 7 | 7 → 7 | 7 → 7 |
+| Percakapan (langkah 2) | 4 → 5 dari 9 | 4 → 5 | 3 → 4 |
+| Versi | 3 → 3 dari 3 | 3 → 3 | 2 → 2 |
+| Di luar topik | 12 → 12 dari 12 | 12 → 12 | 12 → 12 |
+
+- **Test:** unit 2336, integrasi 210.
+
+**R3b langkah 2 (2026-12-30): pertanyaan lanjutan tentang dokumen**
+
+- **Kode memutuskan dari kata-katanya** (`DocumentFollowUps`), karena dokumen tidak punya daftar kata data seperti connector:
+  - **lanjutan:** diawali "kalau" atau "yang", menunjuk balik ("itu", "-nya"), atau tidak menyebut topik apa pun ("brp lama ?"). Pesannya tetap di Dokumen tanpa pemilih sumber.
+  - **belum jelas:** hanya satu kata topik ("siapa yang memperbaiki ?"). Pemilih sumber yang memutuskan sumbernya.
+  - **pertanyaan baru:** tiga kata topik atau lebih, kode sendiri, "apa itu …", minta grafik, atau ucapan terima kasih. Pesannya dicari sendirian.
+- **Lanjutan dan yang belum jelas dicari bersama pertanyaan sebelumnya,** tanpa ditulis ulang model. Gabungannya disimpan di `standalone_question`, jadi lanjutan berikutnya membawa semuanya.
+- **Kode di pesan baru menggantikan kode sebelumnya:** "tekanan injeksi M-05 berapa ?" lalu "kalau M-08 ?" dicari sebagai "tekanan injeksi M-08 berapa ? kalau M-08 ?". Setelah WO-2026-0134, "yang 0131" dan "yang 131" dibaca sebagai WO-2026-0131.
+- **Menyebut data sumber lain** ("kalau karyawan kontrak ?", padahal ada connector Karyawan) tetap lewat pemilih sumber, yang diberi tahu hasil pencarian gabungannya.
+- **Kata-kata dari R2e pindah ke `PrivateAI.SharedKernel/Questions`** (`MessageWords`, `QuestionText`, `HelpQuestion`), karena sekarang dipakai dua modul.
+
+**Diukur sebelum ditulis** (36 dokumen karangan, percakapan tambahan di luar tolok ukur, benar di urutan pertama / masuk 4 hasil):
+
+| Cara mencari | 24 lanjutan | 12 pertanyaan baru |
+|---|---|---|
+| Pesan saja | 6 / 10 | 12 / 12 |
+| Selalu digabung | 23 / 24 | 6 / 11 |
+| Kode memutuskan | 22 / 24 | 12 / 12 |
+
+- **Kata-katanya disetel dengan percakapan yang sama,** jadi angka baris terakhir terlalu bagus. Dari 27 contoh yang ditulis setelah aturannya jadi, 25 langsung benar; dua sisanya ("terus kalau", "what about") butuh satu jenis kata lagi.
+- **Rantai 3 dan 4 pesan:** 12 dari 12 masuk hasil, 11 di urutan pertama.
+
+**Tolok ukur:** satu file per topik **70 dari 70**. Soal percakapan sekarang ditanyakan lewat chat, bukan lewat halaman pencarian.
+
+| Bentuk | Percakapan, urutan pertama | Masuk hasil | Jenis lain |
+|---|---|---|---|
+| Satu file per topik | 5 → **9** dari 9 | 9 | sama |
+| File panjang, baris kosong | 5 → **8** | 9 | sama |
+| File panjang, ganti baris | 4 → **8** | 9 | sama |
+
+- **Yang bukan di urutan pertama:** "kalau karyawan kontrak ?" di file panjang (0,666, di bawah kebijakan karyawan tetap 0,672). Model tetap membaca keduanya.
+- **Percakapan R2e tidak berubah:** 30 keputusan benar, dan 136 permintaan ke model di 9 percakapan tetap sama persis dengan R3a.
+- **Test:** unit 2412, integrasi 210.
+
+**R3b langkah 3 (2026-12-30): pencarian kata (BM25)**
+
+- **Menyala bawaan** (`Knowledge:WordSearch`), karena menang di pengukuran. Bisa dimatikan tanpa membuat ulang index.
+- **Cara kerjanya:** BM25 bawaan Qdrant memilih potongan yang memuat kata jarang dari pertanyaan, lalu potongan itu diberi skor makna. Yang skornya minimal 0,45 (`Knowledge:MinWordMatchScore`) ditambahkan **di belakang** hasil makna.
+- **Kata yang cocok harus jarang:** skor BM25 minimal 3, kira-kira satu kata yang hanya ada di 5% potongan. Tanpa syarat ini, "berapa suhu di Tokyo sekarang ?" menemukan suhu mesin.
+- **Akibatnya di index yang sangat kecil** (di bawah sekitar 25 potongan) pencarian kata tidak menambah apa pun.
+- **Index dibuat ulang sendiri** waktu API menyala (`IndexRecipe.CurrentSchema` 4).
+
+**Yang dicoba dulu di luar aplikasi** (benar di urutan pertama):
+
+| Cara | Makna (20) | Nama (12) | Di luar topik (12) |
+|---|---|---|---|
+| Makna dan kode saja | 20 | 9 | 12 |
+| Urutan digabung dengan BM25 (RRF), batas makna 0,50 | 18 | 9 | 12 |
+| Urutan digabung, batas makna 0,45 | 18 | 12 | 12 |
+| Ditambahkan di belakang, batas makna 0,45 | **20** | **12** | **12** |
+
+- **Hybrid yang biasa (RRF) ditolak:** kata umum seperti "berapa" dan "jam" mengubah urutan, sehingga soal dengan kata lain turun.
+- **12 soal nama saya tambahkan sendiri** di luar 70 soal yang disetujui, karena tolok ukur itu sudah hampir semuanya benar tanpa BM25. Contohnya "Ratna dari pemasok mana ?", atas 8 lembar pemasok dari satu pola.
+
+**Di aplikasi:**
+
+| Bentuk | Tanpa pencarian kata | Dengan pencarian kata |
+|---|---|---|
+| Nama | 9 dari 12 | **12** |
+| Versi, file panjang dengan ganti baris | 2 dari 3 | **3** |
+| 67 soal lain, di ketiga bentuk | | sama |
+
+- **Semua syarat R3b sekarang terpenuhi di ketiga bentuk.** Yang tidak di urutan pertama tinggal satu, "kalau karyawan kontrak ?" di file panjang.
+- **Pengaruhnya ke pemilih sumber** diukur di langkah 5, sesudah model embedding ditetapkan.
+- **Test:** unit 2416, integrasi 212.
+
+**R3b langkah 4 (2026-12-30): model embedding pembanding**
+
+- **bge-m3 tetap dipakai, dengan batas skor yang sama** (0,50). `qwen3-embedding:0.6b` hanya lebih baik di satu soal ("kalau karyawan kontrak ?" di file panjang), kalah di soal di luar topik dan nama, dan dua kali lebih lambat.
+
+**Di aplikasi,** Qwen3 dengan petunjuk "Instruct: Given a web search query, …" dan batas skornya sendiri (0,40, kata 0,36), karena skornya memang lebih rendah:
+
+| | bge-m3 | qwen3-embedding:0.6b |
+|---|---|---|
+| Satu file per topik, 70 soal | 70 | 70 |
+| Makna di urutan pertama, file per topik | 20 dari 20 | 18 dari 20 |
+| Di luar topik, dua bentuk file panjang | 12 dan 12 dari 12 | **9 dan 8** dari 12 |
+| Nama | 12 dari 12 | 10 dari 12 |
+| Waktu per pertanyaan di CPU | 64 ms | 128 ms |
+| Waktu per potongan di CPU | 165 ms | 331 ms |
+
+- **Jarak antara jawaban benar dan soal di luar topik** sama-sama sempit: bge-m3 0,468 dan 0,457; Qwen3 0,405 dan 0,398. Menaikkan batas Qwen3 berarti membuang jawaban yang benar.
+- **Tiga cara memberi petunjuk ke Qwen3 dicoba:** tanpa petunjuk (kode 7 dan nama 8 di urutan pertama), petunjuk bawaan pembuatnya, dan petunjuk sendiri tentang dokumen pabrik. Petunjuk bawaan yang paling baik memisahkan.
+- **Batas 0,50 untuk bge-m3 tidak diturunkan.** Semua jawaban benar di bawahnya sekarang ditemukan lewat pencarian kata.
+- **Tolok ukur bisa memakai model lain** lewat `SEARCH_SETTINGS`, misalnya `Embedding:Model=…`.
+- **Modelnya masih ada di Ollama** (639 MB) dan tidak dipakai aplikasi. Bisa dihapus dengan `docker exec privateai-ollama-1 ollama rm qwen3-embedding:0.6b`.
+
+**R3b langkah 5 (2026-12-30): percakapan dengan model sungguhan, uji mutu, dan dokumen**
+
+- **Rancangannya dikoreksi.** Section 7 menganggap riwayat sudah cukup untuk menjawab lanjutan. Dengan llama3.1:8b ternyata tidak: "kalau karyawan kontrak ?" dijawab "tidak ditemukan", padahal potongan yang benar ada di urutan pertama. Tolok ukur tidak melihat ini, karena hanya memeriksa potongannya.
+- **Yang dikirim ke model diukur** (8 lanjutan, 3 kali per cara, potongan dan riwayat sama):
+
+| Yang diterima model | Benar | Tidak mengulang jawaban lama |
+|---|---|---|
+| Pesan seperti diketik | 20 dari 24 | 24 |
+| Digabung dengan pertanyaan sebelumnya | **24** | 0 |
+| Digabung, "jawab yang terakhir saja" | 21 | **24** |
+| Digabung, "jangan ulangi yang sudah dijawab" | 19 | 16 |
+
+- **Yang dipakai:** digabung dengan "jawab yang terakhir saja", kecuali untuk pesan yang mengganti sesuatu ("kalau …", "yang 0131 ?"), yang dikirim tanpa petunjuk. Tiga jawaban salah di baris ketiga semuanya dari jenis itu.
+- **Hasil akhirnya:** **46 dari 47** jawaban benar di 14 percakapan, satu kali jalan. Dua percakapan (7 pesan) baru ditanyakan setelah aturannya tidak berubah lagi, dan semuanya benar. Enam percakapan baru lainnya masih dipakai untuk memperbaiki aturan "yang …".
+- **Yang salah "kalau karyawan kontrak ?".** Percakapan itu diulang 12 kali: pesan ini benar **9 dari 12**, dan dua pesan lainnya 24 dari 24. Sebelum dikoreksi 0 dari 5. Potongannya benar, jadi ini batas model kecilnya.
+
+| Kelas | R3a | R3b |
+|---|---|---|
+| `DocumentSearchQualityTests`, satu file per topik | kode 9, percakapan 4 | **70 dari 70** |
+| `DocumentSearchQualityTests`, file panjang | kode 6–8, percakapan 3–4 | 69 dari 70 di kedua bentuk |
+| `DocumentSearchQualityTests`, nama (baru) | — | 12 dari 12 |
+| `RagAnswerQualityTests` | 0 cek gagal | 0 |
+| `IndonesianRetrievalQualityTests` | semua lolos | semua lolos |
+| `AnswerSourceScenarioQualityTests` | 0 cek gagal | 0 |
+| `AnswerSourcePickerQualityTests` | 267 dari 274 | 267, dan tujuh soal yang salah sama |
+
+- **`DocumentSearchQualityTests` untuk file panjang masih merah** karena satu soal, "kalau karyawan kontrak ?", yang ada di urutan kedua. Syarat R3b (8 dari 9) terpenuhi.
+- **Kelas connector, absensi, dan percakapan tidak dijalankan:** 136 permintaan ke model di 9 percakapan tetap sama persis dengan R3a, jadi hasilnya tidak bisa berubah. Kontrak API juga sama persis.
+- **Untuk R3c:** "oli M-15 apa ?" sebagai pesan pertama tidak menemukan apa-apa, jadi pemilih memilih Biasa dan jawabannya umum ("saya tidak tahu apa itu oli M-15"). Backend sebaiknya menyebut bahwa M-15 tidak ada di dokumen, juga dalam kasus ini.
+- **Dokumen:** ADR-0035 dan ADR-0036, cara kerja, troubleshooting, dan README.
+- **Test:** unit 2426, integrasi 212, frontend tidak berubah.

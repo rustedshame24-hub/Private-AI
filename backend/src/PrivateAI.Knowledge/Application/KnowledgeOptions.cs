@@ -45,6 +45,19 @@ public sealed class KnowledgeOptions : IValidatableObject
     public double MinRelevanceScore { get; set; } = 0.5;
 
     /// <summary>
+    /// Whether chunks that share rare words with the question are added after the most similar ones. Measured: names are found
+    /// that meaning alone misses. Letting the words change the order made questions in other words worse, so they do not.
+    /// </summary>
+    public bool WordSearch { get; set; } = true;
+
+    /// <summary>
+    /// Similarity a chunk found by its words needs. Lower than <see cref="MinRelevanceScore"/>, or the word search would add
+    /// nothing; much lower, and questions about nothing in the documents find something.
+    /// </summary>
+    [Range(0.0, 1.0)]
+    public double MinWordMatchScore { get; set; } = 0.45;
+
+    /// <summary>
     /// Chunks sent to the embedding model per request while processing a document. Small on purpose: a chat
     /// that starts during a batch shares the CPU until that batch ends (about 1.2 seconds per chunk on the
     /// CPU), and batching gains almost nothing on the CPU.
@@ -65,6 +78,12 @@ public sealed class KnowledgeOptions : IValidatableObject
         {
             yield return new ValidationResult(
                 "DefaultSearchResults must not be larger than MaxSearchResults.", [nameof(DefaultSearchResults)]);
+        }
+
+        if (WordSearch && MinWordMatchScore > MinRelevanceScore)
+        {
+            yield return new ValidationResult(
+                "MinWordMatchScore must not be higher than MinRelevanceScore: the word search would add nothing.", [nameof(MinWordMatchScore)]);
         }
     }
 }

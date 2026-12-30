@@ -1,4 +1,4 @@
-namespace PrivateAI.Sources.Querying;
+namespace PrivateAI.SharedKernel.Questions;
 
 /// <summary>
 /// Whether a message only asks what can be asked or drawn: "ada pilihan chart apa aja?", "kamu bisa apa?". Every word must
@@ -8,7 +8,7 @@ namespace PrivateAI.Sources.Querying;
 /// Measured with llama3.1:8b: after an answer about one person's days, "ada pilihan chart apa aja?" was rewritten into a
 /// request for those days, although the instructions forbid it, and the answer showed clock times nobody asked for.
 /// </remarks>
-internal static class HelpQuestion
+public static class HelpQuestion
 {
     // Without one of these the user wants something done: "bikin chart" and "bisa bikin chart?" ask for a chart of the data.
     private static readonly HashSet<string> AsksWhich = new(StringComparer.Ordinal)

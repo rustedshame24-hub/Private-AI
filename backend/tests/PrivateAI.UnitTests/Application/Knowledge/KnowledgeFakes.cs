@@ -129,7 +129,19 @@ internal sealed class InMemoryKnowledgeIndex : IKnowledgeIndex
 
     public IReadOnlyList<KnowledgeIndexHit> SearchHits { get; set; } = [];
 
+    /// <summary>What a search on codes finds, whatever the codes are.</summary>
+    public IReadOnlyList<KnowledgeIndexHit> CodeHits { get; set; } = [];
+
+    /// <summary>What a search on words finds, whatever the question is.</summary>
+    public IReadOnlyList<KnowledgeIndexHit> WordHits { get; set; } = [];
+
     public (ReadOnlyMemory<float> Vector, int Limit, double MinScore)? LastSearch { get; private set; }
+
+    /// <summary>The last search on words; <c>null</c> when it was left out.</summary>
+    public (string Text, int Limit, double MinScore)? LastWordSearch { get; private set; }
+
+    /// <summary>The last search on codes; <c>null</c> when only the closest chunks were looked for.</summary>
+    public (ReadOnlyMemory<float> Vector, IReadOnlyCollection<string> Codes, int Limit)? LastCodeSearch { get; private set; }
 
     public TenantId? LastTenant { get; private set; }
 
@@ -172,6 +184,26 @@ internal sealed class InMemoryKnowledgeIndex : IKnowledgeIndex
         ThrowIfFailing();
         LastSearch = (queryVector, limit, minScore);
         return Task.FromResult(SearchHits);
+    }
+
+    public Task<IReadOnlyList<KnowledgeIndexHit>> SearchCodesAsync(
+        TenantId tenant, ReadOnlyMemory<float> queryVector, IReadOnlyCollection<string> codes, int limit, CancellationToken cancellationToken)
+    {
+        LastTenant = tenant;
+        Calls.Add("search codes");
+        ThrowIfFailing();
+        LastCodeSearch = (queryVector, codes, limit);
+        return Task.FromResult(CodeHits);
+    }
+
+    public Task<IReadOnlyList<KnowledgeIndexHit>> SearchWordsAsync(
+        TenantId tenant, ReadOnlyMemory<float> queryVector, string text, int limit, double minScore, CancellationToken cancellationToken)
+    {
+        LastTenant = tenant;
+        Calls.Add("search words");
+        ThrowIfFailing();
+        LastWordSearch = (text, limit, minScore);
+        return Task.FromResult(WordHits);
     }
 
     public Task<IReadOnlyDictionary<ChunkPlace, TextChunk>> ReadAsync(
@@ -379,7 +411,7 @@ internal static class TestChunks
     private static readonly float[] SomeVector = [1f];
 
     public static KnowledgeChunk Of(KnowledgeDocument document, TextChunk content) =>
-        new(document.TenantId, document.OwnerId, document.Id, content, SomeVector);
+        new(document.TenantId, document.OwnerId, document.Id, content, SomeVector, DocumentCodes.KeysIn(content.Heading, content.Text));
 
     public static KnowledgeChunk Of(KnowledgeDocument document, int index, int? page, string text) => Of(document, Text(index, page, text));
 

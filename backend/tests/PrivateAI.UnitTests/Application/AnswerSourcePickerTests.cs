@@ -355,7 +355,7 @@ public sealed class AnswerSourcePickerTests
                 .. connectors.Select(connector => new ConnectorAnswerSource(connector, (_, _) => Task.FromResult<IChatToolbox?>(null))),
             ],
                 AnswerSourceSettings.Standard);
-            var hint = closestPassages is null ? null : await documents.FindHintAsync(message, cancellationToken);
+            var hint = closestPassages is null ? null : await documents.FindHintAsync(message, goesOnFrom: null, cancellationToken);
             return await new AnswerSourcePicker(model, options, sources).PickAsync(
                 new PickerQuestion(message, previous, hint?.PickerLine is { } line ? [line] : []), name, cancellationToken);
         }

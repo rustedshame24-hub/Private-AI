@@ -17,6 +17,7 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
 {
     private static readonly float[] North = [1, 0, 0, 0];
     private static readonly float[] NorthEast = [0.9f, 0.1f, 0, 0];
+    private static readonly float[] NearEast = [0.1f, 0.9f, 0, 0];
     private static readonly float[] East = [0, 1, 0, 0];
 
     private static readonly TenantId Tenant = new(Guid.CreateVersion7());
@@ -102,6 +103,86 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         Assert.Equal("Milik kami.", Assert.Single(await index.SearchAsync(Tenant, North, limit: 1, 0, Ct)).Content.Text);
     }
 
+    // --- Search on codes ---
+
+    [Fact]
+    public async Task Chunks_with_one_of_the_codes_are_found_closest_first_however_little_they_are_alike()
+    {
+        qdrant.SkipIfUnavailable();
+        using var services = qdrant.BuildServices(NewCollectionName());
+        var index = await BuiltAsync(services);
+        var document = Guid.CreateVersion7();
+        await index.UpsertAsync(
+        [
+            Chunk(document, 0, 1, "Mesin lain.", North, "m-8"),
+            Chunk(document, 1, 1, "Tanpa kode.", North),
+            Chunk(document, 2, 1, "Jauh.", East, "~m-5", "k-3"),
+            Chunk(document, 3, 1, "Dekat.", NorthEast, "k-3", "m-5"),
+        ], Ct);
+
+        var hits = await index.SearchCodesAsync(Tenant, North, ["m-5", "~m-5"], limit: 10, Ct);
+
+        Assert.Equal(["Dekat.", "Jauh."], hits.Select(hit => hit.Content.Text));
+        Assert.Equal(0, hits[1].Score, precision: 3);
+        Assert.Equal("Dekat.", Assert.Single(await index.SearchCodesAsync(Tenant, North, ["k-3"], limit: 1, Ct)).Content.Text);
+        Assert.Empty(await index.SearchCodesAsync(Tenant, North, ["m-9"], limit: 10, Ct));
+    }
+
+    [Fact]
+    public async Task Only_the_chunks_of_the_given_organisation_are_found_by_their_code()
+    {
+        qdrant.SkipIfUnavailable();
+        using var services = qdrant.BuildServices(NewCollectionName());
+        var index = await BuiltAsync(services);
+        var theirs = Chunk(Guid.CreateVersion7(), 0, 1, "Milik organisasi lain.", North, "m-5") with { TenantId = new TenantId(Guid.CreateVersion7()) };
+        await index.UpsertAsync([theirs, Chunk(Guid.CreateVersion7(), 0, 1, "Milik kami.", East, "m-5")], Ct);
+
+        Assert.Equal("Milik kami.", Assert.Single(await index.SearchCodesAsync(Tenant, North, ["m-5"], limit: 10, Ct)).Content.Text);
+    }
+
+    // --- Search on words ---
+
+    [Fact]
+    public async Task Chunks_that_share_rare_words_are_found_with_their_similarity_in_meaning()
+    {
+        qdrant.SkipIfUnavailable();
+        using var services = qdrant.BuildServices(NewCollectionName());
+        var index = await BuiltAsync(services);
+        var document = Guid.CreateVersion7();
+        await index.UpsertAsync(
+        [
+            Chunk(document, 0, 1, "Pemasok resin, kontak: RATNA.", NorthEast),
+            Chunk(document, 1, 1, "Ratna di sini soal lain.", NearEast),
+            .. Enumerable.Range(2, 60).Select(number => Chunk(document, number, 1, $"Pemasok nomor {number}, kontak: Hendra.", North)),
+        ], Ct);
+
+        var hits = await index.SearchWordsAsync(Tenant, North, "ratna dari pemasok mana?", limit: 10, minScore: 0, Ct);
+
+        // Every other chunk is closer, and shares only a word that is in all of them.
+        Assert.Equal(["Pemasok resin, kontak: RATNA.", "Ratna di sini soal lain."], hits.Select(hit => hit.Content.Text));
+        Assert.InRange(hits[0].Score, 0.98, 1);
+        Assert.Equal(0, Assert.Single(await index.SearchWordsAsync(Tenant, North, "ratna dari pemasok mana?", limit: 10, minScore: 0.5, Ct)).Content.Index);
+        Assert.Empty(await index.SearchWordsAsync(Tenant, North, "pemasok mana?", limit: 10, minScore: 0, Ct));
+    }
+
+    [Fact]
+    public async Task Only_the_chunks_of_the_given_organisation_are_found_by_their_words()
+    {
+        qdrant.SkipIfUnavailable();
+        using var services = qdrant.BuildServices(NewCollectionName());
+        var index = await BuiltAsync(services);
+        var theirs = Chunk(Guid.CreateVersion7(), 0, 1, "Ratna di organisasi lain.", North) with { TenantId = new TenantId(Guid.CreateVersion7()) };
+        var others = Guid.CreateVersion7();
+        await index.UpsertAsync(
+        [
+            theirs,
+            Chunk(Guid.CreateVersion7(), 0, 1, "Ratna di sini.", NorthEast),
+            .. Enumerable.Range(0, 60).Select(number => Chunk(others, number, 1, $"Pemasok nomor {number}.", North)),
+        ], Ct);
+
+        Assert.Equal("Ratna di sini.", Assert.Single(await index.SearchWordsAsync(Tenant, North, "Ratna", limit: 1, minScore: 0, Ct)).Content.Text);
+    }
+
     [Fact]
     public async Task Chunks_are_read_back_by_their_place_with_heading_and_separator()
     {
@@ -111,7 +192,7 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         var document = Guid.CreateVersion7();
         var first = new TextChunk(0, null, "SOP › Mold", "\n\n", "Satu.");
         var second = new TextChunk(1, 7, null, " ", "Dua.");
-        await index.UpsertAsync([.. new[] { first, second }.Select(content => new KnowledgeChunk(Tenant, Owner, document, content, North))], Ct);
+        await index.UpsertAsync([.. new[] { first, second }.Select(content => new KnowledgeChunk(Tenant, Owner, document, content, North, []))], Ct);
 
         var read = await index.ReadAsync([new(document, 0), new(document, 1), new(document, 2)], Ct);
 
@@ -287,6 +368,7 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         Assert.Equal(4UL, info.Config.Params.VectorsConfig.Params.Size);
         Assert.Equal(Distance.Cosine, info.Config.Params.VectorsConfig.Params.Distance);
         Assert.True(info.PayloadSchema.ContainsKey("document_id"), "document_id should be indexed for fast deletes.");
+        Assert.True(info.PayloadSchema.ContainsKey("codes"), "codes should be indexed for fast searches on a code.");
     }
 
     /// <summary>After changing to a model with longer vectors, the index in use still takes the previous model's questions.</summary>
@@ -365,8 +447,8 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
     /// <summary>Kept short: the configured name may have 40 characters at most.</summary>
     private static string NewCollectionName() => $"test_{Guid.NewGuid():N}";
 
-    private static KnowledgeChunk Chunk(Guid documentId, int index, int? page, string text, float[] vector) =>
-        new(Tenant, Owner, documentId, new TextChunk(index, page, null, "\n\n", text), vector);
+    private static KnowledgeChunk Chunk(Guid documentId, int index, int? page, string text, float[] vector, params string[] codes) =>
+        new(Tenant, Owner, documentId, new TextChunk(index, page, null, "\n\n", text), vector, codes);
 
     /// <summary>An empty index in use, as the API makes when it starts for the first time.</summary>
     private static async Task<IKnowledgeIndex> BuiltAsync(ServiceProvider services)

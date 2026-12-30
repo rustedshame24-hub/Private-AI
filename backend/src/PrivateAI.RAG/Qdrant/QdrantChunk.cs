@@ -9,13 +9,14 @@ internal static class QdrantChunk
 {
     public const string TenantIdField = "tenant_id";
     public const string DocumentIdField = "document_id";
+    public const string CodesField = "codes";
+    public const string TextField = "text";
 
     private const string OwnerIdField = "owner_id";
     private const string ChunkIndexField = "chunk_index";
     private const string PageNumberField = "page_number";
     private const string HeadingField = "heading";
     private const string SeparatorField = "separator";
-    private const string TextField = "text";
 
     public static PointStruct ToPoint(KnowledgeChunk chunk)
     {
@@ -38,6 +39,11 @@ internal static class QdrantChunk
         if (content.PageNumber is { } page)
         {
             point.Payload[PageNumberField] = page;
+        }
+
+        if (chunk.Codes.Count > 0)
+        {
+            point.Payload[CodesField] = chunk.Codes.ToArray();
         }
 
         if (content.Heading is { } heading)

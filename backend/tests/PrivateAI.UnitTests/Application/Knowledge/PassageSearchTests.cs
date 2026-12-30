@@ -111,6 +111,135 @@ public sealed class PassageSearchTests
         Assert.Equal(_user.TenantId, _index.LastTenant);
     }
 
+    // --- Codes ---
+
+    /// <summary>"M-05" and "M-08" have nearly the same vector, so the closest passage is often about the other machine.</summary>
+    [Fact]
+    public async Task Passages_that_mention_the_code_come_before_closer_ones_that_do_not()
+    {
+        var m08 = Seed("m-08.md", Chunk(0, "Oli M-08 diganti setiap 2.000 jam."));
+        var m05 = Seed("m-05.md", Chunk(0, "Oli M-05 diganti setiap 4.000 jam."));
+        FoundWithCode((m05, 0, 0.42));
+        Found((m08, 0, 0.42), (m05, 0, 0.42));
+
+        Assert.Equal([m05, m08], (await FindAsync("oli M-05 diganti tiap berapa jam?")).Select(passage => passage.DocumentId));
+        Assert.Equal(["m-5", "~m-5"], _index.LastCodeSearch!.Value.Codes);
+        Assert.Equal(FakeTextEmbedder.QueryVector, _index.LastCodeSearch.Value.Vector);
+        Assert.Equal(_index.LastSearch!.Value.Limit, _index.LastCodeSearch.Value.Limit);
+    }
+
+    [Fact]
+    public async Task A_code_that_no_document_mentions_finds_nothing_even_when_something_is_close()
+    {
+        var m08 = Seed("m-08.md", Chunk(0, "Oli M-08 diganti setiap 2.000 jam."));
+        Found((m08, 0, 0.9));
+
+        Assert.Empty(await FindAsync("oli M-99 diganti tiap berapa jam?"));
+    }
+
+    [Fact]
+    public async Task A_code_only_mentioned_in_a_document_that_is_no_longer_in_force_counts_as_not_mentioned()
+    {
+        var m08 = Seed("m-08.md", Chunk(0, "Oli M-08 diganti setiap 2.000 jam."));
+        Found((m08, 0, 0.9));
+        _index.CodeHits = [TestChunks.Hit(Guid.CreateVersion7(), 0, 1, "Oli M-05 diganti setiap 4.000 jam.", 0.8)];
+
+        Assert.Empty(await FindAsync("oli M-05 diganti tiap berapa jam?"));
+    }
+
+    /// <summary>"M 08" is written like "jam 15", so when no document has it, that proves nothing.</summary>
+    [Fact]
+    public async Task What_may_not_be_a_code_only_puts_the_passages_that_have_it_first()
+    {
+        var m05 = Seed("m-05.md", Chunk(0, "Oli M-05 diganti setiap 4.000 jam."));
+        var m08 = Seed("m-08.md", Chunk(0, "Oli M-08 diganti setiap 2.000 jam."));
+        Found((m05, 0, 0.7), (m08, 0, 0.6));
+
+        Assert.Equal([m05, m08], (await FindAsync("oli M 08 apa?")).Select(passage => passage.DocumentId));
+
+        FoundWithCode((m08, 0, 0.6));
+
+        Assert.Equal([m08, m05], (await FindAsync("oli M 08 apa?")).Select(passage => passage.DocumentId));
+    }
+
+    [Fact]
+    public async Task Without_a_code_in_the_question_only_the_closest_chunks_are_looked_for()
+    {
+        await FindAsync("cara ganti mold?");
+
+        Assert.Equal(["search", "search words"], _index.Calls);
+    }
+
+    /// <summary>"Cara ganti mold di M-05" is answered by the instructions for any machine, which do not name it.</summary>
+    [Fact]
+    public async Task The_closest_passage_keeps_a_place_when_many_others_have_the_code()
+    {
+        var logs = Seed("log.md", [.. Enumerable.Range(0, 5).Select(index => Chunk(index, $"M-05 dicek, minggu {index}.", heading: $"Minggu {index}"))]);
+        var sop = Seed("ganti-mold.md", Chunk(0, "Matikan heater, lalu lepas mold."));
+        FoundWithCode((logs, 0, 0.5), (logs, 1, 0.5), (logs, 2, 0.4), (logs, 3, 0.4), (logs, 4, 0.3));
+        Found((sop, 0, 0.8), (logs, 0, 0.5), (logs, 1, 0.5));
+
+        Assert.Equal([logs, logs, logs, sop], (await FindAsync("cara ganti mold di M-05?")).Select(passage => passage.DocumentId));
+        Assert.Equal([logs], (await FindAsync("cara ganti mold di M-05?", limit: 1)).Select(passage => passage.DocumentId));
+    }
+
+    [Fact]
+    public async Task Passages_with_the_code_fill_every_place_when_they_are_also_the_closest()
+    {
+        var logs = Seed("log.md", [.. Enumerable.Range(0, 4).Select(index => Chunk(index, $"M-05 dicek, minggu {index}.", heading: $"Minggu {index}"))]);
+        var sop = Seed("ganti-mold.md", Chunk(0, "Matikan heater, lalu lepas mold."));
+        FoundWithCode((logs, 0, 0.9), (logs, 1, 0.5), (logs, 2, 0.4), (logs, 3, 0.4));
+        Found((logs, 0, 0.9), (sop, 0, 0.8));
+
+        Assert.All(await FindAsync("kapan M-05 dicek?"), passage => Assert.Equal(logs, passage.DocumentId));
+    }
+
+    // --- Words ---
+
+    /// <summary>Measured: letting the words change the order put questions asked in other words lower.</summary>
+    [Fact]
+    public async Task Passages_that_only_share_words_come_after_the_closest_ones_and_none_is_given_twice()
+    {
+        var first = Seed("satu.md", Chunk(0, "Paling mirip."));
+        var second = Seed("dua.md", Chunk(0, "Cukup mirip."));
+        var name = Seed("pemasok.md", Chunk(0, "Kontak bagian penjualan: Ratna."));
+        Found((first, 0, 0.7), (second, 0, 0.6));
+        FoundWithWords((second, 0, 0.6), (name, 0, 0.46));
+
+        Assert.Equal([first, second, name], (await FindAsync("Ratna dari pemasok mana?")).Select(passage => passage.DocumentId));
+        Assert.Equal([first, second], (await FindAsync("Ratna dari pemasok mana?", limit: 2)).Select(passage => passage.DocumentId));
+        Assert.Equal(("Ratna dari pemasok mana?", 6, _options.MinWordMatchScore), _index.LastWordSearch);
+    }
+
+    [Fact]
+    public async Task A_code_that_no_document_mentions_is_not_made_up_for_by_other_words()
+    {
+        var m08 = Seed("m-08.md", Chunk(0, "Oli M-08 diganti setiap 2.000 jam."));
+        FoundWithWords((m08, 0, 0.49));
+
+        Assert.Empty(await FindAsync("oli M-99 diganti tiap berapa jam?"));
+    }
+
+    [Fact]
+    public async Task The_search_on_words_can_be_turned_off()
+    {
+        _options.WordSearch = false;
+
+        await FindAsync("Ratna dari pemasok mana?");
+
+        Assert.Equal(["search"], _index.Calls);
+    }
+
+    [Fact]
+    public async Task A_chunk_found_both_ways_is_given_once()
+    {
+        var m05 = Seed("m-05.md", Chunk(0, "Oli M-05 diganti setiap 4.000 jam."));
+        FoundWithCode((m05, 0, 0.7));
+        Found((m05, 0, 0.7));
+
+        Assert.Single(await FindAsync("oli M-05 diganti tiap berapa jam?"));
+    }
+
     private static TextChunk Chunk(int index, string text, string? heading = null, int? page = null, string separator = "\n\n") =>
         new(index, page, heading, separator, text);
 
@@ -123,13 +252,18 @@ public sealed class PassageSearchTests
         return document.Id;
     }
 
-    private void Found(params (Guid Document, int Index, double Score)[] hits) =>
-        _index.SearchHits =
-        [
-            .. hits.Select(hit => new KnowledgeIndexHit(
-                hit.Document, _index.Chunks.Single(chunk => chunk.DocumentId == hit.Document && chunk.Content.Index == hit.Index).Content, hit.Score)),
-        ];
+    private void Found(params (Guid Document, int Index, double Score)[] hits) => _index.SearchHits = HitsOf(hits);
 
-    private Task<IReadOnlyList<KnowledgeSearchResult>> FindAsync(int limit = 4) =>
-        new PassageSearch(_repository, new FakeTextEmbedder(), _index, _user, _options).FindAsync("ganti mold", limit, Ct);
+    private void FoundWithCode(params (Guid Document, int Index, double Score)[] hits) => _index.CodeHits = HitsOf(hits);
+
+    private void FoundWithWords(params (Guid Document, int Index, double Score)[] hits) => _index.WordHits = HitsOf(hits);
+
+    private IReadOnlyList<KnowledgeIndexHit> HitsOf((Guid Document, int Index, double Score)[] hits) =>
+    [
+        .. hits.Select(hit => new KnowledgeIndexHit(
+            hit.Document, _index.Chunks.Single(chunk => chunk.DocumentId == hit.Document && chunk.Content.Index == hit.Index).Content, hit.Score)),
+    ];
+
+    private Task<IReadOnlyList<KnowledgeSearchResult>> FindAsync(string question = "ganti mold", int limit = 4) =>
+        new PassageSearch(_repository, new FakeTextEmbedder(), _index, _user, _options).FindAsync(question, limit, Ct);
 }

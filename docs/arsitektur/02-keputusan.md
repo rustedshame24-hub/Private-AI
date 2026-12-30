@@ -35,6 +35,8 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0032 – Index dokumen mencatat resepnya dan dibuat ulang sendiri](#adr-0032--index-dokumen-mencatat-resepnya-dan-dibuat-ulang-sendiri)
 - [ADR-0033 – Potongan kecil untuk mencari, teks di sekitarnya untuk menjawab](#adr-0033--potongan-kecil-untuk-mencari-teks-di-sekitarnya-untuk-menjawab)
 - [ADR-0034 – Versi dokumen, dan penghapusan lewat worker](#adr-0034--versi-dokumen-dan-penghapusan-lewat-worker)
+- [ADR-0035 – Mencari dengan kode, makna, lalu kata](#adr-0035--mencari-dengan-kode-makna-lalu-kata)
+- [ADR-0036 – Lanjutan tentang dokumen dicari bersama pertanyaan sebelumnya](#adr-0036--lanjutan-tentang-dokumen-dicari-bersama-pertanyaan-sebelumnya)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -405,7 +407,7 @@ UI juga harus tetap jalan tanpa internet, dan tidak boleh mengirim data ke pihak
 
 *Judul asli: ADR-0011: Model embedding `bge-m3`, dijalankan di CPU*
 
-- **Status:** Diterima (menggantikan baris *Embedding* di [ADR-0002](#adr-0002--pemilihan-model-ai-untuk-gpu-6-gb))
+- **Status:** Diterima (menggantikan baris *Embedding* di [ADR-0002](#adr-0002--pemilihan-model-ai-untuk-gpu-6-gb)). Dibandingkan lagi pada 2026-12-30 dengan `qwen3-embedding:0.6b` dan tetap (R3b langkah 4)
 - **Tanggal:** 2026-12-17 (diputuskan di step 18)
 
 ### Konteks
@@ -1554,7 +1556,7 @@ Potongan 1.500 karakter tidak pernah diukur dengan dokumen yang memuat banyak to
 - (+) Waktu membuat index hampir sama, karena lamanya tergantung jumlah teks.
 - (−) Jumlah potongan di Qdrant beberapa kali lebih banyak.
 - (−) Nama file ikut menentukan skor. Itu menaikkan soal kode dari 7 ke 9 dari 10, tetapi pertanyaan yang sangat pendek bisa mirip dengan nama file saja ("kalau Produksi?" dengan `k3-produksi.md`).
-- (−) Nomor WO dan kode lain belum selalu ditemukan. Itu bagian R3b.
+- (−) Nomor WO dan kode lain belum selalu ditemukan. Diselesaikan di R3b ([ADR-0035](#adr-0035--mencari-dengan-kode-makna-lalu-kata)).
 
 ## ADR-0034 – Versi dokumen, dan penghapusan lewat worker
 
@@ -1591,3 +1593,75 @@ Teks dokumen ada di PostgreSQL dan potongannya di Qdrant. Tidak ada satu operasi
 - (+) Menghapus dokumen tetap bisa saat Qdrant mati.
 - (−) Potongan yang dihapus masih ada di Qdrant beberapa saat. Pencarian tidak memakainya, karena nama file hanya diambil dari dokumen yang siap.
 - (−) Kalau Qdrant mati saat worker membereskan, percobaan berikutnya baru saat API mulai lagi.
+
+## ADR-0035 – Mencari dengan kode, makna, lalu kata
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-30
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R3")](03-hasil-ukur.md#rancangan-r3-pencarian-dokumen-dan-pemeriksa-jawabannya)
+- **Terkait:** ADR-0011 (bge-m3), ADR-0014 (jawaban dari dokumen), ADR-0033 (potongan kecil)
+
+### Konteks
+
+Model embedding membaca makna, bukan ejaan. "M-05" dan "M-08" punya vektor yang hampir sama, begitu juga WO-2026-0134 dan WO-2026-0131. Pertanyaan tentang satu mesin sering menemukan lembar mesin lain, dan pertanyaan tentang mesin yang tidak ada tetap menemukan sesuatu yang terbaca seperti jawaban. Nama orang juga hampir tidak bermakna untuk model itu.
+
+### Keputusan
+
+1. **Kode dicatat bersama potongannya** (`DocumentCodes`), dari nama file, judul bagian, dan isi. Semua cara menulis menghasilkan kunci yang sama.
+2. **Pertanyaan dengan kode mencari potongan yang memuat kode itu lebih dulu,** tanpa batas skor. Hasil menurut makna menyusul di belakangnya.
+3. **Kode yang jelas tetapi tidak ada di dokumen yang berlaku** menghasilkan kosong. Yang jelas: huruf dan angka yang menyatu atau bertanda hubung, bukan hitungan ("ke-12", "jam 15") dan bukan tahun ("Q4-2026").
+4. **Kata yang jarang menambah hasil di belakang** lewat BM25 bawaan Qdrant. Potongannya tetap harus cukup dekat maknanya (0,45), dan katanya harus jarang.
+5. **Skor yang dilihat pemilih sumber dan pengguna tetap skor makna,** untuk ketiga cara.
+
+### Alternatif yang ditolak
+
+- **Hybrid dengan urutan digabung (RRF).** Kata umum seperti "berapa" dan "jam" ikut mengubah urutan: soal makna turun dari 20 ke 18 dari 20, dan soal kode tetap kalah oleh makna.
+- **BM25 tanpa aturan kode.** Kode yang tidak ada tetap menemukan dokumen lain.
+- **Batas skor makna diturunkan saja.** Pertanyaan di luar topik mencapai 0,457, sedangkan nama mulai di 0,468; celahnya terlalu sempit untuk dijadikan batas.
+- **Reranker.** Satu model lagi di laptop dan server, padahal semua syarat sudah terpenuhi tanpanya.
+
+### Konsekuensi
+
+- (+) Di tolok ukur 70 soal: kode 10 dari 10 (tadinya 7 sebelum R3), kode yang tidak ada 5 dari 5 (tadinya 1), dan jenis lain tidak turun. Soal nama 12 dari 12 (tadinya 9).
+- (+) Tidak ada layanan tambahan. Pencarian menambah satu atau dua permintaan kecil ke Qdrant.
+- (−) Pertanyaan umum yang kebetulan menyebut kode yang tidak dikenal dokumen dijawab "tidak ditemukan", juga kalau aturan umumnya ada ("K-002 dapat cuti berapa hari?").
+- (−) Kode yang hanya terdiri dari angka hanya mengubah urutan.
+- (−) Index di bawah sekitar 25 potongan tidak punya kata yang cukup jarang, jadi pencarian kata belum bekerja di sana.
+
+## ADR-0036 – Lanjutan tentang dokumen dicari bersama pertanyaan sebelumnya
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-30
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R3")](03-hasil-ukur.md#rancangan-r3-pencarian-dokumen-dan-pemeriksa-jawabannya)
+- **Terkait:** ADR-0016 dan ADR-0031 (pertanyaan lanjutan ke sumber data), ADR-0020 (pemilih sumber)
+
+### Konteks
+
+"Cara mengajukannya gimana ?" setelah pertanyaan tentang cuti tidak menemukan apa-apa kalau dicari sendirian. Digabung dengan pertanyaan sebelumnya ia ketemu, tetapi pertanyaan baru yang digabung justru menemukan topik yang lama. Model tidak dipakai untuk memilih: aturan R2e sudah menunjukkan bahwa model kecil membawa syarat lama ke pertanyaan baru.
+
+### Keputusan
+
+1. **Kode memutuskan dari banyaknya kata topik** (`DocumentFollowUps`), karena dokumen tidak punya daftar kata data seperti file connector. Hasilnya lanjutan, belum jelas, atau pertanyaan baru.
+2. **Lanjutan tetap di Dokumen tanpa pemilih sumber,** kecuali kalau menyebut data sumber lain. Yang belum jelas lewat pemilih.
+3. **Lanjutan dan yang belum jelas dicari sebagai "pertanyaan sebelumnya + pesan",** tanpa ditulis ulang model.
+4. **Model yang menjawab juga menerima gabungannya,** bukan hanya pesannya dan riwayat. Ditambah "jawab pertanyaan terakhir saja", kecuali untuk pesan yang mengganti sesuatu ("kalau karyawan kontrak ?", "yang 0131 ?").
+5. **Kode di pesan baru menggantikan kode di pertanyaan sebelumnya.**
+6. **Gabungannya disimpan** di `messages.standalone_question`, jadi lanjutan berikutnya membawa semuanya. Yang tampil tetap pesan yang diketik.
+
+### Alternatif yang ditolak
+
+- **Selalu digabung:** pertanyaan baru yang benar di urutan pertama turun dari 12 ke 6 dari 12.
+- **Ditulis ulang model** seperti di Absensi: satu ronde model lagi (sekitar 1–3 detik) tanpa hasil yang lebih baik.
+- **Model menerima pesannya saja, dengan riwayat.** Ini rancangan awalnya. "Kalau karyawan kontrak ?" dijawab "tidak ditemukan" di 5 dari 5 jawaban, padahal potongan yang benar ada di urutan pertama.
+- **Model selalu menerima gabungannya tanpa petunjuk lain:** semua benar, tetapi setiap jawaban mengulang jawaban sebelumnya dan makin panjang.
+- **Mencari dua kali lalu digabung menurut skor:** pertanyaan baru turun dari 12 ke 8 dari 12.
+- **Pengguna ditanya** saat belum jelas: salah gabung hanya mengubah isi hasil pencarian, bukan angka di jawaban, jadi bertanya lebih mengganggu daripada menolong.
+
+### Konsekuensi
+
+- (+) Percakapan di tolok ukur: 9 dari 9 dengan satu file per topik, 8 dari 9 di file panjang (tadinya 4).
+- (+) Satu ronde model berkurang untuk setiap lanjutan tentang dokumen.
+- (+) Jawaban model sungguhan (llama3.1:8b): 46 dari 47 benar di 14 percakapan, tanpa mengulang jawaban sebelumnya.
+- (−) "Kalau karyawan kontrak ?" masih salah sekitar satu dari empat kali (9 dari 12 benar di percakapan utuh). Potongan yang benar ada di urutan pertama, tetapi modelnya bilang cuti tahunan karyawan kontrak tidak disebutkan.
+- (−) Percakapan yang pindah topik tanpa kata topik baru ("yang itu gimana ?") tetap membawa topik lama.
+- (−) Material dan nama tanpa angka tidak menggantikan yang lama: "kalau PBT ?" setelah POM menemukan keduanya.
