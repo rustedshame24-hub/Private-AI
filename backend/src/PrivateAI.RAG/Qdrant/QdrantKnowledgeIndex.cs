@@ -51,13 +51,14 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
                     QdrantRecipe.ToMetadata(recipe),
                     cancellationToken: cancellationToken);
 
-                // Every search filters on the tenant, and deleting on the document; indexed, both stay fast as chunks pile up.
+                // Every search filters on the tenant, some on a code, and deleting on the document; indexed, they stay fast as chunks pile up.
                 await client.CreatePayloadIndexAsync(
                     name,
                     QdrantChunk.TenantIdField,
                     PayloadSchemaType.Keyword,
                     new PayloadIndexParams { KeywordIndexParams = new KeywordIndexParams { IsTenant = true } },
                     cancellationToken: cancellationToken);
+                await client.CreatePayloadIndexAsync(name, QdrantChunk.CodesField, PayloadSchemaType.Keyword, cancellationToken: cancellationToken);
                 return await client.CreatePayloadIndexAsync(
                     name, QdrantChunk.DocumentIdField, PayloadSchemaType.Keyword, cancellationToken: cancellationToken);
             },
@@ -88,10 +89,29 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
         }
     }
 
-    public async Task<IReadOnlyList<KnowledgeIndexHit>> SearchAsync(
-        TenantId tenant, ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<KnowledgeIndexHit>> SearchAsync(
+        TenantId tenant, ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken) =>
+        QueryAsync(queryVector, OfTenant(tenant), limit, (float)minScore, cancellationToken);
+
+    public Task<IReadOnlyList<KnowledgeIndexHit>> SearchCodesAsync(
+        TenantId tenant, ReadOnlyMemory<float> queryVector, IReadOnlyCollection<string> codes, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(codes);
+        ArgumentOutOfRangeException.ThrowIfZero(codes.Count);
+
+        return QueryAsync(queryVector, OfTenant(tenant) & Match(QdrantChunk.CodesField, [.. codes]), limit, minScore: null, cancellationToken);
+    }
+
+    private static Condition OfTenant(TenantId tenant)
     {
         ArgumentNullException.ThrowIfNull(tenant);
+
+        return MatchKeyword(QdrantChunk.TenantIdField, tenant.Value.ToString());
+    }
+
+    private async Task<IReadOnlyList<KnowledgeIndexHit>> QueryAsync(
+        ReadOnlyMemory<float> queryVector, Filter filter, int limit, float? minScore, CancellationToken cancellationToken)
+    {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
 
         EnsureVectorSize(queryVector, (await GetActiveAsync(cancellationToken)).VectorSize);
@@ -99,8 +119,8 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
             () => client.QueryAsync(
                 Alias,
                 query: queryVector.ToArray(),
-                filter: MatchKeyword(QdrantChunk.TenantIdField, tenant.Value.ToString()),
-                scoreThreshold: (float)minScore,
+                filter: filter,
+                scoreThreshold: minScore,
                 limit: (ulong)limit,
                 payloadSelector: true,
                 cancellationToken: cancellationToken),

@@ -3478,3 +3478,25 @@ Urutan R3c ditulis saat dimulai.
   - **Di aplikasi pesan itu tidak sampai ke pemilih:** sejak R2e pesan lanjutan tetap di sumbernya. Itu sekarang dijaga test (`A_follow_up_that_only_names_a_department_does_not_reach_the_picker`).
 - **Tiga kelas tidak dijalankan sampai selesai:** connector, absensi dan karyawan, dan percakapan. Prosesnya dihentikan sistem karena memori laptop habis. Penggantinya perbandingan permintaan ke model: 136 permintaan di 9 percakapan tetap (chat, absensi, karyawan, connector, dan dokumen) sama persis dengan sebelum R3a, jadi R3a tidak bisa mengubah hasil kelas-kelas itu.
 - **Test:** unit 2275, integrasi 208, frontend 181, semuanya lolos.
+
+**R3b langkah 1 (2026-12-30): aturan kode**
+
+- **Kode dicatat waktu dokumen diproses,** dari nama file, judul bagian, dan isi potongan (`DocumentCodes`). Semua cara menulis menghasilkan kunci yang sama: `WO-2026-0134`, "wo 0134", "WO-134", dan "yang 0134".
+- **Pertanyaan yang memuat kode** mencari potongan dengan kode itu lebih dulu, tanpa batas skor, lalu yang terdekat maknanya. Kalau yang terdekat maknanya tidak memuat kode (cara ganti mold yang berlaku untuk semua mesin), satu tempat disisakan untuknya.
+- **Kode yang jelas tetapi tidak ada di dokumen mana pun** tidak menghasilkan apa-apa. Dokumen yang sudah diganti atau dihapus tidak dihitung.
+- **Tulisan yang belum tentu kode** ("jam 15", "M 08", "Q4-2026") hanya mengubah urutan. Tidak adanya tulisan itu di dokumen tidak membuat hasil kosong.
+- **Index dibuat ulang sendiri** waktu API menyala (`IndexRecipe.CurrentSchema` 3).
+- **Pemilih sumber** sekarang diberi tahu potongan pertama, bukan potongan dengan skor tertinggi. Keduanya hanya berbeda kalau pertanyaannya memuat kode.
+
+| Jenis soal | Per topik: R3a → sekarang | Panjang, baris kosong | Panjang, ganti baris |
+|---|---|---|---|
+| Kode | 9 → **10** dari 10 | 8 → **10** | 6 → **10** |
+| Kode tidak ada | 1 → **5** dari 5 | 2 → **5** | 2 → **5** |
+| Kode ditulis lain | 4 → 4 dari 4 | 4 → 4 | 3 → **4** |
+| Makna | 20 → 20 dari 20 | 20 → 20 | 20 → 20 |
+| Kata langka | 7 → 7 dari 7 | 7 → 7 | 7 → 7 |
+| Percakapan (langkah 2) | 4 → 5 dari 9 | 4 → 5 | 3 → 4 |
+| Versi | 3 → 3 dari 3 | 3 → 3 | 2 → 2 |
+| Di luar topik | 12 → 12 dari 12 | 12 → 12 | 12 → 12 |
+
+- **Test:** unit 2336, integrasi 210.

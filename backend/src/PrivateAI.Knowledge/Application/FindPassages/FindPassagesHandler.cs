@@ -3,7 +3,7 @@ using PrivateAI.Knowledge.Contracts;
 
 namespace PrivateAI.Knowledge.Application.FindPassages;
 
-/// <summary>Use case "which passages are closest to this chat message", for the chat and the answer source picker.</summary>
+/// <summary>Use case "which passages answer this chat message", for the chat and the answer source picker.</summary>
 public sealed class FindPassagesHandler(PassageSearch search, KnowledgeOptions options)
     : IQueryHandler<FindPassagesQuery, IReadOnlyList<KnowledgeSearchResult>>
 {

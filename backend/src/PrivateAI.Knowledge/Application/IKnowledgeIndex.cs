@@ -38,6 +38,19 @@ public interface IKnowledgeIndex
     Task<IReadOnlyList<KnowledgeIndexHit>> SearchAsync(
         TenantId tenant, ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Finds the chunks that mention one of these codes, the closest in meaning to the question first. However little they are
+    /// alike, as a report with the right number may be written in other words.
+    /// </summary>
+    /// <param name="tenant">The organisation whose documents are searched.</param>
+    /// <param name="queryVector">The embedded question.</param>
+    /// <param name="codes">Keys as in <see cref="KnowledgeChunk.Codes"/>; at least one.</param>
+    /// <param name="limit">Maximum number of chunks to return.</param>
+    /// <param name="cancellationToken">Cancels the search.</param>
+    /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
+    Task<IReadOnlyList<KnowledgeIndexHit>> SearchCodesAsync(
+        TenantId tenant, ReadOnlyMemory<float> queryVector, IReadOnlyCollection<string> codes, int limit, CancellationToken cancellationToken);
+
     /// <summary>Reads chunks by their place, to give the text around a chunk that was found. Places without a chunk are left out.</summary>
     /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
     Task<IReadOnlyDictionary<ChunkPlace, TextChunk>> ReadAsync(
@@ -57,7 +70,9 @@ public interface IKnowledgeIndexBuild
 }
 
 /// <summary>A chunk with its vector, ready to be stored in the index. Changing it takes a new <see cref="IndexRecipe.CurrentSchema"/>.</summary>
-public sealed record KnowledgeChunk(TenantId TenantId, UserId OwnerId, Guid DocumentId, TextChunk Content, ReadOnlyMemory<float> Vector);
+/// <param name="Codes">Keys of the codes it mentions, itself or in its headings or the name of its file (<see cref="DocumentCodes"/>).</param>
+public sealed record KnowledgeChunk(
+    TenantId TenantId, UserId OwnerId, Guid DocumentId, TextChunk Content, ReadOnlyMemory<float> Vector, IReadOnlyList<string> Codes);
 
 /// <summary>Where a chunk is: its document, and its position in it.</summary>
 public readonly record struct ChunkPlace(Guid DocumentId, int Index);

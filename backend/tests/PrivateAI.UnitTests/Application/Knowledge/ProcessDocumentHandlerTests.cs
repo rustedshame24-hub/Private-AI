@@ -72,6 +72,23 @@ public sealed class ProcessDocumentHandlerTests
     }
 
     [Fact]
+    public async Task Each_chunk_is_indexed_with_the_codes_in_its_text_its_headings_and_the_name_of_the_file()
+    {
+        var document = Seed(FiveSections()[..2], fileName: "laporan-wo-2026-0134.pdf");
+        _chunker.Script =
+        [
+            new TextChunk(0, 1, "Mesin M-05 › Oli", "\n\n", "Pakai HX-46."),
+            new TextChunk(1, 2, null, "\n\n", "Catat di buku log."),
+        ];
+
+        await ProcessAsync(document.Id);
+
+        Assert.Superset(new HashSet<string> { "wo-2026-134", "m-5", "hx-46" }, _index.Chunks[0].Codes.ToHashSet());
+        Assert.Contains("wo-2026-134", _index.Chunks[1].Codes);
+        Assert.DoesNotContain("m-5", _index.Chunks[1].Codes);
+    }
+
+    [Fact]
     public async Task Chunker_gets_the_document_kind_and_its_stored_text()
     {
         var document = Seed([new DocumentSection(null, "# Judul\n\nIsi.")], DocumentKind.Markdown);
@@ -352,9 +369,9 @@ public sealed class ProcessDocumentHandlerTests
         new(5, "Halaman lima."),
     ];
 
-    private KnowledgeDocument Seed(DocumentSection[] sections, DocumentKind kind = DocumentKind.Pdf)
+    private KnowledgeDocument Seed(DocumentSection[] sections, DocumentKind kind = DocumentKind.Pdf, string fileName = "dokumen.pdf")
     {
-        var document = TestDocuments.Upload("dokumen.pdf", T0, kind, sections);
+        var document = TestDocuments.Upload(fileName, T0, kind, sections);
         _repository.Seed(document);
         return document;
     }

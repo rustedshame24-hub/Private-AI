@@ -53,15 +53,15 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
         await sender.Send(new AnyDocumentReadyQuery(), cancellationToken);
 
     /// <summary>
-    /// The passage most similar to the message. Said only when one is similar enough: measured with llama3.1:8b, a line
-    /// saying none was sent "bikin pie" after an answer from a data source, and four more data questions, to biasa.
+    /// The best passage for the message. Said only when there is one: measured with llama3.1:8b, a line saying there was
+    /// none sent "bikin pie" after an answer from a data source, and four more data questions, to biasa.
     /// </summary>
     public async Task<SourceHint?> FindHintAsync(string message, CancellationToken cancellationToken)
     {
         try
         {
             var passages = await SearchAsync(message, cancellationToken);
-            return new SearchHint(passages.MaxBy(passage => passage.Score) is { } best ? ClosestDocument(best) : null, passages);
+            return new SearchHint(passages is [var best, ..] ? ClosestDocument(best) : null, passages);
         }
         catch (Exception exception) when (exception is EmbeddingModelException or KnowledgeIndexException)
         {
@@ -84,7 +84,7 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
         return passages.Count > 0 && prompt.Sources.Count == 0 ? throw new MessageTooLongForDocumentsException() : new PassageAnswer(prompt);
     }
 
-    /// <summary>The passages of the ready documents closest to a message, most similar first; empty when none is similar enough.</summary>
+    /// <summary>The passages of the ready documents that answer a message, the best first; empty when there are none.</summary>
     private async Task<IReadOnlyList<KnowledgeSearchResult>> SearchAsync(string message, CancellationToken cancellationToken) =>
         await sender.Send(new FindPassagesQuery(message), cancellationToken);
 

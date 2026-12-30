@@ -3,8 +3,9 @@ using Mediator;
 namespace PrivateAI.Knowledge.Contracts;
 
 /// <summary>
-/// Which passages of the ready documents are closest to a chat message? Most similar first; empty when none is
-/// similar enough. Unlike a search the user types, a message that is too long is cut, not refused.
+/// Which passages of the ready documents answer a chat message? Those that mention a code in it first, then the most
+/// similar; empty when none is similar enough or no document mentions a code clearly asked for. Unlike
+/// a search the user types, a message that is too long is cut, not refused.
 /// </summary>
 /// <param name="Message">What the user wrote; not blank.</param>
 /// <exception cref="EmbeddingModelException">The message could not be turned into a search vector.</exception>
