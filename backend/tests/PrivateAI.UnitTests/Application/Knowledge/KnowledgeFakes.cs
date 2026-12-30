@@ -297,11 +297,11 @@ internal sealed class InMemoryKnowledgeDocumentRepository
             .Select(KnowledgeDocumentSummary.From)
             .FirstOrDefault());
 
-    public Task<IReadOnlyDictionary<Guid, string>> GetReadyFileNamesAsync(
+    public Task<IReadOnlyDictionary<Guid, CitedDocument>> GetReadyAsync(
         IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyDictionary<Guid, string>>(_saved.Values
+        Task.FromResult<IReadOnlyDictionary<Guid, CitedDocument>>(_saved.Values
             .Where(document => ids.Contains(document.Id) && document.Status == DocumentStatus.Ready)
-            .ToDictionary(document => document.Id, document => document.FileName));
+            .ToDictionary(document => document.Id, document => new CitedDocument(document.FileName, document.Version, document.UploadedAt)));
 
     public Task<bool> AnyReadyAsync(CancellationToken cancellationToken) =>
         Task.FromResult(_saved.Values.Any(document => document.Status == DocumentStatus.Ready));

@@ -294,7 +294,7 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R2e | Konteks percakapan: pertanyaan baru dibedakan dari lanjutan | O8 | ✅ Selesai 2026-12-29 | #18 |
 | R3a | Index dokumen: potongan kecil, versi, index ulang, hapus yang tahan restart | S3, S5, K3 | ✅ Selesai 2026-12-30 | #19 |
 | R3b | Pencarian dokumen: kode, BM25, pertanyaan lanjutan, model embedding pembanding | S1, S2, S4, S7 | ✅ Selesai 2026-12-30 | #20 |
-| R3c | Pemeriksa jawaban dokumen, dan sitasi dengan versi | S8 | ⬜ Belum | — |
+| R3c | Pemeriksa jawaban dokumen, dan sitasi dengan versi | S8 | ✅ Selesai 2026-12-30 | #21 |
 | R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
 | R5 | Memori | L2 | ⬜ Belum | — |
 | R6 | Frontend dinamis | U1–U5 | ⬜ Belum | — |
@@ -579,6 +579,7 @@ Yang diputuskan di rancangan R7:
 
 - **BM25 dinyalakan,** karena menang di pengukuran. Bentuknya bukan hybrid yang mengubah urutan (itu kalah), melainkan menambah hasil di belakang.
 - **bge-m3 tetap dipakai.** `qwen3-embedding:0.6b` lebih sering salah di pertanyaan di luar topik dan dua kali lebih lambat.
+- **Jawaban yang tidak lolos pemeriksa hanya ditandai,** tidak diblokir atau diulang, karena angka hasil hitungan yang benar juga tidak ada di sumber.
 
 ### 8.2 Masih terbuka
 

@@ -101,6 +101,7 @@ public sealed class Conversation
     /// <param name="answerSource">Where the answer came from; <c>null</c> when not known.</param>
     /// <param name="traceId">The id its work was logged with; <c>null</c> when it has none.</param>
     /// <param name="choices">What the user is asked to choose from; <c>null</c> when the reply is an answer.</param>
+    /// <param name="check">What was found when the reply was held against its passages; <c>null</c> when it was not written from any.</param>
     /// <exception cref="InvalidOperationException">The latest message is already a reply.</exception>
     public Message AddAssistantMessage(
         string content,
@@ -111,7 +112,8 @@ public sealed class Conversation
         IReadOnlyList<MessageToolCall>? toolCalls = null,
         SourceId? answerSource = null,
         string? traceId = null,
-        IReadOnlyList<MessageChoice>? choices = null)
+        IReadOnlyList<MessageChoice>? choices = null,
+        MessageCheck? check = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -142,7 +144,8 @@ public sealed class Conversation
             toolCalls is null ? null : [.. toolCalls],
             answerSource,
             traceId,
-            choices is null ? null : [.. choices]);
+            choices is null ? null : [.. choices],
+            check);
     }
 
     /// <summary>
@@ -162,9 +165,10 @@ public sealed class Conversation
         IReadOnlyList<MessageToolCall>? toolCalls = null,
         SourceId? answerSource = null,
         string? traceId = null,
-        IReadOnlyList<MessageChoice>? choices = null)
+        IReadOnlyList<MessageChoice>? choices = null,
+        MessageCheck? check = null)
     {
-        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource, traceId, choices);
+        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource, traceId, choices, check);
         _messages.Add(message);
         UpdatedAt = now;
         return message;

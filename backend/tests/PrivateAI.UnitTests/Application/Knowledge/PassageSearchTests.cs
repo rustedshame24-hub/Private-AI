@@ -32,6 +32,21 @@ public sealed class PassageSearchTests
     }
 
     [Fact]
+    public async Task A_passage_says_which_version_of_the_document_it_is_from()
+    {
+        var older = TestDocuments.Ready("sop.md");
+        var newer = TestDocuments.NewVersionOf(older, "sop.md");
+        newer.MarkReady(1, newer.UploadedAt);
+        _repository.Seed(newer);
+        _index.SearchHits = [TestChunks.Hit(newer.Id, 0, 1, "Yang baru.", 0.8)];
+        _index.Seed(TestChunks.Of(newer, 0, 1, "Yang baru."));
+
+        var passage = Assert.Single(await FindAsync());
+
+        Assert.Equal((2, newer.UploadedAt), (passage.Version, passage.UploadedAt));
+    }
+
+    [Fact]
     public async Task The_heading_stands_above_the_passage_once()
     {
         var sop = Seed("sop.md", Chunk(0, "Satu.", heading: "SOP › Mold"), Chunk(1, "Dua.", heading: "SOP › Mold"));

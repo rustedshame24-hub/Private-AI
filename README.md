@@ -5,7 +5,7 @@ Asisten AI pribadi yang berjalan **sepenuhnya di komputer sendiri**. Model AI, d
 Yang sudah bisa dilakukan:
 
 - **Chat dengan AI lokal** (Llama 3.1 8B). Jawabannya mengalir kata demi kata, dan riwayat percakapan tersimpan.
-- **Tanya isi dokumen (RAG).** Unggah PDF, DOCX, TXT, atau Markdown, lalu AI menjawab dari isinya dan menyebut sumbernya (`[1]`, `[2]`). Kalau jawabannya tidak ada di dokumen, AI bilang tidak ditemukan.
+- **Tanya isi dokumen (RAG).** Unggah PDF, DOCX, TXT, atau Markdown, lalu AI menjawab dari isinya dan menyebut sumbernya (`[1]`, `[2]`). Kalau jawabannya tidak ada di dokumen, AI bilang tidak ditemukan. Angka di jawaban yang tidak ada di sumbernya ditandai "Perlu dicek".
 - **Tanya data absensi (*tool calling*).** AI memanggil API sistem HR (sekarang API tiruan berisi data fiktif), lalu menjawab dari data itu. Contoh: "siapa yang sakit minggu lalu?", "siapa yang paling sering terlambat bulan ini?", "persen kehadiran per departemen Desember 2026". Periode sampai 24 bulan; absensi hari ini lengkap besok.
 - **Tanya data karyawan,** dari sistem HR yang sama. Contoh: "karyawan yang tinggal di Bekasi siapa saja?", "berapa karyawan per departemen?".
 - **Grafik absensi dan karyawan.** Minta misalnya "pie chart status absensi Desember 2026", "bar chart absensi per karyawan", atau "pie karyawan per kota". Grafiknya muncul di bawah pertanyaan, dengan angka yang dihitung oleh kode, bukan oleh AI, dan bisa diunduh sebagai PNG atau CSV.
@@ -111,7 +111,7 @@ flowchart TD
 
 4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `connectors/*.json` di folder pelanggan, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0036).
+Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0037).
 
 ---
 

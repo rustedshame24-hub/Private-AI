@@ -3635,3 +3635,41 @@ Aturannya sama dengan R2e: test dulu, hasilnya di-stage untuk dibaca, dan commit
 - **Kenapa lolos:** semua test memakai index yang baru dibuat. Keterangan PR #20, "index lama tetap menjawab", ditulis tanpa diuji.
 - **Sekarang** pencarian membaca resep index yang sedang dipakai, dan hanya memakai yang ada di dalamnya. Index dari R3a dicari menurut makna saja.
 - **Test:** resep 2 (tanpa kode dan kata) dan resep 3 (tanpa kata).
+
+**R3c langkah 2 (2026-12-30): "tidak ditemukan" dari backend**
+
+- **Sumber Dokumen tanpa potongan yang cocok** dijawab backend, tanpa memanggil model. Sebelumnya model hanya diminta mengatakannya, jadi masih bisa menjawab dari pengetahuannya sendiri.
+- **Kode yang tidak ada disebut:** "M-15 tidak ditemukan di dokumen mana pun. Periksa lagi kodenya, atau unggah dokumennya di halaman Pengetahuan."
+- **Salam, terima kasih, dan "kamu bisa apa ?"** tetap dijawab model. Semua katanya harus ada di daftar (`SmallTalk`), jadi "makasih, kalau karyawan kontrak ?" tetap pertanyaan.
+- **"Oli M-15 apa ?" sebagai pesan pertama** dipilih Biasa, karena tidak ada potongan yang mirip. Jawabannya sekarang didahului "M-15 tidak ditemukan di dokumen perusahaan.", lalu jawaban model. Model tetap ditanya, karena kodenya bisa saja umum ("apa itu RS-232 ?").
+- **Kalau sumber lain yang dipilih,** misalnya data karyawan untuk "siapa EMP-0012 ?", kalimat itu tidak muncul.
+- **Permintaan ke model:** 135 dari 136 sama persis dengan R3b. Yang satu adalah pertanyaan ke Dokumen tanpa hasil, yang sekarang tidak dikirim.
+- **Test:** unit 2466, integrasi 212.
+
+**R3c langkah 3 dan 4 (2026-12-30): pemeriksa angka dan kutipan, dan versi di sitasi**
+
+- **Dikerjakan bersama,** karena keduanya mengubah isi pesan yang disimpan dan bentuk API-nya.
+- **`PassageCheck`** mencari setiap angka di jawaban di potongan yang dikutip, nama file, nomor halaman, dan pertanyaannya. Nomor urut daftar ("1. Matikan mesin") dan "satu" atau "kedua" sendirian tidak dihitung, karena sering bukan angka.
+- **Disimpan** di kolom baru `messages.answer_check` (migration `AddMessageCheck`), dan dikirim di `check` pada event `done` dan riwayat.
+- **Diukur dengan llama3.1:8b:**
+
+| Yang diuji | Hasil |
+|---|---|
+| Jawaban tolok ukur yang ditandai | 0 dari 56 |
+| Jawaban dari dokumen di 14 percakapan yang ditandai, dua kali jalan | 0 dari 92 |
+| Satu digit diubah di jawaban sungguhan, lalu ketahuan | 47 dari 48 |
+
+- **Yang lolos** adalah "M-05" yang diubah menjadi "M-02", karena angka 2 kebetulan ada di potongan yang sama.
+- **Yang tidak bisa dilihat kode:** "cuti karyawan kontrak tidak perlu diajukan" muncul di salah satu percakapan, padahal dokumennya tidak mengatakan itu. Tidak ada angkanya.
+- **Percakapan yang sama dengan langkah 5 R3b:** 47 dari 47 benar, dua kali. "Kalau karyawan kontrak ?" kebetulan benar di keduanya; angka 9 dari 12 di R3b tetap yang dipakai.
+- **Kode yang tidak ada, dengan pemilih dan model sungguhan:** 4 dari 4 disebut kodenya. "Kalau M-15 ?" sesudah pertanyaan tentang M-05 dijawab dalam 0,1 detik, dan "kalau M-08 ?" sesudahnya tetap benar.
+- **Sitasi** membawa versi dan tanggal unggah. Pesan lama yang belum menyimpannya tetap terbaca, dengan test.
+- **OpenAPI** hanya bertambah: `check`, `version`, dan `uploadedAt`.
+
+**R3c langkah 5 (2026-12-30): UI**
+
+- **"Perlu dicek: 1.540 tidak ada di sumbernya."** tampil di bawah jawaban. Teks jawabannya tidak diubah.
+- **Sumber** menyebut tanggal unggahnya, dan versinya kalau lebih dari satu: "kebijakan-cuti.txt · versi 2, diunggah 30 Des 2026".
+- **Bagian Sumber yang kosong dihapus,** karena kalimatnya mengulang jawaban "tidak ditemukan". Kecepatan tidak ditampilkan kalau tidak ada model yang menulis.
+- **Dicoba di Chrome** dengan bge-m3 dan server model tiruan yang sengaja salah angka, karena model sungguhan hampir tidak pernah salah: 11 cek lolos, juga setelah halaman dimuat ulang dan di lebar ponsel, tanpa error di konsol.
+- **Test:** unit 2506, integrasi 214, frontend 188.

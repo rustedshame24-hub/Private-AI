@@ -37,6 +37,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0034 – Versi dokumen, dan penghapusan lewat worker](#adr-0034--versi-dokumen-dan-penghapusan-lewat-worker)
 - [ADR-0035 – Mencari dengan kode, makna, lalu kata](#adr-0035--mencari-dengan-kode-makna-lalu-kata)
 - [ADR-0036 – Lanjutan tentang dokumen dicari bersama pertanyaan sebelumnya](#adr-0036--lanjutan-tentang-dokumen-dicari-bersama-pertanyaan-sebelumnya)
+- [ADR-0037 – Jawaban dari dokumen diperiksa kode](#adr-0037--jawaban-dari-dokumen-diperiksa-kode)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -599,6 +600,7 @@ Batasannya:
 
 - **Status:** Diterima
 - **Tanggal:** 2026-12-18 (diputuskan di step 20 dan 23, dicatat di step 24)
+- **Diubah sebagian oleh:** [ADR-0037](#adr-0037--jawaban-dari-dokumen-diperiksa-kode). Tanpa potongan yang cocok, "tidak ditemukan" sekarang ditulis kode.
 
 ### Konteks
 
@@ -1665,3 +1667,39 @@ Model embedding membaca makna, bukan ejaan. "M-05" dan "M-08" punya vektor yang 
 - (−) "Kalau karyawan kontrak ?" masih salah sekitar satu dari empat kali (9 dari 12 benar di percakapan utuh). Potongan yang benar ada di urutan pertama, tetapi modelnya bilang cuti tahunan karyawan kontrak tidak disebutkan.
 - (−) Percakapan yang pindah topik tanpa kata topik baru ("yang itu gimana ?") tetap membawa topik lama.
 - (−) Material dan nama tanpa angka tidak menggantikan yang lama: "kalau PBT ?" setelah POM menemukan keduanya.
+
+## ADR-0037 – Jawaban dari dokumen diperiksa kode
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-30
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R3")](03-hasil-ukur.md#rancangan-r3-pencarian-dokumen-dan-pemeriksa-jawabannya)
+- **Terkait:** ADR-0014 (kutipan bernomor), ADR-0035 (kode yang tidak ada)
+
+### Konteks
+
+Nomor kutipan, angka yang disalin, dan "tidak ditemukan" hanya aturan di prompt. Aturan itu biasanya dipatuhi, tetapi tidak dijamin: "reject di atas berapa persen" pernah salah di 1 dari 8 ronde. Angka yang salah di jawaban terlihat sama meyakinkannya dengan yang benar.
+
+### Keputusan
+
+1. **Tanpa potongan yang cocok, backend sendiri yang menjawab** dan model tidak dipanggil. Kode yang tidak ada disebut: "M-15 tidak ditemukan di dokumen mana pun."
+2. **Salam, terima kasih, dan "kamu bisa apa ?" tetap dijawab model.** Semua katanya harus ada di daftar tertutup (`SmallTalk`, `HelpQuestion`).
+3. **Kalau pemilih memilih Biasa padahal kodenya tidak ada,** jawabannya didahului kalimat dari backend, lalu model tetap menjawab. Kodenya bisa saja umum ("apa itu RS-232 ?").
+4. **Setiap angka di jawaban dicari di potongan yang dikutip dan di pertanyaannya** (`PassageCheck`). Kalau tidak ada yang dikutip, semua potongan dihitung. Cara menulisnya tidak berpengaruh: "4" dan "empat", "1.450" dan "1450", "2,5 juta" dan "2.500.000".
+5. **Nomor kutipan harus menunjuk potongan yang dikirim.**
+6. **Yang tidak cocok ditandai, bukan disembunyikan atau ditulis ulang.** Teks jawabannya tidak diubah. Hasilnya disimpan di `messages.answer_check` dan tampil sebagai "Perlu dicek: 1.540 tidak ada di sumbernya."
+7. **Sitasi menyebut versi dan tanggal unggah dokumennya,** disalin saat menjawab, jadi tetap benar setelah dokumennya diganti.
+
+### Alternatif yang ditolak
+
+- **Model lain memeriksa jawabannya:** satu ronde lagi untuk setiap jawaban, dan hasilnya sama tidak pastinya.
+- **Jawaban yang tidak lolos diulang atau diblokir:** angka hasil hitungan yang benar ("2 jam" menjadi "120 menit") juga tidak ada di sumber.
+- **Setiap kalimat dicocokkan dengan kutipannya sendiri:** model kecil sering menulis kutipan sekali di akhir, jadi banyak jawaban benar akan ditandai.
+
+### Konsekuensi
+
+- (+) Diukur dengan llama3.1:8b: tidak ada tanda yang keliru di 56 jawaban tolok ukur dan 92 jawaban dalam percakapan.
+- (+) Satu digit yang diubah di jawaban sungguhan ketahuan di 47 dari 48 kasus.
+- (+) Pertanyaan tentang kode yang tidak ada dijawab dalam 0,1 detik kalau sumbernya sudah jelas.
+- (−) Hanya angka dan nomor kutipan yang diperiksa. Kalimat yang salah tanpa angka tidak ketahuan, misalnya "cuti karyawan kontrak tidak perlu diajukan".
+- (−) Angka yang salah tetapi kebetulan ada di potongan yang sama juga tidak ketahuan.
+- (−) Kalimat dari backend selalu berbahasa Indonesia, seperti pertanyaan balik di ADR-0031.

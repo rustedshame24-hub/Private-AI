@@ -65,8 +65,8 @@ public sealed class ChatWithKnowledgeTests
 
         MessageSource[] expected =
         [
-            new(1, policy.Id, "kebijakan-cuti.pdf", 2, 4, "Karyawan tetap mendapat 12 hari cuti tahunan.", 0.648),
-            new(2, faq.Id, "faq.md", null, 0, "Cuti diajukan lewat atasan langsung.", 0.552),
+            new(1, policy.Id, "kebijakan-cuti.pdf", 2, 4, "Karyawan tetap mendapat 12 hari cuti tahunan.", 0.648, 1, policy.UploadedAt),
+            new(2, faq.Id, "faq.md", null, 0, "Cuti diajukan lewat atasan langsung.", 0.552, 1, faq.UploadedAt),
         ];
         Assert.Equal(expected, Found(updates));
         Assert.Equal(expected, SavedReply().Sources);
@@ -117,6 +117,32 @@ public sealed class ChatWithKnowledgeTests
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
         Assert.Contains("no excerpt matches this message", system, StringComparison.Ordinal);
         Assert.Equal("Sama-sama!", SavedReply().Content);
+    }
+
+    /// <summary>The reply is shown and saved as the model wrote it; what is not in its passages is said next to it.</summary>
+    [Fact]
+    public async Task What_the_reply_says_and_its_passages_do_not_is_kept_with_it()
+    {
+        var policy = SeedReadyDocument("cuti.md");
+        _index.SearchHits = [TestChunks.Hit(policy.Id, 0, null, "Karyawan tetap mendapat 12 hari cuti tahunan.", 0.7)];
+        var model = ScriptedChatModel.Replying(ReplyStats, "14 ", "hari [1][3].");
+
+        await CollectAsync(await StartAsync(model, "Berapa hari cuti tahunan?"));
+
+        var saved = SavedReply();
+        Assert.Equal("14 hari [1][3].", saved.Content);
+        Assert.Equal(["14"], saved.Check!.Numbers);
+        Assert.Equal([3], saved.Check.Citations);
+    }
+
+    [Fact]
+    public async Task A_reply_that_was_not_written_from_passages_is_not_checked()
+    {
+        var model = ScriptedChatModel.Replying(ReplyStats, "Ada 3 cara.");
+
+        await CollectAsync(await StartAsync(model, "Halo", useKnowledge: false));
+
+        Assert.Null(SavedReply().Check);
     }
 
     [Fact]

@@ -37,7 +37,7 @@ public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFi
     public async Task Answer_from_the_documents_streams_its_sources_and_keeps_them_with_the_reply()
     {
         SkipUnlessServicesRun();
-        var model = ScriptedChatModel.Replying(Stats, "12 hari ", "[1].");
+        var model = ScriptedChatModel.Replying(Stats, "12 hari, atau 73.951 jam ", "[1][2].");
         await using var api = CreateApi(model);
         using var client = api.CreateClient();
         var documentId = await UploadReadyAsync(client, "kebijakan-cuti.txt", "Karyawan tetap mendapat 12 hari cuti tahunan.");
@@ -55,11 +55,15 @@ public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFi
         Assert.Equal("kebijakan-cuti.txt", streamed.GetProperty("fileName").GetString());
         Assert.Contains("12 hari cuti tahunan", streamed.GetProperty("text").GetString(), StringComparison.Ordinal);
         Assert.Equal(JsonValueKind.Null, streamed.GetProperty("pageNumber").ValueKind);
+        Assert.Equal(1, streamed.GetProperty("version").GetInt32());
+        Assert.InRange(streamed.GetProperty("uploadedAt").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow);
         Assert.Contains("12 hari cuti tahunan", model.LastRequest!.Messages[0].Content, StringComparison.Ordinal);
 
         var done = events[5].Data;
         Assert.Equal(1, done.GetProperty("sources").GetArrayLength());
         Assert.Equal("documents", done.GetProperty("answerSource").GetString());
+        const string NotInThePassages = """{"numbers":["73.951"],"citations":[2]}""";
+        Assert.Equal(NotInThePassages, done.GetProperty("check").GetRawText());
 
         var conversationId = events[0].Data.GetProperty("conversationId").GetGuid();
         var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversationId}", Ct);
@@ -67,6 +71,8 @@ public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFi
         Assert.Equal(JsonValueKind.Null, messages[0].GetProperty("sources").ValueKind);
         var saved = Assert.Single(messages[1].GetProperty("sources").EnumerateArray());
         Assert.Equal(documentId, saved.GetProperty("documentId").GetGuid());
+        Assert.Equal(NotInThePassages, messages[1].GetProperty("check").GetRawText());
+        Assert.Equal(JsonValueKind.Null, messages[0].GetProperty("check").ValueKind);
     }
 
     [Fact]

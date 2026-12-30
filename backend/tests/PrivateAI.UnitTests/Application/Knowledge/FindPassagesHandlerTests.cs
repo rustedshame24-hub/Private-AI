@@ -24,7 +24,7 @@ public sealed class FindPassagesHandlerTests
 
         var passages = await FindAsync("ganti mold");
 
-        Assert.Equal([new KnowledgeSearchResult(sop.Id, "sop-mold.pdf", 2, 3, "Matikan heater.", 0.82, "Matikan heater.")], passages);
+        Assert.Equal([new KnowledgeSearchResult(sop.Id, "sop-mold.pdf", 2, 3, "Matikan heater.", 0.82, "Matikan heater.", 1, sop.UploadedAt)], passages);
         Assert.Equal(9, _index.LastSearch!.Value.Limit); // three chunks for each passage
         Assert.Equal(0.6, _index.LastSearch!.Value.MinScore);
     }

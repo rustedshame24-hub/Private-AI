@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using Mediator;
+using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
@@ -158,8 +159,11 @@ public sealed class WriteReplyHandler(
 
         // Only in front of an answer: without one the model failed.
         var modelText = answer.ToString();
+        var check = prepared.Sources is { Count: > 0 } read
+            ? PassageCheck.Of(modelText, read, prepared.Question ?? reply.Conversation.Messages[^1].Content)
+            : null;
         var saved = await SaveAnswerAsync(
-            reply, string.IsNullOrWhiteSpace(modelText) ? modelText : missing + modelText, Total(rounds), prepared.Sources, used, source);
+            reply, string.IsNullOrWhiteSpace(modelText) ? modelText : missing + modelText, Total(rounds), prepared.Sources, used, source, check: check);
         yield return new ReplyFinished(saved, label);
     }
 
@@ -378,7 +382,8 @@ public sealed class WriteReplyHandler(
         IReadOnlyList<MessageSource>? sources,
         IReadOnlyList<MessageToolCall>? toolCalls,
         SourceId answerSource,
-        IReadOnlyList<MessageChoice>? choices = null)
+        IReadOnlyList<MessageChoice>? choices = null,
+        MessageCheck? check = null)
     {
         if (string.IsNullOrWhiteSpace(answer))
         {
@@ -386,7 +391,7 @@ public sealed class WriteReplyHandler(
         }
 
         var message = reply.Conversation.AddAssistantMessage(
-            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource, CurrentTrace.Id, choices);
+            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource, CurrentTrace.Id, choices, check);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await unitOfWork.SaveChangesAsync(CancellationToken.None);

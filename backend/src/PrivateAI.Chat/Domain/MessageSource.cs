@@ -11,7 +11,18 @@ namespace PrivateAI.Chat.Domain;
 /// <param name="ChunkIndex">Position of the passage in its document, starting at 0.</param>
 /// <param name="Text">The passage exactly as the model saw it.</param>
 /// <param name="Score">How close the passage was to the question, 0 to 1.</param>
-public sealed record MessageSource(int Number, Guid DocumentId, string FileName, int? PageNumber, int ChunkIndex, string Text, double Score)
+/// <param name="Version">Version of the document that was read; <c>null</c> for replies saved before it was kept.</param>
+/// <param name="UploadedAt">When that version was uploaded; <c>null</c> for replies saved before it was kept.</param>
+public sealed record MessageSource(
+    int Number,
+    Guid DocumentId,
+    string FileName,
+    int? PageNumber,
+    int ChunkIndex,
+    string Text,
+    double Score,
+    int? Version = null,
+    DateTimeOffset? UploadedAt = null)
 {
     public int Number { get; } = Number >= 1
         ? Number

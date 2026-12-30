@@ -48,15 +48,15 @@ public sealed class PassageSearch(
 
         // The index can hold chunks of documents still processing, failed, replaced or just deleted;
         // only documents the database says are ready may be cited.
-        var fileNames = await documents.GetReadyFileNamesAsync(
+        var ready = await documents.GetReadyAsync(
             [.. withCode.Concat(closest).Select(hit => hit.DocumentId).Distinct()], cancellationToken);
-        withCode = [.. withCode.Where(hit => fileNames.ContainsKey(hit.DocumentId))];
+        withCode = [.. withCode.Where(hit => ready.ContainsKey(hit.DocumentId))];
         if (asked is { MustExist: true } && withCode.Count == 0)
         {
             return new PassageSearchResult([], asked.Written);
         }
 
-        closest = [.. closest.Where(hit => fileNames.ContainsKey(hit.DocumentId))];
+        closest = [.. closest.Where(hit => ready.ContainsKey(hit.DocumentId))];
         var neighbours = await index.ReadAsync(PassageBuilder.PlacesAround(withCode.Concat(closest)), cancellationToken);
         var passages = new PassageBuilder(neighbours, options.MaxPassageCharacters);
 
@@ -67,12 +67,14 @@ public sealed class PassageSearch(
                 .Take(limit)
                 .Select(passage => new KnowledgeSearchResult(
                     passage.Hit.DocumentId,
-                    fileNames[passage.Hit.DocumentId],
+                    ready[passage.Hit.DocumentId].FileName,
                     passage.Hit.Content.PageNumber,
                     passage.Hit.Content.Index,
                     passage.Text!,
                     passage.Hit.Score,
-                    PassageBuilder.BelowHeading(passage.Hit.Content.Heading, passage.Hit.Content.Text))),
+                    PassageBuilder.BelowHeading(passage.Hit.Content.Heading, passage.Hit.Content.Text),
+                    ready[passage.Hit.DocumentId].Version,
+                    ready[passage.Hit.DocumentId].UploadedAt)),
         ], MissingCodes: []);
 
         // Lazy on purpose: a chunk belongs to the first passage that takes it, so those with a code come first.

@@ -188,10 +188,10 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         await SaveNewAsync(ready);
         await SaveNewAsync(processing);
 
-        var names = await ReadInNewScopeAsync(repository =>
-            repository.GetReadyFileNamesAsync([ready.Id, processing.Id, Guid.CreateVersion7()], Ct));
+        var cited = await ReadInNewScopeAsync(repository =>
+            repository.GetReadyAsync([ready.Id, processing.Id, Guid.CreateVersion7()], Ct));
 
-        Assert.Equal(new Dictionary<Guid, string> { [ready.Id] = "siap-dikutip.pdf" }, names);
+        Assert.Equal(new Dictionary<Guid, CitedDocument> { [ready.Id] = new("siap-dikutip.pdf", 1, ready.UploadedAt) }, cited);
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         Assert.Null(markedAgain);
         Assert.Null(await InNewScopeAsync(repository => repository.GetAsync(document.Id, Ct)));
         Assert.Null(await InNewScopeAsync(repository => repository.FindByContentHashAsync(document.ContentHash, Ct)));
-        Assert.Empty(await ReadInNewScopeAsync(repository => repository.GetReadyFileNamesAsync([document.Id], Ct)));
+        Assert.Empty(await ReadInNewScopeAsync(repository => repository.GetReadyAsync([document.Id], Ct)));
         Assert.DoesNotContain(await ReadInNewScopeAsync(repository => repository.ListAsync(1000, Ct)), listed => listed.Id == document.Id);
         Assert.Contains(marked, await ReadInNewScopeAsync(repository => repository.ListUnfinishedAsync(Ct)));
     }
@@ -344,7 +344,7 @@ public sealed class KnowledgeDocumentRepositoryTests(PostgresFixture postgres)
         var left = new UnfinishedDocument(document.Id, document.OwnerId, document.TenantId, DocumentStatus.Replaced);
 
         Assert.Contains(left, await ReadInNewScopeAsync(repository => repository.ListUnfinishedAsync(Ct)));
-        Assert.Empty(await ReadInNewScopeAsync(repository => repository.GetReadyFileNamesAsync([document.Id], Ct)));
+        Assert.Empty(await ReadInNewScopeAsync(repository => repository.GetReadyAsync([document.Id], Ct)));
 
         await SaveInNewScopeAsync(repository => repository.SetChunkCountAsync(document.Id, 0, Ct));
 
