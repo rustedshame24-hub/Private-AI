@@ -3354,7 +3354,16 @@ Aturannya sama dengan R2e: test dulu, hasilnya di-stage untuk dibaca, dan commit
 | 4 | `qwen3-embedding:0.6b` dibandingkan dengan bge-m3, dan batas skornya diukur | Angka kedua model tercatat, dan modelnya dipilih dari situ |
 | 5 | Dokumen, ADR, quality test | Syarat section 10 |
 
-Urutan R3c ditulis saat dimulai.
+**Urutan kerja R3c** (ditulis 2026-12-30):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Perbaikan R3b: index lama tetap menjawab selama index baru dibuat | Test dengan resep index 2 dan 3 |
+| 2 | "Tidak ditemukan" dari backend, dengan kodenya, juga saat pemilih memilih Biasa | Model tidak dipanggil; salam dan terima kasih tetap dijawab model; benchmark tidak berubah |
+| 3 | Pemeriksa kutipan dan angka, disimpan bersama pesannya | Angka karangan ditandai; tanda yang salah di jawaban benar diukur dengan model sungguhan |
+| 4 | Sitasi dengan versi dan tanggal di backend dan API | OpenAPI hanya bertambah; pesan lama tetap terbaca |
+| 5 | UI: tanda "perlu dicek" dan sitasi | Test frontend, dan dicoba di browser |
+| 6 | Dokumen, ADR, quality test | Syarat section 10 |
 
 ### 12. Risiko
 
@@ -3619,3 +3628,10 @@ Urutan R3c ditulis saat dimulai.
 - **Untuk R3c:** "oli M-15 apa ?" sebagai pesan pertama tidak menemukan apa-apa, jadi pemilih memilih Biasa dan jawabannya umum ("saya tidak tahu apa itu oli M-15"). Backend sebaiknya menyebut bahwa M-15 tidak ada di dokumen, juga dalam kasus ini.
 - **Dokumen:** ADR-0035 dan ADR-0036, cara kerja, troubleshooting, dan README.
 - **Test:** unit 2426, integrasi 212, frontend tidak berubah.
+
+**R3c langkah 1 (2026-12-30): index lama tetap menjawab**
+
+- **Bug dari R3b:** setelah API yang baru mulai, semua pencarian dokumen gagal sampai index selesai dibuat ulang. Index lama belum punya index kata, dan Qdrant menolak pencarian kata tanpa itu. Pertanyaan dengan kode juga dianggap tidak ada, karena potongan lamanya belum menyimpan kode.
+- **Kenapa lolos:** semua test memakai index yang baru dibuat. Keterangan PR #20, "index lama tetap menjawab", ditulis tanpa diuji.
+- **Sekarang** pencarian membaca resep index yang sedang dipakai, dan hanya memakai yang ada di dalamnya. Index dari R3a dicari menurut makna saja.
+- **Test:** resep 2 (tanpa kode dan kata) dan resep 3 (tanpa kata).

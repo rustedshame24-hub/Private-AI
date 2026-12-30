@@ -5,8 +5,8 @@ namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
 /// Finds the passages that answer a question: embed the question, ask the index for the chunks that mention its codes, for
-/// the closest ones and for those that share rare words, keep only chunks of documents that are ready, and add the text around them. Shared by the search
-/// the user types and the chat, so both find the same.
+/// the closest ones and for those that share rare words, keep only chunks of documents that are ready, and add the text around
+/// them. Shared by the search the user types and the chat, so both find the same.
 /// </summary>
 public sealed class PassageSearch(
     IKnowledgeDocumentReadOnlyRepository documents,
@@ -31,12 +31,12 @@ public sealed class PassageSearch(
     {
         var recipe = await index.FindRecipeAsync(cancellationToken) ?? throw KnowledgeIndexException.Preparing();
         var vector = await embedder.EmbedQueryAsync(question, recipe.Embedding, cancellationToken);
-        var asked = DocumentCodes.AskedIn(question);
+        var asked = recipe.HasCodes ? DocumentCodes.AskedIn(question) : null;
         IReadOnlyList<KnowledgeIndexHit> withCode = asked is null
             ? []
             : await index.SearchCodesAsync(user.TenantId, vector, asked.Keys, limit * ChunksPerPassage, cancellationToken);
         var closest = await index.SearchAsync(user.TenantId, vector, limit * ChunksPerPassage, options.MinRelevanceScore, cancellationToken);
-        if (options.WordSearch)
+        if (options.WordSearch && recipe.HasWords)
         {
             // Behind the closest: one that is among those as well makes no second passage.
             closest = [.. closest, .. await index.SearchWordsAsync(

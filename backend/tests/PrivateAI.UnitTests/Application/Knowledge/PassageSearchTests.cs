@@ -230,6 +230,37 @@ public sealed class PassageSearchTests
         Assert.Equal(["search"], _index.Calls);
     }
 
+    /// <summary>
+    /// After an update the older index answers until the new one is finished. Asked for what it does not have, Qdrant refuses
+    /// the words, and finds no code at all.
+    /// </summary>
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public async Task An_older_index_is_only_asked_for_what_it_has(int schema, bool hasCodes)
+    {
+        var sop = Seed("mesin.md", Chunk(0, "Tekanan injeksi M-05 1.450 bar."));
+        Found((sop, 0, 0.8));
+        _index.CodeHits = _index.SearchHits;
+        _index.Recipe = InMemoryKnowledgeIndex.CurrentRecipe with { Schema = schema };
+
+        var passage = Assert.Single(await FindAsync("tekanan injeksi M-05 berapa ?"));
+
+        Assert.Equal(sop, passage.DocumentId);
+        Assert.Equal(hasCodes, _index.LastCodeSearch is not null);
+        Assert.Null(_index.LastWordSearch);
+    }
+
+    [Fact]
+    public async Task A_code_is_not_called_missing_by_an_index_without_codes()
+    {
+        var sop = Seed("mesin.md", Chunk(0, "Tekanan injeksi 1.450 bar."));
+        Found((sop, 0, 0.8));
+        _index.Recipe = InMemoryKnowledgeIndex.CurrentRecipe with { Schema = 2 };
+
+        Assert.Single(await FindAsync("tekanan injeksi M-05 berapa ?"));
+    }
+
     [Fact]
     public async Task A_chunk_found_both_ways_is_given_once()
     {
