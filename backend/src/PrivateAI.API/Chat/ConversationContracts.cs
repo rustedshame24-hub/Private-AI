@@ -44,6 +44,10 @@ internal sealed record ConversationResponse(
 /// What a reply asks the user to choose from, when their message could mean more than one question: send the letter of one as
 /// the next message. They are in the content as well. Null for every other message.
 /// </param>
+/// <param name="Check">
+/// What a reply from the documents says that its passages do not; empty lists when nothing was found. Null for every other
+/// message, and for replies saved before they were checked.
+/// </param>
 internal sealed record MessageResponse(
     Guid Id,
     string Role,
@@ -55,7 +59,8 @@ internal sealed record MessageResponse(
     IReadOnlyList<MessageToolCallResponse>? ToolCalls,
     string? AnswerSource,
     string? AnswerSourceLabel,
-    IReadOnlyList<MessageChoiceResponse>? Choices)
+    IReadOnlyList<MessageChoiceResponse>? Choices,
+    MessageCheckResponse? Check)
 {
     /// <param name="answerSourceLabel">The label of the connector a reply came from; <c>null</c> for any other message.</param>
     public static MessageResponse From(Message message, string? answerSourceLabel) =>
@@ -75,8 +80,14 @@ internal sealed record MessageResponse(
             message.ToolCalls is null ? null : [.. message.ToolCalls.Select(MessageToolCallResponse.From)],
             message.AnswerSource?.Value,
             answerSourceLabel,
-            message.Choices is null ? null : [.. message.Choices.Select(choice => new MessageChoiceResponse(choice.Letter, choice.Question))]);
+            message.Choices is null ? null : [.. message.Choices.Select(choice => new MessageChoiceResponse(choice.Letter, choice.Question))],
+            message.Check is null ? null : new MessageCheckResponse(message.Check.Numbers, message.Check.Citations));
 }
+
+/// <summary>What the user should look at in a reply: code cannot tell whether it is wrong.</summary>
+/// <param name="Numbers">Numbers, as the reply writes them, that are in no cited passage and not in the question.</param>
+/// <param name="Citations">Citation numbers that match none of the sources.</param>
+internal sealed record MessageCheckResponse(IReadOnlyList<string> Numbers, IReadOnlyList<int> Citations);
 
 /// <summary>One question the user may choose.</summary>
 /// <param name="Letter">What to send to choose it: "A".</param>
@@ -129,14 +140,33 @@ internal sealed record ChartSeriesResponse(string Name, IReadOnlyList<int> Value
 
 /// <summary>A document passage a reply can cite as [Number].</summary>
 /// <param name="PageNumber">Page in a PDF; null for other files.</param>
+/// <param name="Version">Version of the document that was read; null in replies saved before it was kept.</param>
+/// <param name="UploadedAt">When that version was uploaded; null in replies saved before it was kept.</param>
 internal sealed record MessageSourceResponse(
-    int Number, Guid DocumentId, string FileName, int? PageNumber, int ChunkIndex, string Text, double Score)
+    int Number,
+    Guid DocumentId,
+    string FileName,
+    int? PageNumber,
+    int ChunkIndex,
+    string Text,
+    double Score,
+    int? Version,
+    DateTimeOffset? UploadedAt)
 {
     public static IReadOnlyList<MessageSourceResponse>? FromAll(IReadOnlyList<MessageSource>? sources) =>
         sources is null ? null : [.. sources.Select(From)];
 
     public static MessageSourceResponse From(MessageSource source) =>
-        new(source.Number, source.DocumentId, source.FileName, source.PageNumber, source.ChunkIndex, source.Text, source.Score);
+        new(
+            source.Number,
+            source.DocumentId,
+            source.FileName,
+            source.PageNumber,
+            source.ChunkIndex,
+            source.Text,
+            source.Score,
+            source.Version,
+            source.UploadedAt);
 }
 
 internal sealed record GenerationStatsResponse(

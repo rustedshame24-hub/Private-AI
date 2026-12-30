@@ -150,8 +150,10 @@ Contoh: *"berapa hari cuti tahunan menurut peraturan perusahaan?"*
 3. Qdrant mencari potongan yang memuat kode di pertanyaan (kalau ada), yang paling mirip maknanya, dan yang memuat kata jarang dari pertanyaan. Potongan teratas ditunjukkan ke pemilih sumber, yang lalu memilih *dokumen*. Pencarian ini tidak diulang.
    - Pertanyaan lanjutan seperti *"cara mengajukannya gimana ?"* dicari bersama pertanyaan sebelumnya, dan tidak lewat pemilih sumber.
 4. Model diberi paling banyak 4 bagian dokumen, yaitu potongan yang ditemukan beserta teks di sekitarnya, dengan nomor [1]–[4] dan aturan "jawab hanya dari potongan ini".
-5. Model menjawab dengan rujukan, misalnya *"… 12 hari [1]"*. Kalau jawabannya tidak ada di dokumen, model bilang tidak ditemukan.
-6. Jawaban dan daftar rujukan disimpan di PostgreSQL.
+5. Model menjawab dengan rujukan, misalnya *"… 12 hari [1]"*.
+   - Kalau tidak ada bagian dokumen yang cocok, backend sendiri yang menjawab *"tidak ditemukan"*, tanpa model. Kalau bagiannya ada tetapi tidak memuat jawabannya, model yang mengatakannya.
+6. Kode memeriksa setiap angka dan nomor rujukan di jawaban. Yang tidak ada di bagian dokumennya ditandai *"Perlu dicek"*.
+7. Jawaban, daftar rujukan, dan hasil pemeriksaannya disimpan di PostgreSQL.
 
 #### E. Tanya sistem vendor (Maintenance)
 
@@ -858,8 +860,9 @@ Contoh: *"berapa hari cuti tahunan menurut peraturan perusahaan?"*, dengan dokum
    - Kalau bge-m3 atau Qdrant mati, pemilih tetap jalan tanpa potongan. Kalau ia tetap memilih `dokumen`, pencarian diulang, dan kegagalannya dikirim sebagai event `error`. Pertanyaannya tetap tersimpan.
 6. **Backend → Frontend:** event `source`, lalu `sources` berisi daftar rujukan.
 7. **Backend → Model:** dikirim instruksi "jawab hanya dari potongan ini, sebut nomornya", potongan bernomor [1]–[4], riwayat, dan pertanyaan. Model menjawab dengan rujukan, misalnya "… [1]".
-   - Kalau tidak ada potongan yang cocok, model diminta mengatakan informasinya tidak ada di dokumen.
-8. **Backend → PostgreSQL:** jawaban disimpan bersama sumber dan daftar rujukannya.
+   - Kalau tidak ada potongan yang cocok, model tidak dipanggil. Backend menulis "tidak ditemukan" sendiri, dengan kodenya kalau itu yang tidak ada (`NotInDocuments`). Hanya salam, terima kasih, dan "kamu bisa apa ?" yang tetap ke model.
+8. **Backend:** `PassageCheck` mencari setiap angka di jawaban di potongan yang dikutip dan di pertanyaannya, dan mencocokkan nomor kutipannya.
+9. **Backend → PostgreSQL:** jawaban disimpan bersama sumber, daftar rujukan (dengan versi dan tanggal dokumennya), dan hasil pemeriksaannya. Event `done` membawa hasil itu di `check`.
 
 HR API tidak dipakai.
 
@@ -976,6 +979,7 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
 | Lanjutan dibaca sebagai pertanyaan baru, atau sebaliknya | Langkah 1 (baca pesan). Jenisnya ada di log: `Message read as New` | `source.dataWords` di file connector; pola umum di `MessageWords`; aturannya di `ConnectorQuestions` |
 | Lanjutan tentang dokumen dicari sendirian, atau pertanyaan baru dicari bersama yang lama | `standalone_question` pesan itu di database: berisi gabungannya kalau dibaca sebagai lanjutan | Kata-katanya di `DocumentFollowUps`; ukur dengan `DocumentSearchQualityTests` |
 | Kode atau nomor ada di dokumen, tetapi tidak ditemukan | Cara menulisnya tidak dikenali | `DocumentCodes`, lalu naikkan `IndexRecipe.CurrentSchema` supaya index dibuat ulang |
+| "Perlu dicek" muncul di jawaban yang benar | `answer_check` jawaban itu di database: angka mana yang ditandai | Cara menulis angkanya di `NumbersInText`, dengan test di `PassageCheckTests` |
 | Terlalu sering bertanya "Maksudnya yang mana?" | Langkah 1: kata datanya tidak dikenal | Tambahkan sebutannya ke `source.dataWords` |
 | Argumen benar, data salah | HR API atau adapter | Contract test adapter; cek langsung ke HR API |
 | Data benar (lihat "Data dari sistem HR"), jawaban salah | Ronde 2 | Teks data lebih jelas (kode menulis faktanya); aturan bersyarat di `AnswerInstructions` |
@@ -1175,10 +1179,12 @@ flowchart LR
 - **Kode** seperti M-05 dan WO-2026-0134 dicatat bersama setiap potongan. Kode yang jelas tetapi tidak ada di dokumen mana pun menghasilkan "tidak ditemukan", bukan dokumen tentang mesin lain ([ADR-0035](02-keputusan.md#adr-0035--mencari-dengan-kode-makna-lalu-kata)).
 - **Pertanyaan lanjutan** dikenali kode dari kata-katanya (`DocumentFollowUps`), lalu dicari bersama pertanyaan sebelumnya. Kode di pesan baru menggantikan yang lama: "tekanan injeksi M-05 berapa ?" lalu "kalau M-08 ?" dicari sebagai "tekanan injeksi M-08 berapa ? kalau M-08 ?". Model yang menjawab menerima gabungan yang sama, dengan petunjuk untuk menjawab yang terakhir saja ([ADR-0036](02-keputusan.md#adr-0036--lanjutan-tentang-dokumen-dicari-bersama-pertanyaan-sebelumnya)).
 - **Pencarian yang sama dipakai dua kali:** sekali sebagai sinyal untuk pemilih sumber, sekali lagi untuk jawaban kalau `dokumen` terpilih. Pencarian tidak diulang (bagian 3.1).
-- **Tidak ada potongan yang cocok:** model diminta bilang informasinya tidak ada di dokumen, bukan menjawab dari pengetahuannya sendiri.
+- **Tidak ada potongan yang cocok:** backend yang menjawab "tidak ditemukan", tanpa memanggil model. Kalau pemilih memilih *biasa* untuk pertanyaan dengan kode yang tidak ada ("oli M-15 apa ?"), jawaban model didahului "M-15 tidak ditemukan di dokumen perusahaan."
+- **Pemeriksa jawaban:** angka dan nomor kutipan yang tidak ada di potongannya ditandai "Perlu dicek", tanpa mengubah jawabannya. Kalimat yang salah tanpa angka tidak ketahuan ([ADR-0037](02-keputusan.md#adr-0037--jawaban-dari-dokumen-diperiksa-kode)).
+- **Sitasi** membawa versi dan tanggal unggah dokumen, disalin saat menjawab.
 - **Potongan ditemukan tapi tidak ada yang muat** di samping pertanyaan: 400 "Message is too long …".
 - Isi dokumen diperlakukan sebagai kutipan, bukan instruksi.
-- Rinciannya ada di ADR-0013, ADR-0014, dan ADR-0032 sampai ADR-0036.
+- Rinciannya ada di ADR-0013, ADR-0014, dan ADR-0032 sampai ADR-0037.
 
 ---
 
@@ -1635,6 +1641,7 @@ Jawaban mengalir sebagai event `delta`:
 | `tool_calls` (jsonb) | `[{"name":"downtime_summary","arguments":{…},"succeeded":true,"recordCount":3,"chart":{"kind":"bar",…}}]` |
 | `sources` | kosong (hanya untuk dokumen) |
 | `choices` (jsonb) | kosong; terisi kalau jawabannya bertanya balik (sejak R2e) |
+| `answer_check` (jsonb) | kosong; untuk jawaban dari dokumen berisi angka dan nomor kutipan yang tidak ada di sumbernya (sejak R3c) |
 | `trace_id` | ID yang sama dengan di log dan di header `X-Trace-Id` (sejak R2d); kosong di pesan pengguna dan jawaban lama |
 
 Event terakhir:

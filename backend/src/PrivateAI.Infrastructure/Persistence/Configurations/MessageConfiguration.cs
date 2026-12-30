@@ -50,6 +50,16 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         choices => choices == null ? 0 : choices.Count,
         choices => choices == null ? null : choices.ToList());
 
+    private static readonly ValueConverter<MessageCheck?, string?> CheckConverter = new(
+        check => check == null ? null : JsonSerializer.Serialize(check, Json),
+        json => json == null ? null : JsonSerializer.Deserialize<MessageCheck>(json, Json));
+
+    private static readonly ValueComparer<MessageCheck?> CheckComparer = new(
+        (left, right) => ReferenceEquals(left, right)
+            || (left != null && right != null && left.Numbers.SequenceEqual(right.Numbers) && left.Citations.SequenceEqual(right.Citations)),
+        check => check == null ? 0 : check.Numbers.Count + check.Citations.Count,
+        check => check);
+
     public void Configure(EntityTypeBuilder<Message> builder)
     {
         builder.ToTable("messages");
@@ -111,6 +121,13 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasColumnName("choices")
             .HasColumnType("jsonb")
             .HasConversion(ChoicesConverter, ChoicesComparer);
+
+        // What code found in a reply that is not in its passages (numbers, citations), as one JSON object. NULL when there was
+        // nothing to hold it against, and for replies saved before it existed; empty lists mean checked and fine.
+        builder.Property(message => message.Check)
+            .HasColumnName("answer_check")
+            .HasColumnType("jsonb")
+            .HasConversion(CheckConverter, CheckComparer);
 
         // One message per position in a conversation. If two requests append at the same moment,
         // the database rejects the second one instead of mixing their messages.

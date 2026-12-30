@@ -94,9 +94,19 @@ internal sealed record SearchKnowledgeResponse(IReadOnlyList<KnowledgeSearchResu
 /// <summary>A passage and where it comes from.</summary>
 /// <param name="PageNumber">Page the passage starts on; null for formats without pages.</param>
 /// <param name="Score">Similarity to the question, 0 to 1.</param>
+/// <param name="Version">Version of the document: 1, or one more than the document it replaced.</param>
+/// <param name="UploadedAt">When that version was uploaded.</param>
 internal sealed record KnowledgeSearchResultResponse(
-    Guid DocumentId, string FileName, int? PageNumber, int ChunkIndex, string Text, double Score)
+    Guid DocumentId, string FileName, int? PageNumber, int ChunkIndex, string Text, double Score, int Version, DateTimeOffset UploadedAt)
 {
     public static KnowledgeSearchResultResponse From(KnowledgeSearchResult result) =>
-        new(result.DocumentId, result.FileName, result.PageNumber, result.ChunkIndex, result.Text, result.Score);
+        new(
+            result.DocumentId,
+            result.FileName,
+            result.PageNumber,
+            result.ChunkIndex,
+            result.Text,
+            result.Score,
+            result.Version,
+            result.UploadedAt);
 }

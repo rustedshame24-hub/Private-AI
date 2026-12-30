@@ -99,6 +99,18 @@ public sealed class DocumentCodesTests
         Assert.Empty(asked.Keys.Intersect(DocumentCodes.KeysIn("Mesin M-05.")));
     }
 
+    /// <summary>They are named to the user, as they are written on the shop floor.</summary>
+    [Theory]
+    [InlineData("oli m-15 apa ?", "M-15")]
+    [InlineData("tekanan M-15nya berapa ?", "M-15")]
+    [InlineData("apa penyebab wo-2026-9999 ?", "WO-2026-9999")]
+    [InlineData("isi SOP-HR-099 apa ?", "SOP-HR-099")] // not "HR-099" as well
+    [InlineData("isi laporan-wo-2026-9999 apa ?", "WO-2026-9999")]
+    [InlineData("part zx1000 untuk apa ?", "ZX1000")]
+    [InlineData("bandingkan M-15, M-16 dan m-15", "M-15 M-16")]
+    public void The_codes_that_must_exist_are_kept_as_they_are_written(string question, string codes) =>
+        Assert.Equal(codes.Split(' '), DocumentCodes.AskedIn(question)!.Written);
+
     [Fact]
     public void The_name_of_a_file_holds_codes_too()
     {

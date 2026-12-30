@@ -17,4 +17,8 @@ public sealed record FindPassagesQuery(string Message, string? GoesOnFrom = null
 /// Those that mention a code in the question first, then the most similar, then those that share rare words with it; empty when
 /// none is similar enough or no document mentions a code clearly asked for.
 /// </param>
-public sealed record PassagesFound(string Question, IReadOnlyList<KnowledgeSearchResult> Passages);
+public sealed record PassagesFound(string Question, IReadOnlyList<KnowledgeSearchResult> Passages)
+{
+    /// <summary>The codes clearly asked for that no document mentions, such as "M-15"; empty when that is not why nothing was found.</summary>
+    public IReadOnlyList<string> MissingCodes { get; init; } = [];
+}

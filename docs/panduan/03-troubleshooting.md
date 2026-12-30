@@ -259,7 +259,9 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Dokumen lama di "Diproses…" | Model embedding (bge-m3) atau Qdrant tidak jalan. Cek `docker ps` dan status layanan di bawah sidebar. Kalau akhirnya "Gagal", alasannya tampil di kolom Status |
 | Sumber jawaban tidak pindah ke Dokumen setelah unggah | Default hanya dihitung saat halaman chat dibuka dan selama Anda belum memilih sendiri. Pilih Dokumen, atau muat ulang halaman |
 | Jawaban dokumen tanpa `[n]` | Model 8B kadang lupa menulis nomor kutipan. Daftar Sumber tetap tampil, jadi Anda masih bisa memeriksa potongannya |
-| Daftar Sumber "Tidak ada bagian dokumen yang cukup relevan…" | Pertanyaannya memang tidak dibahas di dokumen, atau kata-katanya terlalu jauh. Coba pakai istilah yang ada di dokumen |
+| "Informasi ini tidak ditemukan di dokumen" | Pertanyaannya memang tidak dibahas di dokumen, atau kata-katanya terlalu jauh. Coba pakai istilah yang ada di dokumen |
+| "M-15 tidak ditemukan di dokumen mana pun" | Tidak ada dokumen siap yang menyebut kode itu. Periksa kodenya, dan statusnya di halaman Pengetahuan kalau dokumennya sudah diunggah |
+| "Perlu dicek: … tidak ada di sumbernya" | Angka itu tidak ada di bagian dokumen yang dikutip. Bisa salah, bisa juga hasil hitungan model yang benar ("2 jam" menjadi "120 menit"). Buka sumbernya dan bandingkan |
 | Baris HR "gagal diambil" | HR API tiruan tidak jalan (terminal 1) atau `url` di file connector-nya salah |
 | Baris HR "tidak ada catatan" padahal yakin ada | Data tiruan hanya 1–18 Desember 2026 (hari kerja), NIK `K-001` sampai `K-006`. Baca tanggal dan nama di baris HR: itulah yang dipilih model |
 | File ditolak sebelum diunggah | Jenis file di luar `.pdf .docx .txt .md .markdown`, atau lebih dari 20 MB |

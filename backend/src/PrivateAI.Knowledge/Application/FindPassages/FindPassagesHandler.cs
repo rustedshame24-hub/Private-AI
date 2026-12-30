@@ -16,7 +16,7 @@ public sealed class FindPassagesHandler(PassageSearch search, KnowledgeOptions o
         var message = query.Message.Trim();
         var searched = message.Length > options.MaxQueryLength ? message[..options.MaxQueryLength] : message;
         var earlier = string.IsNullOrWhiteSpace(query.GoesOnFrom) ? "" : $"{DocumentCodes.WithCodeOf(searched, query.GoesOnFrom.Trim())} ";
-        return new PassagesFound(
-            $"{earlier}{message}", await search.FindAsync($"{earlier}{searched}", options.DefaultSearchResults, cancellationToken));
+        var found = await search.FindAsync($"{earlier}{searched}", options.DefaultSearchResults, cancellationToken);
+        return new PassagesFound($"{earlier}{message}", found.Passages) { MissingCodes = found.MissingCodes };
     }
 }

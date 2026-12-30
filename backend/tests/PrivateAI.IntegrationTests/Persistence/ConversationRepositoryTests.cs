@@ -102,7 +102,7 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         var conversation = Conversation.Start("Berapa hari cuti tahunan?", T0);
         MessageSource[] sources =
         [
-            new(1, Guid.CreateVersion7(), "kebijakan-cuti.pdf", 2, 4, "Karyawan tetap mendapat 12 hari cuti.", 0.648),
+            new(1, Guid.CreateVersion7(), "kebijakan-cuti.pdf", 2, 4, "Karyawan tetap mendapat 12 hari cuti.", 0.648, 3, T0.AddDays(-1)),
             new(2, Guid.CreateVersion7(), "faq.md", null, 0, "Cuti diajukan lewat atasan.", 0.552),
         ];
         conversation.AddAssistantMessage("12 hari [1].", ChatModel, Stats(), T0.AddSeconds(3), sources);
@@ -111,6 +111,45 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         var reloaded = await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct));
 
         Assert.Equal(sources, reloaded!.Messages[1].Sources);
+    }
+
+    /// <summary>Replies from before they were kept have neither a version nor a date in their stored passages, and no check.</summary>
+    [Fact]
+    public async Task Sources_saved_before_versions_were_kept_are_still_read()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Berapa hari cuti tahunan?", T0);
+        conversation.AddAssistantMessage("12 hari [1].", ChatModel, Stats(), T0.AddSeconds(3), [new(1, Guid.CreateVersion7(), "cuti.pdf", 2, 4, "12 hari.", 0.6)]);
+        await SaveNewAsync(conversation);
+        await using (var scope = postgres.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ChatDbContext>().Database.ExecuteSqlAsync(
+                $"UPDATE messages SET sources = (SELECT jsonb_agg(source - 'version' - 'uploadedAt') FROM jsonb_array_elements(sources) source) WHERE id = {conversation.Messages[1].Id}", Ct);
+        }
+
+        var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages[1];
+
+        var source = Assert.Single(reloaded.Sources!);
+        Assert.Equal(("cuti.pdf", (int?)null, (DateTimeOffset?)null), (source.FileName, source.Version, source.UploadedAt));
+        Assert.Null(reloaded.Check);
+    }
+
+    [Fact]
+    public async Task What_was_found_when_a_reply_was_checked_survives_the_round_trip()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Berapa hari cuti tahunan?", T0);
+        conversation.AddAssistantMessage("14 hari [3].", ChatModel, Stats(), T0.AddSeconds(3), check: new MessageCheck(["14"], [3]));
+        conversation.AddUserMessage("kalau karyawan kontrak?", T0.AddSeconds(9));
+        conversation.AddAssistantMessage("6 hari.", ChatModel, Stats(), T0.AddSeconds(12), check: new MessageCheck([], []));
+        await SaveNewAsync(conversation);
+
+        var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages;
+
+        Assert.Null(reloaded[0].Check);
+        Assert.Equal(["14"], reloaded[1].Check!.Numbers);
+        Assert.Equal([3], reloaded[1].Check!.Citations);
+        Assert.Empty(reloaded[3].Check!.Numbers);
     }
 
     [Fact]

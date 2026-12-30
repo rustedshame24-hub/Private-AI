@@ -1,7 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  describeCheck,
   describeSource,
+  describeSourceVersion,
   describeLookup,
   describeRemoteToolCall,
   describeStats,
@@ -79,6 +81,43 @@ describe("describeSource", () => {
 
   it("names only the file when it has no pages", () => {
     assert.equal(describeSource({ fileName: "sop-mold.md", pageNumber: null }), "sop-mold.md");
+  });
+});
+
+describe("describeSourceVersion", () => {
+  const uploadedAt = "2026-12-18T05:00:00Z";
+
+  it("says when an ordinary document was uploaded", () => {
+    assert.equal(describeSourceVersion({ version: 1, uploadedAt }), "diunggah 18 Des 2026");
+  });
+
+  it("names the version of a document that has more than one", () => {
+    assert.equal(describeSourceVersion({ version: 2, uploadedAt }), "versi 2, diunggah 18 Des 2026");
+  });
+
+  it("says nothing for a reply saved before it was kept", () => {
+    assert.equal(describeSourceVersion({}), null);
+    assert.equal(describeSourceVersion({ version: null, uploadedAt: null }), null);
+  });
+});
+
+describe("describeCheck", () => {
+  it("names the numbers that are not in the passages, as the reply writes them", () => {
+    assert.equal(describeCheck({ numbers: ["1.540"], citations: [] }), "Perlu dicek: 1.540 tidak ada di sumbernya.");
+    assert.equal(describeCheck({ numbers: ["14", "tiga"], citations: [] }), "Perlu dicek: 14 dan tiga tidak ada di sumbernya.");
+  });
+
+  it("names citations without a source", () => {
+    assert.equal(describeCheck({ numbers: [], citations: [4] }), "Perlu dicek: [4] tidak menunjuk ke sumber mana pun.");
+    assert.equal(
+      describeCheck({ numbers: ["14"], citations: [3, 4] }),
+      "Perlu dicek: 14 tidak ada di sumbernya, dan [3] dan [4] tidak menunjuk ke sumber mana pun.",
+    );
+  });
+
+  it("says nothing when there is nothing to look at or the reply was not checked", () => {
+    assert.equal(describeCheck({ numbers: [], citations: [] }), null);
+    assert.equal(describeCheck(null), null);
   });
 });
 

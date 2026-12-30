@@ -32,6 +32,21 @@ public sealed class PassageSearchTests
     }
 
     [Fact]
+    public async Task A_passage_says_which_version_of_the_document_it_is_from()
+    {
+        var older = TestDocuments.Ready("sop.md");
+        var newer = TestDocuments.NewVersionOf(older, "sop.md");
+        newer.MarkReady(1, newer.UploadedAt);
+        _repository.Seed(newer);
+        _index.SearchHits = [TestChunks.Hit(newer.Id, 0, 1, "Yang baru.", 0.8)];
+        _index.Seed(TestChunks.Of(newer, 0, 1, "Yang baru."));
+
+        var passage = Assert.Single(await FindAsync());
+
+        Assert.Equal((2, newer.UploadedAt), (passage.Version, passage.UploadedAt));
+    }
+
+    [Fact]
     public async Task The_heading_stands_above_the_passage_once()
     {
         var sop = Seed("sop.md", Chunk(0, "Satu.", heading: "SOP › Mold"), Chunk(1, "Dua.", heading: "SOP › Mold"));
@@ -134,7 +149,23 @@ public sealed class PassageSearchTests
         var m08 = Seed("m-08.md", Chunk(0, "Oli M-08 diganti setiap 2.000 jam."));
         Found((m08, 0, 0.9));
 
-        Assert.Empty(await FindAsync("oli M-99 diganti tiap berapa jam?"));
+        var found = await SearchAsync("oli M-99 diganti tiap berapa jam?");
+
+        Assert.Empty(found.Passages);
+        Assert.Equal(["M-99"], found.MissingCodes);
+    }
+
+    /// <summary>Nothing is close, and whether the code exists is not known.</summary>
+    [Fact]
+    public async Task Only_a_code_that_was_looked_for_is_called_missing()
+    {
+        Seed("m-05.md", Chunk(0, "Oli M-05 diganti setiap 4.000 jam."));
+
+        Assert.Empty((await SearchAsync("oli diganti tiap berapa jam?")).MissingCodes);
+
+        _index.Recipe = InMemoryKnowledgeIndex.CurrentRecipe with { Schema = 2 };
+
+        Assert.Empty((await SearchAsync("oli M-05 diganti tiap berapa jam?")).MissingCodes);
     }
 
     [Fact]
@@ -230,6 +261,37 @@ public sealed class PassageSearchTests
         Assert.Equal(["search"], _index.Calls);
     }
 
+    /// <summary>
+    /// After an update the older index answers until the new one is finished. Asked for what it does not have, Qdrant refuses
+    /// the words, and finds no code at all.
+    /// </summary>
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public async Task An_older_index_is_only_asked_for_what_it_has(int schema, bool hasCodes)
+    {
+        var sop = Seed("mesin.md", Chunk(0, "Tekanan injeksi M-05 1.450 bar."));
+        Found((sop, 0, 0.8));
+        _index.CodeHits = _index.SearchHits;
+        _index.Recipe = InMemoryKnowledgeIndex.CurrentRecipe with { Schema = schema };
+
+        var passage = Assert.Single(await FindAsync("tekanan injeksi M-05 berapa ?"));
+
+        Assert.Equal(sop, passage.DocumentId);
+        Assert.Equal(hasCodes, _index.LastCodeSearch is not null);
+        Assert.Null(_index.LastWordSearch);
+    }
+
+    [Fact]
+    public async Task A_code_is_not_called_missing_by_an_index_without_codes()
+    {
+        var sop = Seed("mesin.md", Chunk(0, "Tekanan injeksi 1.450 bar."));
+        Found((sop, 0, 0.8));
+        _index.Recipe = InMemoryKnowledgeIndex.CurrentRecipe with { Schema = 2 };
+
+        Assert.Single(await FindAsync("tekanan injeksi M-05 berapa ?"));
+    }
+
     [Fact]
     public async Task A_chunk_found_both_ways_is_given_once()
     {
@@ -264,6 +326,9 @@ public sealed class PassageSearchTests
             hit.Document, _index.Chunks.Single(chunk => chunk.DocumentId == hit.Document && chunk.Content.Index == hit.Index).Content, hit.Score)),
     ];
 
-    private Task<IReadOnlyList<KnowledgeSearchResult>> FindAsync(string question = "ganti mold", int limit = 4) =>
+    private async Task<IReadOnlyList<KnowledgeSearchResult>> FindAsync(string question = "ganti mold", int limit = 4) =>
+        (await SearchAsync(question, limit)).Passages;
+
+    private Task<PassageSearchResult> SearchAsync(string question, int limit = 4) =>
         new PassageSearch(_repository, new FakeTextEmbedder(), _index, _user, _options).FindAsync(question, limit, Ct);
 }

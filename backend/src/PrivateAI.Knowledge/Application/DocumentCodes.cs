@@ -9,7 +9,8 @@ namespace PrivateAI.Knowledge.Application;
 /// The code is written so clearly that when no document mentions it, nothing answers the question. The closest passage by
 /// meaning is then about another machine or work order, and reads like an answer.
 /// </param>
-internal sealed record AskedCodes(IReadOnlyList<string> Keys, bool MustExist);
+/// <param name="Written">The codes that must exist as the question writes them, in capitals: "M-15".</param>
+internal sealed record AskedCodes(IReadOnlyList<string> Keys, bool MustExist, IReadOnlyList<string> Written);
 
 /// <summary>
 /// Reads codes such as "M-05" and "WO-2026-0134" in documents and questions. Meaning cannot tell them apart: "M-05" and "M-08"
@@ -73,7 +74,7 @@ internal static partial class DocumentCodes
         var clear = together.Where(code => code.IsClear).ToList();
         if (clear.Count > 0)
         {
-            return new AskedCodes([.. clear.SelectMany(code => new[] { code.Key, UnclearMark + code.Key }).Distinct()], MustExist: true);
+            return new AskedCodes([.. clear.SelectMany(code => new[] { code.Key, UnclearMark + code.Key }).Distinct()], MustExist: true, ClearlyWritten(question));
         }
 
         string[] keys =
@@ -81,8 +82,17 @@ internal static partial class DocumentCodes
             .. together.Concat(WithSpace(question)).Select(code => code.Key),
             .. NumberWithZero().Matches(question).Select(match => NumberMark + Plain(match.Value)),
         ];
-        return keys.Length == 0 ? null : new AskedCodes([.. keys.Distinct()], MustExist: false);
+        return keys.Length == 0 ? null : new AskedCodes([.. keys.Distinct()], MustExist: false, []);
     }
+
+    /// <summary>"SOP-HR-099" is one code, although "HR-099" is one of the ways to ask for it.</summary>
+    private static IReadOnlyList<string> ClearlyWritten(string question) =>
+    [
+        .. Joined().Matches(question)
+            .Select(match => WrittenTogether(match.Value).FirstOrDefault(code => code.IsClear)?.Written)
+            .OfType<string>()
+            .Distinct(),
+    ];
 
     /// <summary>
     /// The earlier question about the code a follow-up names: "tekanan injeksi M-05 berapa?" becomes one about M-08 with
@@ -139,18 +149,21 @@ internal static partial class DocumentCodes
         foreach (Match match in Joined().Matches(text))
         {
             var runs = RunsOf(match.Value);
+            var places = Run().Matches(match.Value);
+            var end = places[runs.Count - 1].Index + runs[^1].Length; // without the suffix
             for (var start = 0; start < runs.Count; start++)
             {
                 if (IsLetters(runs[start]) && runs.Skip(start).Any(run => !IsLetters(run)))
                 {
-                    yield return new Code(runs[start..], HasDash: match.Value.Any(sign => !char.IsLetterOrDigit(sign)));
+                    yield return new Code(
+                        runs[start..], match.Value[places[start].Index..end], HasDash: match.Value.Any(sign => !char.IsLetterOrDigit(sign)));
                 }
             }
         }
     }
 
     private static IEnumerable<Code> WithSpace(string text) =>
-        Spaced().Matches(text).Select(match => new Code(RunsOf(match.Value), HasDash: false));
+        Spaced().Matches(text).Select(match => new Code(RunsOf(match.Value), match.Value, HasDash: false));
 
     /// <summary>The letters and the digits in turn, without "-nya" at the end: "M-08nya" is "m" and "08".</summary>
     private static List<string> RunsOf(string text)
@@ -170,8 +183,11 @@ internal static partial class DocumentCodes
     private static string Plain(string digits) => digits.TrimStart('0') is { Length: > 0 } number ? number : "0";
 
     /// <param name="Runs">Its letters and digits in turn, starting with letters and with at least one number.</param>
-    private sealed record Code(List<string> Runs, bool HasDash)
+    /// <param name="Text">The code as it stands in the text.</param>
+    private sealed record Code(List<string> Runs, string Text, bool HasDash)
     {
+        public string Written => Text.ToUpperInvariant();
+
         private List<string> Numbers { get; } = [.. Runs.Where(run => !IsLetters(run))];
 
         public string Key { get; } = string.Join(Joint, Runs.Select(run => IsLetters(run) ? run : Plain(run)));

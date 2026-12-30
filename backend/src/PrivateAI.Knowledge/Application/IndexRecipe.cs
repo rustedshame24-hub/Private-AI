@@ -22,6 +22,15 @@ public sealed record IndexRecipe(int Schema, EmbeddingRecipe Embedding, string P
     /// </summary>
     public const int CurrentSchema = 4;
 
+    private const int FirstWithCodes = 3;
+    private const int FirstWithWords = 4;
+
+    /// <summary>Whether its passages have the codes in them. An older index still answers while the new one is built.</summary>
+    public bool HasCodes => Schema >= FirstWithCodes;
+
+    /// <summary>Whether it can be searched by words.</summary>
+    public bool HasWords => Schema >= FirstWithWords;
+
     /// <summary>The recipe today's settings ask for.</summary>
     public static IndexRecipe Of(ITextEmbedder embedder, ITextChunker chunker)
     {

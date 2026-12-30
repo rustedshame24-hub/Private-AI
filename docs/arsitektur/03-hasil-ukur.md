@@ -3354,7 +3354,16 @@ Aturannya sama dengan R2e: test dulu, hasilnya di-stage untuk dibaca, dan commit
 | 4 | `qwen3-embedding:0.6b` dibandingkan dengan bge-m3, dan batas skornya diukur | Angka kedua model tercatat, dan modelnya dipilih dari situ |
 | 5 | Dokumen, ADR, quality test | Syarat section 10 |
 
-Urutan R3c ditulis saat dimulai.
+**Urutan kerja R3c** (ditulis 2026-12-30):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Perbaikan R3b: index lama tetap menjawab selama index baru dibuat | Test dengan resep index 2 dan 3 |
+| 2 | "Tidak ditemukan" dari backend, dengan kodenya, juga saat pemilih memilih Biasa | Model tidak dipanggil; salam dan terima kasih tetap dijawab model; benchmark tidak berubah |
+| 3 | Pemeriksa kutipan dan angka, disimpan bersama pesannya | Angka karangan ditandai; tanda yang salah di jawaban benar diukur dengan model sungguhan |
+| 4 | Sitasi dengan versi dan tanggal di backend dan API | OpenAPI hanya bertambah; pesan lama tetap terbaca |
+| 5 | UI: tanda "perlu dicek" dan sitasi | Test frontend, dan dicoba di browser |
+| 6 | Dokumen, ADR, quality test | Syarat section 10 |
 
 ### 12. Risiko
 
@@ -3619,3 +3628,64 @@ Urutan R3c ditulis saat dimulai.
 - **Untuk R3c:** "oli M-15 apa ?" sebagai pesan pertama tidak menemukan apa-apa, jadi pemilih memilih Biasa dan jawabannya umum ("saya tidak tahu apa itu oli M-15"). Backend sebaiknya menyebut bahwa M-15 tidak ada di dokumen, juga dalam kasus ini.
 - **Dokumen:** ADR-0035 dan ADR-0036, cara kerja, troubleshooting, dan README.
 - **Test:** unit 2426, integrasi 212, frontend tidak berubah.
+
+**R3c langkah 1 (2026-12-30): index lama tetap menjawab**
+
+- **Bug dari R3b:** setelah API yang baru mulai, semua pencarian dokumen gagal sampai index selesai dibuat ulang. Index lama belum punya index kata, dan Qdrant menolak pencarian kata tanpa itu. Pertanyaan dengan kode juga dianggap tidak ada, karena potongan lamanya belum menyimpan kode.
+- **Kenapa lolos:** semua test memakai index yang baru dibuat. Keterangan PR #20, "index lama tetap menjawab", ditulis tanpa diuji.
+- **Sekarang** pencarian membaca resep index yang sedang dipakai, dan hanya memakai yang ada di dalamnya. Index dari R3a dicari menurut makna saja.
+- **Test:** resep 2 (tanpa kode dan kata) dan resep 3 (tanpa kata).
+
+**R3c langkah 2 (2026-12-30): "tidak ditemukan" dari backend**
+
+- **Sumber Dokumen tanpa potongan yang cocok** dijawab backend, tanpa memanggil model. Sebelumnya model hanya diminta mengatakannya, jadi masih bisa menjawab dari pengetahuannya sendiri.
+- **Kode yang tidak ada disebut:** "M-15 tidak ditemukan di dokumen mana pun. Periksa lagi kodenya, atau unggah dokumennya di halaman Pengetahuan."
+- **Salam, terima kasih, dan "kamu bisa apa ?"** tetap dijawab model. Semua katanya harus ada di daftar (`SmallTalk`), jadi "makasih, kalau karyawan kontrak ?" tetap pertanyaan.
+- **"Oli M-15 apa ?" sebagai pesan pertama** dipilih Biasa, karena tidak ada potongan yang mirip. Jawabannya sekarang didahului "M-15 tidak ditemukan di dokumen perusahaan.", lalu jawaban model. Model tetap ditanya, karena kodenya bisa saja umum ("apa itu RS-232 ?").
+- **Kalau sumber lain yang dipilih,** misalnya data karyawan untuk "siapa EMP-0012 ?", kalimat itu tidak muncul.
+- **Permintaan ke model:** 135 dari 136 sama persis dengan R3b. Yang satu adalah pertanyaan ke Dokumen tanpa hasil, yang sekarang tidak dikirim.
+- **Test:** unit 2466, integrasi 212.
+
+**R3c langkah 3 dan 4 (2026-12-30): pemeriksa angka dan kutipan, dan versi di sitasi**
+
+- **Dikerjakan bersama,** karena keduanya mengubah isi pesan yang disimpan dan bentuk API-nya.
+- **`PassageCheck`** mencari setiap angka di jawaban di potongan yang dikutip, nama file, nomor halaman, dan pertanyaannya. Nomor urut daftar ("1. Matikan mesin") dan "satu" atau "kedua" sendirian tidak dihitung, karena sering bukan angka.
+- **Disimpan** di kolom baru `messages.answer_check` (migration `AddMessageCheck`), dan dikirim di `check` pada event `done` dan riwayat.
+- **Diukur dengan llama3.1:8b:**
+
+| Yang diuji | Hasil |
+|---|---|
+| Jawaban tolok ukur yang ditandai | 0 dari 56 |
+| Jawaban dari dokumen di 14 percakapan yang ditandai, dua kali jalan | 0 dari 92 |
+| Satu digit diubah di jawaban sungguhan, lalu ketahuan | 47 dari 48 |
+
+- **Yang lolos** adalah "M-05" yang diubah menjadi "M-02", karena angka 2 kebetulan ada di potongan yang sama.
+- **Yang tidak bisa dilihat kode:** "cuti karyawan kontrak tidak perlu diajukan" muncul di salah satu percakapan, padahal dokumennya tidak mengatakan itu. Tidak ada angkanya.
+- **Percakapan yang sama dengan langkah 5 R3b:** 47 dari 47 benar, dua kali. "Kalau karyawan kontrak ?" kebetulan benar di keduanya; angka 9 dari 12 di R3b tetap yang dipakai.
+- **Kode yang tidak ada, dengan pemilih dan model sungguhan:** 4 dari 4 disebut kodenya. "Kalau M-15 ?" sesudah pertanyaan tentang M-05 dijawab dalam 0,1 detik, dan "kalau M-08 ?" sesudahnya tetap benar.
+- **Sitasi** membawa versi dan tanggal unggah. Pesan lama yang belum menyimpannya tetap terbaca, dengan test.
+- **OpenAPI** hanya bertambah: `check`, `version`, dan `uploadedAt`.
+
+**R3c langkah 5 (2026-12-30): UI**
+
+- **"Perlu dicek: 1.540 tidak ada di sumbernya."** tampil di bawah jawaban. Teks jawabannya tidak diubah.
+- **Sumber** menyebut tanggal unggahnya, dan versinya kalau lebih dari satu: "kebijakan-cuti.txt · versi 2, diunggah 30 Des 2026".
+- **Bagian Sumber yang kosong dihapus,** karena kalimatnya mengulang jawaban "tidak ditemukan". Kecepatan tidak ditampilkan kalau tidak ada model yang menulis.
+- **Dicoba di Chrome** dengan bge-m3 dan server model tiruan yang sengaja salah angka, karena model sungguhan hampir tidak pernah salah: 10 cek lolos, juga setelah halaman dimuat ulang dan di lebar ponsel, tanpa error di konsol.
+- **Test:** unit 2506, integrasi 214, frontend 188.
+
+**R3c langkah 6 (2026-12-30): uji mutu dan dokumen**
+
+| Kelas | R3b | R3c |
+|---|---|---|
+| `DocumentSearchQualityTests`, satu file per topik | 70 dari 70 | 70 |
+| `DocumentSearchQualityTests`, file panjang | 69 dari 70 di kedua bentuk | sama |
+| `DocumentSearchQualityTests`, nama | 12 dari 12 | 12 |
+| `RagAnswerQualityTests` | 0 cek gagal | 0 |
+| `IndonesianRetrievalQualityTests` | semua lolos | semua lolos |
+| `AnswerSourceScenarioQualityTests` | 0 cek gagal | **2** |
+
+- **Dua cek yang gagal ada di satu jawaban, dan bukan dari R3c.** "Ada pilihan chart apa aja ?" dijawab "pie chart dan bar chart", tanpa menyebut Absensi dan Karyawan. Instruksi untuk model sama persis dengan R3b. Ditanyakan 20 kali langsung ke model, 10 jawaban tidak menyebut keduanya. Jadi lolosnya R3a dan R3b di cek ini kebetulan.
+- **Pemilih sumber, connector, absensi, dan percakapan tidak dijalankan:** 135 permintaan ke model di 9 percakapan tetap sama persis dengan R3b.
+- **Syarat R3c terpenuhi:** pertanyaan tanpa potongan yang cocok dijawab tanpa model, dan angka yang tidak ada di sumber ditandai.
+- **Dokumen:** ADR-0037, cara kerja, troubleshooting, dan README.

@@ -3,10 +3,17 @@ using PrivateAI.SharedKernel.Identity;
 
 namespace PrivateAI.Knowledge.Application;
 
+/// <param name="Passages">
+/// First those that mention a code of the question, then the most similar, then those that share rare words with it. Empty when
+/// none is similar enough, or when no document mentions a code that is clearly asked for.
+/// </param>
+/// <param name="MissingCodes">Those codes, as the question writes them; empty when that is not why nothing was found.</param>
+public sealed record PassageSearchResult(IReadOnlyList<KnowledgeSearchResult> Passages, IReadOnlyList<string> MissingCodes);
+
 /// <summary>
 /// Finds the passages that answer a question: embed the question, ask the index for the chunks that mention its codes, for
-/// the closest ones and for those that share rare words, keep only chunks of documents that are ready, and add the text around them. Shared by the search
-/// the user types and the chat, so both find the same.
+/// the closest ones and for those that share rare words, keep only chunks of documents that are ready, and add the text around
+/// them. Shared by the search the user types and the chat, so both find the same.
 /// </summary>
 public sealed class PassageSearch(
     IKnowledgeDocumentReadOnlyRepository documents,
@@ -21,22 +28,18 @@ public sealed class PassageSearch(
     /// <param name="question">The question, trimmed and within the length limit; after the one it goes on from, if any.</param>
     /// <param name="limit">Most passages to return.</param>
     /// <param name="cancellationToken">Cancels the search.</param>
-    /// <returns>
-    /// The passages: first those that mention a code of the question, then the most similar, then those that share rare words
-    /// with it. Empty when none is similar enough, or when no document mentions a code that is clearly asked for.
-    /// </returns>
     /// <exception cref="EmbeddingModelException">The embedding model is unavailable.</exception>
     /// <exception cref="KnowledgeIndexException">The index is unavailable, or the first one is not finished.</exception>
-    public async Task<IReadOnlyList<KnowledgeSearchResult>> FindAsync(string question, int limit, CancellationToken cancellationToken)
+    public async Task<PassageSearchResult> FindAsync(string question, int limit, CancellationToken cancellationToken)
     {
         var recipe = await index.FindRecipeAsync(cancellationToken) ?? throw KnowledgeIndexException.Preparing();
         var vector = await embedder.EmbedQueryAsync(question, recipe.Embedding, cancellationToken);
-        var asked = DocumentCodes.AskedIn(question);
+        var asked = recipe.HasCodes ? DocumentCodes.AskedIn(question) : null;
         IReadOnlyList<KnowledgeIndexHit> withCode = asked is null
             ? []
             : await index.SearchCodesAsync(user.TenantId, vector, asked.Keys, limit * ChunksPerPassage, cancellationToken);
         var closest = await index.SearchAsync(user.TenantId, vector, limit * ChunksPerPassage, options.MinRelevanceScore, cancellationToken);
-        if (options.WordSearch)
+        if (options.WordSearch && recipe.HasWords)
         {
             // Behind the closest: one that is among those as well makes no second passage.
             closest = [.. closest, .. await index.SearchWordsAsync(
@@ -45,32 +48,34 @@ public sealed class PassageSearch(
 
         // The index can hold chunks of documents still processing, failed, replaced or just deleted;
         // only documents the database says are ready may be cited.
-        var fileNames = await documents.GetReadyFileNamesAsync(
+        var ready = await documents.GetReadyAsync(
             [.. withCode.Concat(closest).Select(hit => hit.DocumentId).Distinct()], cancellationToken);
-        withCode = [.. withCode.Where(hit => fileNames.ContainsKey(hit.DocumentId))];
+        withCode = [.. withCode.Where(hit => ready.ContainsKey(hit.DocumentId))];
         if (asked is { MustExist: true } && withCode.Count == 0)
         {
-            return [];
+            return new PassageSearchResult([], asked.Written);
         }
 
-        closest = [.. closest.Where(hit => fileNames.ContainsKey(hit.DocumentId))];
+        closest = [.. closest.Where(hit => ready.ContainsKey(hit.DocumentId))];
         var neighbours = await index.ReadAsync(PassageBuilder.PlacesAround(withCode.Concat(closest)), cancellationToken);
         var passages = new PassageBuilder(neighbours, options.MaxPassageCharacters);
 
-        return
+        return new PassageSearchResult(
         [
             .. Passages(withCode, PlacesForCodes(limit, withCode, closest))
                 .Concat(Passages(closest, limit))
                 .Take(limit)
                 .Select(passage => new KnowledgeSearchResult(
                     passage.Hit.DocumentId,
-                    fileNames[passage.Hit.DocumentId],
+                    ready[passage.Hit.DocumentId].FileName,
                     passage.Hit.Content.PageNumber,
                     passage.Hit.Content.Index,
                     passage.Text!,
                     passage.Hit.Score,
-                    PassageBuilder.BelowHeading(passage.Hit.Content.Heading, passage.Hit.Content.Text))),
-        ];
+                    PassageBuilder.BelowHeading(passage.Hit.Content.Heading, passage.Hit.Content.Text),
+                    ready[passage.Hit.DocumentId].Version,
+                    ready[passage.Hit.DocumentId].UploadedAt)),
+        ], MissingCodes: []);
 
         // Lazy on purpose: a chunk belongs to the first passage that takes it, so those with a code come first.
         IEnumerable<(KnowledgeIndexHit Hit, string? Text)> Passages(IEnumerable<KnowledgeIndexHit> hits, int most) => hits

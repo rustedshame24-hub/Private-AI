@@ -33,7 +33,7 @@ internal sealed class KnowledgeDocumentReadOnlyRepository(ChatDbContext db) : IK
             .Select(document => new UnfinishedDocument(document.Id, document.OwnerId, document.TenantId, document.Status))
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyDictionary<Guid, string>> GetReadyFileNamesAsync(
+    public async Task<IReadOnlyDictionary<Guid, CitedDocument>> GetReadyAsync(
         IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
@@ -42,7 +42,8 @@ internal sealed class KnowledgeDocumentReadOnlyRepository(ChatDbContext db) : IK
         return await db.KnowledgeDocuments
             .AsNoTracking()
             .Where(document => idList.Contains(document.Id) && document.Status == DocumentStatus.Ready)
-            .ToDictionaryAsync(document => document.Id, document => document.FileName, cancellationToken);
+            .Select(document => new { document.Id, Cited = new CitedDocument(document.FileName, document.Version, document.UploadedAt) })
+            .ToDictionaryAsync(document => document.Id, document => document.Cited, cancellationToken);
     }
 
     public Task<bool> AnyReadyAsync(CancellationToken cancellationToken) =>

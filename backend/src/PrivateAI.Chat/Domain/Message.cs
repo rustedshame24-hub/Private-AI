@@ -24,7 +24,8 @@ public sealed class Message
         IReadOnlyList<MessageToolCall>? toolCalls,
         SourceId? answerSource,
         string? traceId,
-        IReadOnlyList<MessageChoice>? choices)
+        IReadOnlyList<MessageChoice>? choices,
+        MessageCheck? check)
     {
         Id = Guid.CreateVersion7(createdAt);
         ConversationId = conversationId;
@@ -39,6 +40,7 @@ public sealed class Message
         AnswerSource = answerSource;
         TraceId = traceId;
         Choices = choices;
+        Check = check;
     }
 
     public Guid Id { get; private set; }
@@ -99,6 +101,12 @@ public sealed class Message
     /// message. The letter of one is only understood in the message right after it.
     /// </summary>
     public IReadOnlyList<MessageChoice>? Choices { get; private set; }
+
+    /// <summary>
+    /// What code found when it held a reply against its passages; <c>null</c> for a reply that was not written from passages, for
+    /// user messages, and for replies saved before it was checked.
+    /// </summary>
+    public MessageCheck? Check { get; private set; }
 
     /// <summary>Keeps what the message is answered as; its own words are not kept twice.</summary>
     internal void AnswerAs(string question) => StandaloneQuestion = question == Content ? null : question;

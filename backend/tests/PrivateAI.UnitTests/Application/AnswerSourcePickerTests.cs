@@ -327,7 +327,7 @@ public sealed class AnswerSourcePickerTests
     private static PickerWithDocuments PickerWith(ScriptedChatModel model, params ConnectorSource[] connectors) => new(model, Options(), connectors);
 
     private static KnowledgeSearchResult Passage(string fileName, string text, double score) =>
-        new(Guid.NewGuid(), fileName, PageNumber: null, ChunkIndex: 0, $"Sebelumnya. {text} Sesudahnya.", score, Match: text);
+        new(Guid.NewGuid(), fileName, PageNumber: null, ChunkIndex: 0, $"Sebelumnya. {text} Sesudahnya.", score, Match: text, Version: 1, DateTimeOffset.UnixEpoch);
 
     /// <summary>
     /// The picker with the application's own sources, asked as the chat asks it: what the documents found for the

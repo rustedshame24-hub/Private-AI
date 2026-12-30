@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using Mediator;
+using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
@@ -44,7 +45,7 @@ public sealed class WriteReplyHandler(
     /// up; the letter the user answers with needs no picker and no rewrite. A source that searches text gets a follow-up together
     /// with the question before it instead (<see cref="IAnswerSource.RelateToLast"/>), and so does the model. A message that only
     /// asks what can be asked needs neither the rewrite nor the first round: the toolbox names the call itself
-    /// (<see cref="IChatToolbox.HelpCall"/>).
+    /// (<see cref="IChatToolbox.HelpCall"/>). A question no document answers takes no round at all: the application says so.
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
@@ -80,15 +81,30 @@ public sealed class WriteReplyHandler(
             rewriteLog.Write(new RewriteRun(kind, RewriteOutcome.NotNeeded, []));
         }
 
-        var prepared = await requests.PrepareAsync(reply.Conversation, reply.Model, choice.Source, choice.Hint, context.GoesOnFrom(choice.Source), cancellationToken);
-        if (prepared.Question is { } searched)
+        var preparedReply = await requests.PrepareAsync(reply.Conversation, reply.Model, choice.Source, choice.Hint, context.GoesOnFrom(choice.Source), cancellationToken);
+        if (preparedReply.Question is { } searched)
         {
             await SaveQuestionAsync(reply.Conversation, searched, cancellationToken);
         }
 
-        if (prepared.Sources is { } passages)
+        if (preparedReply.Sources is { } passages)
         {
             yield return new ReplySourcesFound(passages);
+        }
+
+        if (preparedReply is WrittenReply written)
+        {
+            yield return new ReplyText(written.Text);
+            yield return new ReplyFinished(await SaveAnswerAsync(reply, written.Text, Total(rounds), written.Sources, toolCalls: null, source), label);
+            yield break;
+        }
+
+        var prepared = (ModelReply)preparedReply;
+        var looksNothingUp = prepared is { Sources: null, Tools: null };
+        var missing = looksNothingUp && !string.IsNullOrEmpty(choice.Missing) ? $"{choice.Missing}\n\n" : "";
+        if (missing.Length > 0)
+        {
+            yield return new ReplyText(missing);
         }
 
         var used = prepared.Tools is null ? null : new List<MessageToolCall>();
@@ -141,7 +157,13 @@ public sealed class WriteReplyHandler(
             }
         }
 
-        var saved = await SaveAnswerAsync(reply, answer.ToString(), Total(rounds), prepared.Sources, used, source);
+        // Only in front of an answer: without one the model failed.
+        var modelText = answer.ToString();
+        var check = prepared.Sources is { Count: > 0 } read
+            ? PassageCheck.Of(modelText, read, prepared.Question ?? reply.Conversation.Messages[^1].Content)
+            : null;
+        var saved = await SaveAnswerAsync(
+            reply, string.IsNullOrWhiteSpace(modelText) ? modelText : missing + modelText, Total(rounds), prepared.Sources, used, source, check: check);
         yield return new ReplyFinished(saved, label);
     }
 
@@ -185,7 +207,8 @@ public sealed class WriteReplyHandler(
             pick.ChosenBy,
             pick.Stats,
             hints.GetValueOrDefault(pick.Source),
-            hints.Values.Select(hint => hint.Failure).FirstOrDefault(failure => failure is not null));
+            hints.Values.Select(hint => hint.Failure).FirstOrDefault(failure => failure is not null),
+            string.Join(' ', hints.Values.Select(hint => hint.Missing).OfType<string>()));
     }
 
     /// <summary>
@@ -227,7 +250,7 @@ public sealed class WriteReplyHandler(
         MessageKind kind,
         IAnswerSource source,
         MessageContext context,
-        PreparedReply prepared,
+        ModelReply prepared,
         List<GenerationStats> rounds,
         CancellationToken cancellationToken)
     {
@@ -272,7 +295,7 @@ public sealed class WriteReplyHandler(
         MessageKind kind,
         IQuestionReader questions,
         string earlier,
-        PreparedReply prepared,
+        ModelReply prepared,
         List<GenerationStats> rounds,
         CancellationToken cancellationToken)
     {
@@ -343,8 +366,14 @@ public sealed class WriteReplyHandler(
     /// <param name="Stats">What the picker round cost; <c>null</c> when the request named the source.</param>
     /// <param name="Hint">What the source found for the question before it was picked.</param>
     /// <param name="HintFailure">Why a source, not necessarily this one, could not look.</param>
+    /// <param name="Missing">What the sources do not have, said above a reply for which nothing is looked up (<see cref="SourceHint.Missing"/>).</param>
     private sealed record SourceChoice(
-        IAnswerSource Source, AnswerSourceChosenBy ChosenBy, GenerationStats? Stats, SourceHint? Hint, Exception? HintFailure);
+        IAnswerSource Source,
+        AnswerSourceChosenBy ChosenBy,
+        GenerationStats? Stats,
+        SourceHint? Hint,
+        Exception? HintFailure,
+        string? Missing = null);
 
     private async Task<Message> SaveAnswerAsync(
         PendingReply reply,
@@ -353,7 +382,8 @@ public sealed class WriteReplyHandler(
         IReadOnlyList<MessageSource>? sources,
         IReadOnlyList<MessageToolCall>? toolCalls,
         SourceId answerSource,
-        IReadOnlyList<MessageChoice>? choices = null)
+        IReadOnlyList<MessageChoice>? choices = null,
+        MessageCheck? check = null)
     {
         if (string.IsNullOrWhiteSpace(answer))
         {
@@ -361,7 +391,7 @@ public sealed class WriteReplyHandler(
         }
 
         var message = reply.Conversation.AddAssistantMessage(
-            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource, CurrentTrace.Id, choices);
+            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource, CurrentTrace.Id, choices, check);
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await unitOfWork.SaveChangesAsync(CancellationToken.None);

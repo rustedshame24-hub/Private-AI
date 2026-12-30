@@ -64,7 +64,11 @@ public sealed record SourceCapability(int Order, string Text, string? Charts = n
 /// <summary>What a source found for a message before the picker chose. A source may derive its own, to keep what it found.</summary>
 /// <param name="PickerLine">Given to the picker with the message; <c>null</c> to say nothing.</param>
 /// <param name="Failure">Why the source could not look; the picker then chooses without a hint, and the caller logs this.</param>
-public record SourceHint(string? PickerLine, Exception? Failure = null);
+/// <param name="Missing">
+/// A sentence for the user about what the message names and the source does not have: "M-15 tidak ditemukan ...". Said above
+/// the reply when the picker chooses plain chat, as the model would talk around it; <c>null</c> when nothing is missing.
+/// </param>
+public record SourceHint(string? PickerLine, Exception? Failure = null, string? Missing = null);
 
 /// <param name="Hint">What this source found for the message before it was chosen; <c>null</c> when it was not asked.</param>
 /// <param name="Offered">Every source that can be asked now, this one included.</param>

@@ -38,8 +38,8 @@ public sealed class SearchKnowledgeHandlerTests
 
         KnowledgeSearchResult[] expected =
         [
-            new(sop.Id, "sop-mold.pdf", 2, 3, "Matikan heater sebelum ganti mold.", 0.82, "Matikan heater sebelum ganti mold."),
-            new(notes.Id, "catatan.md", null, 0, "Mold line 2 diganti tiap Senin.", 0.71, "Mold line 2 diganti tiap Senin."),
+            new(sop.Id, "sop-mold.pdf", 2, 3, "Matikan heater sebelum ganti mold.", 0.82, "Matikan heater sebelum ganti mold.", 1, sop.UploadedAt),
+            new(notes.Id, "catatan.md", null, 0, "Mold line 2 diganti tiap Senin.", 0.71, "Mold line 2 diganti tiap Senin.", 1, notes.UploadedAt),
         ];
         Assert.Equal(expected, results);
     }
