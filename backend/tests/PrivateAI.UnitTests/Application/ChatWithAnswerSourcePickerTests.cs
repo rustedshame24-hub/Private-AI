@@ -175,6 +175,53 @@ public sealed class ChatWithAnswerSourcePickerTests
         Assert.Contains("Cuti tahunan 12 hari.", model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
     }
 
+    /// <summary>"Oli M-15 apa?" is plain chat to the picker, as no document is close, and the model then talks around it.</summary>
+    [Fact]
+    public async Task Plain_chat_about_a_code_that_no_document_mentions_starts_with_saying_so()
+    {
+        _documents.Seed(TestDocuments.Ready("m-08.md"));
+        var model = ScriptedChatModel.Rounds(Picked("biasa"), Reply("Oli mesin dipilih menurut buku petunjuknya."));
+
+        var updates = await CollectAsync(await StartAsync(model, "oli M-15 apa ?"));
+
+        const string Expected = "M-15 tidak ditemukan di dokumen perusahaan.\n\nOli mesin dipilih menurut buku petunjuknya.";
+        Assert.Equal(Expected, string.Concat(updates.OfType<ReplyText>().Select(update => update.Text)));
+        Assert.Equal(Expected, SavedReply().Content);
+    }
+
+    [Fact]
+    public async Task A_model_that_writes_nothing_after_that_still_failed()
+    {
+        _documents.Seed(TestDocuments.Ready("m-08.md"));
+        var model = ScriptedChatModel.Rounds(Picked("biasa"), Reply(" "));
+
+        await Assert.ThrowsAsync<ChatModelException>(async () => await CollectAsync(await StartAsync(model, "oli M-15 apa ?")));
+    }
+
+    [Fact]
+    public async Task A_source_that_has_the_code_is_not_told_that_the_documents_do_not()
+    {
+        _documents.Seed(TestDocuments.Ready("m-08.md"));
+        var model = ScriptedChatModel.Rounds(Picked("karyawan"), Reply("Ada 1 karyawan."));
+
+        await CollectAsync(await StartAsync(model, "siapa EMP-0012 ?"));
+
+        Assert.Equal("Ada 1 karyawan.", SavedReply().Content);
+    }
+
+    [Fact]
+    public async Task Documents_picked_for_a_code_that_none_mentions_name_it_without_another_round()
+    {
+        _documents.Seed(TestDocuments.Ready("m-08.md"));
+        var model = ScriptedChatModel.Rounds(Picked("dokumen"));
+
+        await CollectAsync(await StartAsync(model, "oli M-15 dan M-16 apa ?"));
+
+        Assert.Single(model.Requests);
+        Assert.StartsWith("M-15 dan M-16 tidak ditemukan di dokumen mana pun.", SavedReply().Content, StringComparison.Ordinal);
+        Assert.Equal(PickStats, SavedReply().Stats);
+    }
+
     [Fact]
     public async Task A_failed_search_before_the_picker_does_not_stop_the_reply()
     {

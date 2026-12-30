@@ -38,13 +38,6 @@ internal static class DocumentFollowUps
 
     private static readonly HashSet<string> Which = new(StringComparer.Ordinal) { "yang", "yng", "yg" };
 
-    private static readonly HashSet<string> Thanks = new(StringComparer.Ordinal)
-    {
-        "makasih", "makasi", "mksh", "terimakasih", "trims", "thanks", "thank", "thx",
-    };
-
-    private static readonly QuestionText ThankYou = new("terima kasih");
-
     public static QuestionRelation Relate(string message)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -104,7 +97,7 @@ internal static class DocumentFollowUps
 
     /// <summary>Thanks, or asks for a chart, which documents have none of: "bikin pie" is about the data before.</summary>
     private static bool EndsTheTopic(QuestionText text) =>
-        text.Words.Any(word => Thanks.Contains(word) || MessageWords.IsChart(MessageWords.WithoutSuffix(word))) || text.Holds(ThankYou);
+        SmallTalk.SaysThanks(text) || text.Words.Any(word => MessageWords.IsChart(MessageWords.WithoutSuffix(word)));
 
     /// <summary>"Apa itu LOTO?"</summary>
     private static bool AsksWhatSomethingIs(QuestionText text) =>

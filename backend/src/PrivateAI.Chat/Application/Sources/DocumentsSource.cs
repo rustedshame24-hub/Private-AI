@@ -2,6 +2,7 @@ using System.Globalization;
 using Mediator;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Questions;
 
 namespace PrivateAI.Chat.Application.Sources;
 
@@ -20,7 +21,7 @@ internal sealed record PassageAnswer(KnowledgePrompt Prompt, string? Question, s
 /// The uploaded company documents ("Dokumen"): the passages closest to the question, cited as [1], [2]. Offered once
 /// a document can be searched. The search runs before the picker, which is told the closest passage, and is used again
 /// for the answer. A follow-up is searched, and answered, together with the question before it; the model does not rewrite the two
-/// into one first.
+/// into one first. When nothing is found the model is not asked either (<see cref="NotInDocuments"/>).
 /// </summary>
 public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnswerSource
 {
@@ -68,7 +69,11 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
         try
         {
             var found = await SearchAsync(message, goesOnFrom, cancellationToken);
-            return new SearchHint(found.Passages is [var best, ..] ? ClosestDocument(best) : null, goesOnFrom, found);
+            return new SearchHint(
+                found.Passages is [var best, ..] ? ClosestDocument(best) : null,
+                found.MissingCodes.Count > 0 ? NotInDocuments.SayBeforeChat(found.MissingCodes) : null,
+                goesOnFrom,
+                found);
         }
         catch (Exception exception) when (exception is EmbeddingModelException or KnowledgeIndexException)
         {
@@ -89,6 +94,11 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
             ? hint.Found
             : await SearchAsync(question.Message, question.GoesOnFrom, cancellationToken);
         var whole = question.GoesOnFrom is null ? null : found.Question;
+        if (found.Passages.Count == 0 && !SmallTalk.Is(question.Message) && !HelpQuestion.Is(question.Message))
+        {
+            return new NotInDocuments(NotInDocuments.Say(found.MissingCodes), whole);
+        }
+
         var asked = whole is null ? null : DocumentFollowUps.AskedAs(whole, question.Message);
         var prompt = KnowledgeContext.Build(
             options.SystemPrompt, found.Passages, options.HistoryTokenBudget - ChatContext.EstimateTokens(asked ?? question.Message));
@@ -114,5 +124,6 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
     }
 
     /// <summary>Keeps the passages found for the picker, so the answer does not search again.</summary>
-    private sealed record SearchHint(string? PickerLine, string? GoesOnFrom, PassagesFound Found) : SourceHint(PickerLine);
+    private sealed record SearchHint(string? PickerLine, string? Missing, string? GoesOnFrom, PassagesFound Found)
+        : SourceHint(PickerLine, Missing: Missing);
 }

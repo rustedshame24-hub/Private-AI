@@ -15,7 +15,7 @@ public sealed class SearchKnowledgeHandler(PassageSearch search, KnowledgeOption
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        return Validated.Accept(
-            await search.FindAsync(query.Query!.Trim(), query.Limit ?? options.DefaultSearchResults, cancellationToken));
+        var found = await search.FindAsync(query.Query!.Trim(), query.Limit ?? options.DefaultSearchResults, cancellationToken);
+        return Validated.Accept(found.Passages);
     }
 }

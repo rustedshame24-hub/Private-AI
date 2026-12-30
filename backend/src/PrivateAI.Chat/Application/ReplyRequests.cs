@@ -5,12 +5,19 @@ using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.Chat.Application;
 
-/// <summary>The first request of a reply from one answer source, the passages it may cite, and its tools.</summary>
-/// <param name="Request">System prompt, history and settings for the model's first round.</param>
-/// <param name="Sources">The document passages in the system prompt; <c>null</c> unless the answer comes from passages.</param>
-/// <param name="Tools">The answer source's tools; <c>null</c> when it has none.</param>
+/// <summary>A reply from one answer source, as far as it is known before the model writes.</summary>
+/// <param name="Sources">The document passages it may cite; <c>null</c> unless the answer comes from passages.</param>
 /// <param name="Question">What the source looked for instead of the message as typed; <c>null</c> when it is the same.</param>
-internal sealed record PreparedReply(ChatRequest Request, IReadOnlyList<MessageSource>? Sources, ToolUse? Tools, string? Question);
+internal abstract record PreparedReply(IReadOnlyList<MessageSource>? Sources, string? Question);
+
+/// <summary>The model writes it.</summary>
+/// <param name="Request">System prompt, history and settings for the model's first round.</param>
+/// <param name="Tools">The answer source's tools; <c>null</c> when it has none.</param>
+internal sealed record ModelReply(ChatRequest Request, IReadOnlyList<MessageSource>? Sources, ToolUse? Tools, string? Question)
+    : PreparedReply(Sources, Question);
+
+/// <summary>The application wrote it already.</summary>
+internal sealed record WrittenReply(string Text, IReadOnlyList<MessageSource> Sources, string? Question) : PreparedReply(Sources, Question);
 
 /// <summary>
 /// Builds the model's first request from what an answer source prepared: its tools, its passages or its instructions,
@@ -25,6 +32,11 @@ public sealed class ReplyRequests(AnswerSources sources, ChatOptions options, Ti
     {
         var question = new SourceQuestion(conversation.Messages[^1].Content, hint, await sources.OfferedAsync(cancellationToken), goesOnFrom);
         var answer = await source.PrepareAsync(question, cancellationToken);
+        if (answer is NotInDocuments nothing)
+        {
+            return new WrittenReply(nothing.Text, [], nothing.Question);
+        }
+
         var tools = answer is ToolAnswer { Toolbox: var toolbox }
             ? new ToolUse(toolbox, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
             : null;
@@ -46,6 +58,6 @@ public sealed class ReplyRequests(AnswerSources sources, ChatOptions options, Ti
             tools?.Toolbox.Tools,
             options.ThinkFor(model),
             options.Temperature);
-        return new PreparedReply(request, passages?.Sources, tools, passageAnswer?.Question);
+        return new ModelReply(request, passages?.Sources, tools, passageAnswer?.Question);
     }
 }

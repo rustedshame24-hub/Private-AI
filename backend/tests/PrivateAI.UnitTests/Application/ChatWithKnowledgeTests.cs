@@ -72,19 +72,51 @@ public sealed class ChatWithKnowledgeTests
         Assert.Equal(expected, SavedReply().Sources);
     }
 
+    /// <summary>The model was only told to say so, and could still answer from its own knowledge.</summary>
     [Fact]
-    public async Task When_nothing_relevant_is_found_the_model_is_told_to_say_so()
+    public async Task When_nothing_relevant_is_found_the_application_says_so_without_asking_the_model()
     {
-        var model = ScriptedChatModel.Replying(ReplyStats, "Informasi itu tidak ditemukan di dokumen.");
+        var model = ScriptedChatModel.Replying(ReplyStats, "Rendang dimasak dengan santan.");
 
         var updates = await CollectAsync(await StartAsync(model, "Bagaimana resep rendang padang?"));
 
+        Assert.Null(model.LastRequest);
+        Assert.Empty(Found(updates));
+        var text = Assert.Single(updates.OfType<ReplyText>()).Text;
+        Assert.StartsWith("Informasi ini tidak ditemukan di dokumen.", text, StringComparison.Ordinal);
+        var saved = SavedReply();
+        Assert.Equal(text, saved.Content);
+        Assert.Empty(saved.Sources!);
+        Assert.Equal((BuiltInSources.Documents, 0), (saved.AnswerSource, saved.Stats!.CompletionTokens));
+    }
+
+    [Fact]
+    public async Task A_code_that_no_document_mentions_is_named()
+    {
+        var m08 = SeedReadyDocument("m-08.md");
+        _index.SearchHits = [TestChunks.Hit(m08.Id, 0, null, "Oli M-08 memakai ISO VG 46.", 0.8)];
+        var model = ScriptedChatModel.Replying(ReplyStats, "ISO VG 46 [1].");
+
+        await CollectAsync(await StartAsync(model, "oli m-15 apa ?"));
+
+        Assert.Null(model.LastRequest);
+        Assert.StartsWith("M-15 tidak ditemukan di dokumen mana pun.", SavedReply().Content, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("halo")]
+    [InlineData("oke makasih ya")]
+    [InlineData("kamu bisa apa ?")]
+    public async Task What_is_no_question_for_the_documents_is_still_answered_by_the_model(string message)
+    {
+        var model = ScriptedChatModel.Replying(ReplyStats, "Sama-sama!");
+
+        await CollectAsync(await StartAsync(model, message));
+
         var system = model.LastRequest!.Messages[0].Content;
         Assert.StartsWith(SystemPrompt, system, StringComparison.Ordinal);
-        Assert.Contains("not found in the documents", system, StringComparison.Ordinal);
-        Assert.DoesNotContain("[1]", system, StringComparison.Ordinal);
-        Assert.Empty(Found(updates));
-        Assert.Empty(SavedReply().Sources!);
+        Assert.Contains("no excerpt matches this message", system, StringComparison.Ordinal);
+        Assert.Equal("Sama-sama!", SavedReply().Content);
     }
 
     [Fact]

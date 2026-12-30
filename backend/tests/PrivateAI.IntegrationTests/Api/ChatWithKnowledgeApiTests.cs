@@ -70,10 +70,10 @@ public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFi
     }
 
     [Fact]
-    public async Task When_no_document_matches_the_sources_are_an_empty_list()
+    public async Task When_no_document_matches_the_api_says_so_itself_and_the_sources_are_an_empty_list()
     {
         SkipUnlessServicesRun();
-        var model = ScriptedChatModel.Replying(Stats, "Tidak ditemukan di dokumen.");
+        var model = ScriptedChatModel.Replying(Stats, "Tidak terpakai.");
         await using var api = CreateApi(model);
         using var client = api.CreateClient();
         await UploadReadyAsync(client, "lembur.md", "# Lembur\n\nLembur maksimal 4 jam per hari.");
@@ -85,7 +85,8 @@ public sealed class ChatWithKnowledgeApiTests(PostgresFixture postgres, QdrantFi
         Assert.Equal(["conversation", "source", "sources", "delta", "done"], events.Select(sse => sse.Name));
         Assert.Equal(0, events[2].Data.GetProperty("sources").GetArrayLength());
         Assert.Equal(0, events[4].Data.GetProperty("sources").GetArrayLength());
-        Assert.Contains("not found in the documents", model.LastRequest!.Messages[0].Content, StringComparison.Ordinal);
+        Assert.StartsWith("Informasi ini tidak ditemukan di dokumen.", events[4].Data.GetProperty("content").GetString(), StringComparison.Ordinal);
+        Assert.Null(model.LastRequest);
     }
 
     [Fact]

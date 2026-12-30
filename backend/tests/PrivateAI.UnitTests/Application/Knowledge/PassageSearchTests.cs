@@ -134,7 +134,23 @@ public sealed class PassageSearchTests
         var m08 = Seed("m-08.md", Chunk(0, "Oli M-08 diganti setiap 2.000 jam."));
         Found((m08, 0, 0.9));
 
-        Assert.Empty(await FindAsync("oli M-99 diganti tiap berapa jam?"));
+        var found = await SearchAsync("oli M-99 diganti tiap berapa jam?");
+
+        Assert.Empty(found.Passages);
+        Assert.Equal(["M-99"], found.MissingCodes);
+    }
+
+    /// <summary>Nothing is close, and whether the code exists is not known.</summary>
+    [Fact]
+    public async Task Only_a_code_that_was_looked_for_is_called_missing()
+    {
+        Seed("m-05.md", Chunk(0, "Oli M-05 diganti setiap 4.000 jam."));
+
+        Assert.Empty((await SearchAsync("oli diganti tiap berapa jam?")).MissingCodes);
+
+        _index.Recipe = InMemoryKnowledgeIndex.CurrentRecipe with { Schema = 2 };
+
+        Assert.Empty((await SearchAsync("oli M-05 diganti tiap berapa jam?")).MissingCodes);
     }
 
     [Fact]
@@ -295,6 +311,9 @@ public sealed class PassageSearchTests
             hit.Document, _index.Chunks.Single(chunk => chunk.DocumentId == hit.Document && chunk.Content.Index == hit.Index).Content, hit.Score)),
     ];
 
-    private Task<IReadOnlyList<KnowledgeSearchResult>> FindAsync(string question = "ganti mold", int limit = 4) =>
+    private async Task<IReadOnlyList<KnowledgeSearchResult>> FindAsync(string question = "ganti mold", int limit = 4) =>
+        (await SearchAsync(question, limit)).Passages;
+
+    private Task<PassageSearchResult> SearchAsync(string question, int limit = 4) =>
         new PassageSearch(_repository, new FakeTextEmbedder(), _index, _user, _options).FindAsync(question, limit, Ct);
 }
