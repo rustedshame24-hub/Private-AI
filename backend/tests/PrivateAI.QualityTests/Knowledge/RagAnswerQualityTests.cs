@@ -230,10 +230,12 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
     }
 
     /// <summary>The chat model and embedding model as the API registers them, against the Phase 1 Ollama.</summary>
-    internal static ServiceProvider BuildRealModels()
+    /// <param name="settings">Another embedding model, for example; those the application ships with when left out.</param>
+    internal static ServiceProvider BuildRealModels(IReadOnlyDictionary<string, string?>? settings = null)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Ollama:BaseUrl"] = OllamaTestServer.Url })
+            .AddInMemoryCollection(settings)
             .Build();
         return new ServiceCollection()
             .AddLogging()

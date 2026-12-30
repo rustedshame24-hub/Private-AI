@@ -317,6 +317,8 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 |---|---|---|
 | "Dijawab dari" salah | Pemilih salah memilih | Tulis ulang pertanyaannya. Kalau satu pola terus salah, tambahkan ke `AnswerSourcePickerDataset`, ukur, lalu ubah aturan atau contoh di `Guide` sumbernya (atau `source.examples` di file connector) dan ukur lagi |
 | Pertanyaan dokumen dijawab Biasa | Belum ada dokumen berstatus *Siap*, atau potongannya di bawah `Knowledge:MinRelevanceScore` (0.5) | Halaman Pengetahuan; `POST /api/knowledge/search` dengan pertanyaan yang sama |
+| "Tidak ditemukan", padahal aturannya ada di dokumen | Pertanyaannya menyebut kode yang tidak ada di dokumen mana pun, misalnya NIK atau nomor mesin | Tanya lagi tanpa kodenya |
+| Lanjutan tentang dokumen dijawab dari topik sebelumnya | Pesannya tidak menyebut topik baru, jadi dibaca sebagai lanjutan | Sebutkan topiknya: "aturan lembur gimana ?", bukan "yang itu gimana ?" |
 | Log API: "The answer source picker's reply … was unusable" | Model membalas selain JSON yang diminta | Model dan versi Ollama. Jawabannya tetap ada, dari sumber sebelumnya atau Biasa |
 | Log API: "The documents could not be searched before the answer source picker" | bge-m3 atau Qdrant mati | `docker ps`, `scripts/verify-infra.ps1`. Absensi dan karyawan tetap terjawab |
 | Semua jawaban lambat sekitar +3 detik di pertanyaan pertama | bge-m3 dimuat ke memori sekali | Normal; pertanyaan berikutnya ±50–100 ms |

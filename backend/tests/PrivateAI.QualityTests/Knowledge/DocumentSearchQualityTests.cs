@@ -24,7 +24,7 @@ namespace PrivateAI.QualityTests.Knowledge;
 /// Explicit because it loads bge-m3 and embeds every document. Run it with:
 /// dotnet build backend/tests/PrivateAI.QualityTests
 /// backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe -class "PrivateAI.QualityTests.Knowledge.DocumentSearchQualityTests" -explicit only -showLiveOutput
-/// Settings can be tried without changing the code: SEARCH_SETTINGS="Knowledge:Chunking:MaxChunkCharacters=400;Knowledge:MinRelevanceScore=0.45".
+/// Settings can be tried without changing the code: SEARCH_SETTINGS="Knowledge:Chunking:MaxChunkCharacters=400;Embedding:Model=qwen3-embedding:0.6b".
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
 public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantFixture qdrant) : IClassFixture<QdrantFixture>
@@ -43,7 +43,7 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
     [Fact(Explicit = true)]
     public async Task The_search_finds_the_right_document_with_a_file_per_topic()
     {
-        using var models = RagAnswerQualityTests.BuildRealModels();
+        using var models = RagAnswerQualityTests.BuildRealModels(TriedSettings());
         await using var api = await StartAsync(models);
         using var client = Client(api);
         var older = await UploadReadyAsync(client, DocumentSearchDataset.OldShiftHandover.FileName, DocumentSearchDataset.OldShiftHandover.Text);
@@ -59,7 +59,7 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
     [Fact(Explicit = true)]
     public async Task The_search_finds_names_in_documents_made_from_one_template()
     {
-        using var models = RagAnswerQualityTests.BuildRealModels();
+        using var models = RagAnswerQualityTests.BuildRealModels(TriedSettings());
         await using var api = await StartAsync(models);
         using var client = Client(api);
         foreach (var topic in DocumentSearchDataset.Topics.Concat(DocumentSearchDataset.SupplierTopics))
@@ -80,7 +80,7 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
     public async Task The_search_finds_the_right_passage_in_long_files_about_many_topics(string between)
     {
         var separator = between == "blank lines" ? "\n\n" : "\n";
-        using var models = RagAnswerQualityTests.BuildRealModels();
+        using var models = RagAnswerQualityTests.BuildRealModels(TriedSettings());
         await using var api = await StartAsync(models);
         using var client = Client(api);
         var topics = DocumentSearchDataset.Topics.ToArray();
@@ -109,15 +109,20 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
         Assert.NotNull(database);
         TestContext.Current.TestOutputHelper?.WriteLine($"Settings: {Environment.GetEnvironmentVariable(SettingsVariable) ?? "(as shipped)"}");
         var settings = qdrant.Settings($"search_{Guid.NewGuid():N}", new QdrantOptions().VectorSize);
-        foreach (var setting in (Environment.GetEnvironmentVariable(SettingsVariable) ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var (name, value) in TriedSettings())
         {
-            var parts = setting.Split('=', 2);
-            settings[parts[0]] = parts[1];
+            settings[name] = value;
         }
 
         return new ApiTestHost(
             database, new DocumentsPicker(), settings, models.GetRequiredService<ITextEmbedder>());
     }
+
+    private static Dictionary<string, string?> TriedSettings() =>
+        (Environment.GetEnvironmentVariable(SettingsVariable) ?? "")
+            .Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(setting => setting.Split('=', 2))
+            .ToDictionary(parts => parts[0], string? (parts) => parts[1]);
 
     private static HttpClient Client(ApiTestHost api)
     {

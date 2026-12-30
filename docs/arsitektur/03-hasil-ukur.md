@@ -3566,3 +3566,24 @@ Urutan R3c ditulis saat dimulai.
 - **Semua syarat R3b sekarang terpenuhi di ketiga bentuk.** Yang tidak di urutan pertama tinggal satu, "kalau karyawan kontrak ?" di file panjang.
 - **Pengaruhnya ke pemilih sumber** diukur di langkah 5, sesudah model embedding ditetapkan.
 - **Test:** unit 2416, integrasi 212.
+
+**R3b langkah 4 (2026-12-30): model embedding pembanding**
+
+- **bge-m3 tetap dipakai, dengan batas skor yang sama** (0,50). `qwen3-embedding:0.6b` hanya lebih baik di satu soal ("kalau karyawan kontrak ?" di file panjang), kalah di soal di luar topik dan nama, dan dua kali lebih lambat.
+
+**Di aplikasi,** Qwen3 dengan petunjuk "Instruct: Given a web search query, …" dan batas skornya sendiri (0,40, kata 0,36), karena skornya memang lebih rendah:
+
+| | bge-m3 | qwen3-embedding:0.6b |
+|---|---|---|
+| Satu file per topik, 70 soal | 70 | 70 |
+| Makna di urutan pertama, file per topik | 20 dari 20 | 18 dari 20 |
+| Di luar topik, dua bentuk file panjang | 12 dan 12 dari 12 | **9 dan 8** dari 12 |
+| Nama | 12 dari 12 | 10 dari 12 |
+| Waktu per pertanyaan di CPU | 64 ms | 128 ms |
+| Waktu per potongan di CPU | 165 ms | 331 ms |
+
+- **Jarak antara jawaban benar dan soal di luar topik** sama-sama sempit: bge-m3 0,468 dan 0,457; Qwen3 0,405 dan 0,398. Menaikkan batas Qwen3 berarti membuang jawaban yang benar.
+- **Tiga cara memberi petunjuk ke Qwen3 dicoba:** tanpa petunjuk (kode 7 dan nama 8 di urutan pertama), petunjuk bawaan pembuatnya, dan petunjuk sendiri tentang dokumen pabrik. Petunjuk bawaan yang paling baik memisahkan.
+- **Batas 0,50 untuk bge-m3 tidak diturunkan.** Semua jawaban benar di bawahnya sekarang ditemukan lewat pencarian kata.
+- **Tolok ukur bisa memakai model lain** lewat `SEARCH_SETTINGS`, misalnya `Embedding:Model=…`.
+- **Modelnya masih ada di Ollama** (639 MB) dan tidak dipakai aplikasi. Bisa dihapus dengan `docker exec privateai-ollama-1 ollama rm qwen3-embedding:0.6b`.

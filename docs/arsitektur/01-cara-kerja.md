@@ -147,7 +147,8 @@ Contoh: *"berapa hari cuti tahunan menurut peraturan perusahaan?"*
 **Saat bertanya:**
 1. Pertanyaan disimpan di PostgreSQL.
 2. bge-m3 membuat "sidik jari makna" untuk pertanyaan.
-3. Qdrant mencari potongan yang paling mirip. Potongan teratas ditunjukkan ke pemilih sumber, yang lalu memilih *dokumen*. Pencarian ini tidak diulang.
+3. Qdrant mencari potongan yang memuat kode di pertanyaan (kalau ada), yang paling mirip maknanya, dan yang memuat kata jarang dari pertanyaan. Potongan teratas ditunjukkan ke pemilih sumber, yang lalu memilih *dokumen*. Pencarian ini tidak diulang.
+   - Pertanyaan lanjutan seperti *"cara mengajukannya gimana ?"* dicari bersama pertanyaan sebelumnya, dan tidak lewat pemilih sumber.
 4. Model diberi paling banyak 4 bagian dokumen, yaitu potongan yang ditemukan beserta teks di sekitarnya, dengan nomor [1]–[4] dan aturan "jawab hanya dari potongan ini".
 5. Model menjawab dengan rujukan, misalnya *"… 12 hari [1]"*. Kalau jawabannya tidak ada di dokumen, model bilang tidak ditemukan.
 6. Jawaban dan daftar rujukan disimpan di PostgreSQL.
@@ -251,6 +252,7 @@ Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dip
 | Contoh kalimat dan aturan untuk model | `attendance.json` dan `employees.json`, serta `prompts/attendance-instructions.md` dan `prompts/employees-instructions.md`, di `customers/demo` |
 | Aturan dan contoh pemilih sumber | Kode: `Guide` di `DocumentsSource.cs` dan `ChatSource.cs`, dan `source` di tiap file connector; disusun oleh `PickerInstructions.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
 | Batas kemiripan dokumen (untuk jawaban dan pemilih) | `backend/src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
+| Pencarian kata di dokumen (BM25): menyala atau mati, dan batas kemiripannya | File yang sama, `Knowledge:WordSearch` dan `Knowledge:MinWordMatchScore` |
 | Data dummy HR | `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` |
 | Sistem yang disambung (connector MCP atau REST): alamat, label, penjelasan, contoh, petunjuk, alat, field, grafik, pertanyaan uji | `customers/demo/connectors/<id>.json`, satu file per sistem |
 | Token sistem vendor | user-secrets `Connectors:<id>:Token` (diisi `scripts/set-connector-secrets.ps1` untuk maintenance dan karyawan). **Tidak masuk git** |
@@ -402,7 +404,7 @@ File: `AnswerSourcePicker.cs`, dipanggil dari `WriteReplyHandler.ChooseSourceAsy
 
 **Pertanyaan lanjutan dan huruf pilihan tidak lewat pemilih.** Keduanya tetap di sumber jawaban sebelumnya (`chosenBy: conversation`, [bagian 4.3](#43-langkah-1-membaca-pesan-dan-melengkapi-lanjutan)). Sebelumnya "siapa saja ?" setelah pertanyaan Absensi bisa dijawab dari Karyawan, karena pemilih hanya melihat pesannya dan nama sumber terakhir.
 
-1. **Pencarian dokumen dulu, kalau ada dokumen siap** (`DocumentsSource.FindHintAsync`). Ini pencarian yang sama dengan mode Dokumen: bge-m3 di CPU, Qdrant, batas `Knowledge:MinRelevanceScore`, ±50–100 ms.
+1. **Pencarian dokumen dulu, kalau ada dokumen siap** (`DocumentsSource.FindHintAsync`). Ini pencarian yang sama dengan mode Dokumen ([bagian 13](#13-mode-dokumen-rag-ringkas)): bge-m3 di CPU lalu Qdrant, ±50–100 ms.
 2. **Permintaan ke model:**
    - System prompt: deskripsi sumber yang ditawarkan, aturan, dan contoh. `dokumen` hanya ditawarkan kalau ada dokumen siap.
    - Pesan pengguna, dalam tiga baris:
@@ -411,7 +413,7 @@ File: `AnswerSourcePicker.cs`, dipanggil dari `WriteReplyHandler.ChooseSourceAsy
      Closest company document: reset-kata-sandi.md (similarity 0.71): "Untuk reset kata sandi …"
      Message: cara reset password kantor?
      ```
-     Baris kedua hanya ada kalau ada potongan di atas batas skor. Baris "tidak ada yang mirip" sudah dicoba dan justru membuat pertanyaan absensi lanjutan jatuh ke `biasa`.
+     Baris kedua hanya ada kalau pencariannya menemukan sesuatu, dan berisi potongan pertama. Untuk pertanyaan dengan kode, itu potongan yang memuat kodenya. Baris "tidak ada yang mirip" sudah dicoba dan justru membuat pertanyaan absensi lanjutan jatuh ke `biasa`.
    - `format`: JSON schema `{"sumber": ...}` dengan enum label yang ditawarkan, suhu 0, tanpa alat, `think: false` untuk Qwen3.
 3. **Membaca balasan.** JSON yang sah dengan label yang ditawarkan dipakai (`chosenBy: picker`). Selain itu, sumber sebelumnya dipakai, atau `biasa` untuk pesan pertama (`chosenBy: fallback`), dan endpoint mencatatnya di log.
 4. **Event SSE `source`** (`{"source":"attendance","chosenBy":"picker"}`) dikirim sebelum apa pun. Sumbernya disimpan di `messages.answer_source` dan menjadi "sumber sebelumnya" untuk pesan berikutnya.
@@ -561,6 +563,7 @@ File: `MessageContext.cs` (percakapan), `ConnectorQuestions.cs` dan `MessageWord
 | `New` | Menyebut datanya (`source.dataWords`) atau periodenya sendiri; atau pertanyaan sebelumnya tidak punya syarat yang bisa hilang | Dijawab seperti diketik. Untuk sumber yang wajib periode, periode lama ditambahkan kode |
 | `Unclear` | Sisanya: "siapa yang sakit?" setelah pertanyaan tentang Produksi | Dilengkapi model, lalu pengguna ditanya |
 
+- **Dokumen punya aturannya sendiri** (`DocumentFollowUps`), karena isinya bisa tentang apa saja. Lanjutannya tidak dilengkapi model, melainkan dicari bersama pertanyaan sebelumnya ([bagian 13](#13-mode-dokumen-rag-ringkas)).
 - **Kata datanya dari file connector.** Kata umum seperti "kalau", "pie", dan "semua" ada di `MessageWords`, termasuk tulisan sehari-hari ("yng", "smua").
 - **Pertanyaan bantuan dilewati.** "Ada pilihan chart apa aja?" dikenali kode (`HelpQuestion`, daftar kata tertutup). Tulis ulang dan ronde 1 tidak dijalankan; backend langsung memanggil alat bantuan sumbernya. Pertanyaan bantuan juga tidak dihitung sebagai pertanyaan sebelumnya.
 - **Riwayat dari sumber lain tidak ikut.** Terukur dengan qwen3:8b (2 dari 2): "bisa bikin summary jumlah karyawan bedasarkan masa kerja" (Karyawan) setelah pertanyaan Absensi tentang Gudang hanya menghitung Gudang.
@@ -850,7 +853,7 @@ Contoh: *"berapa hari cuti tahunan menurut peraturan perusahaan?"*, dengan dokum
 1. **Frontend → Backend:** pesan dikirim tanpa sumber (`auto`).
 2. **Backend → PostgreSQL:** pertanyaan disimpan.
 3. **Backend → bge-m3:** pertanyaan diubah menjadi vektor.
-4. **Backend → Qdrant:** dicari potongan milik tenant ini yang maknanya paling dekat, dengan skor ≥ 0.5. Hanya potongan dari dokumen yang statusnya *siap* yang dipakai (nama filenya diambil dari PostgreSQL). Setiap potongan lalu dilengkapi potongan di sebelahnya, selama judul dan halamannya sama, paling panjang 1500 karakter. Hasilnya paling banyak 4 bagian dokumen.
+4. **Backend → Qdrant:** dicari potongan milik tenant ini: yang memuat kode di pertanyaan (kalau ada), yang maknanya paling dekat dengan skor ≥ 0.5, dan yang memuat kata jarang dari pertanyaan. Hanya potongan dari dokumen yang statusnya *siap* yang dipakai (nama filenya diambil dari PostgreSQL). Setiap potongan lalu dilengkapi potongan di sebelahnya, selama judul dan halamannya sama, paling panjang 1500 karakter. Hasilnya paling banyak 4 bagian dokumen.
 5. **Pemilih sumber** mendapat potongan teratas (tanpa teks di sekitarnya), lalu memilih `dokumen`. Pencarian di langkah 3–4 dipakai ulang, tidak diulang.
    - Kalau bge-m3 atau Qdrant mati, pemilih tetap jalan tanpa potongan. Kalau ia tetap memilih `dokumen`, pencarian diulang, dan kegagalannya dikirim sebagai event `error`. Pertanyaannya tetap tersimpan.
 6. **Backend → Frontend:** event `source`, lalu `sources` berisi daftar rujukan.
@@ -971,6 +974,8 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
 | Alat benar, argumen salah (tanggal, dept, status) | Ronde 1 | Contoh baru di `Instructions`; sinonim di katalog field; penjaga di `QuerySpecReader` |
 | Pertanyaan lanjutan kehilangan siapa atau kapan | Langkah 1 (rewrite) | Contoh atau aturan di `FollowUpGuide` sumbernya (umum: `FollowUpQuestion`); penjaga di `FollowUpCheck` |
 | Lanjutan dibaca sebagai pertanyaan baru, atau sebaliknya | Langkah 1 (baca pesan). Jenisnya ada di log: `Message read as New` | `source.dataWords` di file connector; pola umum di `MessageWords`; aturannya di `ConnectorQuestions` |
+| Lanjutan tentang dokumen dicari sendirian, atau pertanyaan baru dicari bersama yang lama | `standalone_question` pesan itu di database: berisi gabungannya kalau dibaca sebagai lanjutan | Kata-katanya di `DocumentFollowUps`; ukur dengan `DocumentSearchQualityTests` |
+| Kode atau nomor ada di dokumen, tetapi tidak ditemukan | Cara menulisnya tidak dikenali | `DocumentCodes`, lalu naikkan `IndexRecipe.CurrentSchema` supaya index dibuat ulang |
 | Terlalu sering bertanya "Maksudnya yang mana?" | Langkah 1: kata datanya tidak dikenal | Tambahkan sebutannya ke `source.dataWords` |
 | Argumen benar, data salah | HR API atau adapter | Contract test adapter; cek langsung ke HR API |
 | Data benar (lihat "Data dari sistem HR"), jawaban salah | Ronde 2 | Teks data lebih jelas (kode menulis faktanya); aturan bersyarat di `AnswerInstructions` |
@@ -1151,7 +1156,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 ```mermaid
 flowchart LR
     Q["Pertanyaan"] --> S["bge-m3 di CPU:<br/>embedding pertanyaan<br/>maks. 2000 karakter"]
-    S --> V["Qdrant: potongan kecil teratas<br/>skor minimal 0.5"]
+    S --> V["Qdrant, berurutan:<br/>1. yang memuat kodenya<br/>2. yang mirip, skor minimal 0.5<br/>3. yang memuat kata jarangnya"]
     V --> N["Dilengkapi potongan di sebelahnya:<br/>paling banyak 4 bagian,<br/>masing-masing maks. 1500 karakter"]
     N --> K["Pemilih sumber:<br/>potongan teratas ikut dibaca"]
     K --> P["KnowledgeContext:<br/>bagian bernomor dalam blok excerpts<br/>selama muat di anggaran token"]
@@ -1167,11 +1172,13 @@ flowchart LR
 - **Index dibuat ulang sendiri:** saat API mulai, resep index (model embedding, aturan potongan, versi bentuk) dibandingkan dengan pengaturan. Kalau berbeda, index baru dibuat dari teks di PostgreSQL, dan yang lama tetap menjawab sampai yang baru lengkap ([ADR-0032](02-keputusan.md#adr-0032--index-dokumen-mencatat-resepnya-dan-dibuat-ulang-sendiri)).
 - **Versi dokumen:** hanya versi terbaru yang siap yang dicari. Versi lamanya tetap ada di daftar sebagai *Diganti* ([ADR-0034](02-keputusan.md#adr-0034--versi-dokumen-dan-penghapusan-lewat-worker)).
 - **Hapus:** dokumennya langsung hilang dari daftar dan pencarian; potongan dan teksnya dibereskan worker, dan dilanjutkan kalau API sempat mati.
+- **Kode** seperti M-05 dan WO-2026-0134 dicatat bersama setiap potongan. Kode yang jelas tetapi tidak ada di dokumen mana pun menghasilkan "tidak ditemukan", bukan dokumen tentang mesin lain ([ADR-0035](02-keputusan.md#adr-0035--mencari-dengan-kode-makna-lalu-kata)).
+- **Pertanyaan lanjutan** dikenali kode dari kata-katanya (`DocumentFollowUps`), lalu dicari bersama pertanyaan sebelumnya. Kode di pesan baru menggantikan yang lama: "tekanan injeksi M-05 berapa ?" lalu "kalau M-08 ?" dicari sebagai "tekanan injeksi M-08 berapa ? kalau M-08 ?" ([ADR-0036](02-keputusan.md#adr-0036--lanjutan-tentang-dokumen-dicari-bersama-pertanyaan-sebelumnya)).
 - **Pencarian yang sama dipakai dua kali:** sekali sebagai sinyal untuk pemilih sumber, sekali lagi untuk jawaban kalau `dokumen` terpilih. Pencarian tidak diulang (bagian 3.1).
 - **Tidak ada potongan yang cocok:** model diminta bilang informasinya tidak ada di dokumen, bukan menjawab dari pengetahuannya sendiri.
 - **Potongan ditemukan tapi tidak ada yang muat** di samping pertanyaan: 400 "Message is too long …".
 - Isi dokumen diperlakukan sebagai kutipan, bukan instruksi.
-- Rinciannya ada di ADR-0013, ADR-0014, dan ADR-0032 sampai ADR-0034.
+- Rinciannya ada di ADR-0013, ADR-0014, dan ADR-0032 sampai ADR-0036.
 
 ---
 
