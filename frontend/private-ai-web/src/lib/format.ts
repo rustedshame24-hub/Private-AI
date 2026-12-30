@@ -1,8 +1,9 @@
-import type { GenerationStats, MessageSourceDto, ToolCallDto } from "./api-types.ts";
+import type { GenerationStats, MessageCheckDto, MessageSourceDto, ToolCallDto } from "./api-types.ts";
 
 const Locale = "id-ID";
 const oneDecimal = new Intl.NumberFormat(Locale, { maximumFractionDigits: 1 });
 const whole = new Intl.NumberFormat(Locale, { maximumFractionDigits: 0 });
+const listed = new Intl.ListFormat(Locale, { type: "conjunction" });
 
 /** How fast the model wrote, e.g. "19,8 token/detik". */
 export function formatSpeed(stats: GenerationStats): string {
@@ -61,6 +62,28 @@ const fullDate = new Intl.DateTimeFormat(Locale, { day: "numeric", month: "short
 /** Where a cited passage comes from, e.g. "kebijakan-cuti.pdf, hlm. 3". */
 export function describeSource(source: Pick<MessageSourceDto, "fileName" | "pageNumber">): string {
   return source.pageNumber === null ? source.fileName : `${source.fileName}, hlm. ${source.pageNumber}`;
+}
+
+/** Which version of the document that was, e.g. "versi 2, diunggah 18 Des 2026"; null when it was not kept. */
+export function describeSourceVersion(source: Pick<MessageSourceDto, "version" | "uploadedAt">): string | null {
+  if (!source.uploadedAt) {
+    return null;
+  }
+  const uploaded = `diunggah ${fullDate.format(new Date(source.uploadedAt))}`;
+  // As on the knowledge page: an ordinary document has no need of "versi 1".
+  return (source.version ?? 1) > 1 ? `versi ${source.version}, ${uploaded}` : uploaded;
+}
+
+/** What the user should look at in a reply, e.g. "Perlu dicek: 14 tidak ada di sumbernya."; null when nothing. */
+export function describeCheck(check: MessageCheckDto | null): string | null {
+  const found: string[] = [];
+  if (check && check.numbers.length > 0) {
+    found.push(`${listed.format(check.numbers)} tidak ada di sumbernya`);
+  }
+  if (check && check.citations.length > 0) {
+    found.push(`${listed.format(check.citations.map((number) => `[${number}]`))} tidak menunjuk ke sumber mana pun`);
+  }
+  return found.length === 0 ? null : `Perlu dicek: ${found.join(", dan ")}.`;
 }
 
 // cari_absensi, ringkasan_absensi and grafik_absensi are earlier tools, still shown for replies saved with them.

@@ -4,6 +4,7 @@ import type {
   ChatStreamEvent,
   ConversationDto,
   GenerationStats,
+  MessageCheckDto,
   MessageChoiceDto,
   MessageDto,
   MessageRole,
@@ -34,6 +35,8 @@ export interface ChatMessage {
   answerSourceLabel: string | null;
   /** The questions this reply asks to choose from; null when it is an answer. */
   choices: MessageChoiceDto[] | null;
+  /** What to look at in a reply from the documents; null when it was not checked, also while it is being written. */
+  check: MessageCheckDto | null;
   state: MessageState;
 }
 
@@ -106,6 +109,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
             answerSource: null,
             answerSourceLabel: null,
             choices: null,
+            check: null,
             state: "sending",
           },
         ],
@@ -145,6 +149,7 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
             answerSource: state.answerSource,
             answerSourceLabel: null,
             choices: null,
+            check: null,
             state: "streaming",
           },
         ],
@@ -201,6 +206,7 @@ function fromSaved(message: MessageDto): ChatMessage {
     answerSource: message.answerSource ?? null,
     answerSourceLabel: message.answerSourceLabel ?? null,
     choices: message.choices ?? null,
+    check: message.check ?? null,
     state: "saved",
   };
 }

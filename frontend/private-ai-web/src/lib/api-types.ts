@@ -19,6 +19,18 @@ export interface MessageSourceDto {
   chunkIndex: number;
   text: string;
   score: number;
+  /** Version of the document that was read; null or absent in replies saved before it was kept, as is the date. */
+  version?: number | null;
+  /** When that version was uploaded. */
+  uploadedAt?: string | null;
+}
+
+/** What a reply from the documents says and its passages do not. Code cannot tell whether it is wrong, so the user should look. */
+export interface MessageCheckDto {
+  /** Numbers as the reply writes them, e.g. "1.450". */
+  numbers: string[];
+  /** Citation numbers without a source. */
+  citations: number[];
 }
 
 /** One row of counts in a chart: one value per category, in the same order. */
@@ -96,6 +108,8 @@ export interface MessageDto {
   answerSourceLabel?: string | null;
   /** What the reply asks to choose from; the content has them too. Null or absent for every other message. */
   choices?: MessageChoiceDto[] | null;
+  /** Empty lists when nothing was found; null or absent when the reply was not written from documents. */
+  check?: MessageCheckDto | null;
 }
 
 export interface ConversationDto {

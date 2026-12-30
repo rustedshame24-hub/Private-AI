@@ -5,7 +5,16 @@ import type { AnswerSourceDto, MessageChoiceDto, MessageSourceDto, ToolCallDto }
 import { ChoosingSourceText, DocumentsSource, answeredFrom, listedSources, lookupsHeading, waitingText } from "@/lib/answer-source";
 import { textAroundChoices } from "@/lib/choices";
 import { splitCitations } from "@/lib/citations";
-import { describeLookup, describeSource, describeStats, formatSpeed, hrLookups, shortModelName } from "@/lib/format";
+import {
+  describeCheck,
+  describeLookup,
+  describeSource,
+  describeSourceVersion,
+  describeStats,
+  formatSpeed,
+  hrLookups,
+  shortModelName,
+} from "@/lib/format";
 import { ChartView } from "./chart-view";
 
 interface MessageListProps {
@@ -145,6 +154,7 @@ function AssistantTurn({
   const lookups = hrLookups(message.toolCalls ?? []);
   // Nothing to show yet: say what the reply is waiting for, from the answer source the API chose.
   const waiting = streaming && message.content === "" && lookups.length === 0;
+  const check = describeCheck(message.check);
 
   return (
     <div className="pl-[calc(3px+1rem)]">
@@ -169,8 +179,10 @@ function AssistantTurn({
       ) : (
         <ReplyText message={message} streaming={streaming} />
       )}
-      {message.sources && !streaming && <SourceList messageKey={message.key} sources={message.sources} />}
-      {message.stats && (
+      {check && <p className="mt-3 rounded-md bg-alert-wash px-3 py-2 text-[0.875rem] leading-relaxed text-alert">{check}</p>}
+      {message.sources && message.sources.length > 0 && !streaming && <SourceList messageKey={message.key} sources={message.sources} />}
+      {/* The application writes some replies itself, such as "tidak ditemukan": no model, so no speed. */}
+      {message.stats && message.stats.completionTokens > 0 && (
         <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="font-display text-[0.9375rem] font-semibold text-accent tabular-nums">{formatSpeed(message.stats)}</span>
           <span className="text-[0.8125rem] text-muted tabular-nums">{describeStats(message.stats)}</span>
@@ -261,25 +273,27 @@ function SourceList({ messageKey, sources }: { messageKey: string; sources: Mess
   return (
     <section aria-label="Sumber" className="mt-4">
       <h3 className="text-[0.8125rem] text-muted">Sumber</h3>
-      {sources.length === 0 ? (
-        <p className="mt-1 text-[0.875rem] text-muted">Tidak ada bagian dokumen yang cukup relevan dengan pertanyaan ini.</p>
-      ) : (
-        <ol className="mt-1 space-y-1">
-          {sources.map((source) => (
+      <ol className="mt-1 space-y-1">
+        {sources.map((source) => {
+          const version = describeSourceVersion(source);
+          return (
             <li key={source.number} id={sourceId(messageKey, source.number)} className="scroll-mt-6">
               <details>
                 <summary className="flex cursor-pointer gap-2 text-[0.875rem] marker:text-muted">
                   <span className="font-display font-semibold text-accent tabular-nums">[{source.number}]</span>
-                  <span className="min-w-0 break-words">{describeSource(source)}</span>
+                  <span className="min-w-0 break-words">
+                    {describeSource(source)}
+                    {version && <span className="text-muted"> · {version}</span>}
+                  </span>
                 </summary>
                 <blockquote className="mt-1 mb-2 ml-6 border-l-2 border-rule pl-3 text-[0.875rem] leading-relaxed break-words whitespace-pre-wrap text-muted">
                   {source.text}
                 </blockquote>
               </details>
             </li>
-          ))}
-        </ol>
-      )}
+          );
+        })}
+      </ol>
     </section>
   );
 }
