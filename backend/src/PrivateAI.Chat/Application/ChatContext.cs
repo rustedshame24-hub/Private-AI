@@ -13,7 +13,9 @@ public static class ChatContext
     /// <param name="systemPrompt">Instructions placed before the conversation.</param>
     /// <param name="history">The whole conversation, oldest message first, ending with the new question.</param>
     /// <param name="tokenBudget">Tokens available for system prompt plus history.</param>
-    public static IReadOnlyList<ChatTurn> Build(string systemPrompt, IReadOnlyList<Message> history, int tokenBudget)
+    /// <param name="question">What the new question is sent as; <c>null</c> to send it as typed.</param>
+    public static IReadOnlyList<ChatTurn> Build(
+        string systemPrompt, IReadOnlyList<Message> history, int tokenBudget, string? question = null)
     {
         ArgumentNullException.ThrowIfNull(systemPrompt);
         ArgumentNullException.ThrowIfNull(history);
@@ -24,8 +26,9 @@ public static class ChatContext
         for (var index = history.Count - 1; index >= 0; index--)
         {
             var message = history[index];
-            var cost = EstimateTokens(message.Content);
             var isNewQuestion = index == history.Count - 1;
+            var content = isNewQuestion && question is not null ? question : message.Content;
+            var cost = EstimateTokens(content);
 
             // Stop at the first message that does not fit, so the history never has a gap.
             // The new question is always sent: without it there is nothing to answer.
@@ -34,7 +37,7 @@ public static class ChatContext
                 break;
             }
 
-            newestFirst.Add(new ChatTurn(ToChatRole(message.Role), message.Content));
+            newestFirst.Add(new ChatTurn(ToChatRole(message.Role), content));
             remaining -= cost;
         }
 

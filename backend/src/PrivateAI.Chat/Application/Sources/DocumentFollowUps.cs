@@ -36,6 +36,8 @@ internal static class DocumentFollowUps
         "sepertinya",
     };
 
+    private static readonly HashSet<string> Which = new(StringComparer.Ordinal) { "yang", "yng", "yg" };
+
     private static readonly HashSet<string> Thanks = new(StringComparer.Ordinal)
     {
         "makasih", "makasi", "mksh", "terimakasih", "trims", "thanks", "thank", "thx",
@@ -74,6 +76,31 @@ internal static class DocumentFollowUps
         // "Siapa yang memperbaiki?" goes on, "cuti berapa hari?" may not: one word is too little to tell.
         return topicWords == 1 && asks && !hasCode ? QuestionRelation.Unclear : QuestionRelation.New;
     }
+
+    /// <summary>
+    /// What the model is asked for a follow-up. Never the message alone: "kalau yang kontrak?" was then "not found" in 5 of 5
+    /// replies with the right passage first (llama3.1:8b).
+    /// </summary>
+    /// <remarks>
+    /// Asked everything, the model also answers everything again, a sentence more with every follow-up. Told to answer the last
+    /// question only, it stopped doing that and was still right in 21 of 21 replies, but not for a message that puts something else
+    /// in the place of what was asked, which it then calls "not found" again. Those are asked as they are.
+    /// </remarks>
+    /// <param name="question">The message after the question it goes on from.</param>
+    public static string AskedAs(string question, string message)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        ArgumentNullException.ThrowIfNull(message);
+
+        return PutsSomethingElseInPlace(new QuestionText(message))
+            ? question
+            : $"{question}\n\n(Answer only the last question: \"{message.Trim()}\")";
+    }
+
+    /// <summary>"Kalau yang kontrak?" and "yang 0131?" do, while "yang tanda tangan siapa?" asks something else about the same.</summary>
+    private static bool PutsSomethingElseInPlace(QuestionText message) =>
+        MessageWords.StartsAsContinuation(message)
+        && !(Which.Contains(message.Words.SkipWhile(MessageWords.IsLinking).First()) && message.Words.Any(MessageWords.Asks));
 
     /// <summary>Thanks, or asks for a chart, which documents have none of: "bikin pie" is about the data before.</summary>
     private static bool EndsTheTopic(QuestionText text) =>

@@ -56,6 +56,16 @@ public sealed class FindPassagesHandlerTests
         Assert.Equal([found.Question], _embedder.Queries);
     }
 
+    /// <summary>The search needs the beginning only; the model is asked the whole question.</summary>
+    [Fact]
+    public async Task A_long_message_is_cut_for_the_search_only()
+    {
+        var found = await SearchAsync("ganti mold line 2", "oli apa?");
+
+        Assert.Equal("oli apa? ganti mold line 2", found.Question);
+        Assert.Equal(["oli apa? ganti mold"], _embedder.Queries);
+    }
+
     /// <summary>"M-05" in the text searched for would bring the passages about that machine back.</summary>
     [Fact]
     public async Task The_code_of_a_follow_up_takes_the_place_of_the_earlier_one()

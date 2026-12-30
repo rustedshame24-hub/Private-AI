@@ -18,9 +18,11 @@ namespace PrivateAI.QualityTests.Knowledge;
 
 /// <summary>
 /// How well the document search finds the right passage, through the API's search endpoint with the real index:
-/// PostgreSQL and Qdrant (throwaway containers) and bge-m3 on the CPU; no chat model, so a run gives the same numbers every
-/// time. A question that comes after another one is asked in the chat, where the backend decides what is searched. The questions are those of <see cref="DocumentSearchDataset"/>, asked three times: with a file per topic, and with
-/// the same topics in a few long text files, as a real SOP book is, with and without blank lines between them.
+/// PostgreSQL and Qdrant (throwaway containers) and the embedding model on the CPU; no chat model, so a run gives the same
+/// numbers every time. A question that comes after another one is asked in the chat, where the backend decides what is searched.
+/// The questions are those of <see cref="DocumentSearchDataset"/>, asked three times: with a file per topic, and with the same
+/// topics in a few long text files, as a real SOP book is, with and without blank lines between them. Questions about names have
+/// documents of their own.
 /// Explicit because it loads bge-m3 and embeds every document. Run it with:
 /// dotnet build backend/tests/PrivateAI.QualityTests
 /// backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe -class "PrivateAI.QualityTests.Knowledge.DocumentSearchQualityTests" -explicit only -showLiveOutput

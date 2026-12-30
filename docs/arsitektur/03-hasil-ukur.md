@@ -3267,7 +3267,7 @@ Percobaan di luar kode project: bge-m3 di CPU, Qdrant 1.20.4 sementara, 36 dokum
 5. **Tetangga** seperti di section 5.
 
 - **Yang dianggap kode:** huruf dan angka yang ditulis menyatu atau dengan tanda hubung. "M 08", "wo 0134", dan "0131" dikenali kalau cocok dengan kode yang ada. "jam 3", "Line 3", "K3", dan "A4" tetap kata biasa.
-- **Lanjutan:** kode memutuskan dengan aturan R2e. Pesan lanjutan tetap di Dokumen tanpa pemilih sumber, dan dicari bersama pertanyaan sebelumnya. Tidak ada tulis ulang oleh model, karena riwayatnya sudah ikut saat menjawab.
+- **Lanjutan:** kode memutuskan dengan aturan R2e. Pesan lanjutan tetap di Dokumen tanpa pemilih sumber, dan dicari bersama pertanyaan sebelumnya. Tidak ada tulis ulang oleh model, karena riwayatnya sudah ikut saat menjawab. (Alasan ini ternyata salah, dan dikoreksi di langkah 5 R3b, section 13.)
 - **Pemilih sumber tetap menerima skor cosine.**
 
 ### 8. Pemeriksa jawaban (R3c)
@@ -3587,3 +3587,35 @@ Urutan R3c ditulis saat dimulai.
 - **Batas 0,50 untuk bge-m3 tidak diturunkan.** Semua jawaban benar di bawahnya sekarang ditemukan lewat pencarian kata.
 - **Tolok ukur bisa memakai model lain** lewat `SEARCH_SETTINGS`, misalnya `Embedding:Model=…`.
 - **Modelnya masih ada di Ollama** (639 MB) dan tidak dipakai aplikasi. Bisa dihapus dengan `docker exec privateai-ollama-1 ollama rm qwen3-embedding:0.6b`.
+
+**R3b langkah 5 (2026-12-30): percakapan dengan model sungguhan, uji mutu, dan dokumen**
+
+- **Rancangannya dikoreksi.** Section 7 menganggap riwayat sudah cukup untuk menjawab lanjutan. Dengan llama3.1:8b ternyata tidak: "kalau karyawan kontrak ?" dijawab "tidak ditemukan", padahal potongan yang benar ada di urutan pertama. Tolok ukur tidak melihat ini, karena hanya memeriksa potongannya.
+- **Yang dikirim ke model diukur** (8 lanjutan, 3 kali per cara, potongan dan riwayat sama):
+
+| Yang diterima model | Benar | Tidak mengulang jawaban lama |
+|---|---|---|
+| Pesan seperti diketik | 20 dari 24 | 24 |
+| Digabung dengan pertanyaan sebelumnya | **24** | 0 |
+| Digabung, "jawab yang terakhir saja" | 21 | **24** |
+| Digabung, "jangan ulangi yang sudah dijawab" | 19 | 16 |
+
+- **Yang dipakai:** digabung dengan "jawab yang terakhir saja", kecuali untuk pesan yang mengganti sesuatu ("kalau …", "yang 0131 ?"), yang dikirim tanpa petunjuk. Tiga jawaban salah di baris ketiga semuanya dari jenis itu.
+- **Hasil akhirnya:** **46 dari 47** jawaban benar di 14 percakapan, satu kali jalan. Dua percakapan (7 pesan) baru ditanyakan setelah aturannya tidak berubah lagi, dan semuanya benar. Enam percakapan baru lainnya masih dipakai untuk memperbaiki aturan "yang …".
+- **Yang salah "kalau karyawan kontrak ?".** Percakapan itu diulang 12 kali: pesan ini benar **9 dari 12**, dan dua pesan lainnya 24 dari 24. Sebelum dikoreksi 0 dari 5. Potongannya benar, jadi ini batas model kecilnya.
+
+| Kelas | R3a | R3b |
+|---|---|---|
+| `DocumentSearchQualityTests`, satu file per topik | kode 9, percakapan 4 | **70 dari 70** |
+| `DocumentSearchQualityTests`, file panjang | kode 6–8, percakapan 3–4 | 69 dari 70 di kedua bentuk |
+| `DocumentSearchQualityTests`, nama (baru) | — | 12 dari 12 |
+| `RagAnswerQualityTests` | 0 cek gagal | 0 |
+| `IndonesianRetrievalQualityTests` | semua lolos | semua lolos |
+| `AnswerSourceScenarioQualityTests` | 0 cek gagal | 0 |
+| `AnswerSourcePickerQualityTests` | 267 dari 274 | 267, dan tujuh soal yang salah sama |
+
+- **`DocumentSearchQualityTests` untuk file panjang masih merah** karena satu soal, "kalau karyawan kontrak ?", yang ada di urutan kedua. Syarat R3b (8 dari 9) terpenuhi.
+- **Kelas connector, absensi, dan percakapan tidak dijalankan:** 136 permintaan ke model di 9 percakapan tetap sama persis dengan R3a, jadi hasilnya tidak bisa berubah. Kontrak API juga sama persis.
+- **Untuk R3c:** "oli M-15 apa ?" sebagai pesan pertama tidak menemukan apa-apa, jadi pemilih memilih Biasa dan jawabannya umum ("saya tidak tahu apa itu oli M-15"). Backend sebaiknya menyebut bahwa M-15 tidak ada di dokumen, juga dalam kasus ini.
+- **Dokumen:** ADR-0035 dan ADR-0036, cara kerja, troubleshooting, dan README.
+- **Test:** unit 2426, integrasi 212, frontend tidak berubah.

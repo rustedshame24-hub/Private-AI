@@ -14,10 +14,9 @@ public sealed class FindPassagesHandler(PassageSearch search, KnowledgeOptions o
 
         // A chat message may be longer than a search question: its beginning says what it is about.
         var message = query.Message.Trim();
-        message = message.Length > options.MaxQueryLength ? message[..options.MaxQueryLength] : message;
-        var question = string.IsNullOrWhiteSpace(query.GoesOnFrom)
-            ? message
-            : $"{DocumentCodes.WithCodeOf(message, query.GoesOnFrom.Trim())} {message}";
-        return new PassagesFound(question, await search.FindAsync(question, options.DefaultSearchResults, cancellationToken));
+        var searched = message.Length > options.MaxQueryLength ? message[..options.MaxQueryLength] : message;
+        var earlier = string.IsNullOrWhiteSpace(query.GoesOnFrom) ? "" : $"{DocumentCodes.WithCodeOf(searched, query.GoesOnFrom.Trim())} ";
+        return new PassagesFound(
+            $"{earlier}{message}", await search.FindAsync($"{earlier}{searched}", options.DefaultSearchResults, cancellationToken));
     }
 }

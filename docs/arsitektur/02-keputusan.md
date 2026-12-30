@@ -1643,14 +1643,17 @@ Model embedding membaca makna, bukan ejaan. "M-05" dan "M-08" punya vektor yang 
 
 1. **Kode memutuskan dari banyaknya kata topik** (`DocumentFollowUps`), karena dokumen tidak punya daftar kata data seperti file connector. Hasilnya lanjutan, belum jelas, atau pertanyaan baru.
 2. **Lanjutan tetap di Dokumen tanpa pemilih sumber,** kecuali kalau menyebut data sumber lain. Yang belum jelas lewat pemilih.
-3. **Lanjutan dan yang belum jelas dicari sebagai "pertanyaan sebelumnya + pesan",** tanpa ditulis ulang model. Model yang menjawab sudah menerima riwayatnya.
-4. **Kode di pesan baru menggantikan kode di pertanyaan sebelumnya.**
-5. **Gabungannya disimpan** di `messages.standalone_question`, jadi lanjutan berikutnya membawa semuanya.
+3. **Lanjutan dan yang belum jelas dicari sebagai "pertanyaan sebelumnya + pesan",** tanpa ditulis ulang model.
+4. **Model yang menjawab juga menerima gabungannya,** bukan hanya pesannya dan riwayat. Ditambah "jawab pertanyaan terakhir saja", kecuali untuk pesan yang mengganti sesuatu ("kalau karyawan kontrak ?", "yang 0131 ?").
+5. **Kode di pesan baru menggantikan kode di pertanyaan sebelumnya.**
+6. **Gabungannya disimpan** di `messages.standalone_question`, jadi lanjutan berikutnya membawa semuanya. Yang tampil tetap pesan yang diketik.
 
 ### Alternatif yang ditolak
 
 - **Selalu digabung:** pertanyaan baru yang benar di urutan pertama turun dari 12 ke 6 dari 12.
 - **Ditulis ulang model** seperti di Absensi: satu ronde model lagi (sekitar 1–3 detik) tanpa hasil yang lebih baik.
+- **Model menerima pesannya saja, dengan riwayat.** Ini rancangan awalnya. "Kalau karyawan kontrak ?" dijawab "tidak ditemukan" di 5 dari 5 jawaban, padahal potongan yang benar ada di urutan pertama.
+- **Model selalu menerima gabungannya tanpa petunjuk lain:** semua benar, tetapi setiap jawaban mengulang jawaban sebelumnya dan makin panjang.
 - **Mencari dua kali lalu digabung menurut skor:** pertanyaan baru turun dari 12 ke 8 dari 12.
 - **Pengguna ditanya** saat belum jelas: salah gabung hanya mengubah isi hasil pencarian, bukan angka di jawaban, jadi bertanya lebih mengganggu daripada menolong.
 
@@ -1658,5 +1661,7 @@ Model embedding membaca makna, bukan ejaan. "M-05" dan "M-08" punya vektor yang 
 
 - (+) Percakapan di tolok ukur: 9 dari 9 dengan satu file per topik, 8 dari 9 di file panjang (tadinya 4).
 - (+) Satu ronde model berkurang untuk setiap lanjutan tentang dokumen.
+- (+) Jawaban model sungguhan (llama3.1:8b): 46 dari 47 benar di 14 percakapan, tanpa mengulang jawaban sebelumnya.
+- (−) "Kalau karyawan kontrak ?" masih salah sekitar satu dari empat kali (9 dari 12 benar di percakapan utuh). Potongan yang benar ada di urutan pertama, tetapi modelnya bilang cuti tahunan karyawan kontrak tidak disebutkan.
 - (−) Percakapan yang pindah topik tanpa kata topik baru ("yang itu gimana ?") tetap membawa topik lama.
 - (−) Material dan nama tanpa angka tidak menggantikan yang lama: "kalau PBT ?" setelah POM menemukan keduanya.

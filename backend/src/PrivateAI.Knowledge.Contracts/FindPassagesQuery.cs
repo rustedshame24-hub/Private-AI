@@ -12,9 +12,9 @@ namespace PrivateAI.Knowledge.Contracts;
 /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
 public sealed record FindPassagesQuery(string Message, string? GoesOnFrom = null) : IQuery<PassagesFound>;
 
-/// <param name="Question">What was searched for: the message, after the question it goes on from.</param>
+/// <param name="Question">The whole question: the message, not cut, after the one it goes on from.</param>
 /// <param name="Passages">
-/// Those that mention a code in the question first, then the most similar; empty when none is similar enough or no document
-/// mentions a code clearly asked for.
+/// Those that mention a code in the question first, then the most similar, then those that share rare words with it; empty when
+/// none is similar enough or no document mentions a code clearly asked for.
 /// </param>
 public sealed record PassagesFound(string Question, IReadOnlyList<KnowledgeSearchResult> Passages);

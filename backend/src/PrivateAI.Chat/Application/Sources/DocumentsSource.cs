@@ -10,14 +10,17 @@ public sealed class MessageTooLongForDocumentsException()
     : Exception("The message is too long to answer from the documents: no passage fits next to it. Shorten it.");
 
 /// <summary>The model answers from numbered passages, which the user sees as the reply's sources.</summary>
-/// <param name="Question">What was searched for, when the message goes on from the question before it; <c>null</c> when it was searched as typed.</param>
-internal sealed record PassageAnswer(KnowledgePrompt Prompt, string? Question) : SourceAnswer;
+/// <param name="Question">
+/// What was searched for, when the message goes on from the question before it; <c>null</c> when it was searched as typed.
+/// </param>
+/// <param name="AskedAs">What the model is asked then (<see cref="DocumentFollowUps.AskedAs"/>).</param>
+internal sealed record PassageAnswer(KnowledgePrompt Prompt, string? Question, string? AskedAs) : SourceAnswer;
 
 /// <summary>
 /// The uploaded company documents ("Dokumen"): the passages closest to the question, cited as [1], [2]. Offered once
 /// a document can be searched. The search runs before the picker, which is told the closest passage, and is used again
-/// for the answer. A follow-up is searched together with the question before it: the model does not complete it first, as the
-/// answer gets the conversation anyway.
+/// for the answer. A follow-up is searched, and answered, together with the question before it; the model does not rewrite the two
+/// into one first.
 /// </summary>
 public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnswerSource
 {
@@ -85,11 +88,13 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
         var found = question.Hint is SearchHint hint && hint.GoesOnFrom == question.GoesOnFrom
             ? hint.Found
             : await SearchAsync(question.Message, question.GoesOnFrom, cancellationToken);
+        var whole = question.GoesOnFrom is null ? null : found.Question;
+        var asked = whole is null ? null : DocumentFollowUps.AskedAs(whole, question.Message);
         var prompt = KnowledgeContext.Build(
-            options.SystemPrompt, found.Passages, options.HistoryTokenBudget - ChatContext.EstimateTokens(question.Message));
+            options.SystemPrompt, found.Passages, options.HistoryTokenBudget - ChatContext.EstimateTokens(asked ?? question.Message));
         return found.Passages.Count > 0 && prompt.Sources.Count == 0
             ? throw new MessageTooLongForDocumentsException()
-            : new PassageAnswer(prompt, question.GoesOnFrom is null ? null : found.Question);
+            : new PassageAnswer(prompt, whole, asked);
     }
 
     /// <summary>The passages of the ready documents that answer a message, the best first; none when nothing does.</summary>

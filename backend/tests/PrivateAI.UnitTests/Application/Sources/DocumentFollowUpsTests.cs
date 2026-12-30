@@ -49,6 +49,25 @@ public sealed class DocumentFollowUpsTests
         Assert.Equal(QuestionRelation.Unclear, DocumentFollowUps.Relate(message));
 
     [Theory]
+    [InlineData("ganti tiap berapa jam?")]
+    [InlineData("kapasitasnya ?")]
+    [InlineData("yang periksa siapa ?")]
+    [InlineData("terus yang dicatat apa saja ?")]
+    public void The_model_is_asked_everything_and_answers_the_last_question_only(string message) =>
+        Assert.Equal(
+            $"oli M-08 apa? {message}\n\n(Answer only the last question: \"{message}\")",
+            DocumentFollowUps.AskedAs($"oli M-08 apa? {message}", $" {message}"));
+
+    [Theory]
+    [InlineData("kalau M-08?")]
+    [InlineData("kalau karyawan kontrak berapa hari ?")]
+    [InlineData("yang 0131 ?")]
+    [InlineData("yang shift malam gimana ?")]
+    [InlineData("what about M-08?")]
+    public void A_message_that_puts_something_else_in_the_place_of_what_was_asked_is_asked_as_it_is(string message) =>
+        Assert.Equal($"oli M-05 apa? {message}", DocumentFollowUps.AskedAs($"oli M-05 apa? {message}", message));
+
+    [Theory]
     [InlineData("alarm kebakaran bunyi harus ngapain ?")]
     [InlineData("uang makan dinas berapa ?")]
     [InlineData("kalau alarm kebakaran bunyi harus ngapain ?")]

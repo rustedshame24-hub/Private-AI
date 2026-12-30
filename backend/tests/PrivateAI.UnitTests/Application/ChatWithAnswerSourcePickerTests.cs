@@ -257,11 +257,19 @@ public sealed class ChatWithAnswerSourcePickerTests
         Assert.Equal(["berapa hari cuti tahunan? cara mengajukannya gimana ?"], _embedder.Queries);
         var request = Assert.Single(model.Requests);
         Assert.Null(request.Choice);
-        Assert.Equal(["berapa hari cuti tahunan?", "12 hari [1].", "cara mengajukannya gimana ?"], request.Messages.Skip(1).Select(turn => turn.Content));
+        Assert.Equal(
+            [
+                "berapa hari cuti tahunan?",
+                "12 hari [1].",
+                "berapa hari cuti tahunan? cara mengajukannya gimana ?\n\n(Answer only the last question: \"cara mengajukannya gimana ?\")",
+            ],
+            request.Messages.Skip(1).Select(turn => turn.Content));
+        Assert.Equal("cara mengajukannya gimana ?", conversation.Messages[^2].Content); // what the user sees stays as typed
 
         await CollectAsync(await StartAsync(model, "siapa yang menyetujuinya ?", conversationId: conversation.Id));
 
         Assert.Equal("berapa hari cuti tahunan? cara mengajukannya gimana ? siapa yang menyetujuinya ?", _embedder.Queries[^1]);
+        Assert.Equal("cara mengajukannya gimana ?", model.Requests[^1].Messages[^3].Content);
     }
 
     [Fact]

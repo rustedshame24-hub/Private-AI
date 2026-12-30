@@ -41,7 +41,7 @@ public sealed class ReplyRequests(AnswerSources sources, ChatOptions options, Ti
         var historyBudget = options.HistoryTokenBudget - (tools?.Toolbox.ReservedTokens ?? 0);
         var request = new ChatRequest(
             model,
-            ChatContext.Build(systemPrompt, conversation.Messages, historyBudget),
+            ChatContext.Build(systemPrompt, conversation.Messages, historyBudget, passageAnswer?.AskedAs),
             options.ContextWindowTokens,
             tools?.Toolbox.Tools,
             options.ThinkFor(model),

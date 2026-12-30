@@ -42,8 +42,9 @@ public sealed class WriteReplyHandler(
     /// the source's toolbox refuses takes one round more. A new question is not rewritten: the model would add conditions
     /// of the earlier one. When a message may be either, the reply asks which (<see cref="AskedBack"/>) and nothing is looked
     /// up; the letter the user answers with needs no picker and no rewrite. A source that searches text gets a follow-up together
-    /// with the question before it instead (<see cref="IAnswerSource.RelateToLast"/>), and the history as well. A message that only asks what can be asked needs neither
-    /// the rewrite nor the first round: the toolbox names the call itself (<see cref="IChatToolbox.HelpCall"/>).
+    /// with the question before it instead (<see cref="IAnswerSource.RelateToLast"/>), and so does the model. A message that only
+    /// asks what can be asked needs neither the rewrite nor the first round: the toolbox names the call itself
+    /// (<see cref="IChatToolbox.HelpCall"/>).
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
