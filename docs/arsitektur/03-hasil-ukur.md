@@ -3534,3 +3534,35 @@ Urutan R3c ditulis saat dimulai.
 - **Yang bukan di urutan pertama:** "kalau karyawan kontrak ?" di file panjang (0,666, di bawah kebijakan karyawan tetap 0,672). Model tetap membaca keduanya.
 - **Percakapan R2e tidak berubah:** 30 keputusan benar, dan 136 permintaan ke model di 9 percakapan tetap sama persis dengan R3a.
 - **Test:** unit 2412, integrasi 210.
+
+**R3b langkah 3 (2026-12-30): pencarian kata (BM25)**
+
+- **Menyala bawaan** (`Knowledge:WordSearch`), karena menang di pengukuran. Bisa dimatikan tanpa membuat ulang index.
+- **Cara kerjanya:** BM25 bawaan Qdrant memilih potongan yang memuat kata jarang dari pertanyaan, lalu potongan itu diberi skor makna. Yang skornya minimal 0,45 (`Knowledge:MinWordMatchScore`) ditambahkan **di belakang** hasil makna.
+- **Kata yang cocok harus jarang:** skor BM25 minimal 3, kira-kira satu kata yang hanya ada di 5% potongan. Tanpa syarat ini, "berapa suhu di Tokyo sekarang ?" menemukan suhu mesin.
+- **Akibatnya di index yang sangat kecil** (di bawah sekitar 25 potongan) pencarian kata tidak menambah apa pun.
+- **Index dibuat ulang sendiri** waktu API menyala (`IndexRecipe.CurrentSchema` 4).
+
+**Yang dicoba dulu di luar aplikasi** (benar di urutan pertama):
+
+| Cara | Makna (20) | Nama (12) | Di luar topik (12) |
+|---|---|---|---|
+| Makna dan kode saja | 20 | 9 | 12 |
+| Urutan digabung dengan BM25 (RRF), batas makna 0,50 | 18 | 9 | 12 |
+| Urutan digabung, batas makna 0,45 | 18 | 12 | 12 |
+| Ditambahkan di belakang, batas makna 0,45 | **20** | **12** | **12** |
+
+- **Hybrid yang biasa (RRF) ditolak:** kata umum seperti "berapa" dan "jam" mengubah urutan, sehingga soal dengan kata lain turun.
+- **12 soal nama saya tambahkan sendiri** di luar 70 soal yang disetujui, karena tolok ukur itu sudah hampir semuanya benar tanpa BM25. Contohnya "Ratna dari pemasok mana ?", atas 8 lembar pemasok dari satu pola.
+
+**Di aplikasi:**
+
+| Bentuk | Tanpa pencarian kata | Dengan pencarian kata |
+|---|---|---|
+| Nama | 9 dari 12 | **12** |
+| Versi, file panjang dengan ganti baris | 2 dari 3 | **3** |
+| 67 soal lain, di ketiga bentuk | | sama |
+
+- **Semua syarat R3b sekarang terpenuhi di ketiga bentuk.** Yang tidak di urutan pertama tinggal satu, "kalau karyawan kontrak ?" di file panjang.
+- **Pengaruhnya ke pemilih sumber** diukur di langkah 5, sesudah model embedding ditetapkan.
+- **Test:** unit 2416, integrasi 212.

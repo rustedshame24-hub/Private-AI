@@ -26,6 +26,9 @@ internal enum SearchKind
     /// <summary>About a document that has a newer version: only the new one may be found.</summary>
     Version,
 
+    /// <summary>With a name that says nothing about its topic, in documents made from one template. Not part of the seventy.</summary>
+    Name,
+
     /// <summary>Nothing the documents are about, asked with words they do use ("berapa jam"): nothing may be found.</summary>
     OffTopic,
 }
@@ -95,6 +98,19 @@ internal static class DocumentSearchDataset
     private static readonly (string Material, int Drying, int Hours, int Barrel)[] Materials =
         [("ABS", 80, 3, 230), ("PC", 120, 4, 290), ("POM", 85, 2, 200), ("PBT", 125, 5, 250)];
 
+    /// <summary>One sheet per supplier, the same template: only names tell them apart. For <see cref="NameQuestions"/>.</summary>
+    private static readonly (string Name, string Goods, int Days, int Payment, string Contact)[] Suppliers =
+    [
+        ("Sinar Jaya", "resin ABS", 7, 30, "Ratna"),
+        ("Sinar Abadi", "resin PC", 14, 45, "Dewi"),
+        ("Maju Bersama", "oli hidrolik", 3, 30, "Hendra"),
+        ("Karya Mandiri", "heater barrel", 10, 60, "Yusuf"),
+        ("Mandiri Jaya", "seal silinder", 5, 30, "Lestari"),
+        ("Tunas Baru", "kardus kemasan", 2, 14, "Wahyu"),
+        ("Baru Makmur", "palet kayu", 4, 14, "Fitri"),
+        ("Anugerah Abadi", "sensor suhu", 21, 45, "Bagus"),
+    ];
+
     /// <summary>The words that answer each of <see cref="IndonesianRetrievalQualityTests.Answerable"/>, in its order.</summary>
     private static readonly string[] MeaningFacts =
     [
@@ -119,6 +135,30 @@ internal static class DocumentSearchDataset
         new("kebijakan-cuti-kontrak.md", "Kebijakan cuti karyawan kontrak: karyawan kontrak berhak atas 6 hari cuti setelah bekerja enam bulan. Cuti yang tidak diambil hangus saat kontrak berakhir."),
         new("perjanjian-kerja-kontrak.md", "Perjanjian kerja karyawan kontrak: masa kontrak paling lama satu tahun dan bisa diperpanjang satu kali. Perpanjangan dibicarakan paling lambat 30 hari sebelum kontrak berakhir."),
         ShiftHandover,
+    ];
+
+    /// <summary>Uploaded next to <see cref="Topics"/> for <see cref="NameQuestions"/> only, so the seventy keep the documents they were approved with.</summary>
+    public static IReadOnlyList<SearchTopic> SupplierTopics { get; } =
+    [
+        .. Suppliers.Select(supplier => new SearchTopic(SupplierFile(supplier.Name), string.Create(CultureInfo.InvariantCulture,
+            $"Data pemasok {supplier.Name}: memasok {supplier.Goods}, waktu kirim {supplier.Days} hari kerja, pembayaran {supplier.Payment} hari setelah faktur diterima. Kontak bagian penjualan: {supplier.Contact}."))),
+    ];
+
+    /// <summary>What the search on words is for; added in R3b, when the seventy were nearly all right without it.</summary>
+    public static IReadOnlyList<SearchQuestion> NameQuestions { get; } =
+    [
+        new(SearchKind.Name, "waktu kirim Sinar Abadi berapa hari ?", SupplierFile("Sinar Abadi")),
+        new(SearchKind.Name, "kontak penjualan Tunas Baru siapa ?", SupplierFile("Tunas Baru")),
+        new(SearchKind.Name, "Mandiri Jaya memasok apa ?", SupplierFile("Mandiri Jaya")),
+        new(SearchKind.Name, "pembayaran ke Karya Mandiri berapa hari ?", SupplierFile("Karya Mandiri")),
+        new(SearchKind.Name, "Ratna dari pemasok mana ?", SupplierFile("Sinar Jaya")),
+        new(SearchKind.Name, "Wahyu kerja di pemasok apa ?", SupplierFile("Tunas Baru")),
+        new(SearchKind.Name, "nomor pemasoknya Bagus yang mana ?", SupplierFile("Anugerah Abadi")),
+        new(SearchKind.Name, "Baru Makmur kirimnya berapa lama ?", SupplierFile("Baru Makmur")),
+        new(SearchKind.Name, "maju bersama brp hari kirimnya ?", SupplierFile("Maju Bersama")),
+        new(SearchKind.Name, "jatuh tempo faktur Sinar Jaya ?", SupplierFile("Sinar Jaya")),
+        new(SearchKind.Name, "Lestari itu kontak pemasok mana ?", SupplierFile("Mandiri Jaya")),
+        new(SearchKind.Name, "siapa pemasok kardus ?", SupplierFile("Tunas Baru")),
     ];
 
     public static IReadOnlyList<SearchQuestion> Questions { get; } =
@@ -183,4 +223,6 @@ internal static class DocumentSearchDataset
     private static string ReportFile(string workOrder) => $"laporan-{workOrder.ToLowerInvariant()}.md";
 
     private static string MaterialFile(string material) => $"material-{material.ToLowerInvariant()}.md";
+
+    private static string SupplierFile(string supplier) => $"pemasok-{supplier.ToLowerInvariant().Replace(' ', '-')}.md";
 }

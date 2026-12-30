@@ -51,6 +51,20 @@ public interface IKnowledgeIndex
     Task<IReadOnlyList<KnowledgeIndexHit>> SearchCodesAsync(
         TenantId tenant, ReadOnlyMemory<float> queryVector, IReadOnlyCollection<string> codes, int limit, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Finds the chunks that share rare words with the question (BM25), the closest in meaning first. A name such as
+    /// "Ratna" says little to the embedding model, and is in one document only.
+    /// </summary>
+    /// <param name="tenant">The organisation whose documents are searched.</param>
+    /// <param name="queryVector">The embedded question.</param>
+    /// <param name="text">The question.</param>
+    /// <param name="limit">Maximum number of chunks to return.</param>
+    /// <param name="minScore">Similarity in meaning a chunk still needs, as a rare word may have been about something else.</param>
+    /// <param name="cancellationToken">Cancels the search.</param>
+    /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
+    Task<IReadOnlyList<KnowledgeIndexHit>> SearchWordsAsync(
+        TenantId tenant, ReadOnlyMemory<float> queryVector, string text, int limit, double minScore, CancellationToken cancellationToken);
+
     /// <summary>Reads chunks by their place, to give the text around a chunk that was found. Places without a chunk are left out.</summary>
     /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
     Task<IReadOnlyDictionary<ChunkPlace, TextChunk>> ReadAsync(

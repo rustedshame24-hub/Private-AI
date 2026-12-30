@@ -17,6 +17,7 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
 {
     private static readonly float[] North = [1, 0, 0, 0];
     private static readonly float[] NorthEast = [0.9f, 0.1f, 0, 0];
+    private static readonly float[] NearEast = [0.1f, 0.9f, 0, 0];
     private static readonly float[] East = [0, 1, 0, 0];
 
     private static readonly TenantId Tenant = new(Guid.CreateVersion7());
@@ -137,6 +138,49 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         await index.UpsertAsync([theirs, Chunk(Guid.CreateVersion7(), 0, 1, "Milik kami.", East, "m-5")], Ct);
 
         Assert.Equal("Milik kami.", Assert.Single(await index.SearchCodesAsync(Tenant, North, ["m-5"], limit: 10, Ct)).Content.Text);
+    }
+
+    // --- Search on words ---
+
+    [Fact]
+    public async Task Chunks_that_share_rare_words_are_found_with_their_similarity_in_meaning()
+    {
+        qdrant.SkipIfUnavailable();
+        using var services = qdrant.BuildServices(NewCollectionName());
+        var index = await BuiltAsync(services);
+        var document = Guid.CreateVersion7();
+        await index.UpsertAsync(
+        [
+            Chunk(document, 0, 1, "Pemasok resin, kontak: RATNA.", NorthEast),
+            Chunk(document, 1, 1, "Ratna di sini soal lain.", NearEast),
+            .. Enumerable.Range(2, 60).Select(number => Chunk(document, number, 1, $"Pemasok nomor {number}, kontak: Hendra.", North)),
+        ], Ct);
+
+        var hits = await index.SearchWordsAsync(Tenant, North, "ratna dari pemasok mana?", limit: 10, minScore: 0, Ct);
+
+        // Every other chunk is closer, and shares only a word that is in all of them.
+        Assert.Equal(["Pemasok resin, kontak: RATNA.", "Ratna di sini soal lain."], hits.Select(hit => hit.Content.Text));
+        Assert.InRange(hits[0].Score, 0.98, 1);
+        Assert.Equal(0, Assert.Single(await index.SearchWordsAsync(Tenant, North, "ratna dari pemasok mana?", limit: 10, minScore: 0.5, Ct)).Content.Index);
+        Assert.Empty(await index.SearchWordsAsync(Tenant, North, "pemasok mana?", limit: 10, minScore: 0, Ct));
+    }
+
+    [Fact]
+    public async Task Only_the_chunks_of_the_given_organisation_are_found_by_their_words()
+    {
+        qdrant.SkipIfUnavailable();
+        using var services = qdrant.BuildServices(NewCollectionName());
+        var index = await BuiltAsync(services);
+        var theirs = Chunk(Guid.CreateVersion7(), 0, 1, "Ratna di organisasi lain.", North) with { TenantId = new TenantId(Guid.CreateVersion7()) };
+        var others = Guid.CreateVersion7();
+        await index.UpsertAsync(
+        [
+            theirs,
+            Chunk(Guid.CreateVersion7(), 0, 1, "Ratna di sini.", NorthEast),
+            .. Enumerable.Range(0, 60).Select(number => Chunk(others, number, 1, $"Pemasok nomor {number}.", North)),
+        ], Ct);
+
+        Assert.Equal("Ratna di sini.", Assert.Single(await index.SearchWordsAsync(Tenant, North, "Ratna", limit: 1, minScore: 0, Ct)).Content.Text);
     }
 
     [Fact]

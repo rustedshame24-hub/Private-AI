@@ -55,6 +55,24 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
         await MeasureAsync(client, DocumentSearchDataset.Questions, (hit, question) => hit.FileName == question.Topic);
     }
 
+    /// <summary>The search on words is for these. Those that are off topic are asked again, as every question shares some word.</summary>
+    [Fact(Explicit = true)]
+    public async Task The_search_finds_names_in_documents_made_from_one_template()
+    {
+        using var models = RagAnswerQualityTests.BuildRealModels();
+        await using var api = await StartAsync(models);
+        using var client = Client(api);
+        foreach (var topic in DocumentSearchDataset.Topics.Concat(DocumentSearchDataset.SupplierTopics))
+        {
+            await UploadReadyAsync(client, topic.FileName, topic.Text);
+        }
+
+        await MeasureAsync(
+            client,
+            [.. DocumentSearchDataset.NameQuestions, .. DocumentSearchDataset.Questions.Where(question => question.Kind is SearchKind.OffTopic or SearchKind.Meaning)],
+            (hit, question) => hit.FileName == question.Topic);
+    }
+
     /// <summary>A Word or text file has a blank line between its topics; the text of a PDF page often has only line ends.</summary>
     [Theory(Explicit = true)]
     [InlineData("blank lines")]

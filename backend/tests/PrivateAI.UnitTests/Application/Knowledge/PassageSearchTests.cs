@@ -167,7 +167,7 @@ public sealed class PassageSearchTests
     {
         await FindAsync("cara ganti mold?");
 
-        Assert.Equal(["search"], _index.Calls);
+        Assert.Equal(["search", "search words"], _index.Calls);
     }
 
     /// <summary>"Cara ganti mold di M-05" is answered by the instructions for any machine, which do not name it.</summary>
@@ -192,6 +192,42 @@ public sealed class PassageSearchTests
         Found((logs, 0, 0.9), (sop, 0, 0.8));
 
         Assert.All(await FindAsync("kapan M-05 dicek?"), passage => Assert.Equal(logs, passage.DocumentId));
+    }
+
+    // --- Words ---
+
+    /// <summary>Measured: letting the words change the order put questions asked in other words lower.</summary>
+    [Fact]
+    public async Task Passages_that_only_share_words_come_after_the_closest_ones_and_none_is_given_twice()
+    {
+        var first = Seed("satu.md", Chunk(0, "Paling mirip."));
+        var second = Seed("dua.md", Chunk(0, "Cukup mirip."));
+        var name = Seed("pemasok.md", Chunk(0, "Kontak bagian penjualan: Ratna."));
+        Found((first, 0, 0.7), (second, 0, 0.6));
+        FoundWithWords((second, 0, 0.6), (name, 0, 0.46));
+
+        Assert.Equal([first, second, name], (await FindAsync("Ratna dari pemasok mana?")).Select(passage => passage.DocumentId));
+        Assert.Equal([first, second], (await FindAsync("Ratna dari pemasok mana?", limit: 2)).Select(passage => passage.DocumentId));
+        Assert.Equal(("Ratna dari pemasok mana?", 6, _options.MinWordMatchScore), _index.LastWordSearch);
+    }
+
+    [Fact]
+    public async Task A_code_that_no_document_mentions_is_not_made_up_for_by_other_words()
+    {
+        var m08 = Seed("m-08.md", Chunk(0, "Oli M-08 diganti setiap 2.000 jam."));
+        FoundWithWords((m08, 0, 0.49));
+
+        Assert.Empty(await FindAsync("oli M-99 diganti tiap berapa jam?"));
+    }
+
+    [Fact]
+    public async Task The_search_on_words_can_be_turned_off()
+    {
+        _options.WordSearch = false;
+
+        await FindAsync("Ratna dari pemasok mana?");
+
+        Assert.Equal(["search"], _index.Calls);
     }
 
     [Fact]
@@ -219,6 +255,8 @@ public sealed class PassageSearchTests
     private void Found(params (Guid Document, int Index, double Score)[] hits) => _index.SearchHits = HitsOf(hits);
 
     private void FoundWithCode(params (Guid Document, int Index, double Score)[] hits) => _index.CodeHits = HitsOf(hits);
+
+    private void FoundWithWords(params (Guid Document, int Index, double Score)[] hits) => _index.WordHits = HitsOf(hits);
 
     private IReadOnlyList<KnowledgeIndexHit> HitsOf((Guid Document, int Index, double Score)[] hits) =>
     [

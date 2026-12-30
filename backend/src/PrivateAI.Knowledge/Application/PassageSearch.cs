@@ -4,8 +4,8 @@ using PrivateAI.SharedKernel.Identity;
 namespace PrivateAI.Knowledge.Application;
 
 /// <summary>
-/// Finds the passages that answer a question: embed the question, ask the index for the chunks that mention its codes and
-/// for the closest ones, keep only chunks of documents that are ready, and add the text around them. Shared by the search
+/// Finds the passages that answer a question: embed the question, ask the index for the chunks that mention its codes, for
+/// the closest ones and for those that share rare words, keep only chunks of documents that are ready, and add the text around them. Shared by the search
 /// the user types and the chat, so both find the same.
 /// </summary>
 public sealed class PassageSearch(
@@ -22,8 +22,8 @@ public sealed class PassageSearch(
     /// <param name="limit">Most passages to return.</param>
     /// <param name="cancellationToken">Cancels the search.</param>
     /// <returns>
-    /// The passages: first those that mention a code of the question, then the most similar. Empty when none is similar enough,
-    /// or when no document mentions a code that is clearly asked for.
+    /// The passages: first those that mention a code of the question, then the most similar, then those that share rare words
+    /// with it. Empty when none is similar enough, or when no document mentions a code that is clearly asked for.
     /// </returns>
     /// <exception cref="EmbeddingModelException">The embedding model is unavailable.</exception>
     /// <exception cref="KnowledgeIndexException">The index is unavailable, or the first one is not finished.</exception>
@@ -36,6 +36,12 @@ public sealed class PassageSearch(
             ? []
             : await index.SearchCodesAsync(user.TenantId, vector, asked.Keys, limit * ChunksPerPassage, cancellationToken);
         var closest = await index.SearchAsync(user.TenantId, vector, limit * ChunksPerPassage, options.MinRelevanceScore, cancellationToken);
+        if (options.WordSearch)
+        {
+            // Behind the closest: one that is among those as well makes no second passage.
+            closest = [.. closest, .. await index.SearchWordsAsync(
+                user.TenantId, vector, question, limit * ChunksPerPassage, options.MinWordMatchScore, cancellationToken)];
+        }
 
         // The index can hold chunks of documents still processing, failed, replaced or just deleted;
         // only documents the database says are ready may be cited.

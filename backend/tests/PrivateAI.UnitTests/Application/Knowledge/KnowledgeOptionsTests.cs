@@ -43,6 +43,18 @@ public sealed class KnowledgeOptionsTests
         Assert.Contains(nameof(KnowledgeOptions.MaxChatPause), error.MemberNames);
     }
 
+    [Fact]
+    public void A_search_on_words_that_could_add_nothing_is_a_mistake()
+    {
+        var options = new KnowledgeOptions { MinRelevanceScore = 0.4, MinWordMatchScore = 0.45 };
+
+        Assert.Contains(nameof(KnowledgeOptions.MinWordMatchScore), Assert.Single(Validate(options)).MemberNames);
+
+        options.WordSearch = false;
+
+        Assert.Empty(Validate(options));
+    }
+
     private static List<ValidationResult> Validate(KnowledgeOptions options)
     {
         var results = new List<ValidationResult>();
