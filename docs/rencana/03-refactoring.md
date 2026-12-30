@@ -293,7 +293,7 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R2d | Log diagnostik; Absensi pindah ke konfigurasi; kode khusus HR dihapus | C2, sebagian F4 | ✅ Selesai 2026-12-28 | #16, #17 |
 | R2e | Konteks percakapan: pertanyaan baru dibedakan dari lanjutan | O8 | ✅ Selesai 2026-12-29 | #18 |
 | R3a | Index dokumen: potongan kecil, versi, index ulang, hapus yang tahan restart | S3, S5, K3 | ✅ Selesai 2026-12-30 | #19 |
-| R3b | Pencarian dokumen: kode, BM25, pertanyaan lanjutan, model embedding pembanding | S1, S2, S4, S7 | ⬜ Belum | — |
+| R3b | Pencarian dokumen: kode, BM25, pertanyaan lanjutan, model embedding pembanding | S1, S2, S4, S7 | 🔄 Dikerjakan | — |
 | R3c | Pemeriksa jawaban dokumen, dan sitasi dengan versi | S8 | ⬜ Belum | — |
 | R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
 | R5 | Memori | L2 | ⬜ Belum | — |

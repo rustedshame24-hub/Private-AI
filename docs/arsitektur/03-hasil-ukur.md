@@ -3344,7 +3344,17 @@ Aturannya sama dengan R2e: test dulu, hasilnya di-stage untuk dibaca, dan commit
 | 6 | Halaman Pengetahuan: versi, pertanyaan nama sama, kemajuan index | Test frontend, dan dicoba di browser |
 | 7 | Dokumen, ADR, quality test lengkap | Syarat section 10 |
 
-R3b dan R3c ditulis urutannya saat dimulai.
+**Urutan kerja R3b** (ditulis 2026-12-30):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Aturan kode: potongan menyimpan kode yang disebutnya, dan pertanyaan dibaca kodenya | Kode 10/10, kode tidak ada 5/5, dan kode ditulis lain 4/4, di ketiga bentuk dokumen |
+| 2 | Pertanyaan lanjutan tentang dokumen, tanpa pemilih sumber dan tanpa tulis ulang | Percakapan minimal 8/9; benchmark percakapan R2e tidak berubah |
+| 3 | BM25 sebagai langkah yang bisa dimatikan | Diukur; bawaannya menyala hanya kalau menang |
+| 4 | `qwen3-embedding:0.6b` dibandingkan dengan bge-m3, dan batas skornya diukur | Angka kedua model tercatat, dan modelnya dipilih dari situ |
+| 5 | Dokumen, ADR, quality test | Syarat section 10 |
+
+Urutan R3c ditulis saat dimulai.
 
 ### 12. Risiko
 
