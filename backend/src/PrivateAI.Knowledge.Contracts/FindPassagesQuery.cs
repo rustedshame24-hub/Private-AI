@@ -3,11 +3,18 @@ using Mediator;
 namespace PrivateAI.Knowledge.Contracts;
 
 /// <summary>
-/// Which passages of the ready documents answer a chat message? Those that mention a code in it first, then the most
-/// similar; empty when none is similar enough or no document mentions a code clearly asked for. Unlike
-/// a search the user types, a message that is too long is cut, not refused.
+/// Which passages of the ready documents answer a chat message? Unlike a search the user types, a message that is too long is
+/// cut, not refused.
 /// </summary>
 /// <param name="Message">What the user wrote; not blank.</param>
+/// <param name="GoesOnFrom">The question it goes on from, searched together with it; <c>null</c> when it is one of its own.</param>
 /// <exception cref="EmbeddingModelException">The message could not be turned into a search vector.</exception>
 /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
-public sealed record FindPassagesQuery(string Message) : IQuery<IReadOnlyList<KnowledgeSearchResult>>;
+public sealed record FindPassagesQuery(string Message, string? GoesOnFrom = null) : IQuery<PassagesFound>;
+
+/// <param name="Question">What was searched for: the message, after the question it goes on from.</param>
+/// <param name="Passages">
+/// Those that mention a code in the question first, then the most similar; empty when none is similar enough or no document
+/// mentions a code clearly asked for.
+/// </param>
+public sealed record PassagesFound(string Question, IReadOnlyList<KnowledgeSearchResult> Passages);

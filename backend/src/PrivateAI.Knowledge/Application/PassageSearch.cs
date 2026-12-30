@@ -18,7 +18,7 @@ public sealed class PassageSearch(
     /// <summary>Chunks looked for per passage wanted: several often come from one section, and then make one passage.</summary>
     private const int ChunksPerPassage = 3;
 
-    /// <param name="question">The question, trimmed and within the length limit.</param>
+    /// <param name="question">The question, trimmed and within the length limit; after the one it goes on from, if any.</param>
     /// <param name="limit">Most passages to return.</param>
     /// <param name="cancellationToken">Cancels the search.</param>
     /// <returns>

@@ -3500,3 +3500,37 @@ Urutan R3c ditulis saat dimulai.
 | Di luar topik | 12 → 12 dari 12 | 12 → 12 | 12 → 12 |
 
 - **Test:** unit 2336, integrasi 210.
+
+**R3b langkah 2 (2026-12-30): pertanyaan lanjutan tentang dokumen**
+
+- **Kode memutuskan dari kata-katanya** (`DocumentFollowUps`), karena dokumen tidak punya daftar kata data seperti connector:
+  - **lanjutan:** diawali "kalau" atau "yang", menunjuk balik ("itu", "-nya"), atau tidak menyebut topik apa pun ("brp lama ?"). Pesannya tetap di Dokumen tanpa pemilih sumber.
+  - **belum jelas:** hanya satu kata topik ("siapa yang memperbaiki ?"). Pemilih sumber yang memutuskan sumbernya.
+  - **pertanyaan baru:** tiga kata topik atau lebih, kode sendiri, "apa itu …", minta grafik, atau ucapan terima kasih. Pesannya dicari sendirian.
+- **Lanjutan dan yang belum jelas dicari bersama pertanyaan sebelumnya,** tanpa ditulis ulang model. Gabungannya disimpan di `standalone_question`, jadi lanjutan berikutnya membawa semuanya.
+- **Kode di pesan baru menggantikan kode sebelumnya:** "tekanan injeksi M-05 berapa ?" lalu "kalau M-08 ?" dicari sebagai "tekanan injeksi M-08 berapa ? kalau M-08 ?". Setelah WO-2026-0134, "yang 0131" dan "yang 131" dibaca sebagai WO-2026-0131.
+- **Menyebut data sumber lain** ("kalau karyawan kontrak ?", padahal ada connector Karyawan) tetap lewat pemilih sumber, yang diberi tahu hasil pencarian gabungannya.
+- **Kata-kata dari R2e pindah ke `PrivateAI.SharedKernel/Questions`** (`MessageWords`, `QuestionText`, `HelpQuestion`), karena sekarang dipakai dua modul.
+
+**Diukur sebelum ditulis** (36 dokumen karangan, percakapan tambahan di luar tolok ukur, benar di urutan pertama / masuk 4 hasil):
+
+| Cara mencari | 24 lanjutan | 12 pertanyaan baru |
+|---|---|---|
+| Pesan saja | 6 / 10 | 12 / 12 |
+| Selalu digabung | 23 / 24 | 6 / 11 |
+| Kode memutuskan | 22 / 24 | 12 / 12 |
+
+- **Kata-katanya disetel dengan percakapan yang sama,** jadi angka baris terakhir terlalu bagus. Dari 27 contoh yang ditulis setelah aturannya jadi, 25 langsung benar; dua sisanya ("terus kalau", "what about") butuh satu jenis kata lagi.
+- **Rantai 3 dan 4 pesan:** 12 dari 12 masuk hasil, 11 di urutan pertama.
+
+**Tolok ukur:** satu file per topik **70 dari 70**. Soal percakapan sekarang ditanyakan lewat chat, bukan lewat halaman pencarian.
+
+| Bentuk | Percakapan, urutan pertama | Masuk hasil | Jenis lain |
+|---|---|---|---|
+| Satu file per topik | 5 → **9** dari 9 | 9 | sama |
+| File panjang, baris kosong | 5 → **8** | 9 | sama |
+| File panjang, ganti baris | 4 → **8** | 9 | sama |
+
+- **Yang bukan di urutan pertama:** "kalau karyawan kontrak ?" di file panjang (0,666, di bawah kebijakan karyawan tetap 0,672). Model tetap membaca keduanya.
+- **Percakapan R2e tidak berubah:** 30 keputusan benar, dan 136 permintaan ke model di 9 percakapan tetap sama persis dengan R3a.
+- **Test:** unit 2412, integrasi 210.

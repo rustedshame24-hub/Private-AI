@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
@@ -17,7 +19,7 @@ namespace PrivateAI.QualityTests.Knowledge;
 /// <summary>
 /// How well the document search finds the right passage, through the API's search endpoint with the real index:
 /// PostgreSQL and Qdrant (throwaway containers) and bge-m3 on the CPU; no chat model, so a run gives the same numbers every
-/// time. The questions are those of <see cref="DocumentSearchDataset"/>, asked three times: with a file per topic, and with
+/// time. A question that comes after another one is asked in the chat, where the backend decides what is searched. The questions are those of <see cref="DocumentSearchDataset"/>, asked three times: with a file per topic, and with
 /// the same topics in a few long text files, as a real SOP book is, with and without blank lines between them.
 /// Explicit because it loads bge-m3 and embeds every document. Run it with:
 /// dotnet build backend/tests/PrivateAI.QualityTests
@@ -96,7 +98,7 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
         }
 
         return new ApiTestHost(
-            database, models.GetRequiredService<IChatModel>(), settings, models.GetRequiredService<ITextEmbedder>());
+            database, new DocumentsPicker(), settings, models.GetRequiredService<ITextEmbedder>());
     }
 
     private static HttpClient Client(ApiTestHost api)
@@ -122,7 +124,7 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
         var counts = questions.GroupBy(question => question.Kind).ToDictionary(kind => kind.Key, kind => new Count(kind.Count()));
         foreach (var question in questions)
         {
-            var hits = await SearchAsync(client, question.Text);
+            var hits = question.Earlier is { } earlier ? await ChatAsync(client, earlier, question.Text) : await SearchAsync(client, question.Text);
             var rank = question.Topic is null ? 0 : hits.FindIndex(hit => answers(hit, question)) + 1;
             var right = question.Kind switch
             {
@@ -157,15 +159,42 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
     {
         using var response = await client.PostAsJsonAsync(SearchPath, new { query = question }, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var results = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("results");
-        return
-        [
-            .. results.EnumerateArray().Select(hit => new Hit(
-                hit.GetProperty("fileName").GetString()!,
-                hit.GetProperty("chunkIndex").GetInt32(),
-                hit.GetProperty("text").GetString()!,
-                hit.GetProperty("score").GetDouble())),
-        ];
+        return Hits((await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("results"));
+    }
+
+    /// <summary>The passages the reply to the second message is given, best first.</summary>
+    private static async Task<List<Hit>> ChatAsync(HttpClient client, string earlier, string question)
+    {
+        var first = await SendAsync(client, earlier, conversationId: null);
+        var conversation = first.Single(sse => sse.Name == "conversation").Data.GetProperty("conversationId").GetGuid();
+        return Hits((await SendAsync(client, question, conversation)).Single(sse => sse.Name == "sources").Data.GetProperty("sources"));
+    }
+
+    private static async Task<IReadOnlyList<SseEvent>> SendAsync(HttpClient client, string message, Guid? conversationId)
+    {
+        using var response = await client.PostAsJsonAsync("/api/chat", new { conversationId, message }, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    private static List<Hit> Hits(JsonElement passages) =>
+    [
+        .. passages.EnumerateArray().Select(hit => new Hit(
+            hit.GetProperty("fileName").GetString()!,
+            hit.GetProperty("chunkIndex").GetInt32(),
+            hit.GetProperty("text").GetString()!,
+            hit.GetProperty("score").GetDouble())),
+    ];
+
+    /// <summary>Always picks the documents, as only the search is measured here.</summary>
+    private sealed class DocumentsPicker : IChatModel
+    {
+        public async IAsyncEnumerable<ChatStreamUpdate> StreamReplyAsync(ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            yield return new ChatTextDelta(request.Choice is null ? "Jawaban [1]." : """{"sumber": "dokumen"}""");
+            yield return new ChatCompleted(new GenerationStats(1, 1, TimeSpan.FromSeconds(1)));
+        }
     }
 
     private sealed record Hit(string FileName, int Chunk, string Text, double Score);

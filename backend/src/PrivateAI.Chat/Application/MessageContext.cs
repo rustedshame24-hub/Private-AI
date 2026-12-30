@@ -45,14 +45,17 @@ internal sealed class MessageContext
 
     private readonly string _message;
     private readonly SourceId? _previousSource;
+    private readonly string? _previousQuestion;
     private readonly MessageChoice? _chosen;
     private readonly DateOnly _today;
 
-    private MessageContext(string message, SourceId? previousSource, EarlierQuestion? earlier, MessageChoice? chosen, DateOnly today)
+    private MessageContext(
+        string message, SourceId? previousSource, string? previousQuestion, EarlierQuestion? earlier, MessageChoice? chosen, DateOnly today)
     {
         _message = message;
         _chosen = chosen;
         _previousSource = previousSource;
+        _previousQuestion = previousQuestion;
         Earlier = earlier;
         _today = today;
     }
@@ -67,7 +70,12 @@ internal sealed class MessageContext
         var message = conversation.Messages[^1].Content;
         var asked = conversation.Messages.Count > 1 ? conversation.Messages[^2].Choices : null;
         return new MessageContext(
-            message, conversation.PreviousAnswerSource, Find(conversation.Messages, sources), asked is null ? null : AskedBack.Chosen(asked, message), today);
+            message,
+            conversation.PreviousAnswerSource,
+            conversation.Messages.SkipLast(1).LastOrDefault(earlier => earlier.Role == MessageRole.User) is { } previous ? Cut(previous.Question) : null,
+            Find(conversation.Messages, sources),
+            asked is null ? null : AskedBack.Chosen(asked, message),
+            today);
     }
 
     /// <summary>
@@ -79,20 +87,48 @@ internal sealed class MessageContext
     {
         ArgumentNullException.ThrowIfNull(offered);
 
-        return Earlier?.Source is { } source
-            && source == _previousSource
-            && offered.FirstOrDefault(candidate => candidate.Info.Id == source) is { Questions: { } questions } last
-            && (_chosen is not null
-                || (questions.Relate(_message, Earlier.Text, _today) == QuestionRelation.FollowUp
-                    && (questions.NamesData(_message) || !offered.Any(other => other.Questions?.NamesData(_message) == true))))
+        if (offered.FirstOrDefault(candidate => candidate.Info.Id == _previousSource) is not { } last)
+        {
+            return null;
+        }
+
+        var goesOn = last.Questions is { } questions
+            ? Earlier?.Source == _previousSource && questions.Relate(_message, Earlier!.Text, _today) == QuestionRelation.FollowUp
+            : GoesOnFrom(last, clearly: true) is not null;
+        return _chosen is not null
+            || (goesOn && (last.Questions?.NamesData(_message) == true || !offered.Any(other => other.Questions?.NamesData(_message) == true)))
                 ? last
                 : null;
+    }
+
+    /// <summary>
+    /// The question the message goes on from, for a source that searches for the two together; <c>null</c> when it is one of its
+    /// own, or another source answered right before it.
+    /// </summary>
+    /// <param name="clearly">Leaves out a message that may also be a question of its own.</param>
+    public string? GoesOnFrom(IAnswerSource source, bool clearly = false)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        return source.Info.Id != _previousSource
+            ? null
+            : source.RelateToLast(_message) switch
+            {
+                QuestionRelation.FollowUp => _previousQuestion,
+                QuestionRelation.Unclear when !clearly => _previousQuestion,
+                _ => null,
+            };
     }
 
     /// <summary>What the message is when <paramref name="source"/> answers it.</summary>
     public MessageKind KindFor(IAnswerSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
+
+        if (GoesOnFrom(source) is not null)
+        {
+            return MessageKind.FollowUp;
+        }
 
         if (Earlier is null)
         {

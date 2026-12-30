@@ -10,12 +10,14 @@ public sealed class MessageTooLongForDocumentsException()
     : Exception("The message is too long to answer from the documents: no passage fits next to it. Shorten it.");
 
 /// <summary>The model answers from numbered passages, which the user sees as the reply's sources.</summary>
-internal sealed record PassageAnswer(KnowledgePrompt Prompt) : SourceAnswer;
+/// <param name="Question">What was searched for, when the message goes on from the question before it; <c>null</c> when it was searched as typed.</param>
+internal sealed record PassageAnswer(KnowledgePrompt Prompt, string? Question) : SourceAnswer;
 
 /// <summary>
 /// The uploaded company documents ("Dokumen"): the passages closest to the question, cited as [1], [2]. Offered once
 /// a document can be searched. The search runs before the picker, which is told the closest passage, and is used again
-/// for the answer.
+/// for the answer. A follow-up is searched together with the question before it: the model does not complete it first, as the
+/// answer gets the conversation anyway.
 /// </summary>
 public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnswerSource
 {
@@ -52,16 +54,18 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
     public async Task<bool> IsOfferedAsync(CancellationToken cancellationToken) =>
         await sender.Send(new AnyDocumentReadyQuery(), cancellationToken);
 
+    public QuestionRelation RelateToLast(string message) => DocumentFollowUps.Relate(message);
+
     /// <summary>
     /// The best passage for the message. Said only when there is one: measured with llama3.1:8b, a line saying there was
     /// none sent "bikin pie" after an answer from a data source, and four more data questions, to biasa.
     /// </summary>
-    public async Task<SourceHint?> FindHintAsync(string message, CancellationToken cancellationToken)
+    public async Task<SourceHint?> FindHintAsync(string message, string? goesOnFrom, CancellationToken cancellationToken)
     {
         try
         {
-            var passages = await SearchAsync(message, cancellationToken);
-            return new SearchHint(passages is [var best, ..] ? ClosestDocument(best) : null, passages);
+            var found = await SearchAsync(message, goesOnFrom, cancellationToken);
+            return new SearchHint(found.Passages is [var best, ..] ? ClosestDocument(best) : null, goesOnFrom, found);
         }
         catch (Exception exception) when (exception is EmbeddingModelException or KnowledgeIndexException)
         {
@@ -78,15 +82,19 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
     {
         ArgumentNullException.ThrowIfNull(question);
 
-        var passages = (question.Hint as SearchHint)?.Passages ?? await SearchAsync(question.Message, cancellationToken);
+        var found = question.Hint is SearchHint hint && hint.GoesOnFrom == question.GoesOnFrom
+            ? hint.Found
+            : await SearchAsync(question.Message, question.GoesOnFrom, cancellationToken);
         var prompt = KnowledgeContext.Build(
-            options.SystemPrompt, passages, options.HistoryTokenBudget - ChatContext.EstimateTokens(question.Message));
-        return passages.Count > 0 && prompt.Sources.Count == 0 ? throw new MessageTooLongForDocumentsException() : new PassageAnswer(prompt);
+            options.SystemPrompt, found.Passages, options.HistoryTokenBudget - ChatContext.EstimateTokens(question.Message));
+        return found.Passages.Count > 0 && prompt.Sources.Count == 0
+            ? throw new MessageTooLongForDocumentsException()
+            : new PassageAnswer(prompt, question.GoesOnFrom is null ? null : found.Question);
     }
 
-    /// <summary>The passages of the ready documents that answer a message, the best first; empty when there are none.</summary>
-    private async Task<IReadOnlyList<KnowledgeSearchResult>> SearchAsync(string message, CancellationToken cancellationToken) =>
-        await sender.Send(new FindPassagesQuery(message), cancellationToken);
+    /// <summary>The passages of the ready documents that answer a message, the best first; none when nothing does.</summary>
+    private async Task<PassagesFound> SearchAsync(string message, string? goesOnFrom, CancellationToken cancellationToken) =>
+        await sender.Send(new FindPassagesQuery(message, goesOnFrom), cancellationToken);
 
     /// <summary>A passage on one line and cut short.</summary>
     private static string ClosestDocument(KnowledgeSearchResult best)
@@ -101,5 +109,5 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
     }
 
     /// <summary>Keeps the passages found for the picker, so the answer does not search again.</summary>
-    private sealed record SearchHint(string? PickerLine, IReadOnlyList<KnowledgeSearchResult> Passages) : SourceHint(PickerLine);
+    private sealed record SearchHint(string? PickerLine, string? GoesOnFrom, PassagesFound Found) : SourceHint(PickerLine);
 }

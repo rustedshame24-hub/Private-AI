@@ -21,6 +21,17 @@ public interface IAnswerSource
     IQuestionReader? Questions => null;
 
     /// <summary>
+    /// How a message goes on from the question this source answered right before it, for a source that searches for the two
+    /// together as they were typed. Always <see cref="QuestionRelation.New"/> for one that does not, or that has
+    /// <see cref="Questions"/>.
+    /// </summary>
+    /// <returns>
+    /// <see cref="QuestionRelation.FollowUp"/>: the source keeps the message. <see cref="QuestionRelation.Unclear"/>: the picker
+    /// chooses, and if it chooses this source again, the two are searched together.
+    /// </returns>
+    QuestionRelation RelateToLast(string message) => QuestionRelation.New;
+
+    /// <summary>
     /// Whether the picker may choose it now. A source that is not offered can still be named in a request, and then
     /// says itself what is missing.
     /// </summary>
@@ -30,7 +41,10 @@ public interface IAnswerSource
     /// What the source can tell the picker about this message, such as a passage that looks like it; <c>null</c> when
     /// it has nothing to say. Given back in <see cref="SourceQuestion.Hint"/> when the source is chosen.
     /// </summary>
-    Task<SourceHint?> FindHintAsync(string message, CancellationToken cancellationToken) => Task.FromResult<SourceHint?>(null);
+    /// <param name="message">What the user wrote.</param>
+    /// <param name="goesOnFrom">The question it clearly goes on from (<see cref="RelateToLast"/>); <c>null</c> when it does not.</param>
+    /// <param name="cancellationToken">Cancels looking.</param>
+    Task<SourceHint?> FindHintAsync(string message, string? goesOnFrom, CancellationToken cancellationToken) => Task.FromResult<SourceHint?>(null);
 
     /// <summary>What the model needs to answer the question from this source.</summary>
     Task<SourceAnswer> PrepareAsync(SourceQuestion question, CancellationToken cancellationToken);
@@ -54,4 +68,5 @@ public record SourceHint(string? PickerLine, Exception? Failure = null);
 
 /// <param name="Hint">What this source found for the message before it was chosen; <c>null</c> when it was not asked.</param>
 /// <param name="Offered">Every source that can be asked now, this one included.</param>
-public sealed record SourceQuestion(string Message, SourceHint? Hint, IReadOnlyList<IAnswerSource> Offered);
+/// <param name="GoesOnFrom">The question it may go on from (<see cref="IAnswerSource.RelateToLast"/>); <c>null</c> when it is one of its own.</param>
+public sealed record SourceQuestion(string Message, SourceHint? Hint, IReadOnlyList<IAnswerSource> Offered, string? GoesOnFrom = null);

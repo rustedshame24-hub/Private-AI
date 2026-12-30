@@ -28,7 +28,7 @@ internal sealed class MadeUpSource(
         return Task.FromResult(offered);
     }
 
-    public Task<SourceHint?> FindHintAsync(string message, CancellationToken cancellationToken) =>
+    public Task<SourceHint?> FindHintAsync(string message, string? goesOnFrom, CancellationToken cancellationToken) =>
         Task.FromResult(pickerLine is null && failure is null ? null : new SourceHint(pickerLine, failure));
 
     public Task<SourceAnswer> PrepareAsync(SourceQuestion question, CancellationToken cancellationToken)

@@ -106,4 +106,28 @@ public sealed class DocumentCodesTests
 
         Assert.NotEmpty(DocumentCodes.AskedIn("apa penyebab WO-2026-0134 ?")!.Keys.Intersect(keys));
     }
+
+    // --- The code of a follow-up ---
+
+    [Theory]
+    [InlineData("kalau M-08 ?", "tekanan injeksi M-05 berapa ?", "tekanan injeksi M-08 berapa ?")]
+    [InlineData("kalau m 08 ?", "tekanan injeksi M-05 berapa ?", "tekanan injeksi m-08 berapa ?")]
+    [InlineData("kalau WO-2026-0131 ?", "apa penyebab WO-2026-0134 ?", "apa penyebab WO-2026-0131 ?")]
+    [InlineData("kalau yang 0131 ?", "apa penyebab WO-2026-0134 ?", "apa penyebab WO-2026-0131 ?")]
+    [InlineData("yang 131 gimana ?", "apa penyebab WO-2026-0134 ?", "apa penyebab WO-2026-0131 ?")]
+    [InlineData("nomor 131 ?", "apa penyebab WO-2026-0134 ?", "apa penyebab WO-2026-0131 ?")]
+    [InlineData("kalau part HX-4410 ?", "apa penyebab WO-2026-0134 ?", "apa penyebab HX-4410 ?")]
+    [InlineData("kalau M-08 ?", "bedanya M-05 dan M-06 apa ?", "bedanya M-08 dan M-08 apa ?")]
+    public void The_code_a_follow_up_names_takes_the_place_of_the_earlier_one(string message, string earlier, string expected) =>
+        Assert.Equal(expected, DocumentCodes.WithCodeOf(message, earlier));
+
+    [Theory]
+    [InlineData("brp jam perbaikannya ?", "apa penyebab WO-2026-0134 ?")]
+    [InlineData("kalau jam 15 ?", "apa penyebab WO-2026-0134 ?")]
+    [InlineData("kalau yang di atas 100 jam ?", "apa penyebab WO-2026-0134 ?")] // an amount
+    [InlineData("kalau yang 400 bar ?", "tekanan injeksi M-05 berapa ?")] // codes such as M-05 are not called by their number
+    [InlineData("kalau yang 20261 ?", "apa penyebab WO-2026-0134 ?")] // longer than the number of the code
+    [InlineData("kalau M-08 ?", "berapa hari cuti tahunan ?")]
+    public void Without_a_code_in_both_the_earlier_question_stays_as_it_was(string message, string earlier) =>
+        Assert.Equal(earlier, DocumentCodes.WithCodeOf(message, earlier));
 }

@@ -1,10 +1,10 @@
-namespace PrivateAI.Sources.Querying;
+namespace PrivateAI.SharedKernel.Questions;
 
 /// <summary>
 /// Words with which a message goes on from the question before it, or that say nothing about the data by themselves. They hold
 /// for any data, in Indonesian and English, as users type them: "yng", "smua", "gimana".
 /// </summary>
-internal static class MessageWords
+public static class MessageWords
 {
     /// <summary>"-nya" written as a word of its own: "chart nya".</summary>
     public const string Suffix = "nya";
@@ -37,11 +37,15 @@ internal static class MessageWords
         "per", "tiap", "setiap", "berdasarkan", "bedasarkan", "berdasar", "menurut", "by",
     };
 
-    // How the answer is shown, or which part of it.
-    private static readonly HashSet<string> FormWords = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> ChartWords = new(StringComparer.Ordinal)
     {
-        "chart", "charts", "grafik", "diagram", "graph", "bagan", "pie", "pai", "lingkaran", "donut", "bar", "batang", "kolom",
-        "histogram", "tabel", "table", "daftar", "list", "ringkasan", "rangkuman", "rekap", "summary", "detail", "detil", "rincian",
+        "chart", "charts", "grafik", "diagram", "graph", "bagan", "pie", "pai", "lingkaran", "donut", "bar", "batang", "kolom", "histogram",
+    };
+
+    // How the answer is shown, or which part of it.
+    private static readonly HashSet<string> FormWords = new(ChartWords, StringComparer.Ordinal)
+    {
+        "tabel", "table", "daftar", "list", "ringkasan", "rangkuman", "rekap", "summary", "detail", "detil", "rincian",
         "data", "nama", "jumlah", "total", "persen", "persentase", "rata",
     };
 
@@ -85,11 +89,17 @@ internal static class MessageWords
 
     private static readonly HashSet<string> Only = new(StringComparer.Ordinal) { "saja", "sja", "aja", "aj", "doang" };
 
+    /// <summary>Whether the word only joins the message to the one before it: "terus", "lalu".</summary>
+    public static bool IsLinking(string word) => Linking.Contains(word);
+
     public static bool IsEverything(string word) => EverythingWords.Contains(word);
 
     public static bool IsGrouping(string word) => GroupingWords.Contains(word);
 
     public static bool IsForm(string word) => FormWords.Contains(word);
+
+    /// <summary>Whether the word asks for a chart: "grafik", "pie".</summary>
+    public static bool IsChart(string word) => ChartWords.Contains(word);
 
     /// <summary>Whether the word asks for something, though not about which data: "siapa", "chart", "semua".</summary>
     public static bool Asks(string word) =>

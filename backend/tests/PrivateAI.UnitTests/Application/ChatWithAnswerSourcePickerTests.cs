@@ -243,6 +243,91 @@ public sealed class ChatWithAnswerSourcePickerTests
         Assert.Empty(_embedder.Queries);
     }
 
+    // --- Follow-ups about the documents (R3b) ---
+
+    [Fact]
+    public async Task A_clear_follow_up_about_the_documents_is_searched_with_the_question_before_it_and_needs_no_picker()
+    {
+        var conversation = SeedLeaveConversation();
+        var model = ScriptedChatModel.Rounds(Reply("Lewat atasan [1]."), Reply("Atasan langsung [1]."));
+
+        var updates = await CollectAsync(await StartAsync(model, "cara mengajukannya gimana ?", conversationId: conversation.Id));
+
+        Assert.Equal(new ReplySourceChosen(BuiltInSources.Documents, AnswerSourceChosenBy.Conversation, "Dokumen"), updates[0]);
+        Assert.Equal(["berapa hari cuti tahunan? cara mengajukannya gimana ?"], _embedder.Queries);
+        var request = Assert.Single(model.Requests);
+        Assert.Null(request.Choice);
+        Assert.Equal(["berapa hari cuti tahunan?", "12 hari [1].", "cara mengajukannya gimana ?"], request.Messages.Skip(1).Select(turn => turn.Content));
+
+        await CollectAsync(await StartAsync(model, "siapa yang menyetujuinya ?", conversationId: conversation.Id));
+
+        Assert.Equal("berapa hari cuti tahunan? cara mengajukannya gimana ? siapa yang menyetujuinya ?", _embedder.Queries[^1]);
+    }
+
+    [Fact]
+    public async Task A_question_with_a_topic_of_its_own_goes_to_the_picker_and_is_searched_alone()
+    {
+        var conversation = SeedLeaveConversation();
+        var model = ScriptedChatModel.Rounds(Picked("dokumen"), Reply("Ke titik kumpul [1]."));
+
+        await CollectAsync(await StartAsync(model, "alarm kebakaran bunyi harus ngapain ?", conversationId: conversation.Id));
+
+        Assert.Equal(["alarm kebakaran bunyi harus ngapain ?"], _embedder.Queries);
+        Assert.Null(conversation.Messages[^2].StandaloneQuestion);
+    }
+
+    /// <summary>"Siapa yang menyetujui?" may be about anything, so the picker sees it alone; the documents then get both questions.</summary>
+    [Fact]
+    public async Task A_message_that_may_go_on_goes_to_the_picker_and_is_searched_with_the_question_before_it_once_picked()
+    {
+        var conversation = SeedLeaveConversation();
+        var model = ScriptedChatModel.Rounds(Picked("dokumen"), Reply("Atasan langsung [1]."));
+
+        var updates = await CollectAsync(await StartAsync(model, "siapa yang menyetujui ?", conversationId: conversation.Id));
+
+        Assert.Equal(AnswerSourceChosenBy.Picker, Assert.IsType<ReplySourceChosen>(updates[0]).ChosenBy);
+        Assert.Equal(["siapa yang menyetujui ?", "berapa hari cuti tahunan? siapa yang menyetujui ?"], _embedder.Queries);
+        Assert.Equal("berapa hari cuti tahunan? siapa yang menyetujui ?", conversation.Messages[^2].StandaloneQuestion);
+    }
+
+    /// <summary>"Karyawan" is also what another source has data about. The picker is told what both questions together find.</summary>
+    [Fact]
+    public async Task A_follow_up_about_the_documents_that_names_the_data_of_another_source_goes_to_the_picker()
+    {
+        var conversation = SeedLeaveConversation();
+        var model = ScriptedChatModel.Rounds(Picked("dokumen"), Reply("6 hari [1]."));
+
+        await CollectAsync(await StartAsync(model, "kalau karyawan kontrak ?", conversationId: conversation.Id));
+
+        Assert.Equal(["berapa hari cuti tahunan? kalau karyawan kontrak ?"], _embedder.Queries); // once, also for the answer
+        Assert.Contains("Closest company document: kebijakan-cuti.pdf", model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("bikin pie per departemen")]
+    [InlineData("oke makasih")]
+    [InlineData("kamu bisa apa ?")]
+    public async Task What_the_documents_cannot_answer_still_goes_to_the_picker(string message)
+    {
+        var conversation = SeedLeaveConversation();
+        var model = ScriptedChatModel.Rounds(Picked("biasa"), Reply("Oke."));
+
+        var updates = await CollectAsync(await StartAsync(model, message, conversationId: conversation.Id));
+
+        Assert.Equal(new ReplySourceChosen(BuiltInSources.Chat, AnswerSourceChosenBy.Picker, "Biasa"), updates[0]);
+    }
+
+    private Conversation SeedLeaveConversation()
+    {
+        var document = TestDocuments.Ready("kebijakan-cuti.pdf");
+        _documents.Seed(document);
+        _index.SearchHits = [TestChunks.Hit(document.Id, 0, 1, "Cuti tahunan 12 hari, diajukan ke atasan langsung.", 0.7)];
+        var conversation = Conversation.Start("berapa hari cuti tahunan?", T0);
+        conversation.AddAssistantMessage("12 hari [1].", DefaultModel, ReplyStats, T0, answerSource: BuiltInSources.Documents);
+        _conversations.Seed(conversation);
+        return conversation;
+    }
+
     /// <summary>It starts like a follow-up, but it is about the data of another source; which one is for the picker to say.</summary>
     [Fact]
     public async Task A_follow_up_that_names_the_data_of_another_source_goes_to_the_picker()

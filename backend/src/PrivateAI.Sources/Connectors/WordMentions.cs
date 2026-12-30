@@ -1,3 +1,4 @@
+using PrivateAI.SharedKernel.Questions;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Connectors;

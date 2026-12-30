@@ -1,12 +1,12 @@
 using System.Text.RegularExpressions;
 
-namespace PrivateAI.Sources.Querying;
+namespace PrivateAI.SharedKernel.Questions;
 
 /// <summary>
 /// The words of a question, for looking up which ones mean something. Letter case, punctuation and the dash in a code are
 /// left out, so "M-07", "m07" and "M-07?" are the same word.
 /// </summary>
-internal sealed partial class QuestionText
+public sealed partial class QuestionText
 {
     /// <summary>The place of a word that is not in the text.</summary>
     public const int Nowhere = -1;

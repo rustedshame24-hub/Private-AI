@@ -85,6 +85,52 @@ internal static partial class DocumentCodes
     }
 
     /// <summary>
+    /// The earlier question about the code a follow-up names: "tekanan injeksi M-05 berapa?" becomes one about M-08 with
+    /// "kalau M-08?", and "penyebab WO-2026-0134?" one about WO-2026-0131 with "kalau yang 0131?". As it was when either has no
+    /// code. With both codes in it, half of what is found is about the one that is not asked for any more.
+    /// </summary>
+    public static string WithCodeOf(string message, string earlier)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(earlier);
+
+        var before = Joined().Matches(earlier).Where(match => IsClear(match.Value)).ToList();
+        if (before.Count == 0 || CodeIn(message, before[^1].Value) is not { } code)
+        {
+            return earlier;
+        }
+
+        return Joined().Replace(earlier, match => IsClear(match.Value) ? code : match.Value);
+    }
+
+    /// <summary>
+    /// The code a follow-up names. After "WO-2026-0134" that can also be "wo 131", "0131" and "yang 131", which are no code by
+    /// themselves.
+    /// </summary>
+    private static string? CodeIn(string message, string earlierCode)
+    {
+        if (Joined().Matches(message).FirstOrDefault(match => IsClear(match.Value)) is { } clear)
+        {
+            return clear.Value;
+        }
+
+        var runs = RunsOf(earlierCode);
+        if (Spaced().Matches(message).FirstOrDefault(match => RunsOf(match.Value)[0] == runs[0]) is { } spaced)
+        {
+            return spaced.Value.Replace(' ', Joint);
+        }
+
+        var last = Run().Matches(earlierCode).Last(match => !IsLetters(match.Value));
+        return new[] { NumberWithZero().Match(message), NumberAfterWord().Match(message) }.FirstOrDefault(match => match.Success) is { } number
+            && last.Length >= MinDigitsOfNumber
+            && number.Length <= last.Length
+                ? $"{earlierCode[..last.Index]}{number.Value.PadLeft(last.Length, '0')}"
+                : null;
+    }
+
+    private static bool IsClear(string joined) => WrittenTogether(joined).Any(code => code.IsClear);
+
+    /// <summary>
     /// Codes without a space in them. A code may come after a word: "laporan-wo-2026-0134" is that whole name, and also
     /// "wo-2026-0134".
     /// </summary>
@@ -170,6 +216,10 @@ internal static partial class DocumentCodes
     /// <summary>A number that starts with a zero is no amount: "0131". Not a time or a decimal, as in "08.00".</summary>
     [GeneratedRegex(@"(?<![\p{L}0-9.,:/-])0[0-9]{2,}(?![\p{L}0-9/-]|[.,:][0-9])")]
     private static partial Regex NumberWithZero();
+
+    /// <summary>"Yang 131", "nomor 131": only read after a question about a code.</summary>
+    [GeneratedRegex(@"(?<=\b(?:yang|yng|yg|nomor|nomer|no) )[0-9]{3,}(?![\p{L}0-9/-]|[.,:][0-9])", RegexOptions.IgnoreCase)]
+    private static partial Regex NumberAfterWord();
 
     [GeneratedRegex(@"\p{L}+|[0-9]+")]
     private static partial Regex Run();
