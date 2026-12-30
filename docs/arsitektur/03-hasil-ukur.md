@@ -3671,5 +3671,21 @@ Aturannya sama dengan R2e: test dulu, hasilnya di-stage untuk dibaca, dan commit
 - **"Perlu dicek: 1.540 tidak ada di sumbernya."** tampil di bawah jawaban. Teks jawabannya tidak diubah.
 - **Sumber** menyebut tanggal unggahnya, dan versinya kalau lebih dari satu: "kebijakan-cuti.txt · versi 2, diunggah 30 Des 2026".
 - **Bagian Sumber yang kosong dihapus,** karena kalimatnya mengulang jawaban "tidak ditemukan". Kecepatan tidak ditampilkan kalau tidak ada model yang menulis.
-- **Dicoba di Chrome** dengan bge-m3 dan server model tiruan yang sengaja salah angka, karena model sungguhan hampir tidak pernah salah: 11 cek lolos, juga setelah halaman dimuat ulang dan di lebar ponsel, tanpa error di konsol.
+- **Dicoba di Chrome** dengan bge-m3 dan server model tiruan yang sengaja salah angka, karena model sungguhan hampir tidak pernah salah: 10 cek lolos, juga setelah halaman dimuat ulang dan di lebar ponsel, tanpa error di konsol.
 - **Test:** unit 2506, integrasi 214, frontend 188.
+
+**R3c langkah 6 (2026-12-30): uji mutu dan dokumen**
+
+| Kelas | R3b | R3c |
+|---|---|---|
+| `DocumentSearchQualityTests`, satu file per topik | 70 dari 70 | 70 |
+| `DocumentSearchQualityTests`, file panjang | 69 dari 70 di kedua bentuk | sama |
+| `DocumentSearchQualityTests`, nama | 12 dari 12 | 12 |
+| `RagAnswerQualityTests` | 0 cek gagal | 0 |
+| `IndonesianRetrievalQualityTests` | semua lolos | semua lolos |
+| `AnswerSourceScenarioQualityTests` | 0 cek gagal | **2** |
+
+- **Dua cek yang gagal ada di satu jawaban, dan bukan dari R3c.** "Ada pilihan chart apa aja ?" dijawab "pie chart dan bar chart", tanpa menyebut Absensi dan Karyawan. Instruksi untuk model sama persis dengan R3b. Ditanyakan 20 kali langsung ke model, 10 jawaban tidak menyebut keduanya. Jadi lolosnya R3a dan R3b di cek ini kebetulan.
+- **Pemilih sumber, connector, absensi, dan percakapan tidak dijalankan:** 135 permintaan ke model di 9 percakapan tetap sama persis dengan R3b.
+- **Syarat R3c terpenuhi:** pertanyaan tanpa potongan yang cocok dijawab tanpa model, dan angka yang tidak ada di sumber ditandai.
+- **Dokumen:** ADR-0037, cara kerja, troubleshooting, dan README.
