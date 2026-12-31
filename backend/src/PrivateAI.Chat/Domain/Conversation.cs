@@ -158,12 +158,30 @@ public sealed class Conversation
             .TracedAs(trace, _messages[^1] is { Role: MessageRole.Assistant } reply ? reply : null);
     }
 
+    /// <summary>Keeps what the user thinks of a reply, in place of what they thought before.</summary>
+    /// <param name="messageId">The reply.</param>
+    /// <param name="verdict">Whether it is right.</param>
+    /// <param name="reason">What is wrong with it; <c>null</c> when it is right, or when the user did not say.</param>
+    /// <param name="correction">What the answer should have been; blank is the same as <c>null</c>.</param>
+    /// <param name="now">Current time.</param>
+    /// <exception cref="InvalidOperationException">The conversation has no such message, or it is no answer.</exception>
+    public void RateReply(Guid messageId, RatingVerdict verdict, RatingReason? reason, string? correction, DateTimeOffset now) =>
+        Find(messageId).RatedAs(new MessageRating(verdict, reason, string.IsNullOrWhiteSpace(correction) ? null : correction.Trim(), now));
+
+    /// <summary>Forgets what the user thought of a reply. Nothing happens when they had not said.</summary>
+    /// <exception cref="InvalidOperationException">The conversation has no such message.</exception>
+    public void TakeBackRating(Guid messageId) => Find(messageId).TakeBackRating();
+
     /// <summary>
     /// The answer source of the latest reply: a short follow-up such as "bikin pie" usually continues it.
     /// <c>null</c> before the first reply, or when that reply was saved without one.
     /// </summary>
     public SourceId? PreviousAnswerSource =>
         _messages.LastOrDefault(message => message.Role == MessageRole.Assistant)?.AnswerSource;
+
+    private Message Find(Guid messageId) =>
+        _messages.Find(message => message.Id == messageId)
+        ?? throw new InvalidOperationException("The conversation has no such message.");
 
     private Message Append(
         MessageRole role,

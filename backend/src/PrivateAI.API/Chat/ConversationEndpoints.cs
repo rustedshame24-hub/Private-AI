@@ -1,14 +1,16 @@
+using System.Diagnostics;
 using Mediator;
 using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.DeleteConversation;
 using PrivateAI.Chat.Application.GetConversation;
 using PrivateAI.Chat.Application.ListConversations;
+using PrivateAI.Chat.Application.RateReply;
 using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.API.Chat;
 
-/// <summary>GET/DELETE /api/conversations: list, open and delete conversations.</summary>
+/// <summary>/api/conversations: list, open and delete conversations, and rate the replies in them.</summary>
 internal static class ConversationEndpoints
 {
     public static IEndpointRouteBuilder MapConversationEndpoints(this IEndpointRouteBuilder app)
@@ -26,6 +28,15 @@ internal static class ConversationEndpoints
         conversations.MapDelete("/{id:guid}", DeleteAsync)
             .WithName("DeleteConversation")
             .WithSummary("Delete a conversation and all its messages");
+
+        const string Rating = "/{id:guid}/messages/{messageId:guid}/rating";
+        conversations.MapPut(Rating, RateAsync)
+            .WithName("RateReply")
+            .WithSummary("Say whether a reply is right, or change what was said; 409 for a message that is no answer");
+
+        conversations.MapDelete(Rating, TakeBackRatingAsync)
+            .WithName("TakeBackRating")
+            .WithSummary("Take the rating of a reply back");
 
         return app;
     }
@@ -56,6 +67,41 @@ internal static class ConversationEndpoints
         await sender.Send(new DeleteConversationCommand(id), cancellationToken)
             ? TypedResults.NoContent()
             : NotFound(id);
+
+    private static async Task<Results<Ok<MessageRatingResponse>, ValidationProblem, ProblemHttpResult>> RateAsync(
+        Guid id, Guid messageId, RateReplyRequest request, ISender sender, CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(
+            new RateReplyCommand(id, messageId, request.Verdict, request.Reason, request.Correction), cancellationToken);
+        if (result.Invalid is { } invalid)
+        {
+            return invalid.ToValidationProblem();
+        }
+
+        return result.Value switch
+        {
+            ReplyRated rated => TypedResults.Ok(MessageRatingResponse.From(rated.Rating)),
+            ReplyNotFound => MessageNotFound(messageId),
+            NotAnAnswer => TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "This message is no answer",
+                detail: "Only an answer can be right or wrong, not a question.",
+                extensions: new Dictionary<string, object?> { ["code"] = "NotAnAnswer" }),
+            var outcome => throw new UnreachableException($"Unhandled outcome {outcome.GetType().Name}."),
+        };
+    }
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> TakeBackRatingAsync(
+        Guid id, Guid messageId, ISender sender, CancellationToken cancellationToken) =>
+        await sender.Send(new TakeBackRatingCommand(id, messageId), cancellationToken)
+            ? TypedResults.NoContent()
+            : MessageNotFound(messageId);
+
+    private static ProblemHttpResult MessageNotFound(Guid messageId) =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Message not found",
+            detail: $"Message {messageId} does not exist in this conversation.");
 
     private static ProblemHttpResult NotFound(Guid id) =>
         TypedResults.Problem(

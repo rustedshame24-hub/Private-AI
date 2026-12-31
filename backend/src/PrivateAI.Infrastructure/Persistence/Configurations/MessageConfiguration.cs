@@ -15,6 +15,7 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
 {
     private const int RoleMaxLength = 16;
     private const int ModelMaxLength = 200;
+    private const int RatingMaxLength = 32;
 
     // Enums by name ("pie", not 0), so reordering an enum can never change what an old row means.
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -128,6 +129,16 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasColumnName("answer_check")
             .HasColumnType("jsonb")
             .HasConversion(CheckConverter, CheckComparer);
+
+        // What the user thinks of a reply: columns of the message row, all NULL until they say. The correction holds their own
+        // words, so it is as private as the message, and deleted with it.
+        builder.ComplexProperty(message => message.Rating, rating =>
+        {
+            rating.Property(value => value.Verdict).HasColumnName("rating").HasConversion<string>().HasMaxLength(RatingMaxLength);
+            rating.Property(value => value.Reason).HasColumnName("rating_reason").HasConversion<string>().HasMaxLength(RatingMaxLength);
+            rating.Property(value => value.Correction).HasColumnName("rating_correction").HasMaxLength(MessageRating.MaxCorrectionLength);
+            rating.Property(value => value.RatedAt).HasColumnName("rated_at");
+        });
 
         // One message per position in a conversation. If two requests append at the same moment,
         // the database rejects the second one instead of mixing their messages.

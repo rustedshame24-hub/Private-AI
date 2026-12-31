@@ -3839,7 +3839,17 @@ Aturannya sama dengan R3: test dulu, hasilnya di-stage untuk dibaca, dan commit 
 | 4 | Waktu dan token per tahap | Jumlah token semua tahap sama dengan total di jawabannya |
 | 5 | Dokumen, ADR, dan quality test | Syarat section 10 |
 
-Urutan R4b dan R4c ditulis saat masing-masing dimulai.
+**Urutan kerja R4b** (ditulis 2026-12-31):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Penilaian disimpan bersama pesan, dengan `PUT` dan `DELETE` | Bisa disimpan, diubah, dan dibatalkan; ditolak untuk pertanyaan balik dan untuk pengguna lain |
+| 2 | Tombol "Benar" dan "Salah" di bawah jawaban | Tersimpan sejak klik pertama; alasan dan jawaban yang benar bisa dilewati; bisa dipakai dengan keyboard saja |
+| 3 | Modul `PrivateAI.Learning`: daftar, jejak, dan keputusan | Test untuk setiap jenis masalah, dan untuk yang muncul lagi; menghapus percakapan menghapus tinjauannya |
+| 4 | Halaman "Tinjauan" | Daftar, saringan, rincian, dan keputusannya bisa dipakai di browser |
+| 5 | Dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
+
+Urutan R4c ditulis saat R4c dimulai.
 
 ### 12. Risiko
 

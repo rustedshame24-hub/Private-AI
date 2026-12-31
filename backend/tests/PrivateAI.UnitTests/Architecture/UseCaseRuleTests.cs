@@ -60,7 +60,7 @@ public sealed class UseCaseRuleTests
             .SelectMany(type => type.GetInterfaces().Where(IsValidator).Select(contract => (contract, (Type?)type)))
             .ToList();
 
-        Assert.Equal(5, validators.Count);
+        Assert.Equal(6, validators.Count);
         Assert.Empty(validators.Except(registered));
     }
 

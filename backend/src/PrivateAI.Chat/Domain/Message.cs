@@ -114,6 +114,12 @@ public sealed class Message
     /// </summary>
     public AnswerTrace? Trace { get; private set; }
 
+    /// <summary>What the user thinks of a reply; <c>null</c> when they have not said, and for user messages.</summary>
+    public MessageRating? Rating { get; private set; }
+
+    /// <summary>Whether it is an answer, which can be right or wrong. A question back to the user is not.</summary>
+    public bool CanBeRated => Role == MessageRole.Assistant && Choices is null;
+
     /// <summary>Keeps what the message is answered as; its own words are not kept twice.</summary>
     internal void AnswerAs(string question) => StandaloneQuestion = question == Content ? null : question;
 
@@ -127,4 +133,19 @@ public sealed class Message
         trace.BelongsTo(this, reply);
         Trace = trace;
     }
+
+    internal void RatedAs(MessageRating rating)
+    {
+        if (!CanBeRated)
+        {
+            throw new InvalidOperationException("Only an answer can be rated.");
+        }
+
+        if (!rating.SaysTheSameAs(Rating))
+        {
+            Rating = rating;
+        }
+    }
+
+    internal void TakeBackRating() => Rating = null;
 }

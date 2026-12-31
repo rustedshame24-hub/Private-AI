@@ -243,6 +243,29 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("trace_id");
 
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Rating", "PrivateAI.Chat.Domain.Message.Rating#MessageRating", b1 =>
+                        {
+                            b1.Property<string>("Correction")
+                                .HasMaxLength(2000)
+                                .HasColumnType("character varying(2000)")
+                                .HasColumnName("rating_correction");
+
+                            b1.Property<DateTimeOffset>("RatedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("rated_at");
+
+                            b1.Property<string>("Reason")
+                                .HasMaxLength(32)
+                                .HasColumnType("character varying(32)")
+                                .HasColumnName("rating_reason");
+
+                            b1.Property<string>("Verdict")
+                                .IsRequired()
+                                .HasMaxLength(32)
+                                .HasColumnType("character varying(32)")
+                                .HasColumnName("rating");
+                        });
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Stats", "PrivateAI.Chat.Domain.Message.Stats#GenerationStats", b1 =>
                         {
                             b1.Property<int>("CompletionTokens")
