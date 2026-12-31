@@ -75,7 +75,7 @@ Satu project per modul (modular monolith, [ADR-0022](docs/arsitektur/02-keputusa
 ```mermaid
 flowchart TD
     API["PrivateAI.API<br/>endpoint, pipeline, SSE, Swagger, CORS/CSRF, background worker"]
-    Infra["PrivateAI.Infrastructure<br/>EF Core + PostgreSQL, adapter HR API, client MCP dan REST"]
+    Infra["PrivateAI.Infrastructure<br/>EF Core + PostgreSQL, client MCP dan REST, folder pelanggan"]
     AI["PrivateAI.AI<br/>adapter Ollama: chat, tool calling, embedding"]
     RAG["PrivateAI.RAG<br/>baca PDF/DOCX/TXT/MD, chunking, adapter Qdrant"]
     Chat["PrivateAI.Chat<br/>percakapan dan jawaban (Domain + Application)"]
@@ -298,6 +298,7 @@ Lalu buka:
 
 - UI chat: http://localhost:3000
 - Unggah dokumen: http://localhost:3000/pengetahuan
+- Tinjauan jawaban yang salah: http://localhost:3000/tinjauan
 - Swagger API: http://localhost:5080/swagger
 - Health check: http://localhost:5080/health (harus `Healthy`; `Degraded` kalau simulator maintenance belum jalan)
 - Keadaan connector: http://localhost:5080/api/connectors
@@ -379,7 +380,7 @@ Private-AI/
 │   ├── certs/                      sertifikat CA kantor (opsional, tidak di-commit)
 │   └── postgres/init/              script pembuat database + user aplikasi (hak terbatas)
 ├── customers/
-│   └── demo/                       yang berbeda per pelanggan: customer.json, prompts/*.md, connectors/*.json (tanpa token)
+│   └── demo/                       yang berbeda per pelanggan: customer.json, prompts/*.md, connectors/*.json (tanpa token); artinya di customers/README.md
 ├── backend/                        Private AI (.NET 10)
 │   ├── src/
 │   │   ├── PrivateAI.SharedKernel/     tipe yang dipakai semua modul: alat untuk model, chart, sumber jawaban
@@ -388,10 +389,10 @@ Private-AI/
 │   │   ├── PrivateAI.Knowledge.Contracts/  query dan exception dokumen yang boleh dipakai modul lain
 │   │   ├── PrivateAI.Learning/         modul lingkar belajar: AnswerReview (Domain); daftar dan keputusan tinjauan (Application)
 │   │   ├── PrivateAI.Sources/          modul sumber data: Connectors (MCP dan REST), Querying, Snapshots, Prompts
-│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work), adapter HR API, client MCP dan REST, pembaca folder pelanggan
+│   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work, tabel log), client MCP dan REST, salinan harian, pembaca folder pelanggan
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
-│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Learning/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen; Pipeline/ untuk semua use case; Checking/ untuk perintah check
+│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Learning/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen; Pipeline/ untuk semua use case; Identity/ untuk pengguna aktif; Diagnostics/ untuk penulis log; Checking/ untuk perintah check
 │   └── tests/
 │       ├── PrivateAI.UnitTests/        unit test + aturan arsitektur (referensi antar modul, folder Domain, paket)
 │       ├── PrivateAI.IntegrationTests/ PostgreSQL dan Qdrant sementara (Testcontainers), tanpa model; aman untuk CI
@@ -400,7 +401,7 @@ Private-AI/
 ├── simulators/                     sistem luar yang ditiru (minimal API .NET), bukan bagian Private AI
 │   ├── HrSimulator/
 │   │   ├── src/HrSimulator/            HR API tiruan dengan data absensi dan karyawan fiktif (port 5090)
-│   │   └── tests/HrSimulator.Tests/    test HR API tiruan + contract test adapter HR
+│   │   └── tests/HrSimulator.Tests/    test HR API tiruan + contract test file connector absensi dan karyawan
 │   └── MaintenanceSimulator/
 │       ├── src/MaintenanceSimulator/   "vendor" maintenance: server MCP bertoken + REST baca, data fiktif (port 5095)
 │       └── tests/MaintenanceSimulator.Tests/  test alat dan REST + contract test client MCP backend
@@ -408,8 +409,8 @@ Private-AI/
 ├── frontend/
 │   └── private-ai-web/             UI Next.js
 │       └── src/
-│           ├── app/                halaman: chat (/) dan pengetahuan (/pengetahuan)
-│           ├── components/         komponen React (chat, sidebar, pilihan sumber, unggah dokumen)
+│           ├── app/                halaman: chat (/), pengetahuan (/pengetahuan), dan tinjauan (/tinjauan)
+│           ├── components/         komponen React (chat, sidebar, pilihan sumber, unggah dokumen, tinjauan)
 │           ├── hooks/              React hooks (status layanan)
 │           └── lib/                logika tanpa UI + test-nya (API client, SSE, kutipan, format)
 ├── scripts/                        PowerShell: init-env, pull-models, verify-infra, set-api-secrets,

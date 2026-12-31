@@ -3849,7 +3849,16 @@ Aturannya sama dengan R3: test dulu, hasilnya di-stage untuk dibaca, dan commit 
 | 4 | Halaman "Tinjauan" | Daftar, saringan, rincian, dan keputusannya bisa dipakai di browser |
 | 5 | Dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
 
-Urutan R4c ditulis saat R4c dimulai.
+**Urutan kerja R4c** (ditulis 2026-12-31):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | `PrivateAI.Chat.Contracts`: bertanya lewat jalur chat tanpa menyimpan apa pun, juga untuk lanjutan | Test untuk setiap cara menjawab; permintaan ke modelnya sama dengan chat; tidak ada percakapan baru |
+| 2 | Soal uji di modul Learning: tabel, penilaian jawabannya, dan API | "14 jam" tidak dihitung sebagai "4 jam"; soalnya tetap ada setelah percakapannya dihapus |
+| 3 | Formulir "Jadikan soal uji" dan daftar soal di halaman Tinjauan | Bisa dibuat dan dihapus di browser, juga dengan keyboard saja |
+| 4 | Perintah `evaluate`, `--rounds`, `list`, dan `compare`, dengan hasil yang tersimpan | Dua run dibandingkan dengan satu perintah; halaman menampilkan hasil terakhir tiap soal |
+| 5 | Quality test menulis hasilnya ke file, dan soal baru untuk API yang error, yang terlalu lama, dan yang berisi instruksi | `compare` membandingkan dua file itu |
+| 6 | Dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
 
 ### 12. Risiko
 

@@ -2,8 +2,9 @@
 
 Tampilan chat Private AI di browser. Halaman ini memanggil API .NET (`backend/src/PrivateAI.API`) langsung dari browser, dan tidak menyimpan data sendiri.
 
-- `/`: chat, dengan pilihan sumber jawaban **Biasa / Dokumen / Absensi**, sumber dokumen `[n]` dan data HR di bawah jawaban.
+- `/`: chat. Sumber jawabannya dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …", dengan sumber dokumen `[n]`, pencarian data, dan tombol "Benar" dan "Salah" di bawah jawaban.
 - `/pengetahuan`: unggah, pantau, dan hapus dokumen.
+- `/tinjauan`: jawaban yang dinilai salah atau bermasalah, cara jawabannya dibuat, dan keputusannya.
 
 Dokumen lain: [analisa frontend dan arah perbaikannya](../../docs/rencana/03-refactoring.md), [cara kerja AI](../../docs/arsitektur/01-cara-kerja.md#bagian-a--cara-kerja-ai-versi-ringkas), dan [troubleshooting](../../docs/panduan/03-troubleshooting.md).
 

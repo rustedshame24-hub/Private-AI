@@ -1,6 +1,6 @@
 # deploy/
 
-Folder ini disiapkan untuk deploy ke server (VPS). Isinya baru ditambahkan di langkah **CI/CD GitHub ke VPS**, di akhir PoC (plan 11.4 baris 6, struktur di 11.14).
+Folder ini disiapkan untuk deploy ke server (VPS). Isinya baru ditambahkan di tahap **R9** ([rencana refactoring](../docs/rencana/03-refactoring.md#5-tahap-refactoring)): CI/CD dari GitHub ke VPS.
 
 Yang akan ada di sini:
 

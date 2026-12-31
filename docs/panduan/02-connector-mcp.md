@@ -67,11 +67,59 @@ UI ──► API Private AI ──► Ollama (memilih sumber, memilih alat, menu
 
 Tujuh alat MCP dan endpoint REST padanannya ada di [Bagian D](../arsitektur/01-cara-kerja.md#maintenance-connector-mcp).
 
+## Folder pelanggan
+
+Yang berbeda per pelanggan ada di satu folder ([ADR-0026](../arsitektur/02-keputusan.md#adr-0026--satu-folder-konfigurasi-per-pelanggan)). Yang dipakai dipilih dengan `Customer:Folder`; di laptop `customers/demo`.
+
+| File | Isi |
+|---|---|
+| `customer.json` | Nama dan versi folder, sumber jawaban, dan model |
+| `prompts/system.md` | Instruksi dasar untuk model, dikirim di setiap percakapan. Wajib ada dan tidak boleh kosong |
+| `connectors/<id>.json` | Satu file per sistem: [connector MCP](#isi-file-connector) atau [connector REST](#connector-rest-sistem-tanpa-server-mcp) |
+| `prompts/<id>-*.md` | Teks panjang yang ditunjuk file connector, supaya tidak ditulis di dalam JSON |
+
+Aturan untuk semua file di folder ini:
+
+- **Dibaca sekali saat API start, dan dibaca ketat.** Kunci yang salah ketik atau nilai yang tidak dikenal menghentikan start. Semua kesalahan disebut sekaligus, dengan nama file dan nomor barisnya.
+- **Komentar `//` boleh** di file JSON.
+- **Token, password, dan alamat database tidak pernah ditulis di sini.** Token connector ada di `Connectors:<id>:Token`.
+- **Setelah mengubah isinya,** naikkan `version`, jalankan [`check`](#memeriksa-dengan-perintah-check), lalu restart API.
+
+### Isi `customer.json`
+
+```jsonc
+{
+  "name": "Demo",
+  "version": "4",
+  "sources": {
+    "chat": { "label": "Biasa" },
+    "maintenance": { "enabled": false }
+  },
+  "models": {
+    "default": "qwen3:8b",
+    "allowed": ["qwen3:8b", "llama3.1:8b-instruct-q4_K_M"],
+    "thinkingOff": ["qwen3:8b"]
+  }
+}
+```
+
+| Kunci | Isi | Wajib |
+|---|---|---|
+| `name` | Nama pelanggan, untuk log dan laporan `check` | ya |
+| `version` | Versi folder ini. Dicatat di log dan di jejak setiap jawaban, jadi naikkan setiap kali isinya berubah. Kalau lupa, perubahannya tetap terlihat dari hash isi folder yang dicatat di sampingnya | ya |
+| `sources` | Setelan per sumber jawaban. Kuncinya id sumber: `chat`, `documents`, atau `id` sebuah file connector. Id yang tidak ada ditolak, supaya salah ketik tidak lewat begitu saja | — |
+| `sources.<id>.label` | Nama yang dilihat pengguna di "Dijawab dari: …", mengganti nama bawaan atau `source.label` di file connector | — |
+| `sources.<id>.enabled` | `false` mematikan connector itu tanpa menghapus filenya: sistemnya tidak dihubungi dan tokennya tidak dibutuhkan. Tanpa kunci ini connector menyala. `chat` dan `documents` selalu menyala, jadi kunci ini ditolak di sana | — |
+| `models` | Mengganti **seluruh** setelan model dari `appsettings` per lingkungan. Tanpa ini, setelan lingkungannya yang dipakai | — |
+| `models.allowed` | Model yang boleh dipilih pengguna. Semuanya harus sudah terpasang di Ollama | ya, di `models` |
+| `models.default` | Model kalau pengguna tidak memilih. Harus salah satu dari `allowed` | ya, di `models` |
+| `models.thinkingOff` | Model yang biasanya "berpikir" dulu tetapi harus langsung menjawab, misalnya Qwen3. Harus bagian dari `allowed` | — |
+
 ## Isi file connector
 
 Tabel di bagian ini untuk `mcp`. Yang berbeda untuk `rest` ada di [Connector REST](#connector-rest-sistem-tanpa-server-mcp).
 
-Folder pelanggan dipilih dengan `Customer:Folder` (di laptop: `customers/demo`). Setiap file di `connectors/` adalah satu sistem. File dibaca ketat: field yang salah ketik, nilai di luar batas, atau token yang tidak ada membuat API menolak start, dengan nama file dan nomor barisnya. Komentar `//` boleh.
+Setiap file di `connectors/` adalah satu sistem, dan aturan [folder pelanggan](#folder-pelanggan) berlaku. Nilai di luar batas atau token yang tidak ada juga membuat API menolak start.
 
 | Field | Isi | Wajib |
 |---|---|---|
@@ -156,6 +204,10 @@ Pertanyaan yang ambigu dijawab dengan pilihan. Pengguna mengetik hurufnya, mengk
 > Maksudnya yang mana?
 > A. Work order M-03 yang masih terbuka, mana yang prioritas tinggi?
 > B. Mana yang prioritas tinggi, dari semua work order?
+
+### Grafik dari hasil alat vendor
+
+`chart` di sebuah alat menunjuk kolom di baris hasilnya: `"chart": { "label": "group", "value": "count", "title": "Work order" }`. `label` adalah nama tiap kelompok, `value` angkanya, dan `title` judul grafiknya; tanpa `title` dipakai nama kolom angkanya.
 
 ## Memeriksa dengan perintah `check`
 
@@ -326,6 +378,7 @@ What can be asked about the goods in the warehouse, to tell the user:
 - **Tipe kolom:** `text`, `date` (`yyyy-MM-dd`), `time` (`HH:mm`), `month` (`yyyy-MM`), dan `number` (bilangan bulat). Kolom teks yang nilainya terbatas ditulis `{ "type": "text", "oneOf": ["Selesai", "Tertunda"] }`. Baris dengan nilai lain ditolak, jadi perubahan di sistemnya langsung ketahuan.
 - **Halaman:** `"paging": { "pageParameter": "page", "sizeParameter": "pageSize", "rowsPerPage": 100 }`. Halaman diminta sampai ada yang kosong.
 - **Nama kolom ditulis persis seperti di JSON sistemnya.** Kolom yang tidak pernah terisi dicatat sebagai peringatan di log, karena biasanya salah ketik.
+- **`catalog.subject`:** sebutan datanya untuk model, dalam satu atau dua kata bahasa Inggris, kalau `item` belum menjelaskannya. Contohnya "attendance", yang satu barisnya "day". Tanpa ini dipakai `item`.
 - **`line`** terdiri dari beberapa bagian yang disambung "; ". Kalau nilainya kosong, dipakai `else` dari bagian itu, atau kata di `missing`. Dengan `"when": ["terlambat"]`, bagian itu hanya ditulis kalau semua kondisi atau kolom yang disebut berlaku. `separator` mengganti "; " di depannya.
 - **Baris yang bergantung pada sumber lain:** `"onlyWith": ["pesanan"]` hanya dipakai selama sumber itu menyala, dan `onlyWithout` selama sumber itu mati.
 - **Aturan menjawab** (`texts.answer.rules`) bisa dibatasi dengan `when`: `list`, `count`, `groups` (ada hitungan per kelompok), atau `chartSplit` (grafiknya dibagi lain dari permintaan). Tanggal hari ini, aturan grafik, data dari hari sebelumnya, data yang belum lengkap, dan larangan mengikuti instruksi di dalam data sudah ditulis kode.
@@ -336,7 +389,7 @@ What can be asked about the goods in the warehouse, to tell the user:
 |---|---|---|---|
 | `text` | Mencari sebagian teks. Dengan `codeColumn`, nilai yang berisi angka dicocokkan ke kode | Nama barang, alamat | `codeColumn`, `several`, `ignoresAny`, `ignoresOnly` |
 | `category` | Nilai yang ada di data; bisa dikelompokkan dan digrafikkan | Rak, departemen | `ladder` (urutan nilainya), `dropsPrefix` (kata di depan nilai yang dibuang, misalnya `["rak"]`) |
-| `date` | Tanggal atau periode dalam kata pengguna | Tanggal masuk | — |
+| `date` | Tanggal atau periode dalam kata pengguna | Tanggal masuk | `perDay` (`true` kalau barisnya boleh dihitung per hari; jangan untuk tanggal yang hampir selalu berbeda, seperti tanggal lahir) |
 | `yearsSince` | Tahun penuh sejak sebuah tanggal | Umur, masa kerja | `unit` (wajib), `groupSize`, `firstGroup`, `explain`, `superlatives` |
 | `yearOf` | Tahun dari sebuah tanggal | Tahun lahir | — |
 | `anniversary` | Hari jadi berikutnya | Ulang tahun | `turns` (wajib) |
@@ -404,7 +457,7 @@ Data transaksi terlalu banyak untuk diambil semuanya. File bisa meminta sistemny
 |---|---|---|
 | `conditions` | Nilai field yang bisa dihitung di tiap kelompok atau sebagai persen, dengan kata lainnya | "persen selesai per rak", "jumlah terlambat" |
 | `distinct` | Menghitung benda di balik barisnya. Dengan `perDayWhenNarrowed`, hitungan per tanggal yang disaring menghitung bendanya | "berapa barang yang tertunda tiap hari?" |
-| `groupDetail` | Rincian tiap kelompok menurut kondisi. `lists` ikut menyebut barisnya kalau sedikit, dan `with` menambah satu nilainya | "selesai 14; terlambat 2 (2026-12-02 15:20, …)" |
+| `groupDetail` | Rincian tiap kelompok menurut kondisi, satu per `condition`. `lists` ikut menyebut barisnya kalau sedikit, dan `with` menambah satu nilainya | "selesai 14; terlambat 2 (2026-12-02 15:20, …)" |
 | `charts.splitBy` | Grafik semua baris dibagi menurut field ini, dan `splitNote` memberi tahu model saat pembagiannya diganti | Pie per status |
 | `charts.narrowedBy` | Field yang kalau dipakai menyaring berarti pengguna hanya meminta sebagian baris; pembagian `splitBy` lalu tidak berlaku | — |
 | `charts.foldsSmallSlices` | Irisan kecil digabung menjadi "Lainnya" | — |
@@ -414,9 +467,11 @@ Data transaksi terlalu banyak untuk diambil semuanya. File bisa meminta sistemny
 
 - **Tanggal di file instruksi:** selain `{today}` dan `{weekday}`, ada `{year}`, `{yesterday}`, `{lastWeek.first}`, `{lastWeek.last}`, `{thisMonth.first}`, `{thisMonth.day7}`, `{thisMonth.last}`, `{lastMonth.first}`, dan `{lastMonth.last}`. Contoh yang tanggalnya dihitung dari hari ini mencegah model menyalin tanggal basi.
 - **`{terlambat.limit}`** di `listNote` menulis batas field itu, jadi jamnya hanya ada di satu tempat.
+- **`tools.help.lines`:** baris tambahan di bawah teks bantuan, yang bisa dibatasi dengan `onlyWith` dan `onlyWithout`.
+- **`texts.answer.chartCounts`:** apa yang dihitung angka di grafik, dalam bahasa Inggris, misalnya "days or employees". Tanpa ini dipakai `items`.
 - **`tools.help.answer`** mengatur kalimat saat pertanyaannya hanya soal bantuan. Tanpa ini, model kecil bisa mengira daftar bantuan sebagai data.
 - **`texts.followUp.keeps`:** kata yang tidak boleh hilang saat pertanyaan lanjutan ditulis ulang, misalnya "tertunda".
-- **`texts.followUp.aboutEveryone`:** kata tanya seperti "siapa", dan kode yang tidak boleh ditambahkan ke pertanyaan seperti itu.
+- **`texts.followUp.aboutEveryone`:** kata tanya seperti "siapa" (`words`), dan sebutan kode yang tidak boleh ditambahkan ke pertanyaan seperti itu (`neverAdds`), misalnya "employee number".
 
 Pertanyaan yang menyebut `source.dataWords` atau periodenya sendiri tidak ditulis ulang. Lihat [pertanyaan baru atau lanjutan](#pertanyaan-baru-atau-lanjutan).
 

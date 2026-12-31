@@ -1,6 +1,6 @@
 # Cara kerja sistem
 
-Empat bagian, dari yang ringkas ke yang rinci. Semuanya menggambarkan kode **sebelum** refactoring ([rencana refactoring](../rencana/03-refactoring.md)); tiap tahap refactoring memperbarui bagian yang disentuhnya.
+Empat bagian, dari yang ringkas ke yang rinci. Setiap tahap [refactoring](../rencana/03-refactoring.md) memperbarui bagian yang disentuhnya, terakhir R4b (2026-12-31).
 
 - **Bagian A** – cara kerja AI, versi ringkas. Mulai dari sini.
 - **Bagian B** – detail teknis: kelas, alur, prompt, dan cara menambah sumber atau sistem vendor.
@@ -352,7 +352,7 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Pengambil data REST | `GET` ke alamat di file connector, dengan key di header, per halaman dan per periode. Untuk Absensi: `api/attendance` (semua absensi satu bulan), `api/attendance/summary` (jumlah hari per bulan, departemen, dan status), dan `api/employees` (untuk pertanyaan yang menyebut pendidikan, kota, atau umur) | `backend/src/PrivateAI.Infrastructure/Connectors/RestRowFeed.cs` |
 | Adapter model | `POST /api/chat` ke Ollama, streaming | `backend/src/PrivateAI.AI/Ollama/OllamaChatModel.cs` |
 | HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090. Semua endpoint `/api` butuh API key; daftar karyawan dan absensi bisa diminta per halaman (`page`, `pageSize`) | `simulators/HrSimulator/src/HrSimulator/` |
-| Folder pelanggan | `customer.json` (nama, versi, sumber bawaan, jam terlambat, model), `prompts/system.md`, dan `connectors/`. Dibaca ketat saat start; semua kesalahan disebut sekaligus | `customers/demo/`, dibaca `backend/src/PrivateAI.Infrastructure/Customers/CustomerFolder.cs` |
+| Folder pelanggan | `customer.json` (nama, versi, nama sumber, sumber yang dimatikan, model; [artinya per kunci](../panduan/02-connector-mcp.md#isi-customerjson)), `prompts/system.md`, dan `connectors/`. Dibaca ketat saat start; semua kesalahan disebut sekaligus | `customers/demo/`, dibaca `backend/src/PrivateAI.Infrastructure/Customers/CustomerFolder.cs` |
 | File connector | Satu sistem per file: alamat, sumber jawaban (label, teks halaman awal, deskripsi, contoh), dan pertanyaan uji. `mcp`: instruksi, allowlist alat dengan `sha256`, pemetaan grafik. `rest`: kolom, field, alat, dan teks untuk model | `customers/demo/connectors/*.json` |
 | Pembaca file connector | Memilih pembaca menurut `type` (`mcp` atau `rest`), memvalidasi file, mengambil token dan alamat pengganti dari setelan | `Sources/Connectors/ConnectorFileReader.cs`, `McpConnectorReader.cs`, `Rest/RestConnectorReader.cs`, `Infrastructure/Connectors/ConnectorFiles.cs` |
 | Daftar connector | Menyambung ke tiap sistem, memeriksa hash dan parameter alat, mengulang sekali, memberi jeda kalau terus gagal, keadaan untuk `GET /api/connectors` dan `/health` | `Sources/Connectors/ConnectorRegistry.cs`, `ConnectorConnection.cs` (MCP), `Rest/RestConnection.cs`, `ConnectorFailurePolicy.cs`, `ConnectorToolReview.cs`, `ToolDefinitionHash.cs`, `API/Sources/ConnectorStartup.cs`, `API/Sources/ConnectorsHealthCheck.cs` |
@@ -377,7 +377,7 @@ Mode dipilih **model**, dalam satu ronde sebelum jawaban (bagian 3.1). UI tidak 
 | **Karyawan** (*tool calling*) | `employees` / `karyawan` | Sama dengan Absensi | Data karyawan dari sistem HR lewat connector REST, diambil dan dihitung kode |
 | **Connector MCP** (*tool calling*) | id connector, misalnya `maintenance` / sama | Sama dengan Absensi | Data dari sistem vendor, diambil dan dihitung **vendor**; grafik digambar kode kita (bagian 3.2) |
 
-Absensi dan setiap connector bisa dimatikan per pelanggan (`sources.<id>.enabled` di `customer.json`). Connector menyala begitu filenya ada, sedangkan Absensi harus disebut `true` atau `false`. Yang mati tidak ditawarkan ke pemilih, tidak disebut chat biasa, tidak tampil di UI, dan ditolak kalau diminta lewat API. Sistem di belakang connector yang mati tidak dihubungi. UI membaca daftar sumber dari `GET /api/sources`.
+Setiap connector, termasuk Absensi dan Karyawan, bisa dimatikan per pelanggan (`sources.<id>.enabled` di `customer.json`), dan menyala begitu filenya ada. Yang mati tidak ditawarkan ke pemilih, tidak disebut chat biasa, tidak tampil di UI, dan ditolak kalau diminta lewat API. Sistem di belakang connector yang mati tidak dihubungi. UI membaca daftar sumber dari `GET /api/sources`.
 
 Flag lama `useKnowledge` masih diterima; `API/Chat/OlderSourceFlags.cs` menerjemahkannya ke id sumber. API menolak dengan 400 kalau `source` tidak dikenal, atau kalau flag dan `source` menyebut sumber yang berbeda.
 
@@ -913,10 +913,10 @@ Pertanyaan yang dulu menggabungkan karyawan dan absensi ("data karyawan K-002 da
 |---|---|---|---|---|
 | `data_absensi` | Siapa, kapan, jam berapa: absensi hari per hari satu karyawan, satu departemen, atau semua; juga "siapa yang sakit/cuti/tidak hadir/terlambat" | `dari`, `sampai`, filter absensi, `urut`?, `teratas`? | Satu kalimat per hari (maks. 40), sudah bertanda terlambat atau tanpa absen pulang. Dengan filter: hanya hari yang cocok | — |
 | `jumlah_absensi` | Berapa, paling sering, persen, rata-rata jam masuk, berapa orang tiap hari, dan **setiap** grafik absensi | `dari`, `sampai`, `per`?, `hitung`?, `urut`?, `teratas`?, `jenis`?, filter absensi | Satu baris per kelompok dengan jumlah dan persen; per karyawan dengan rincian status dan tanggalnya | ✔ bila `jenis` diisi: pie (per status atau per departemen, maks. 6 irisan), batang, batang bertumpuk per status |
-| `bantuan_absensi` | "Bisa apa saja?", "grafik apa saja yang bisa dibuat?" | — | Daftar kemampuan (`HelpText`) | — |
+| `bantuan_absensi` | "Bisa apa saja?", "grafik apa saja yang bisa dibuat?" | — | Daftar kemampuan (`prompts/attendance-help.md`) | — |
 | `data_karyawan` *(menu Karyawan)* | Siapa: daftar karyawan dengan semua kolomnya, juga terurut dan N teratas ("paling lama bekerja", "3 yang terakhir masuk"), dan ulang tahun | filter karyawan (lihat di bawah), `urut`?, `teratas`? | Satu baris per karyawan (maks. 20), ditambah tanggal ulang tahun bila difilter | — |
 | `jumlah_karyawan` *(menu Karyawan)* | Berapa: jumlah dan persen per 1–2 field, rata-rata, tertua/terlama, dan **setiap** grafik karyawan | `per`?, `hitung`?, `jenis`?, filter karyawan | Satu baris per kelompok yang ada anggotanya, dengan persen dan nama (nama dilepas di atas 20 karyawan), plus satu kalimat untuk kelompok kosong | ✔ bila `jenis` diisi: pie (hanya jumlah, maks. 6 irisan), batang, batang bertumpuk untuk 2 field; rata-rata digambar batang yang dibulatkan |
-| `bantuan_karyawan` *(menu Karyawan)* | "Data karyawan apa saja yang bisa ditanyakan?" | — | Daftar kemampuan (`HelpText`) | — |
+| `bantuan_karyawan` *(menu Karyawan)* | "Data karyawan apa saja yang bisa ditanyakan?" | — | Daftar kemampuan (`prompts/employees-help.md`) | — |
 
 `?` = opsional. Sumber *Absensi* hanya menawarkan tiga alat pertama; sumber *Karyawan* hanya tiga alat terakhir.
 
@@ -945,7 +945,7 @@ Setiap aturan "kode yang menghitung" berasal dari kesalahan yang **terukur** den
 |---|---|
 | Menghitung sendiri "96,3%" padahal 94% | Persen dihitung kode (`Percents.Of`, *largest remainder*) |
 | Membaca 27/26/26 hari sebagai "sama-sama 33%" | Persen per kelompok dan peringkat (`urut`, `teratas`) dihitung kode |
-| Membandingkan jam ("08:05 terlambat?") tidak konsisten | Tanda "terlambat" ditulis kode (`LateAfter`) |
+| Membandingkan jam ("08:05 terlambat?") tidak konsisten | Tanda "terlambat" ditulis kode, dari field `terlambat` di `attendance.json` |
 | Mengisi semua argumen dengan tebakan ("semua", "unknown") | Nilai karangan dibuang (`QueryText.Placeholders`) |
 | Mengisi `dept` dengan potongan kalimat ("yang tidak hadir") | Nilai yang sebenarnya kondisi dibaca sebagai kondisinya (`QuerySpecReader.ConditionInstead`); departemen yang tidak ada dijawab dengan daftar yang ada |
 | Mengisi `karyawan` dengan kata permintaan ("nik,nama") | Kata permintaan dibuang (`wordLists` di file connector) |
@@ -985,7 +985,7 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
 | Argumen benar, data salah | HR API atau adapter | Contract test adapter; cek langsung ke HR API |
 | Data benar (lihat "Data dari sistem HR"), jawaban salah | Ronde 2 | Teks data lebih jelas (kode menulis faktanya); aturan bersyarat di `AnswerInstructions` |
 | Angka di jawaban beda dengan grafik | Model menghitung sendiri | Tulis angka atau peringkat yang dibutuhkan di teks data dari kode |
-| Jawaban terpotong atau mengabaikan instruksi | Context window penuh | Kurangi batas `Max…ForModel`; cek `ReservedTokens` |
+| Jawaban terpotong atau mengabaikan instruksi | Context window penuh | Kurangi `catalog.limits` di file connector; cek `ReservedTokens` |
 | Connector: alat atau argumen salah | Ronde 1, deskripsi alat vendor | Petunjuk di `instructions` file connector (bukan di deskripsi vendor); ukur ulang dengan `ConnectorAnswerQualityTests` |
 | Connector: alat tidak ditawarkan | Hash berubah, belum dikunci, atau parameter bersarang | `GET /api/connectors` menyebut alasannya; review lalu salin `sha256` baru |
 
