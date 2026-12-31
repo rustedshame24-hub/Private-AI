@@ -36,10 +36,7 @@ internal static class QueryTools
     /// <param name="counted">What the numbers can be, in English: "days or people".</param>
     public static string? ChartRule(IReadOnlyList<ChatToolResult> results, string counted) =>
         results.Any(result => result.Chart is not null)
-            ? "A chart of this data was already drawn by the application and is shown to the user with your answer: never say that you cannot show a chart, and do not draw it. " +
-              "Start with a sentence such as \"Grafik di atas menunjukkan ...\" (in the user's language) and describe in one to three sentences what stands out, " +
-              "using only the numbers and percentages in the data; do not calculate other numbers or percentages, " +
-              $"and call the counts what the data says they count ({counted})."
+            ? ConnectorPrompts.Rest.Write("chart", ("counted", counted))
             : null;
 
     public static ChatToolResult Failed(string message) => new(message, Succeeded: false, RecordCount: 0);

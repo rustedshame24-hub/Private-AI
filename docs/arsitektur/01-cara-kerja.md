@@ -252,7 +252,8 @@ Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dip
 | Password database, key Qdrant | user-secrets (diisi dari `infrastructure/.env` oleh `scripts/set-api-secrets.ps1`). **Tidak masuk git** |
 | Ukuran ingatan model (context) | `infrastructure/.env` (`OLLAMA_CONTEXT_LENGTH`). Nilainya harus sama dengan `Chat:ContextWindowTokens` |
 | Contoh kalimat dan aturan untuk model | `attendance.json` dan `employees.json`, serta `prompts/attendance-instructions.md` dan `prompts/employees-instructions.md`, di `customers/demo` |
-| Aturan dan contoh pemilih sumber | Kode: `Guide` di `DocumentsSource.cs` dan `ChatSource.cs`, dan `source` di tiap file connector; disusun oleh `PickerInstructions.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
+| Prompt bawaan aplikasi | File `.md` di `backend/src/PrivateAI.Chat/Prompts/` dan `backend/src/PrivateAI.Sources/Prompts/`, ikut di dalam build. Versinya dihitung dari isinya dan ditulis di log saat API mulai |
+| Aturan dan contoh pemilih sumber | `documents.md` dan `chat.md` di folder `Prompts/` tadi, dan `source` di tiap file connector; disusun oleh `PickerInstructions.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
 | Batas kemiripan dokumen (untuk jawaban dan pemilih) | `backend/src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
 | Pencarian kata di dokumen (BM25): menyala atau mati, dan batas kemiripannya | File yang sama, `Knowledge:WordSearch` dan `Knowledge:MinWordMatchScore` |
 | Data dummy HR | `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` |
@@ -975,7 +976,7 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
 |---|---|---|
 | Model bilang "tidak bisa" atau menjawab tanpa memanggil alat | Ronde 1: tidak ada alat yang cocok | Lapisan B (alat baru), atau contoh baru bila alatnya sudah ada |
 | Alat benar, argumen salah (tanggal, dept, status) | Ronde 1 | Contoh baru di `Instructions`; sinonim di katalog field; penjaga di `QuerySpecReader` |
-| Pertanyaan lanjutan kehilangan siapa atau kapan | Langkah 1 (rewrite) | Contoh atau aturan di `FollowUpGuide` sumbernya (umum: `FollowUpQuestion`); penjaga di `FollowUpCheck` |
+| Pertanyaan lanjutan kehilangan siapa atau kapan | Langkah 1 (rewrite) | Contoh atau aturan di `FollowUpGuide` sumbernya (umum: `Prompts/follow-up.md`); penjaga di `FollowUpCheck` |
 | Lanjutan dibaca sebagai pertanyaan baru, atau sebaliknya | Langkah 1 (baca pesan). Jenisnya ada di log: `Message read as New` | `source.dataWords` di file connector; pola umum di `MessageWords`; aturannya di `ConnectorQuestions` |
 | Lanjutan tentang dokumen dicari sendirian, atau pertanyaan baru dicari bersama yang lama | `standalone_question` pesan itu di database: berisi gabungannya kalau dibaca sebagai lanjutan | Kata-katanya di `DocumentFollowUps`; ukur dengan `DocumentSearchQualityTests` |
 | Kode atau nomor ada di dokumen, tetapi tidak ditemukan | Cara menulisnya tidak dikenali | `DocumentCodes`, lalu naikkan `IndexRecipe.CurrentSchema` supaya index dibuat ulang |
@@ -1093,7 +1094,7 @@ Tidak ada satu tombol "akurasi" atau "anti-halusinasi". Ada dua jenis setelan.
 | Nilai yang tidak ada disebut, bukan diam-diam kosong | `CategoryField` ("There is no dept 'X'. The dept values in the data are: …") | Nama departemen karangan tidak menghasilkan "tidak ada data" palsu |
 | Batas jumlah baris (`catalog.limits`) | File connector | Lebih sedikit baris, lebih kecil risiko ada yang terlewat |
 | `MinRelevanceScore` (0.5) dan `DefaultSearchResults` (4) | appsettings `Knowledge` | Mode Dokumen: dinaikkan berarti lebih sering "tidak ditemukan", tapi jarang ngawur |
-| "Gunakan hanya fakta di potongan dokumen, beri rujukan [n]" | `KnowledgeContext` | Jawaban dokumen bisa dicek ke sumbernya |
+| "Gunakan hanya fakta di potongan dokumen, beri rujukan [n]" | `Prompts/documents.md` | Jawaban dokumen bisa dicek ke sumbernya |
 | Model lebih besar | `appsettings.Production.json` | Lebih patuh instruksi |
 
 **Akurasi diukur, bukan disetel**: lihat quality test di [bagian 14](#14-mencari-tahu-kenapa-jawaban-salah).
@@ -1123,7 +1124,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/MaintenanceData.cs` | Data dummy maintenance (8 mesin, 42 work order, jadwal, suku cadang; keadaan per 24 Des 2026) | Maintenance tiruan | Ya |
 | `frontend/private-ai-web/src/lib/config.ts` | Alamat API untuk UI. Bawaannya `http://localhost:5080`; bisa diganti dengan variabel `NEXT_PUBLIC_API_BASE_URL` | UI | Ya |
 | `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` | Data dummy HR (6 karyawan, absensi 1–18 Des 2026) | HR tiruan | Ya |
-| **Konstanta di kode** (bukan file setelan) | Perilaku yang diuji unit test:<br>• aturan rewrite (`FollowUpQuestion`)<br>• nilai karangan (`QueryText`)<br>• maksimal 6 irisan pie (`QueryResultChart.MaxPieSlices`)<br>• instruksi RAG (`KnowledgeContext`) | Dikompilasi | Ya |
+| **Konstanta di kode** (bukan file setelan) | Perilaku yang diuji unit test:<br>• nilai karangan (`QueryText`)<br>• maksimal 6 irisan pie (`QueryResultChart.MaxPieSlices`) | Dikompilasi | Ya |
 | Variabel lingkungan quality test | `PRIVATEAI_TEST_CHAT_MODEL`, `PRIVATEAI_TEST_CHAT_THINK`, `PRIVATEAI_TEST_CHAT_TEMPERATURE` | Quality test eksplisit saja | — |
 
 #### 12.2 Urutan prioritas di API
@@ -1380,7 +1381,7 @@ Log API saat start:
 
 ```text
 info: PrivateAI.API[1]
-      Customer Demo, configuration version 3; connectors: employees, maintenance; answer sources turned off: none
+      Customer Demo, configuration version 4 (c3089144d587), prompts 3fd7b59009ee; connectors: attendance, employees, maintenance; answer sources turned off: none
 info: PrivateAI.Infrastructure.Connectors.McpToolServer[1]
       Connector maintenance: tools/list answered in 704 ms
 info: PrivateAI.API.Sources.ConnectorStartup[1]
@@ -1485,7 +1486,7 @@ await toolbox(cancellationToken) is { } tools
 System prompt ronde 1 (`ToolUse.ChoosingPrompt`) terdiri dari tiga bagian:
 
 1. `prompts/system.md` dari folder pelanggan.
-2. Instruksi umum `ConnectorToolbox.Instructions(today)`. Bagian ini sama untuk semua connector:
+2. Instruksi umum dari `Prompts/connector.md`, disusun `ConnectorToolbox.Instructions(today)`. Bagian ini sama untuk semua connector:
    ```text
    The user's message is about Maintenance: Machines, work orders, breakdowns and downtime, maintenance schedules, spare part stock.
    - Answer it by calling one of the tools. Do not answer from memory, and do not make up data.

@@ -58,7 +58,7 @@ public static class CustomerFolder
 
         return problems.Count == 0
             ? new CustomerSettings(
-                customer!.Name, customer.Version, systemPrompt!, customer.Sources, customer.Models, connectors!)
+                customer!.Name, customer.Version, FingerprintOf(folder), systemPrompt!, customer.Sources, customer.Models, connectors!)
             : throw new InvalidConfigurationException(problems);
     }
 
@@ -90,6 +90,13 @@ public static class CustomerFolder
                 CustomerFileName,
                 named.Value));
     }
+
+    /// <summary>Of every file in the folder, as a connector file may name any of them; not of an editor's hidden ones.</summary>
+    private static string FingerprintOf(string folder) => Fingerprint.Of(
+        Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.Hidden })
+            .Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/'))
+            .Where(name => !name.Split('/').Any(part => part.StartsWith('.')))
+            .Select(name => (name, File.ReadAllText(Path.Combine(folder, name)))));
 
     private static string SystemPrompt(string folder)
     {

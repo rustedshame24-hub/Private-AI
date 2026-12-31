@@ -36,8 +36,7 @@ public sealed class ConnectorAnswerSource(
 
         return await toolbox([.. question.Offered.Select(offered => offered.Info.Id)], cancellationToken) is { } tools
             ? new ToolAnswer(tools)
-            : new PromptAnswer(
-                $"The user asks about {source.Label}, but that system cannot be reached right now. Say so in the user's language and suggest trying again later. Do not answer the question from memory.");
+            : new PromptAnswer(ConnectorPrompts.Any.Write("cannot be reached", ("label", source.Label)));
     }
 
     private static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

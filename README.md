@@ -382,10 +382,10 @@ Private-AI/
 ├── backend/                        Private AI (.NET 10)
 │   ├── src/
 │   │   ├── PrivateAI.SharedKernel/     tipe yang dipakai semua modul: alat untuk model, chart, sumber jawaban
-│   │   ├── PrivateAI.Chat/             modul chat: Conversation, Message (Domain); kirim pesan, pemilih sumber (Application)
+│   │   ├── PrivateAI.Chat/             modul chat: Conversation, Message (Domain); kirim pesan, pemilih sumber (Application); prompt bawaan (Prompts/)
 │   │   ├── PrivateAI.Knowledge/        modul dokumen: KnowledgeDocument (Domain); unggah, proses, cari, hapus (Application)
 │   │   ├── PrivateAI.Knowledge.Contracts/  query dan exception dokumen yang boleh dipakai modul lain
-│   │   ├── PrivateAI.Sources/          modul sumber data: Connectors (MCP dan REST), Querying, Snapshots
+│   │   ├── PrivateAI.Sources/          modul sumber data: Connectors (MCP dan REST), Querying, Snapshots, Prompts
 │   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work), adapter HR API, client MCP dan REST, pembaca folder pelanggan
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant

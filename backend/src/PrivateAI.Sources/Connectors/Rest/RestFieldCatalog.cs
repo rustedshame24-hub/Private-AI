@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Prompts;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Connectors.Rest;

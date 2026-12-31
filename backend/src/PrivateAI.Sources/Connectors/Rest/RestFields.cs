@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using PrivateAI.SharedKernel.Prompts;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Connectors.Rest;

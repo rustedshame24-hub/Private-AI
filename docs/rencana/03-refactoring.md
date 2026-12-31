@@ -295,7 +295,9 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R3a | Index dokumen: potongan kecil, versi, index ulang, hapus yang tahan restart | S3, S5, K3 | ✅ Selesai 2026-12-30 | #19 |
 | R3b | Pencarian dokumen: kode, BM25, pertanyaan lanjutan, model embedding pembanding | S1, S2, S4, S7 | ✅ Selesai 2026-12-30 | #20 |
 | R3c | Pemeriksa jawaban dokumen, dan sitasi dengan versi | S8 | ✅ Selesai 2026-12-30 | #21 |
-| R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
+| R4a | Prompt berversi, dan jejak untuk setiap pertanyaan | L3, L4 | 🔄 Dikerjakan | — |
+| R4b | Penilaian jawaban, dan halaman Tinjauan | L1, L6 | ⬜ Belum | — |
+| R4c | Soal uji dari pemakaian, dan evaluasi dengan satu perintah | L5 | ⬜ Belum | — |
 | R5 | Memori | L2 | ⬜ Belum | — |
 | R6 | Frontend dinamis | U1–U5 | ⬜ Belum | — |
 | R7 | Login dan fondasi enterprise | F1–F6 | ⬜ Belum | — |
@@ -414,6 +416,8 @@ Dikerjakan dalam tiga PR (R3a–R3c). Rancangan, hasil ukur sebelum mulai, dan s
 - **Selesai kalau:** `DocumentSearchQualityTests` kode 10/10 dengan makna 20/20 dan di luar topik 6/6; `RagAnswerQualityTests` memenuhi aturan section 2; skema index bisa diganti lewat index ulang; pertanyaan tanpa potongan yang cocok dijawab "tidak ditemukan" tanpa memanggil model; jawaban dengan angka yang tidak ada di dokumen diberi tanda; penghapusan dokumen selesai walaupun API dimatikan di tengah proses.
 
 ### R4. Lingkar belajar (L1, L3–L6)
+
+Dikerjakan dalam tiga PR (R4a–R4c). Rancangan, keputusan, dan syaratnya ada di [Rancangan R4](../arsitektur/03-hasil-ukur.md#rancangan-r4-lingkar-belajar).
 
 - Jejak jawaban: pertanyaan asli dan hasil tulis ulang, sumber dan cara dipilihnya, versi prompt, model, potongan dan skornya, panggilan alat, waktu per tahap, dan hasil akhirnya.
 - Feedback per jawaban: penilaian dan koreksi, lewat API dan UI.
@@ -580,6 +584,13 @@ Yang diputuskan di rancangan R7:
 - **BM25 dinyalakan,** karena menang di pengukuran. Bentuknya bukan hybrid yang mengubah urutan (itu kalah), melainkan menambah hasil di belakang.
 - **bge-m3 tetap dipakai.** `qwen3-embedding:0.6b` lebih sering salah di pertanyaan di luar topik dan dua kali lebih lambat.
 - **Jawaban yang tidak lolos pemeriksa hanya ditandai,** tidak diblokir atau diulang, karena angka hasil hitungan yang benar juga tidak ada di sumber.
+
+**2026-12-31**
+
+- **R4 dipecah menjadi tiga PR:** jejak (R4a), penilaian dan tinjauan (R4b), dan evaluasi (R4c).
+- **Jejak jawaban tidak memuat data dari API,** supaya data pribadi karyawan tidak tersalin ke database aplikasi.
+- **Soal uji dari pemakaian disimpan di database aplikasi,** bukan di repo, dan diuji dengan data di aplikasi.
+- **Menghapus percakapan menghapus jejak, penilaian, dan tinjauannya.** Soal uji tetap ada, karena sengaja dibuat.
 
 ### 8.2 Masih terbuka
 

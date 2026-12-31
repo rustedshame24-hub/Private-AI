@@ -12,7 +12,7 @@ namespace PrivateAI.Chat.Application;
 /// 5 December, "bikin pie" drew everyone for this month, and the answer round took that person's numbers from the
 /// earlier answer, so the text contradicted the chart (3 of 3). "kalau Produksi?" after a question about Gudang on
 /// 7 December looked up today instead.
-/// The instructions are this frame with the part of the toolbox the reply uses (<see cref="FollowUpGuide"/>), and the
+/// The instructions are the frame in follow-up.md with the part of the toolbox the reply uses (<see cref="FollowUpGuide"/>), and the
 /// toolbox says what a rewrite got wrong (<see cref="IChatToolbox.RewriteProblems"/>): which words mean something
 /// depends on the data, and nothing here knows the data.
 /// </remarks>
@@ -23,33 +23,6 @@ internal static class FollowUpQuestion
     /// A rewritten question only adds a name and some dates to the message.
     /// </summary>
     private const int MaxLength = 500;
-
-    // For a toolbox that brings none of its own. The code already knows that the message goes on from the earlier question, so the
-    // model is only told to complete it. Measured with llama3.1:8b on 26 follow-ups, three asks each: 56 of 78 right while it was
-    // still told to return a new question unchanged, as it then took "mana yang ...?" for one; 72 of 78 with these, when a
-    // rewrite that lost a condition of the earlier question is asked for again (IQuestionReader.LostFromEarlier).
-    private static readonly string[] GeneralRules =
-    [
-        "The last message goes on from the earlier question and leaves out what that already said. Write it as one complete question.",
-        "Add what it leaves out: what is asked about, and every condition of the earlier question (a name, a code, a status, a category, a period).",
-        "What the last message says itself is kept: a period or value it names replaces the earlier period or the earlier value of the same kind, and every other earlier condition stays.",
-        "What the last message asks for replaces what the earlier question asked for: who, how many, which, a list, or another chart.",
-    ];
-
-    // About orders and shelves, with values no system has (R-99, Sentosa, March 2025): a small model copies examples, and
-    // a copied value then shows. Each is one thing a follow-up does: ask for a chart, for a list after a chart, narrow down,
-    // another period, another value, or ask something else about the same.
-    private static readonly string[] GeneralExamples =
-    [
-        "\"daftar pesanan rak R-99 Maret 2025\" / \"buatkan grafiknya\" -> \"buatkan grafik pesanan rak R-99 Maret 2025\"",
-        "\"pie pesanan per rak\" / \"yang tertunda apa saja?\" -> \"pesanan yang tertunda apa saja?\"",
-        "\"pesanan mana yang masih tertunda?\" / \"yang dari pemasok Sentosa aja\" -> \"pesanan mana yang masih tertunda dari pemasok Sentosa?\"",
-        "\"pesanan mana yang masih tertunda dari pemasok Sentosa?\" / \"kalau di R-99?\" -> \"pesanan mana yang masih tertunda dari pemasok Sentosa di R-99?\"",
-        "\"jumlah pesanan per rak minggu lalu\" / \"kalau bulan Mei 2025?\" -> \"jumlah pesanan per rak bulan Mei 2025\"",
-        "\"pesanan rak R-99 yang masih tertunda\" / \"kalau yang sudah dikirim?\" -> \"pesanan rak R-99 yang sudah dikirim\"",
-        "\"pesanan rak R-99 yang masih tertunda\" / \"mana yang paling mahal?\" -> \"pesanan rak R-99 yang masih tertunda mana yang paling mahal?\"",
-        "\"daftar pesanan rak R-99 Maret 2025\" / \"oke makasih\" -> \"oke makasih\"",
-    ];
 
     // Labels the model sometimes writes before the question.
     private static readonly string[] Labels =
@@ -65,18 +38,15 @@ internal static class FollowUpQuestion
     {
         ArgumentNullException.ThrowIfNull(guide);
 
-        return string.Join('\n',
-        [
-            $"You rewrite the user's last message in a chat about {guide.About} so that it can be understood without the conversation.",
-            .. (guide.Rules.Count > 0 ? guide.Rules : GeneralRules).Select(Line),
-            $"- If it is not about {guide.Topic}, for example thanks or a greeting, return it unchanged.",
-            "- Keep the user's language and words. Do not answer it, and add nothing else.",
-            "Reply with the rewritten message only.",
-            "Examples (earlier message / last message -> rewritten):",
-            .. (guide.Examples.Count > 0 ? guide.Examples : GeneralExamples).Select(Line),
-        ]);
+        return ChatPrompts.FollowUp.Write(
+            "instructions",
+            ("about", guide.About),
+            ("topic", guide.Topic),
+            ("rules", Lines(guide.Rules, "general rules")),
+            ("examples", Lines(guide.Examples, "general examples")));
 
-        static string Line(string text) => $"- {text}";
+        static string Lines(IReadOnlyList<string> own, string general) =>
+            own.Count > 0 ? string.Join('\n', own.Select(text => $"- {text}")) : ChatPrompts.FollowUp[general];
     }
 
     /// <summary>
@@ -87,7 +57,7 @@ internal static class FollowUpQuestion
         firstRound.Continue(
             [
                 new ChatTurn(ChatRole.System, Instructions(guide)),
-                new ChatTurn(ChatRole.User, $"Earlier messages:\nUser: {earlier}\n\nLast message: {message.Trim()}"),
+                new ChatTurn(ChatRole.User, ChatPrompts.FollowUp.Write("messages", ("earlier", earlier), ("message", message.Trim()))),
             ],
             tools: null);
 
@@ -102,7 +72,7 @@ internal static class FollowUpQuestion
                 new ChatTurn(ChatRole.Assistant, refused),
                 new ChatTurn(
                     ChatRole.User,
-                    $"That rewrite cannot be used: {string.Join("; ", problems.Select(problem => problem.Clause))}. Rewrite the last message again without that mistake. Reply with the rewritten message only."),
+                    ChatPrompts.FollowUp.Write("refused", ("problems", string.Join("; ", problems.Select(problem => problem.Clause))))),
             ],
             tools: null);
 

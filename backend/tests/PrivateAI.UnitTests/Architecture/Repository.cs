@@ -9,6 +9,13 @@ internal static class Repository
     /// <summary>The backend's production projects: <c>backend/src</c>.</summary>
     public static string BackendSource { get; } = Path.Combine(Root(), "backend", "src");
 
+    /// <summary>The prompts built into the backend: the files in the projects' folders Prompts.</summary>
+    public static IEnumerable<string> PromptFiles =>
+        Directory.EnumerateDirectories(BackendSource)
+            .Select(project => Path.Combine(project, "Prompts"))
+            .Where(Directory.Exists)
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.md"));
+
     /// <summary>The example customer: <c>customers/demo</c>.</summary>
     public static string DemoCustomer { get; } = Path.Combine(Root(), "customers", "demo");
 

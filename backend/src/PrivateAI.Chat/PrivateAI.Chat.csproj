@@ -15,6 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- What the model is told (ADR-0038); built in, so a server cannot lack or change it. -->
+    <EmbeddedResource Include="Prompts\*.md" LogicalName="Prompts/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="PrivateAI.UnitTests" />
   </ItemGroup>
 

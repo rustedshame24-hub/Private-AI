@@ -122,6 +122,32 @@ public sealed class CustomerFolderTests : IDisposable
         Assert.Equal("Baris satu.\nBaris dua.", Load().SystemPrompt);
     }
 
+    /// <summary>The version is raised by hand, so it may be forgotten; the fingerprint shows it.</summary>
+    [Theory]
+    [InlineData("customer.json", Minimal)]
+    [InlineData("prompts/system.md", "Kamu asisten pabrik!\n")]
+    [InlineData("prompts/gudang-instructions.md", "Pakai cek_stok.\n")]
+    public void Any_change_in_the_folder_changes_its_fingerprint(string file, string content)
+    {
+        var before = Load().Fingerprint;
+
+        Write(file, content);
+
+        Assert.Matches("^[0-9a-f]{12}$", before);
+        Assert.NotEqual(before, Load(TokenOfGudang).Fingerprint);
+    }
+
+    [Fact]
+    public void Line_endings_and_hidden_files_do_not_change_the_fingerprint()
+    {
+        var before = Load().Fingerprint;
+
+        Write("customer.json", Complete.ReplaceLineEndings("\r\n"));
+        Write(".idea/workspace.xml", "<x/>");
+
+        Assert.Equal(before, Load().Fingerprint);
+    }
+
     [Theory]
     [InlineData("\"name\": \"Pabrik Uji\"", "\"name\": \" \"", 3, "'name' is required")]
     [InlineData("\"version\": \"7\"", "\"versi\": \"7\"", 4, "'versi' is not a field of this file")]

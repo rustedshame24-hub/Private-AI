@@ -5,7 +5,7 @@ namespace PrivateAI.UnitTests.Architecture;
 
 /// <summary>
 /// A system that comes with a connector file needs no code of its own. Its id, its name or one of its tools appearing in
-/// the backend's code, comments included, would mean something was written for it after all.
+/// the backend's code or prompts, comments included, would mean something was written for it after all.
 /// </summary>
 public sealed class NoVendorCodeTests
 {
@@ -17,7 +17,7 @@ public sealed class NoVendorCodeTests
     {
         var names = Directory.GetFiles(Path.Combine(Repository.DemoCustomer, "connectors"), "*.json").SelectMany(NamesIn).ToList();
 
-        var naming = Repository.SourceFiles(Repository.BackendSource)
+        var naming = Repository.SourceFiles(Repository.BackendSource).Concat(Repository.PromptFiles)
             .Select(file => (Path: Path.GetRelativePath(Repository.BackendSource, file), Text: File.ReadAllText(file)))
             .Where(file => !file.Path.StartsWith(Migrations + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             .SelectMany(file => names.Where(name => file.Text.Contains(name, StringComparison.OrdinalIgnoreCase)).Select(name => $"{file.Path}: {name}"))

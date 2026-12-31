@@ -3689,3 +3689,178 @@ Aturannya sama dengan R2e: test dulu, hasilnya di-stage untuk dibaca, dan commit
 - **Pemilih sumber, connector, absensi, dan percakapan tidak dijalankan:** 135 permintaan ke model di 9 percakapan tetap sama persis dengan R3b.
 - **Syarat R3c terpenuhi:** pertanyaan tanpa potongan yang cocok dijawab tanpa model, dan angka yang tidak ada di sumber ditandai.
 - **Dokumen:** ADR-0037, cara kerja, troubleshooting, dan README.
+
+## Rancangan R4: lingkar belajar
+
+**Status: disetujui 2026-12-31.** Tahap R4 di [rencana refactoring](../rencana/03-refactoring.md) (gap L1, L3–L6). Keputusan nomor 1–5 di section 3 sudah diambil pemilik project satu per satu (2026-12-31).
+
+### 1. Tujuan dan batas
+
+- **Setiap jawaban meninggalkan jejak,** juga yang gagal atau dihentikan, sehingga penyebabnya bisa dicari belakangan.
+- **Pengguna bisa menilai jawaban,** dan menulis jawaban yang benar.
+- **Kegagalan terkumpul di satu halaman** untuk ditinjau.
+- **Kegagalan bisa dijadikan soal uji,** dan dua run evaluasi bisa dibandingkan dengan satu perintah.
+- **R4 tidak mengubah jawaban model.** Yang bertambah adalah cara mengetahui jawaban mana yang salah, dan apakah perbaikannya berhasil.
+- **Bukan bagian R4:**
+  - memori, dan koreksi yang langsung dipakai di percakapan berikutnya (R5);
+  - izin khusus untuk halaman Tinjauan, audit, dan retensi (R7);
+  - menilai jawaban dengan model kedua;
+  - kamus istilah dan jawaban terverifikasi (section 11.12 di arah produk);
+  - fine-tuning.
+
+### 2. Pembagian PR
+
+| Bagian | Isi | Gap |
+|---|---|---|
+| **R4a: jejak** | Prompt di file dengan versi, dan jejak untuk setiap pertanyaan | L3, L4 |
+| **R4b: penilaian dan tinjauan** | Tombol Benar dan Salah, dan halaman Tinjauan | L1, L6 |
+| **R4c: evaluasi** | Soal uji dari halaman Tinjauan, perintah `evaluate`, dan skor quality test yang tersimpan | L5 |
+
+### 3. Yang sudah diputuskan
+
+| # | Hal | Keputusan |
+|---|---|---|
+| 1 | Isi jejak | Semua yang menjelaskan jawabannya, tanpa data yang dikirim API |
+| 2 | Penilaian | "Benar" atau "Salah", tersimpan sejak klik pertama. Setelah "Salah", alasan dan jawaban yang benar boleh diisi dan boleh dilewati |
+| 3 | Tempat meninjau | Halaman "Tinjauan" di aplikasi, dengan keputusan per jawaban |
+| 4 | Soal uji | Di database aplikasi, dan diuji dengan data di aplikasi. Quality test yang lama tetap ada |
+| 5 | Percakapan dihapus | Jejak, penilaian, dan tinjauannya ikut terhapus. Soal uji tetap ada, dan bisa dihapus sendiri |
+
+Yang diusulkan bersama rancangannya, dan disetujui dengannya:
+
+| # | Hal | Pilihan | Alasan |
+|---|---|---|---|
+| 6 | Versi prompt | Dihitung dari isi file (hash), bukan nomor yang dinaikkan manual | Nomor manual bisa lupa dinaikkan |
+| 7 | Jawaban sebelum R4 | Bisa dinilai, tetapi jejaknya kosong | Datanya memang tidak pernah disimpan |
+| 8 | Hasil evaluasi | Dibandingkan di terminal. Halaman Tinjauan hanya menampilkan hasil terakhir tiap soal | Yang membacanya adalah yang mengubah kode |
+
+### 4. Keadaan sekarang
+
+| Yang dibutuhkan | Sudah disimpan | Belum |
+|---|---|---|
+| Pertanyaan | Asli dan yang sudah dilengkapi | Tulis ulang yang ditolak, dan alasannya |
+| Sumber | Sumbernya | Cara dipilihnya: model, pengguna, lanjutan percakapan, atau cadangan |
+| Dokumen | Potongan, skor, versi, dan hasil pemeriksa | – |
+| Alat | Nama, isian, berhasil atau tidak, jumlah data | – |
+| Waktu dan token | Total | Per tahap |
+| Pembuat jawaban | Model | Versi prompt, versi konfigurasi, dan commit kode |
+| Jawaban yang gagal | Pertanyaannya saja | Penyebabnya |
+
+- **Contoh nyata:** di database pemilik project ada 92 pertanyaan dan 89 jawaban. Kenapa tiga pertanyaan tidak terjawab tidak bisa diketahui lagi dari database.
+- **Prompt** bawaan tersebar di sedikitnya enam file kode. Prompt pelanggan sudah berupa file di folder pelanggan sejak R2a, dengan versi yang dinaikkan manual di `customer.json`.
+
+### 5. Prompt berversi (R4a)
+
+- **Teks tetap yang dikirim ke model** dipindah dari kode ke file `.md` di folder `Prompts/` modul pemiliknya: aturan menjawab dari dokumen, tulis ulang lanjutan, kemampuan aplikasi, pemilih sumber, dan aturan menjawab dari connector.
+- **File itu ikut di dalam build,** jadi tidak bisa hilang atau berubah di server. Yang boleh berbeda per pelanggan tetap di folder pelanggan.
+- **Teks yang dirangkai dari data** tetap dirangkai kode, misalnya daftar sumber di instruksi pemilih.
+- **Tiga penanda dicatat di setiap jejak:**
+  - versi prompt: hash dari semua file prompt bawaan;
+  - versi konfigurasi: nomor di `customer.json`, dan hash isi folder pelanggan;
+  - commit kode, yang sudah dicatat .NET di hasil build. Perubahan yang belum di-commit tidak terlihat di sini.
+- **Isi prompt tidak berubah.** Buktinya permintaan ke model yang sama persis sebelum dan sesudahnya.
+
+### 6. Jejak (R4a)
+
+**Satu baris per pertanyaan** di tabel `answer_traces`, milik modul Chat. Isinya:
+
+- cara pertanyaannya dibaca (baru, lanjutan, ganti topik, atau pilihan), sumbernya, dan cara sumber itu dipilih;
+- tulis ulang yang ditolak, dengan alasannya;
+- setiap tahap dengan waktu dan tokennya: memilih sumber, mencari, menulis ulang, memilih alat, menjalankan alat, dan menjawab;
+- model, suhu, dan tiga penanda di section 5;
+- hasil akhirnya: dijawab, tidak ditemukan, ditanyakan balik, gagal (dengan kode penyebabnya), atau dihentikan pengguna;
+- masalah yang dikenali kode: tidak ditemukan, alat gagal, jawaban gagal, dan perlu dicek.
+
+Aturannya:
+
+- **Jejak menempel pada pertanyaan, bukan pada jawaban,** karena jawaban yang gagal tidak punya baris sendiri.
+- **Jejak disimpan bersama jawabannya** dalam satu simpanan, jadi tidak ada jawaban tanpa jejak. Untuk yang gagal, jejak disimpan sendiri. Kalau itu juga gagal, pesan error aslinya tetap yang sampai ke pengguna.
+- **Tidak ada data dari API di dalamnya.** Test menjalankan pertanyaan yang jawabannya memuat nama dan NIK, lalu mencari keduanya di jejak.
+- **Milik pemilik percakapan,** dengan saringan pemilik dan tenant yang sama, dan terhapus lewat foreign key saat percakapannya dihapus.
+- **`logs.*` dari R2d tidak berubah.** Log itu tidak berisi teks dan dibaca operator; jejak berisi teks tulis ulang dan milik pengguna. ID-nya sama, jadi keduanya bisa dihubungkan.
+
+### 7. Penilaian (R4b)
+
+- **Di bawah setiap jawaban** ada "Benar" dan "Salah". Klik lagi untuk membatalkan.
+- **Setelah "Salah"** muncul alasan (sumbernya salah, angka atau datanya salah, tidak menjawab pertanyaan, lainnya) dan isian "Jawaban yang benar".
+- **Disimpan sebagai bagian dari pesan,** karena hanya jawaban yang bisa dinilai, dan hanya oleh pemilik percakapannya.
+- **Yang tidak bisa dinilai:** pertanyaan balik dengan pilihan A atau B, karena itu bukan jawaban.
+- **API:** `PUT` dan `DELETE /api/conversations/{id}/messages/{messageId}/rating`. Riwayat percakapan membawa penilaiannya.
+
+### 8. Halaman Tinjauan (R4b)
+
+- **Yang masuk daftar:** jawaban yang dinilai "Salah", dan pertanyaan yang jejaknya mencatat masalah. Yang dinilai "Benar" tidak masuk, walaupun ditandai kode.
+- **Daftarnya** terbaru di atas, dan bisa disaring menurut jenis masalah.
+- **Rinciannya:** pertanyaan, jawaban, alasan dan koreksi pengguna, lalu jejaknya dalam kalimat biasa, misalnya "Sumber: Dokumen, dipilih model, 1,2 detik".
+- **Keputusannya:** Selesai atau Abaikan, dan Jadikan soal uji mulai R4c. Yang sudah diputuskan hilang dari daftar, dan muncul lagi kalau jawabannya dinilai "Salah" sesudah itu.
+- **Berapa sering "Perlu dicek" keliru** terlihat di atas daftar, dihitung dari jawaban bertanda yang dinilai "Benar". Angka ini yang nanti menentukan apakah tandanya boleh menjadi penolakan.
+- **Modul baru `PrivateAI.Learning`** memiliki keputusan tinjauan, soal uji, dan hasil evaluasi. Daftarnya dibaca langsung dari tabel percakapan dan jejak, tanpa salinan kedua.
+
+### 9. Soal uji dan evaluasi (R4c)
+
+**Soal uji** dibuat dari halaman Tinjauan, dan semuanya bisa diubah sebelum disimpan:
+
+- pertanyaannya, dan pertanyaan sebelumnya kalau itu lanjutan;
+- sumber yang benar;
+- kata atau angka yang harus ada di jawaban, dengan "4 jam/empat jam" berarti salah satunya, atau "harus dijawab tidak ditemukan";
+- kata yang tidak boleh ada.
+
+**Perintah `evaluate`,** di program yang sama dengan `check`:
+
+| Perintah | Yang dilakukan |
+|---|---|
+| `evaluate` | Menanyakan semua soal uji lewat jalur yang sama dengan chat, menilai jawabannya, dan menyimpan skornya. Tidak membuat percakapan |
+| `evaluate --rounds 3` | Sama, tiga kali, karena jawaban model tidak selalu sama |
+| `evaluate list` | Daftar run: tanggal, model, versi prompt, commit, dan skornya |
+| `evaluate compare <a> <b>` | Soal yang sekarang benar, soal yang sekarang salah, dan apa yang berbeda di antara kedua run |
+
+- **Quality test yang lama** menulis hasilnya ke file dengan bentuk yang sama, jadi `compare` juga berlaku untuknya. Angkanya tidak perlu lagi disalin ke dokumen.
+- **Modul Learning bertanya lewat `PrivateAI.Chat.Contracts`,** project kontrak baru, seperti Chat bertanya ke Knowledge.
+- **Soal baru di quality test:** API yang error dan yang melewati batas waktu, dan instruksi tersembunyi di hasil API REST. Untuk MCP, soal instruksi tersembunyi sudah ada (M21).
+
+### 10. Syarat selesai
+
+| Bagian | Syarat |
+|---|---|
+| R4a | Setiap pertanyaan punya jejak: yang dijawab, tidak ditemukan, ditanyakan balik, gagal, dan dihentikan. Nama dan NIK dari hasil API tidak ada di jejak. Permintaan ke model sama persis dengan R3c |
+| R4b | Penilaian bisa disimpan, diubah, dan dibatalkan. Pengguna lain tidak bisa melihat atau menilainya. Menghapus percakapan menghapus jejak, penilaian, dan tinjauannya |
+| R4c | Dua run dibandingkan dengan satu perintah. Soal uji tetap ada setelah percakapannya dihapus |
+| Semua | OpenAPI hanya bertambah, dan quality test memenuhi aturan section 2 di rencana refactoring |
+
+### 11. Urutan kerja R4a
+
+Aturannya sama dengan R3: test dulu, hasilnya di-stage untuk dibaca, dan commit setelah disetujui.
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Prompt pindah ke file, dan versinya dihitung | Permintaan ke model sama persis; mengubah satu huruf mengubah versinya |
+| 2 | Jejak disimpan bersama jawaban, termasuk "tidak ditemukan" dan pertanyaan balik | Test untuk setiap cara menjawab; nama dan NIK tidak ditemukan di jejak |
+| 3 | Jejak untuk yang gagal dan yang dihentikan | Test mematikan model, embedding, dan index di tengah jawaban |
+| 4 | Waktu dan token per tahap | Jumlah token semua tahap sama dengan total di jawabannya |
+| 5 | Dokumen, ADR, dan quality test | Syarat section 10 |
+
+Urutan R4b dan R4c ditulis saat masing-masing dimulai.
+
+### 12. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Menyimpan jejak memperlambat jawaban | Disimpan bersama jawabannya, jadi tidak ada simpanan tambahan; waktunya diukur di langkah 2 |
+| Tulis ulang yang ditolak bisa memuat nama orang | Sama pribadinya dengan pesannya: hanya terlihat pemiliknya, dan terhapus bersama percakapannya |
+| Soal dengan "bulan ini" atau "kemarin" jawabannya berubah | Halaman mengingatkan supaya tanggalnya ditulis lengkap sebelum disimpan |
+| Dokumen atau data berubah, jadi kunci jawabannya basi | Hasil evaluasi menyebut jawaban modelnya, jadi terlihat apakah yang salah kuncinya |
+| Mencocokkan kata menilai jawaban salah sebagai benar | Kata yang tidak boleh ada bisa ditambahkan; soal tetap ditulis dan diperiksa manusia |
+| Soalnya sedikit, jadi satu jawaban acak terlihat seperti kemunduran | `--rounds`, dan `compare` menyebut soalnya, bukan hanya skornya |
+
+### 13. Pelaksanaan
+
+**R4a langkah 1 (2026-12-31): prompt di file, dengan versi**
+
+- **Enam file** menggantikan teks di sebelas file kode: `chat.md`, `documents.md`, `follow-up.md`, dan `picker.md` di `PrivateAI.Chat/Prompts/`, lalu `connector.md` dan `connector-rest.md` di `PrivateAI.Sources/Prompts/`.
+- **Setiap teks adalah satu bagian di bawah judul `## nama`,** dan nama di dalam kurung kurawal diisi kode. Yang kurang atau berlebih langsung error, jadi `{nama}` yang belum terisi tidak pernah sampai ke model. Catatan di atas judul pertama hanya untuk yang mengubah file itu.
+- **Aturan pemilih untuk Biasa dan Dokumen ikut pindah.** Kalau tetap di kode, mengubahnya tidak mengubah versi prompt.
+- **Versi prompt** dihitung dari semua bagian itu. Urutan, akhir baris, dan catatan di atasnya tidak ikut dihitung. Folder pelanggan punya hash sendiri, di samping nomor di `customer.json`. Keduanya tampil di log saat API mulai.
+- **Yang tetap di kode:** kalimat tentang apa yang terjadi saat alat dijalankan, misalnya "sistemnya tidak bisa dihubungi", karena bergantung pada kejadiannya. Perubahannya hanya terlihat dari commit.
+- **Permintaan ke model:** 135 dari 135 sama persis dengan R3c.
+- **Test:** unit 2531, integration 214.
+- **Ditemukan, tidak diubah:** hasil alat absensi dan karyawan memakai akhir baris dari sistem operasinya, jadi model menerima `\r\n` di laptop Windows dan `\n` di server Linux. Pengaruhnya belum diukur. Dicek di R9, sebelum pindah ke server.
