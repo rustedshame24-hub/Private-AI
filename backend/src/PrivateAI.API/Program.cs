@@ -4,6 +4,7 @@ using PrivateAI.API.Chat;
 using PrivateAI.API.Checking;
 using PrivateAI.API.Diagnostics;
 using PrivateAI.API.Knowledge;
+using PrivateAI.API.Learning;
 using PrivateAI.API.Pipeline;
 using PrivateAI.API.Sources;
 using PrivateAI.Chat.Domain;
@@ -63,6 +64,9 @@ builder.Services.AddDocumentTextProcessing(builder.Configuration);
 builder.Services.AddOllamaTextEmbedder(builder.Configuration);
 builder.Services.AddQdrantKnowledgeIndex(builder.Configuration);
 
+// The answers that went wrong, for whoever improves them.
+builder.Services.AddLearningUseCases();
+
 builder.Services.AddHealthChecks()
     .AddOllama()
     .AddChatDatabase()
@@ -114,6 +118,7 @@ app.MapConversationEndpoints();
 app.MapSourceEndpoints();
 app.MapKnowledgeEndpoints();
 app.MapConnectorEndpoints();
+app.MapReviewEndpoints();
 
 await app.RunAsync();
 return CheckReport.Passed;

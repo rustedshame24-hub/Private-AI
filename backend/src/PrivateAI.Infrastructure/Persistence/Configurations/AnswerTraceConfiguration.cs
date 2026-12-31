@@ -45,14 +45,10 @@ internal sealed class AnswerTraceConfiguration : IEntityTypeConfiguration<Answer
         // Enums by name, readable in psql, and safe when an enum is put in another order.
         builder.Property(trace => trace.Outcome).HasColumnName("outcome").HasConversion<string>().HasMaxLength(CodeMaxLength);
         builder.Property(trace => trace.Failure).HasColumnName("failure").HasMaxLength(CodeMaxLength);
-        builder.Property(trace => trace.Problems)
+        // As a collection of its own and not one converted value, so that queries can look inside it.
+        builder.PrimitiveCollection(trace => trace.Problems)
             .HasColumnName("problems")
-            .HasColumnType("text[]")
-            .HasConversion(
-                new ValueConverter<IReadOnlyList<AnswerProblem>, string[]>(
-                    problems => problems.Select(problem => problem.ToString()).ToArray(),
-                    names => names.Select(name => Enum.Parse<AnswerProblem>(name)).ToList()),
-                Unchanged<AnswerProblem>());
+            .ElementType(problem => problem.HasConversion<string>());
         builder.Property(trace => trace.Kind).HasColumnName("message_kind").HasConversion<string>().HasMaxLength(CodeMaxLength);
         builder.Property(trace => trace.Source)
             .HasColumnName("source")

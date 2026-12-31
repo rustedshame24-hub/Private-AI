@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PrivateAI.API;
 using PrivateAI.API.Knowledge;
+using PrivateAI.API.Learning;
 using PrivateAI.API.Pipeline;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.UnitTests.Api;
@@ -20,7 +21,7 @@ public sealed class UseCaseRuleTests
     private static readonly Assembly Api = typeof(UseCasePipelineServiceCollectionExtensions).Assembly;
 
     private static readonly Assembly[] Modules =
-        [.. new[] { "PrivateAI.Chat", "PrivateAI.Knowledge", "PrivateAI.Knowledge.Contracts", "PrivateAI.Sources" }.Select(Assembly.Load)];
+        [.. new[] { "PrivateAI.Chat", "PrivateAI.Knowledge", "PrivateAI.Knowledge.Contracts", "PrivateAI.Learning", "PrivateAI.Sources" }.Select(Assembly.Load)];
 
     /// <summary>The services an endpoint may take.</summary>
     private static readonly Type[] EndpointServices = [typeof(ISender), typeof(ILoggerFactory)];
@@ -60,7 +61,7 @@ public sealed class UseCaseRuleTests
             .SelectMany(type => type.GetInterfaces().Where(IsValidator).Select(contract => (contract, (Type?)type)))
             .ToList();
 
-        Assert.Equal(6, validators.Count);
+        Assert.Equal(8, validators.Count);
         Assert.Empty(validators.Except(registered));
     }
 
@@ -99,7 +100,7 @@ public sealed class UseCaseRuleTests
             .Where(method => method.Name.StartsWith("Save", StringComparison.Ordinal))
             .Select(method => $"{method.DeclaringType!.Name}.{method.Name}");
 
-        Assert.Equal(4, repositories.Count);
+        Assert.Equal(6, repositories.Count);
         Assert.Empty(saving);
     }
 
@@ -135,6 +136,7 @@ public sealed class UseCaseRuleTests
         return builder.Services
             .AddUseCasePipeline()
             .AddChatUseCases(builder.Configuration, SomeCustomer.Settings)
-            .AddKnowledgeUseCases(builder.Configuration);
+            .AddKnowledgeUseCases(builder.Configuration)
+            .AddLearningUseCases();
     }
 }
