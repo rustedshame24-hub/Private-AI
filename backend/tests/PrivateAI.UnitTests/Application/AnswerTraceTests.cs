@@ -1,7 +1,9 @@
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.SendChatMessage;
+using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
@@ -24,9 +26,11 @@ public sealed class AnswerTraceTests
 
     private readonly InMemoryConversationRepository _conversations = new();
     private readonly InMemoryKnowledgeDocumentRepository _documents = new();
+    private readonly FakeTextEmbedder _embedder = new();
     private readonly InMemoryKnowledgeIndex _index = new();
     private readonly FixedTimeProvider _clock = new(Now);
     private readonly StubToolbox _tools = new("cek_cuaca", "Siti Aminah (K-002): cerah");
+    private ChatTurns? _turns;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -132,6 +136,7 @@ public sealed class AnswerTraceTests
         Assert.Equal("cuaca Garut besok", refused.Text);
         Assert.Equal([RewriteProblemKind.LostWords], refused.Problems);
         Assert.Equal([AnswerStepKind.Prepare, AnswerStepKind.Rewrite, AnswerStepKind.Rewrite, AnswerStepKind.Answer], Steps);
+        Assert.Equal(Conversation.Messages[^1].Stats!.PromptTokens, Trace.Steps.Sum(step => step.PromptTokens)); // the rewrites that are not shown too
         Assert.Empty(Trace.Problems);
     }
 
@@ -174,6 +179,156 @@ public sealed class AnswerTraceTests
         Assert.DoesNotContain("Garut", trace, StringComparison.OrdinalIgnoreCase);
     }
 
+    // --- Without an answer ---
+
+    [Fact]
+    public async Task A_model_that_fails_leaves_the_reason_and_the_step_it_failed_in()
+    {
+        var down = ScriptedChatModel.Failing(new ChatModelException(ChatModelError.Unavailable, "Ollama is not reachable."));
+
+        await Assert.ThrowsAsync<ChatModelException>(() => AskAsync(down, "halo", BuiltInSources.Chat.Value));
+
+        Assert.Equal((AnswerOutcome.Failed, "Unavailable", null), (Trace.Outcome, Trace.Failure, Trace.ReplyId));
+        Assert.Equal([AnswerProblem.NoAnswer], Trace.Problems);
+        Assert.Equal([AnswerStepKind.Prepare, AnswerStepKind.Answer], Steps);
+        Assert.Equal((0, 0), (Trace.Steps[^1].PromptTokens, Trace.Steps[^1].CompletionTokens));
+    }
+
+    [Fact]
+    public async Task A_failure_before_the_source_is_chosen_leaves_what_was_known_by_then()
+    {
+        var down = ScriptedChatModel.Failing(new ChatModelException(ChatModelError.ModelNotFound, "Pull the model first."));
+
+        await Assert.ThrowsAsync<ChatModelException>(() => AskAsync(down, "halo"));
+
+        Assert.Equal((AnswerOutcome.Failed, "ModelNotFound"), (Trace.Outcome, Trace.Failure));
+        Assert.Equal((null, null, null), (Trace.Source, Trace.ChosenBy, Trace.Kind));
+        Assert.Equal([AnswerStepKind.PickSource], Steps);
+    }
+
+    [Theory]
+    [InlineData(true, "EmbeddingUnavailable")]
+    [InlineData(false, "KnowledgeIndexUnavailable")]
+    public async Task A_search_that_fails_leaves_which_part_of_it_did(bool embedding, string code)
+    {
+        SeedDocument();
+        if (embedding)
+        {
+            _embedder.QueryFailure = new EmbeddingModelException(EmbeddingModelError.Unavailable, "Ollama is not reachable.");
+        }
+        else
+        {
+            _index.Failure = new KnowledgeIndexException("Qdrant is not reachable.");
+        }
+
+        await Assert.ThrowsAnyAsync<Exception>(() => AskAsync(ScriptedChatModel.Rounds(Says("x")), "cuti berapa hari?", BuiltInSources.Documents.Value));
+
+        Assert.Equal((AnswerOutcome.Failed, code, BuiltInSources.Documents), (Trace.Outcome, Trace.Failure, Trace.Source));
+        Assert.Equal([AnswerStepKind.Prepare], Steps);
+    }
+
+    /// <summary>A bug has no code; its message may hold anything, such as what was asked.</summary>
+    [Fact]
+    public async Task A_bug_is_named_by_its_type_and_not_by_its_message()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AskAsync(ScriptedChatModel.Failing(new InvalidOperationException("Siti Aminah")), "halo", BuiltInSources.Chat.Value));
+
+        Assert.Equal("InvalidOperationException", Trace.Failure);
+    }
+
+    [Fact]
+    public async Task A_model_that_writes_nothing_failed_too()
+    {
+        await Assert.ThrowsAsync<ChatModelException>(() => AskAsync(ScriptedChatModel.Rounds(Says(" ")), "halo", BuiltInSources.Chat.Value));
+
+        Assert.Equal((AnswerOutcome.Failed, "Failed", null), (Trace.Outcome, Trace.Failure, Trace.ReplyId));
+        Assert.Equal(20, Trace.Steps[^1].CompletionTokens);
+    }
+
+    /// <summary>The API gives the stream up when the user presses Hentikan or closes the page.</summary>
+    [Fact]
+    public async Task A_reply_the_user_stopped_is_no_problem()
+    {
+        await foreach (var update in (await StartAsync(ScriptedChatModel.Rounds(Says("Halo!")), "halo", BuiltInSources.Chat.Value)).StreamAsync(Ct))
+        {
+            if (update is ReplyText)
+            {
+                break;
+            }
+        }
+
+        Assert.Equal((AnswerOutcome.Stopped, null, null), (Trace.Outcome, Trace.Failure, Trace.ReplyId));
+        Assert.Empty(Trace.Problems);
+        Assert.Equal([AnswerStepKind.Prepare, AnswerStepKind.Answer], Steps);
+        Assert.Single(Conversation.Messages);
+    }
+
+    [Fact]
+    public async Task A_cancelled_request_is_stopped_and_still_saved()
+    {
+        using var request = new CancellationTokenSource();
+        var reply = await StartAsync(ScriptedChatModel.Failing(new OperationCanceledException()), "halo", BuiltInSources.Chat.Value);
+        var saves = _conversations.SaveCount;
+        await request.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in reply.StreamAsync(request.Token))
+            {
+            }
+        });
+
+        Assert.Equal(AnswerOutcome.Stopped, Trace.Outcome);
+        Assert.Equal((1, CancellationToken.None), (_conversations.SaveCount - saves, _conversations.LastSaveToken));
+    }
+
+    /// <summary>The user is told what went wrong first; the trace is only for later.</summary>
+    [Fact]
+    public async Task A_trace_that_cannot_be_saved_does_not_hide_why_there_is_no_answer()
+    {
+        var reply = await StartAsync(
+            ScriptedChatModel.Failing(new ChatModelException(ChatModelError.Unavailable, "Ollama is not reachable.")), "halo", BuiltInSources.Chat.Value);
+        _conversations.SaveFailure = new InvalidOperationException("The database is down.");
+
+        await Assert.ThrowsAsync<ChatModelException>(async () =>
+        {
+            await foreach (var _ in reply.StreamAsync(Ct))
+            {
+            }
+        });
+
+        Assert.Same(_conversations.SaveFailure, Assert.Single(_turns!.UnsavedTraces.Failures));
+    }
+
+    /// <summary>The database refused the reply together with its trace, so there is nothing left to save the trace with.</summary>
+    [Fact]
+    public async Task An_answer_that_cannot_be_saved_fails_with_its_own_reason()
+    {
+        var reply = await StartAsync(ScriptedChatModel.Rounds(Says("Halo!")), "halo", BuiltInSources.Chat.Value);
+        _conversations.SaveFailure = new ConversationConflictException(reply.ConversationId, new InvalidOperationException());
+
+        await Assert.ThrowsAsync<ConversationConflictException>(async () =>
+        {
+            await foreach (var _ in reply.StreamAsync(Ct))
+            {
+            }
+        });
+
+        Assert.Empty(_turns!.UnsavedTraces.Failures);
+    }
+
+    [Fact]
+    public async Task Asking_again_after_a_failure_gets_a_trace_of_its_own()
+    {
+        var down = ScriptedChatModel.Failing(new ChatModelException(ChatModelError.Unavailable, "Ollama is not reachable."));
+        await Assert.ThrowsAsync<ChatModelException>(() => AskAsync(down, "halo", BuiltInSources.Chat.Value));
+
+        await AskAsync(ScriptedChatModel.Rounds(Says("Halo!")), "halo", BuiltInSources.Chat.Value);
+
+        Assert.Equal([AnswerOutcome.Failed, AnswerOutcome.Answered], Conversation.Messages.Select(message => message.Trace?.Outcome).OfType<AnswerOutcome>());
+    }
+
     private IEnumerable<AnswerStepKind> Steps => Trace.Steps.Select(step => step.Kind);
 
     private static IReadOnlyList<ChatStreamUpdate> Picks(string source) => [new ChatTextDelta($$"""{"sumber": "{{source}}"}"""), new ChatCompleted(Picked)];
@@ -197,22 +352,29 @@ public sealed class AnswerTraceTests
         _conversations.Seed(conversation);
     }
 
-    /// <summary>Asks in the one conversation there is, or starts it.</summary>
+    /// <summary>Asks and waits for the whole reply.</summary>
     private async Task AskAsync(ScriptedChatModel model, string message, string? source = null, StubToolbox? tools = null, MadeUpSource? added = null)
     {
-        var turns = new ChatTurns(
+        await foreach (var _ in (await StartAsync(model, message, source, tools, added)).StreamAsync(Ct))
+        {
+        }
+    }
+
+    /// <summary>Asks in the one conversation there is, or starts it.</summary>
+    private async Task<ChatTurns.ChatReply> StartAsync(
+        ScriptedChatModel model, string message, string? source = null, StubToolbox? tools = null, MadeUpSource? added = null)
+    {
+        _turns = new ChatTurns(
             _conversations,
             model,
             new ChatActivity(),
-            new KnowledgeSender(_documents, new FakeTextEmbedder(), _index, new KnowledgeOptions()),
+            new KnowledgeSender(_documents, _embedder, _index, new KnowledgeOptions()),
             AttendanceTools.Empty(),
             EmployeesFile.Toolbox(hr: null, _clock),
             new ChatOptions { DefaultModel = Model, AllowedModels = [Model], SystemPrompt = "Kamu asisten.", Temperature = 0.2 },
             _clock,
             added ?? new MadeUpSource("cuaca", toolbox: tools ?? _tools, questions: new ConnectorQuestions(new ConnectorQuestionWords(["cuaca", "pesanan"]))));
         var id = _conversations.Conversations.SingleOrDefault()?.Id;
-        await foreach (var _ in (await turns.StartAsync(new SendChatMessageCommand(id, message, null, source), Ct)).Reply.StreamAsync(Ct))
-        {
-        }
+        return (await _turns.StartAsync(new SendChatMessageCommand(id, message, null, source), Ct)).Reply;
     }
 }

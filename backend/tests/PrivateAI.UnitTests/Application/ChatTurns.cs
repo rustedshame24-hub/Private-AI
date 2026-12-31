@@ -36,6 +36,8 @@ internal sealed class ChatTurns(
 
     public RecordingRewriteLog Rewrites { get; } = new();
 
+    public RecordingAnswerTraceLog UnsavedTraces { get; } = new();
+
     // One per turn, like the request scope of the API.
     private readonly AnswerSources _sources = new(
     [
@@ -63,6 +65,7 @@ internal sealed class ChatTurns(
             new AnswerSourcePicker(chatModel, options, _sources),
             new ToolRunner([ToolRuns], timeProvider),
             Rewrites,
+            UnsavedTraces,
             Versions,
             timeProvider);
         var log = new LoggingStreamBehavior<WriteReplyCommand, ReplyUpdate>(

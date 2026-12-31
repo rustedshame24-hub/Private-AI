@@ -23,6 +23,7 @@ public sealed class WriteReplyHandler(
     AnswerSourcePicker picker,
     ToolRunner toolRunner,
     IRewriteLog rewriteLog,
+    IAnswerTraceLog traceLog,
     AnswerVersions versions,
     TimeProvider timeProvider) : IStreamCommandHandler<WriteReplyCommand, ReplyUpdate>
 {
@@ -47,7 +48,7 @@ public sealed class WriteReplyHandler(
     /// with the question before it instead (<see cref="IAnswerSource.RelateToLast"/>), and so does the model. A message that only
     /// asks what can be asked needs neither the rewrite nor the first round: the toolbox names the call itself
     /// (<see cref="IChatToolbox.HelpCall"/>). A question no document answers takes no round at all: the application says so.
-    /// How it went is saved with the reply (<see cref="AnswerTrace"/>).
+    /// How it went is saved with the reply, or without one when it failed or was stopped (<see cref="AnswerTrace"/>).
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
@@ -59,14 +60,49 @@ public sealed class WriteReplyHandler(
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var reply = command.Reply;
-        var answer = new StringBuilder();
-        var notes = new ReplyNotes(reply.Model, versions, timeProvider);
-        var rounds = new ModelRounds(chatModel, notes);
-        var requested = new List<ChatToolCall>();
+        var notes = new ReplyNotes(command.Reply.Model, versions, timeProvider);
+        Exception? failure = null;
 
         // Disposed however the stream ends: finished, failed, or abandoned by the caller.
         using var busy = chatActivity.BeginReply();
+        var updates = WriteAsync(command.Reply, notes, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    if (!await updates.MoveNextAsync())
+                    {
+                        break;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    failure = exception;
+                    throw;
+                }
+
+                yield return updates.Current;
+            }
+        }
+        finally
+        {
+            await updates.DisposeAsync(); // ends the step it was in, which the trace then has
+            if (!notes.HasEnded)
+            {
+                await SaveWhyUnansweredAsync(command.Reply, notes, failure, cancellationToken);
+            }
+        }
+    }
+
+    private async IAsyncEnumerable<ReplyUpdate> WriteAsync(
+        PendingReply reply, ReplyNotes notes, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var answer = new StringBuilder();
+        var rounds = new ModelRounds(chatModel, notes);
+        var requested = new List<ChatToolCall>();
+
         var context = MessageContext.Read(reply.Conversation, sources, Today);
         var choice = await ChooseSourceAsync(reply, context, notes, cancellationToken);
         rounds.Count(choice.Stats);
@@ -381,10 +417,34 @@ public sealed class WriteReplyHandler(
 
         var message = reply.Conversation.AddAssistantMessage(
             answer, reply.Model, rounds.Total, timeProvider.GetUtcNow(), sources, toolCalls, notes.Source, CurrentTrace.Id, choices, check);
-        reply.Conversation.TraceLastQuestion(notes.Ended(outcome));
+        reply.Conversation.TraceLastQuestion(notes.End(outcome));
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await unitOfWork.SaveChangesAsync(CancellationToken.None);
         return message;
+    }
+
+    /// <summary>The question was saved before the model was asked; this adds why it has no answer.</summary>
+    /// <param name="failure">What ended it; <c>null</c> when the caller stopped reading.</param>
+    private async Task SaveWhyUnansweredAsync(PendingReply reply, ReplyNotes notes, Exception? failure, CancellationToken cancellationToken)
+    {
+        var isStopped = failure is null || (failure is OperationCanceledException && cancellationToken.IsCancellationRequested);
+        if (!isStopped)
+        {
+            notes.Found(AnswerProblem.NoAnswer);
+        }
+
+        reply.Conversation.TraceLastQuestion(
+            isStopped ? notes.End(AnswerOutcome.Stopped) : notes.End(AnswerOutcome.Failed, ReplyFailure.CodeOf(failure!)));
+        try
+        {
+            // The user may be gone, but why there is no answer is for later.
+            await unitOfWork.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            // The caller has to hear why there is no answer, not that this could not be written down.
+            traceLog.NotSaved(exception);
+        }
     }
 }

@@ -24,6 +24,9 @@ internal sealed class ReplyNotes(string model, AnswerVersions versions, TimeProv
 
     public double? Temperature { get; set; }
 
+    /// <summary>Whether the trace was made. It is made once: with the reply, or when there will be none.</summary>
+    public bool HasEnded { get; private set; }
+
     public void Chose(SourceId source, AnswerSourceChosenBy chosenBy, Exception? hintFailure) =>
         (Source, ChosenBy, HintFailure) = (source, chosenBy, hintFailure is null ? null : ReplyFailure.CodeOf(hintFailure));
 
@@ -56,22 +59,26 @@ internal sealed class ReplyNotes(string model, AnswerVersions versions, TimeProv
         }
     }
 
-    public AnswerTrace Ended(AnswerOutcome outcome, string? failure = null) => new()
+    public AnswerTrace End(AnswerOutcome outcome, string? failure = null)
     {
-        TraceId = CurrentTrace.Id,
-        StartedAt = _startedAt,
-        Duration = clock.GetElapsedTime(_started),
-        Outcome = outcome,
-        Failure = failure,
-        Problems = [.. _problems],
-        Kind = Kind,
-        Source = Source,
-        ChosenBy = ChosenBy,
-        HintFailure = HintFailure,
-        Model = model,
-        Temperature = Temperature,
-        Versions = versions,
-        Steps = [.. _steps],
-        RefusedRewrites = [.. _refusedRewrites],
-    };
+        HasEnded = true;
+        return new AnswerTrace
+        {
+            TraceId = CurrentTrace.Id,
+            StartedAt = _startedAt,
+            Duration = clock.GetElapsedTime(_started),
+            Outcome = outcome,
+            Failure = failure,
+            Problems = [.. _problems],
+            Kind = Kind,
+            Source = Source,
+            ChosenBy = ChosenBy,
+            HintFailure = HintFailure,
+            Model = model,
+            Temperature = Temperature,
+            Versions = versions,
+            Steps = [.. _steps],
+            RefusedRewrites = [.. _refusedRewrites],
+        };
+    }
 }

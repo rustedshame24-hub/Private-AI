@@ -3864,3 +3864,23 @@ Urutan R4b dan R4c ditulis saat masing-masing dimulai.
 - **Permintaan ke model:** 135 dari 135 sama persis dengan R3c.
 - **Test:** unit 2531, integration 214.
 - **Ditemukan, tidak diubah:** hasil alat absensi dan karyawan memakai akhir baris dari sistem operasinya, jadi model menerima `\r\n` di laptop Windows dan `\n` di server Linux. Pengaruhnya belum diukur. Dicek di R9, sebelum pindah ke server.
+
+**R4a langkah 2 dan 4 (2026-12-31): jejak disimpan bersama jawaban, dengan waktu dan token per tahap**
+
+- **Langkah 4 dikerjakan sekalian,** karena tahapnya ada di baris yang sama. Tabelnya jadi cukup dibuat satu kali.
+- **Tabel baru `answer_traces`,** satu baris per pertanyaan. Jejak dibuat dari catatan yang dikumpulkan selama jawaban ditulis, lalu disimpan dalam satu simpanan dengan jawabannya.
+- **Jumlah token semua tahap sama dengan total di jawabannya.** Ini diuji untuk jawaban yang melewati lima tahap (memilih sumber, menyiapkan, memilih alat, menjalankan alat, menjawab) dan untuk lanjutan yang ditulis ulang dua kali.
+- **Data dari API tidak ada di dalamnya.** Test menanyakan absensi yang hasilnya memuat nama, NIK, bagian, dan status sakit. Tidak satu pun ditemukan di jejak.
+- **Log saat API mulai** sekarang juga menyebut commit kodenya, di samping versi konfigurasi dan versi prompt.
+- **Waktu tambahan:** median 3,5 ms dengan jejak dan 2,7 ms tanpa jejak, dari 300 simpanan masing-masing di laptop. Jawabannya sendiri butuh beberapa detik.
+- **Test:** unit 2546.
+
+**R4a langkah 3 (2026-12-31): yang gagal dan yang dihentikan**
+
+- **Pertanyaan tanpa jawaban sekarang menyimpan penyebabnya:** gagal dengan kodenya (kode yang sama dengan yang diterima halaman), atau dihentikan. Tahap terakhir di jejaknya adalah tahap yang tidak selesai.
+- **Dihentikan bukan masalah.** Menutup halaman atau menekan "Stop" tidak ditandai sebagai jawaban gagal, dan percakapannya bisa langsung dilanjutkan.
+- **Untuk bug yang tidak dikenal,** yang disimpan hanya jenis error-nya. Pesannya tidak disimpan, karena bisa memuat isi pertanyaan.
+- **Kalau jejaknya sendiri gagal disimpan,** pengguna tetap melihat penyebab yang asli, dan log mendapat satu peringatan.
+- **Batasnya:** kalau database menolak jawabannya, misalnya karena percakapan yang sama ditanya dari dua tab, tidak ada jejak. Penyebabnya hanya ada di log.
+- **Test:** unit 2557, integrasi 221. Model, embedding, dan index masing-masing dimatikan. Koneksi yang ditutup di tengah jawaban diuji lewat API.
+- **Permintaan ke model:** masih sama persis dengan R3c. Dokumen OpenAPI juga tidak berubah.
