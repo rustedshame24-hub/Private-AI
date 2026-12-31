@@ -3884,3 +3884,23 @@ Urutan R4b dan R4c ditulis saat masing-masing dimulai.
 - **Batasnya:** kalau database menolak jawabannya, misalnya karena percakapan yang sama ditanya dari dua tab, tidak ada jejak. Penyebabnya hanya ada di log.
 - **Test:** unit 2557, integrasi 221. Model, embedding, dan index masing-masing dimatikan. Koneksi yang ditutup di tengah jawaban diuji lewat API.
 - **Permintaan ke model:** masih sama persis dengan R3c. Dokumen OpenAPI juga tidak berubah.
+
+**R4a langkah 5 (2026-12-31): dokumen dan percobaan dengan model asli**
+
+- **Dicoba lewat API** dengan llama3.1:8b, HR tiruan, dan database sekali pakai. Enam pertanyaan, dan setiap jejaknya sesuai dengan kejadiannya:
+
+| Pertanyaan | Hasil di jejak | Yang terlihat |
+|---|---|---|
+| "tekanan injeksi M-05 berapa ?" | `Answered` | 15,8 detik, dan 14,1 di antaranya di tahap memilih sumber |
+| "tekanan injeksi M-77 berapa ?" | `NotFound` | Satu tahap, tanpa model |
+| "siapa yang sakit tanggal 2 desember 2026 ?" | `Answered` | Enam tahap; yang paling lama memilih alat, 4,8 detik |
+| "kalau tanggal 3 ?" | `Answered`, `FollowUp` | Ada tahap tulis ulang, 1,5 detik |
+| Cerita panjang, ditutup setelah 4 detik | `Stopped` | Bukan masalah |
+| "berapa orang yang terlambat bulan oktober 2026 ?", dengan HR tiruan dimatikan | `Answered`, `ToolFailed` | 8,2 detik mencoba menghubungi HR |
+
+- **Token:** jumlah di semua jejak sama dengan jumlah di jawabannya, 11.498.
+- **Tahap yang lama di pertanyaan pertama** kemungkinan besar waktu memuat model, karena pertanyaan pilih sumber berikutnya butuh 1,1 detik.
+- **Baris log saat API mulai** sama dengan contoh di `01-cara-kerja.md`.
+- **Quality test:** `RagAnswerQualityTests` 0 cek gagal. Kelas lain tidak dijalankan, karena permintaan ke modelnya sama persis dengan R3c.
+- **Belum terukur:** skenario karyawan, yang tertunda sejak R2e. Ujinya dijalankan lagi, tetapi berhenti setelah 7 jawaban karena memori laptop hampir habis. Butuh 15–20 menit dengan memori kosong yang cukup.
+- **Dokumen:** ADR-0038, cara kerja, troubleshooting, dan README. Perintah SQL di troubleshooting sudah dijalankan di database kosong dengan tabel yang sama.

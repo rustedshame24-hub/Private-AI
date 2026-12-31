@@ -10,7 +10,7 @@ using PrivateAI.TestSupport;
 namespace PrivateAI.IntegrationTests.Api;
 
 /// <summary>
-/// A question without an answer keeps why it has none (design R4, section 3), found by the id its response had. What the
+/// A question without an answer keeps why it has none (design R4, section 6), found by the id its response had. What the
 /// user is told is the same as before.
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
