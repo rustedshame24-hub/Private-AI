@@ -38,7 +38,10 @@ public sealed partial class SourcesTurnedOffQualityTests(PostgresFixture postgre
         postgres.SkipIfUnavailable();
         qdrant.SkipIfUnavailable();
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
-        using var customer = new TestCustomer().With("\"enabled\": true", "\"enabled\": false");
+        using var customer = new TestCustomer()
+            .WithDemoConnector("attendance")
+            .WithDemoConnector("employees")
+            .With("\"documents\": {", "\"attendance\": { \"enabled\": false }, \"employees\": { \"enabled\": false }, \"documents\": {");
         using var models = RagAnswerQualityTests.BuildRealModels();
         await using var api = new ApiTestHost(
             (await postgres.CreateIsolatedDatabaseAsync(Ct))!,

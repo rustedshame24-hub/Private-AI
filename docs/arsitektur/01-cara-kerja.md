@@ -1,6 +1,6 @@
 # Cara kerja sistem
 
-Empat bagian, dari yang ringkas ke yang rinci. Setiap tahap [refactoring](../rencana/03-refactoring.md) memperbarui bagian yang disentuhnya, terakhir R4b (2026-12-31).
+Empat bagian, dari yang ringkas ke yang rinci. Setiap tahap [refactoring](../rencana/03-refactoring.md) memperbarui bagian yang disentuhnya, terakhir R4c (2026-12-31).
 
 - **Bagian A** – cara kerja AI, versi ringkas. Mulai dari sini.
 - **Bagian B** – detail teknis: kelas, alur, prompt, dan cara menambah sumber atau sistem vendor.
@@ -358,6 +358,7 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Daftar connector | Menyambung ke tiap sistem, memeriksa hash dan parameter alat, mengulang sekali, memberi jeda kalau terus gagal, keadaan untuk `GET /api/connectors` dan `/health` | `Sources/Connectors/ConnectorRegistry.cs`, `ConnectorConnection.cs` (MCP), `Rest/RestConnection.cs`, `ConnectorFailurePolicy.cs`, `ConnectorToolReview.cs`, `ToolDefinitionHash.cs`, `API/Sources/ConnectorStartup.cs`, `API/Sources/ConnectorsHealthCheck.cs` |
 | Alat connector MCP | Menu dari alat vendor, instruksi kedua ronde, pemeriksaan argumen, panggilan, dan grafik dari baris hasil | `Sources/Connectors/ConnectorToolbox.cs`, `ToolParameters.cs`, `ConnectorChart.cs` |
 | Pemeriksa connector | Perintah `check`: folder pelanggan, sambungan, alat, dan pertanyaan uji dengan model asli, tanpa menyalakan server | `API/Checking/CheckCommand.cs`, `Chat/Application/TryQuestion/` |
+| Evaluasi | Perintah `evaluate`: menanyakan semua soal uji ke model asli, menilai jawabannya, menyimpan skornya, dan membandingkan dua run | `API/Evaluating/EvaluateCommand.cs`, `Learning/Application/RunEvaluation/`, `Learning/Domain/TestQuestion.cs`, `Chat/Application/AskQuestion/` |
 | Client MCP | `tools/list` dan `tools/call` lewat Streamable HTTP dengan token | `backend/src/PrivateAI.Infrastructure/Connectors/McpToolServer.cs`, `McpToolServerFactory.cs` |
 | Maintenance tiruan (vendor) | Server MCP bertoken dengan 7 alat read-only dan REST baca, data fiktif, port 5095 | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/` |
 | PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik). Repository mencari dan menambah, unit of work menyimpan, dan `ChatDbContext` menyaring menurut pemilik dan tenant | `backend/src/PrivateAI.Infrastructure/Persistence/` |
@@ -1140,7 +1141,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 **Catatan:**
 
 - **Daftar** (`AllowedModels`, `ModelsWithThinkingOff`) digabung **per posisi** antar-file. Karena itu daftar model hanya ditulis di file per environment, dan ada unit test (`ChatModelSettingsTests`) yang menjaganya.
-- **Setelan yang pindah ke folder pelanggan** (`Connectors:Folder`, `Chat:SystemPrompt`, `Attendance:LateAfter`) menghentikan start kalau masih terisi di suatu tempat, dengan pesan yang menyebut tempat barunya.
+- **Setelan yang pindah ke folder pelanggan** (`Connectors:Folder`, `Chat:SystemPrompt`) menghentikan start kalau masih terisi di suatu tempat, dengan pesan yang menyebut tempat barunya.
 - Setelan **divalidasi saat API start**. Nilai yang salah, misalnya `Chat:Temperature = 3` atau model default yang tidak ada di daftar, membuat API menolak jalan dengan pesan yang menyebut setelannya.
 - Angka di `appsettings` yang harus sama dengan di `.env`: `Chat:ContextWindowTokens` = `OLLAMA_CONTEXT_LENGTH`. Kalau berbeda, Ollama memuat ulang model setiap kali klien lain bertanya dengan ukuran lain.
 
@@ -1221,7 +1222,7 @@ Urutan pemeriksaan:
      select sequence, content, standalone_question from messages where role = 'User' order by created_at desc limit 5;
      ```
    - Untuk mencoba banyak percakapan sekaligus, jalankan `ConversationContextQualityTests`. Laporannya memuat setiap hasil tulis ulang.
-7. **Buka halaman Tinjauan** (http://localhost:3000/tinjauan, sejak R4b). Isinya jawaban yang dinilai "Salah" dan yang bermasalah, dengan jejaknya dalam kalimat biasa.
+7. **Buka halaman Tinjauan** (http://localhost:3000/tinjauan, sejak R4b). Isinya jawaban yang dinilai "Salah" dan yang bermasalah, dengan jejaknya dalam kalimat biasa. Tombol "Jadikan soal uji" menyimpan pertanyaannya untuk [`evaluate`](#141-mengukur-sebuah-perubahan-dengan-evaluate) (sejak R4c).
 8. **Baca jejaknya di database** (tabel `answer_traces`, sejak R4a), juga untuk jawaban yang tidak masuk halaman itu. Satu baris per pertanyaan: siapa yang memilih sumbernya, setiap tahap dengan waktu dan tokennya, tulis ulang yang ditolak, versi prompt dan konfigurasi, dan untuk yang gagal, penyebabnya. Perintahnya ada di [panduan troubleshooting](../panduan/03-troubleshooting.md#melacak-satu-jawaban-yang-salah).
 9. **Jalankan quality test eksplisit** (butuh Ollama dan model yang sudah di-pull). Pakai `PRIVATEAI_TEST_CHAT_MODEL` untuk menguji model lain, misalnya `qwen3:8b`:
    ```bash
@@ -1233,7 +1234,29 @@ Urutan pemeriksaan:
    - Tambahkan `PRIVATEAI_TEST_CHAT_TEMPERATURE=0.2` (misalnya) untuk mengukur temperature tertentu.
    - Tambahkan `PRIVATEAI_TEST_ANSWER_SOURCE=auto` supaya pertanyaan dikirim tanpa sumber, jadi pemilih yang memilih seperti di UI. Tanpa variabel ini, test menyebut sumbernya sendiri.
    - Quality test **tidak** membaca `appsettings.Development.json`. Model dan temperature hanya diambil dari variabel-variabel ini.
-10. **Perbaiki di lapisan yang tepat** (tabel 9.2). Tambahkan kalimat yang gagal sebagai unit test atau pertanyaan quality test **sebelum** memperbaiki. Lalu ukur ulang dengan **kedua model**.
+   - Hasilnya juga ditulis ke `.cache/quality-results/` (sejak R4c), dan dua file bisa dibandingkan dengan `evaluate compare`.
+10. **Perbaiki di lapisan yang tepat** (tabel 9.2). Tambahkan kalimat yang gagal sebagai soal uji, unit test, atau pertanyaan quality test **sebelum** memperbaiki. Lalu ukur ulang dengan **kedua model**.
+
+#### 14.1 Mengukur sebuah perubahan dengan `evaluate`
+
+Sejak R4c ([ADR-0040](02-keputusan.md#adr-0040--soal-uji-dari-pemakaian-dinilai-dengan-kata-dan-dibandingkan-per-soal)). Dijalankan dari terminal, API tidak perlu jalan. Yang dibutuhkan: PostgreSQL, Qdrant, Ollama, dan sistem pelanggan yang ditanya soalnya.
+
+```powershell
+dotnet run --project backend/src/PrivateAI.API -- evaluate --rounds 3   # sebelum perubahan, setiap soal tiga kali
+# ubah prompt, model, atau file connector
+dotnet run --project backend/src/PrivateAI.API -- evaluate --rounds 3   # sesudahnya
+dotnet run --project backend/src/PrivateAI.API -- evaluate compare 1 2
+```
+
+1. **`EvaluateCommand`** memakai semua layanan API tanpa menyalakan servernya, lalu menyambungkan connector. Connector yang tidak tersambung disebut di laporan, karena soal tentangnya tidak bisa benar.
+2. **`RunEvaluationHandler`** (modul Learning) mengirim setiap soal sebagai `AskQuestionQuery` ke modul Chat. Jalurnya sama dengan pesan pengguna: pemilih sumber, instruksi, alat, dan model default. Tidak ada percakapan yang dibuat.
+3. **`TestQuestion.Judge`** mencocokkan jawabannya dengan kuncinya: sumber, kata yang harus ada, kata yang tidak boleh ada, atau "tidak ditemukan".
+4. **`EvaluationRun`** disimpan di akhir. Run yang dihentikan di tengah jalan tidak disimpan, begitu juga run tanpa satu pun jawaban.
+5. **`compare`** menyebut soal yang membaik, yang memburuk, dan yang tetap salah, lalu apa yang berbeda: model, suhu, versi prompt, versi konfigurasi, atau commit.
+
+**Jangan menilai dari satu putaran.** Jawaban model berubah-ubah: dua run skenario karyawan tanpa perubahan apa pun berbeda di 10 dari 41 soal. Pakai `--rounds 3`, sebelum dan sesudah perubahannya.
+
+`compare` juga menerima dua file dari `.cache/quality-results/`. Pakai path lengkapnya, seperti yang ditulis quality test di akhir laporannya.
 
 ---
 
@@ -1672,6 +1695,8 @@ Dalam simpanan yang sama, pertanyaannya mendapat satu baris jejak (sejak R4a, [A
 Kalau jawabannya gagal atau dihentikan, jejaknya disimpan sendiri, tanpa `reply_id`. Data dari vendor tidak ada di jejak.
 
 Jawaban yang dinilai "Salah", dan pertanyaan yang `problems`-nya terisi, muncul di halaman Tinjauan (sejak R4b, [ADR-0039](02-keputusan.md#adr-0039--penilaian-ada-di-pesannya-dan-tinjauan-dibaca-langsung-dari-percakapan)). Keputusannya disimpan di `answer_reviews`.
+
+Kalau jawabannya dijadikan soal uji (sejak R4c, [ADR-0040](02-keputusan.md#adr-0040--soal-uji-dari-pemakaian-dinilai-dengan-kata-dan-dibandingkan-per-soal)), pertanyaan dan kuncinya disimpan di `test_questions`, tanpa hubungan ke percakapan ini. Hasil perintah `evaluate` ada di `evaluation_runs` dan `evaluation_results`.
 
 ---
 

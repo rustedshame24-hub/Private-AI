@@ -17,6 +17,7 @@ Dokumen project ada di folder ini: tiga folder, masing-masing tiga file. Setup d
 | Arti setiap kunci di file JSON folder `customers/` | [panduan/02-connector-mcp.md, "Folder pelanggan"](panduan/02-connector-mcp.md#folder-pelanggan) |
 | Menambah sistem vendor lewat connector (MCP atau REST API), dan memeriksanya | [panduan/02-connector-mcp.md](panduan/02-connector-mcp.md) |
 | Ada yang tidak jalan | [panduan/03-troubleshooting.md](panduan/03-troubleshooting.md) |
+| Apakah sebuah perubahan membuat jawabannya lebih baik (`evaluate`) | [arsitektur/01-cara-kerja.md, section 14.1](arsitektur/01-cara-kerja.md#141-mengukur-sebuah-perubahan-dengan-evaluate) |
 | Kenapa satu jawaban salah | [panduan/03-troubleshooting.md, "Melacak satu jawaban yang salah"](panduan/03-troubleshooting.md#melacak-satu-jawaban-yang-salah) |
 
 ## Susunan

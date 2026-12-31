@@ -81,15 +81,15 @@ flowchart TD
     Chat["PrivateAI.Chat<br/>percakapan dan jawaban (Domain + Application)"]
     Knowledge["PrivateAI.Knowledge<br/>dokumen perusahaan (Domain + Application)"]
     Sources["PrivateAI.Sources<br/>connector, mesin query"]
-    Learning["PrivateAI.Learning<br/>tinjauan jawaban yang salah (Domain + Application)"]
-    Contracts["PrivateAI.Knowledge.Contracts<br/>query yang boleh dipakai modul lain"]
+    Learning["PrivateAI.Learning<br/>tinjauan jawaban yang salah, soal uji, evaluasi (Domain + Application)"]
+    Contracts["PrivateAI.Chat.Contracts dan PrivateAI.Knowledge.Contracts<br/>query yang boleh dipakai modul lain"]
     Kernel["PrivateAI.SharedKernel<br/>tipe yang dipakai semua modul: alat, chart, kontrak sumber jawaban"]
 
     API --> Infra & AI & RAG & Chat
     Infra --> Chat & Knowledge & Sources & Learning
     AI --> Chat & Knowledge
     RAG --> Knowledge
-    Chat & Knowledge --> Contracts
+    Chat & Knowledge & Learning --> Contracts
     Chat & Knowledge & Sources & Learning --> Kernel
 ```
 
@@ -112,7 +112,7 @@ flowchart TD
 
 4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `connectors/*.json` di folder pelanggan, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0039).
+Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0040).
 
 ---
 
@@ -366,6 +366,14 @@ dotnet run --project backend/src/PrivateAI.API -- check              # isi folde
 dotnet run --project backend/src/PrivateAI.API -- check maintenance  # ditambah pertanyaan uji ke model asli
 ```
 
+Setelah mengubah prompt atau model, tanyakan lagi semua soal uji yang dibuat di halaman Tinjauan, lalu bandingkan dengan run sebelumnya ([penjelasannya](docs/arsitektur/01-cara-kerja.md#141-mengukur-sebuah-perubahan-dengan-evaluate)):
+
+```powershell
+dotnet run --project backend/src/PrivateAI.API -- evaluate              # tanyakan semua soal uji, dan simpan skornya
+dotnet run --project backend/src/PrivateAI.API -- evaluate list         # daftar run
+dotnet run --project backend/src/PrivateAI.API -- evaluate compare 1 2  # yang membaik dan yang memburuk di run 2
+```
+
 Data tersimpan di volume Docker `privateai_ollama-models`, `privateai_postgres-data`, dan `privateai_qdrant-data`, di luar folder project, sehingga tetap aman walaupun folder project dipindah atau dihapus. ⚠️ `docker compose down -v` menghapus **semua** model dan database.
 
 ---
@@ -385,14 +393,15 @@ Private-AI/
 │   ├── src/
 │   │   ├── PrivateAI.SharedKernel/     tipe yang dipakai semua modul: alat untuk model, chart, sumber jawaban
 │   │   ├── PrivateAI.Chat/             modul chat: Conversation, Message (Domain); kirim pesan, pemilih sumber (Application); prompt bawaan (Prompts/)
+│   │   ├── PrivateAI.Chat.Contracts/   pertanyaan yang boleh diajukan modul lain ke chat, tanpa menyimpan percakapan
 │   │   ├── PrivateAI.Knowledge/        modul dokumen: KnowledgeDocument (Domain); unggah, proses, cari, hapus (Application)
 │   │   ├── PrivateAI.Knowledge.Contracts/  query dan exception dokumen yang boleh dipakai modul lain
-│   │   ├── PrivateAI.Learning/         modul lingkar belajar: AnswerReview (Domain); daftar dan keputusan tinjauan (Application)
+│   │   ├── PrivateAI.Learning/         modul lingkar belajar: AnswerReview, TestQuestion, EvaluationRun (Domain); tinjauan, soal uji, dan evaluasi (Application)
 │   │   ├── PrivateAI.Sources/          modul sumber data: Connectors (MCP dan REST), Querying, Snapshots, Prompts
 │   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work, tabel log), client MCP dan REST, salinan harian, pembaca folder pelanggan
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
-│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Learning/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen; Pipeline/ untuk semua use case; Identity/ untuk pengguna aktif; Diagnostics/ untuk penulis log; Checking/ untuk perintah check
+│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Learning/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen; Pipeline/ untuk semua use case; Identity/ untuk pengguna aktif; Diagnostics/ untuk penulis log; Commands/, Checking/, dan Evaluating/ untuk perintah check dan evaluate
 │   └── tests/
 │       ├── PrivateAI.UnitTests/        unit test + aturan arsitektur (referensi antar modul, folder Domain, paket)
 │       ├── PrivateAI.IntegrationTests/ PostgreSQL dan Qdrant sementara (Testcontainers), tanpa model; aman untuk CI

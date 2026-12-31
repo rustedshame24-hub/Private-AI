@@ -29,6 +29,7 @@ export function ReviewDetails({ item, sources, onDecide, onMakeTest, onError }: 
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [makingTest, setMakingTest] = useState(false);
+  const [cancelledTest, setCancelledTest] = useState(false);
 
   useEffect(() => {
     let closed = false;
@@ -61,6 +62,10 @@ export function ReviewDetails({ item, sources, onDecide, onMakeTest, onError }: 
     await onDecide(decision);
     setBusy(false);
   };
+  const cancelTest = () => {
+    setMakingTest(false);
+    setCancelledTest(true);
+  };
 
   return (
     <div className="space-y-6">
@@ -89,7 +94,7 @@ export function ReviewDetails({ item, sources, onDecide, onMakeTest, onError }: 
       </section>
 
       {makingTest ? (
-        <TestQuestionForm review={review} sources={sources} onSave={onMakeTest} onCancel={() => setMakingTest(false)} />
+        <TestQuestionForm review={review} sources={sources} onSave={onMakeTest} onCancel={cancelTest} />
       ) : (
         <div className="flex flex-wrap gap-3">
           <button
@@ -111,6 +116,8 @@ export function ReviewDetails({ item, sources, onDecide, onMakeTest, onError }: 
           <button
             type="button"
             disabled={busy}
+            // "Batal", which had the focus, is gone.
+            autoFocus={cancelledTest}
             onClick={() => setMakingTest(true)}
             className="rounded-md border border-rule px-4 py-2 text-[0.9375rem] hover:border-accent disabled:opacity-60"
           >

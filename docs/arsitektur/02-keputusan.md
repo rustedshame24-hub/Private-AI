@@ -40,6 +40,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0037 – Jawaban dari dokumen diperiksa kode](#adr-0037--jawaban-dari-dokumen-diperiksa-kode)
 - [ADR-0038 – Setiap pertanyaan punya jejak, dan prompt punya versi](#adr-0038--setiap-pertanyaan-punya-jejak-dan-prompt-punya-versi)
 - [ADR-0039 – Penilaian ada di pesannya, dan tinjauan dibaca langsung dari percakapan](#adr-0039--penilaian-ada-di-pesannya-dan-tinjauan-dibaca-langsung-dari-percakapan)
+- [ADR-0040 – Soal uji dari pemakaian, dinilai dengan kata, dan dibandingkan per soal](#adr-0040--soal-uji-dari-pemakaian-dinilai-dengan-kata-dan-dibandingkan-per-soal)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -1783,3 +1784,43 @@ Sejak ADR-0038 setiap pertanyaan punya jejak, tetapi hanya bisa dibaca lewat SQL
 - (−) Modul Learning bergantung pada bentuk tabel modul Chat, lewat Infrastructure. Perubahan di sana diketahui dari test, bukan dari compiler modulnya.
 - (−) Sampai ada login dan peran (R7), setiap orang hanya meninjau pertanyaannya sendiri.
 - (−) Keputusan tidak bisa dibatalkan dari halaman. Yang terlanjur diputuskan muncul lagi kalau dinilai "Salah" lagi.
+
+---
+
+## ADR-0040 – Soal uji dari pemakaian, dinilai dengan kata, dan dibandingkan per soal
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-31
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R4")](03-hasil-ukur.md#rancangan-r4-lingkar-belajar)
+- **Terkait:** ADR-0022 (project per modul), ADR-0023 (mediator), ADR-0038 (jejak), ADR-0039 (tinjauan)
+
+### Konteks
+
+Sejak ADR-0039 jawaban yang salah terkumpul di satu halaman. Setelah prompt atau modelnya diubah, tidak ada cara cepat untuk tahu apakah jawaban itu sekarang benar, dan apakah jawaban lain menjadi salah. Quality test mengukur soal yang ditulis di kode, dan angkanya disalin manual ke dokumen.
+
+### Keputusan
+
+1. **Soal uji dibuat dari jawaban di halaman Tinjauan,** dan disimpan di database (`test_questions`), tanpa hubungan ke percakapannya. Menghapus percakapan tidak menghapus soalnya.
+2. **Kunci jawabannya ditulis orang, dan dicocokkan kode:** sumbernya, kata yang harus ada, kata yang tidak boleh ada, atau "tidak ditemukan". Kata dicocokkan utuh, jadi "14 jam" tidak dihitung sebagai "4 jam".
+3. **Ditanyakan lewat jalur yang sama dengan chat,** termasuk pemilih sumber, tetapi tanpa menyimpan percakapan. Modul Learning bertanya lewat project baru `PrivateAI.Chat.Contracts`, seperti Chat bertanya ke Knowledge.
+4. **Perintah `evaluate`,** di program yang sama dengan `check`, dan dijalankan orang. Hasilnya disimpan (`evaluation_runs`, `evaluation_results`) bersama model, versi prompt, versi konfigurasi, dan commit-nya.
+5. **Dua run dibandingkan per soal:** yang membaik, yang memburuk, yang tetap salah, dan apa yang berbeda di antara keduanya. Soalnya sedikit, jadi skor saja tidak cukup.
+6. **Quality test menulis hasilnya ke file dengan bentuk yang sama,** jadi `compare` juga berlaku untuknya.
+7. **Jawaban salah bukan kegagalan perintahnya.** Exit code 1 hanya berarti tidak ada yang bisa diukur, misalnya karena Ollama mati. Run seperti itu tidak disimpan.
+
+### Alternatif yang ditolak
+
+- **Model lain sebagai penilai:** penilaiannya sendiri harus diukur dulu, dan model lokal yang ada sama kecilnya dengan yang dinilai.
+- **Membandingkan jawaban dengan contoh jawaban yang benar:** model menulis kalimat yang berbeda setiap kali, jadi jawaban yang benar pun jarang sama.
+- **Soal uji di file, bersama kode:** isinya bisa memuat data pelanggan, dan repo ini publik.
+- **Evaluasi berjalan sendiri setiap malam:** memakai GPU yang sama dengan pengguna, sedangkan yang membutuhkannya adalah orang yang baru mengubah sesuatu.
+- **Tombol evaluasi di halaman:** lamanya beberapa menit, dan yang membaca hasilnya adalah yang mengubah kode. Halaman hanya menampilkan hasil terakhir tiap soal.
+
+### Konsekuensi
+
+- (+) Jawaban yang pernah salah bisa ditanyakan lagi dengan satu perintah setelah setiap perubahan.
+- (+) Hasilnya menyebut jawaban modelnya, jadi terlihat kalau yang salah ternyata kuncinya.
+- (−) Jawaban yang benar dengan kata lain dinilai salah. Karena itu satu kunci boleh punya beberapa pilihan: "4 jam/empat jam".
+- (−) Soal tentang data yang berubah bisa basi. Formulirnya mengingatkan kalau pertanyaannya memuat "kemarin" atau "bulan ini".
+- (−) Soal uji tidak bisa diubah, hanya dihapus dan dibuat lagi. Jawabannya kembali ke daftar tinjauan kalau dinilai "Salah" lagi.
+- (−) Commit yang tercatat tidak menyebut perubahan yang belum di-commit. Commit dulu sebelum mengukur, atau catat sendiri perubahannya.

@@ -4,7 +4,7 @@ Tampilan chat Private AI di browser. Halaman ini memanggil API .NET (`backend/sr
 
 - `/`: chat. Sumber jawabannya dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …", dengan sumber dokumen `[n]`, pencarian data, dan tombol "Benar" dan "Salah" di bawah jawaban.
 - `/pengetahuan`: unggah, pantau, dan hapus dokumen.
-- `/tinjauan`: jawaban yang dinilai salah atau bermasalah, cara jawabannya dibuat, dan keputusannya.
+- `/tinjauan`: jawaban yang dinilai salah atau bermasalah, cara jawabannya dibuat, dan keputusannya; juga soal uji yang dibuat darinya, dengan hasil evaluasi terakhirnya.
 
 Dokumen lain: [analisa frontend dan arah perbaikannya](../../docs/rencana/03-refactoring.md), [cara kerja AI](../../docs/arsitektur/01-cara-kerja.md#bagian-a--cara-kerja-ai-versi-ringkas), dan [troubleshooting](../../docs/panduan/03-troubleshooting.md).
 
@@ -31,7 +31,7 @@ Kalau alamat API berbeda: `$env:NEXT_PUBLIC_API_BASE_URL = "http://localhost:POR
 
 ## Struktur
 
-- `src/lib/`: logika tanpa React (parser SSE, klien API chat, pengetahuan, dan tinjauan, reducer chat, penilaian, kalimat untuk jejak, sumber jawaban, kutipan `[n]`, cek upload, pesan error, format), semuanya dengan tes `*.test.ts`.
+- `src/lib/`: logika tanpa React (parser SSE, klien API chat, pengetahuan, dan tinjauan, reducer chat, penilaian, kalimat untuk jejak dan soal uji, sumber jawaban, kutipan `[n]`, cek upload, pesan error, format), semuanya dengan tes `*.test.ts`.
 - `src/components/`: komponen tampilan. `ChatApp` memegang state, komponen lain hanya menampilkan.
 - `src/hooks/`: cek status layanan (`/health`).
 - `src/app/`: halaman, layout, dan tema (`globals.css`).
