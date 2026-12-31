@@ -243,6 +243,33 @@ export interface ReviewDto {
   item: ReviewItemDto;
   /** Null for a question asked before it was kept. */
   trace: TraceDto | null;
+  /** The question before it, when it was read as going on from that. */
+  goesOnFrom: string | null;
+}
+
+/** Body of POST /api/test-questions. */
+export interface CreateTestQuestionRequest {
+  /** The question whose answer was reviewed. */
+  questionId: string;
+  question: string;
+  before: string | null;
+  source: AnswerSource;
+  mustBeNotFound: boolean;
+  /** Each as "a/b" for either a or b. */
+  mustSay: string[];
+  mustNotSay: string[];
+}
+
+/** One item of GET /api/test-questions. */
+export interface TestQuestionDto {
+  id: string;
+  question: string;
+  before: string | null;
+  source: AnswerSource;
+  mustBeNotFound: boolean;
+  mustSay: string[];
+  mustNotSay: string[];
+  createdAt: string;
 }
 
 /** Text body of GET /health. */

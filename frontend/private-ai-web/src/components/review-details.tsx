@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { chatApi, reviewApi } from "@/lib/api-client";
-import type { AnswerSourceDto, ReviewDecision, ReviewItemDto, TraceDto } from "@/lib/api-types";
+import type { AnswerSourceDto, CreateTestQuestionRequest, ReviewDecision, ReviewDto, ReviewItemDto, TraceDto } from "@/lib/api-types";
 import { fromSaved, type ChatMessage } from "@/lib/chat-state";
 import { describeWhatIsWrong } from "@/lib/rating";
 import { describeStep, describeTrace, describeVersions } from "@/lib/review";
+import { TestQuestionForm } from "./test-question-form";
 import { AssistantTurn, UserTurn } from "./turns";
 
 interface Loaded {
-  trace: TraceDto | null;
+  review: ReviewDto;
   /** What was said before the question: a follow-up cannot be judged without it. */
   before: ChatMessage[];
   question: ChatMessage | null;
@@ -18,14 +19,16 @@ interface ReviewDetailsProps {
   item: ReviewItemDto;
   sources: AnswerSourceDto[];
   onDecide: (decision: ReviewDecision) => Promise<void>;
+  onMakeTest: (request: CreateTestQuestionRequest) => Promise<void>;
   onError: (error: unknown) => void;
 }
 
 /** One answer with everything to judge it by: what was asked and answered, what the user said about it, and how it was made. */
-export function ReviewDetails({ item, sources, onDecide, onError }: ReviewDetailsProps) {
+export function ReviewDetails({ item, sources, onDecide, onMakeTest, onError }: ReviewDetailsProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [makingTest, setMakingTest] = useState(false);
 
   useEffect(() => {
     let closed = false;
@@ -50,7 +53,8 @@ export function ReviewDetails({ item, sources, onDecide, onError }: ReviewDetail
     return <p className="text-muted">Memuat rinciannya…</p>;
   }
 
-  const { trace, before, question, reply } = loaded;
+  const { review, before, question, reply } = loaded;
+  const { trace } = review;
   const said = describeWhatIsWrong(reply?.rating ?? null);
   const decide = async (decision: ReviewDecision) => {
     setBusy(true);
@@ -84,24 +88,36 @@ export function ReviewDetails({ item, sources, onDecide, onError }: ReviewDetail
         {trace ? <Trace trace={trace} sources={sources} /> : <p className="mt-1 text-muted">Tidak tercatat, karena ditanyakan sebelum jejak disimpan.</p>}
       </section>
 
-      <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => decide("done")}
-          className="rounded-md bg-accent px-4 py-2 text-[0.9375rem] font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60"
-        >
-          Selesai
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => decide("ignored")}
-          className="rounded-md border border-rule px-4 py-2 text-[0.9375rem] hover:border-accent disabled:opacity-60"
-        >
-          Abaikan
-        </button>
-      </div>
+      {makingTest ? (
+        <TestQuestionForm review={review} sources={sources} onSave={onMakeTest} onCancel={() => setMakingTest(false)} />
+      ) : (
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => decide("done")}
+            className="rounded-md bg-accent px-4 py-2 text-[0.9375rem] font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60"
+          >
+            Selesai
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => decide("ignored")}
+            className="rounded-md border border-rule px-4 py-2 text-[0.9375rem] hover:border-accent disabled:opacity-60"
+          >
+            Abaikan
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setMakingTest(true)}
+            className="rounded-md border border-rule px-4 py-2 text-[0.9375rem] hover:border-accent disabled:opacity-60"
+          >
+            Jadikan soal uji
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -111,7 +127,7 @@ async function load(item: ReviewItemDto): Promise<Loaded> {
   const messages = conversation.messages.map(fromSaved);
   const at = messages.findIndex((message) => message.key === item.questionId);
   return {
-    trace: review.trace,
+    review,
     before: messages.slice(0, Math.max(at, 0)),
     question: messages[at] ?? null,
     reply: messages.find((message) => message.key === item.replyId) ?? null,

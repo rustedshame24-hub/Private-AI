@@ -24,6 +24,7 @@ const titleByCode: Record<string, string> = {
   EmbeddingFailed: embeddingDown,
   KnowledgeIndexPreparing: "Indeks dokumen sedang disiapkan, jadi dokumen belum bisa dicari. Coba lagi sebentar lagi.",
   NothingToReview: "Jawaban ini tidak perlu ditinjau lagi. Mungkin percakapannya sudah dihapus, atau jawabannya sudah dinilai benar.",
+  TestQuestionNotFound: "Soal uji ini sudah tidak ada. Mungkin sudah dihapus dari tempat lain.",
   KnowledgeIndexUnavailable: "Indeks dokumen (Qdrant) tidak menjawab. Cek container-nya dengan: docker compose ps",
 };
 
