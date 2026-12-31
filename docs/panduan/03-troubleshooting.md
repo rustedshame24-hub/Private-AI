@@ -387,3 +387,28 @@ $id = "<ID dari X-Trace-Id>"
 | `connector_calls` kosong | Jawabannya dari salinan data hari itu, jadi sistem pelanggan tidak ditanya lagi |
 | `data_as_of` terisi | Sistem pelanggan sedang tidak bisa dihubungi, dan jawabannya memakai data tanggal itu |
 | `arguments` berisi `(other)` | Model membuat nama argumen yang bentuknya bukan nama field; isinya tidak dicatat |
+
+Cara jawabannya dibuat ada di tabel `answer_traces`, satu baris per pertanyaan, juga untuk yang gagal (sejak R4a). Yang terakhir, dan setiap
+tahapnya:
+
+```powershell
+"select q.content, t.outcome, t.failure, t.problems, t.source, t.chosen_by, t.duration, t.trace_id
+ from answer_traces t join messages q on q.id = t.question_id order by t.started_at desc limit 5" |
+  docker exec -i privateai-postgres-1 sh -c 'psql -U $POSTGRES_USER -d privateai -x'
+
+"select step->>'kind' as tahap, step->>'duration' as waktu, step->>'promptTokens' as masuk, step->>'completionTokens' as keluar
+ from answer_traces, jsonb_array_elements(steps) as step where trace_id = '$id'" |
+  docker exec -i privateai-postgres-1 sh -c 'psql -U $POSTGRES_USER -d privateai'
+```
+
+| Yang terlihat | Artinya |
+|---|---|
+| Pertanyaan tidak ada di hasilnya | Ditanyakan sebelum R4a, atau database menolak jawabannya. Yang kedua ada di log, dengan ID yang sama |
+| `outcome` `Failed` | Tidak ada jawaban. `failure` adalah kode yang juga diterima halaman, misalnya `Unavailable` (Ollama mati) atau `EmbeddingUnavailable`. Tahap terakhir adalah yang gagal |
+| `outcome` `Stopped` | Pengguna menekan "Stop" atau menutup halaman |
+| `problems` berisi `ToolFailed` | Model tetap menjawab, tetapi datanya tidak bisa diambil. Sebabnya di `logs.connector_calls` |
+| `problems` berisi `NeedsCheck` | Ada angka atau nomor kutipan yang tidak ada di sumbernya |
+| `hint_failure` terisi | Dokumen tidak bisa dicari sebelum sumbernya dipilih, jadi pemilih memutuskan tanpa itu |
+| `pickSource` atau `prepare` jauh lebih lama dari biasanya | Kemungkinan modelnya sedang dimuat. Di laptop, pertanyaan pertama butuh belasan detik di sini |
+| `prompt_version` berbeda di dua jawaban | Prompt bawaannya berubah di antaranya |
+| `refused_rewrites` terisi | Lanjutan ditulis ulang model dengan isi yang hilang, dan ditolak kode |

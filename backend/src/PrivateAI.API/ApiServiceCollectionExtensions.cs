@@ -34,6 +34,7 @@ internal static class ApiServiceCollectionExtensions
         // Use cases receive the plain settings object, so the Application layer needs no options library.
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<ChatOptions>>().Value);
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(VersionsInUse.Of(customer)); // kept with every answer
         services.TryAddSingleton<ChatActivity>(); // shared with document indexing, which waits for replies
         services.AddScoped<IAnswerSource, ChatSource>();
         services.AddScoped<IAnswerSource, DocumentsSource>();
@@ -43,6 +44,7 @@ internal static class ApiServiceCollectionExtensions
         services.AddScoped<AnswerSourcePicker>();
         services.AddSingleton<IToolRunLog, ToolRunLog>();
         services.AddSingleton<IRewriteLog, RewriteLog>();
+        services.AddSingleton<IAnswerTraceLog, AnswerTraceLog>();
         services.AddScoped<ToolRunner>(); // one of its logs keeps whose question it is
         services.AddScoped<IInputValidator<SendChatMessageCommand>, SendChatMessageValidator>();
         services.AddSingleton<IInputValidator<ListConversationsQuery>, ListConversationsValidator>();

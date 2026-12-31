@@ -1,4 +1,5 @@
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Prompts;
 
 namespace PrivateAI.Sources.Connectors.Rest;
 

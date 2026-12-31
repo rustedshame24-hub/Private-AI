@@ -5,6 +5,7 @@ using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Application.WriteReply;
+using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Connectors.Rest;
@@ -29,9 +30,13 @@ internal sealed class ChatTurns(
     TimeProvider timeProvider,
     params IAnswerSource[] connectors)
 {
+    public static readonly AnswerVersions Versions = new("prompts-1", "7", "folder-1", "commit-1");
+
     public RecordingToolRunLog ToolRuns { get; } = new();
 
     public RecordingRewriteLog Rewrites { get; } = new();
+
+    public RecordingAnswerTraceLog UnsavedTraces { get; } = new();
 
     // One per turn, like the request scope of the API.
     private readonly AnswerSources _sources = new(
@@ -60,6 +65,8 @@ internal sealed class ChatTurns(
             new AnswerSourcePicker(chatModel, options, _sources),
             new ToolRunner([ToolRuns], timeProvider),
             Rewrites,
+            UnsavedTraces,
+            Versions,
             timeProvider);
         var log = new LoggingStreamBehavior<WriteReplyCommand, ReplyUpdate>(
             NullLogger<LoggingStreamBehavior<WriteReplyCommand, ReplyUpdate>>.Instance);

@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Prompts;
+
 namespace PrivateAI.Sources.Connectors.Rest;
 
 /// <summary>What can be counted in every group, or as a share of it: "jumlah terlambat", "persen selesai".</summary>

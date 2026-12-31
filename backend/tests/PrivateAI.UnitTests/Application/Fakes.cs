@@ -65,6 +65,11 @@ internal sealed class InMemoryConversationRepository : IConversationRepository, 
 
     public int SaveCount { get; private set; }
 
+    /// <summary>Thrown by every save when set, as a database that is down would.</summary>
+    public Exception? SaveFailure { get; set; }
+
+    public CancellationToken LastSaveToken { get; private set; }
+
     public IReadOnlyCollection<Conversation> Conversations => _saved.Values;
 
     public void Seed(Conversation conversation) => _saved[conversation.Id] = conversation;
@@ -88,6 +93,12 @@ internal sealed class InMemoryConversationRepository : IConversationRepository, 
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
+        if (SaveFailure is not null)
+        {
+            return Task.FromException(SaveFailure);
+        }
+
+        LastSaveToken = cancellationToken;
         foreach (var conversation in _added)
         {
             _saved[conversation.Id] = conversation;

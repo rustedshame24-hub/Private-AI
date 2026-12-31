@@ -1,4 +1,5 @@
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 
 namespace PrivateAI.API.Chat;
 

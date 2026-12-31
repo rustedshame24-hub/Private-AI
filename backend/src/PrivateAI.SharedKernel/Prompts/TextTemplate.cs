@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
 
-namespace PrivateAI.Sources.Connectors.Rest;
+namespace PrivateAI.SharedKernel.Prompts;
 
-/// <summary>A text of a connector file with names in braces, "{nama}, kode {kode}", that are replaced by values.</summary>
+/// <summary>A text of a prompt or a connector file with names in braces, "{nama}, kode {kode}", that are replaced by values.</summary>
 public sealed partial class TextTemplate
 {
     private TextTemplate(string text) => Text = text;

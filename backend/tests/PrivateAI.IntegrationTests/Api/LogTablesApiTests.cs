@@ -100,6 +100,31 @@ public sealed class LogTablesApiTests(PostgresFixture postgres) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Unlike the log, the trace is the user's own and may repeat what they wrote. What the system returned is in neither.
+    /// </summary>
+    [Fact]
+    public async Task How_an_answer_was_made_is_found_by_the_same_id_without_what_the_system_returned()
+    {
+        postgres.SkipIfUnavailable();
+        await using var api = CreateApi(postgres.ConnectionString, Asks(AttendanceTool, ("dari", "2026-12-02")));
+        using var client = api.CreateClient();
+
+        var id = await AskAsync(client, "attendance", "siapa yang tidak masuk tanggal 2 Desember 2026?");
+
+        var trace = Assert.Single(await RowsOfQuestion.TracesAsync(postgres.ConnectionString, id, Ct));
+        Assert.Equal(("Answered", "attendance", "Request"), (Text(trace, "outcome"), Text(trace, "source"), Text(trace, "chosen_by")));
+        Assert.Equal(["prepare", "chooseTool", "runTool", "answer"], trace.GetProperty("steps").EnumerateArray().Select(step => Text(step, "kind")));
+        Assert.Equal("test", Text(trace, "configuration_version"));
+        Assert.Matches("^[0-9a-f]{12}$", Text(trace, "prompt_version"));
+        Assert.Matches("^[0-9a-f]{12}$", Text(trace, "configuration_fingerprint"));
+        Assert.Matches("^([0-9a-f]{12}|unknown)$", Text(trace, "build"));
+        foreach (var value in (string[])["Siti", "Aminah", "K-002", "sakit", "Sick", "Gudang"])
+        {
+            Assert.DoesNotContain(value, trace.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     [Fact]
     public async Task A_log_that_cannot_be_saved_does_not_touch_the_answer()
     {
@@ -140,35 +165,8 @@ public sealed class LogTablesApiTests(PostgresFixture postgres) : IDisposable
         return Assert.Single(response.Headers.GetValues("X-Trace-Id"));
     }
 
-    /// <summary>The rows of one question; they are saved behind the answer, so this waits for them.</summary>
-    private async Task<List<JsonElement>> RowsAsync(string table, string id, int atLeast)
-    {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
-        await connection.OpenAsync(Ct);
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(10));
-        while (true)
-        {
-            // The table's name is one of this class's own; a name cannot be a parameter.
-            await using var command = new NpgsqlCommand($"SELECT to_jsonb(entry)::text FROM logs.{table} AS entry WHERE trace_id = @id ORDER BY id", connection);
-            command.Parameters.AddWithValue("id", id);
-            var rows = new List<JsonElement>();
-            await using (var reader = await command.ExecuteReaderAsync(limit.Token))
-            {
-                while (await reader.ReadAsync(limit.Token))
-                {
-                    rows.Add(JsonSerializer.Deserialize<JsonElement>(reader.GetString(0)));
-                }
-            }
-
-            if (rows.Count >= atLeast)
-            {
-                return rows;
-            }
-
-            await Task.Delay(20, limit.Token);
-        }
-    }
+    private Task<List<JsonElement>> RowsAsync(string table, string id, int atLeast) =>
+        RowsOfQuestion.ReadAsync(postgres.ConnectionString, $"logs.{table}", "id", id, atLeast, Ct);
 
     private static async Task ExecuteAsync(string database, string sql)
     {

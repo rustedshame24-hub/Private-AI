@@ -21,11 +21,13 @@ public sealed class DataFilterTests
         var filters = Model.GetEntityTypes().ToDictionary(
             entity => entity.ClrType, entity => entity.GetDeclaredQueryFilters().Select(filter => filter.Key).Order().ToArray());
 
-        Assert.Equal(3, filters.Count);
+        Assert.Equal(4, filters.Count);
         Assert.Equal(["Owner", "Tenant"], filters[typeof(Conversation)]);
         Assert.Equal(["Deleting", "Tenant"], filters[typeof(KnowledgeDocument)]);
         Assert.Empty(filters[typeof(Message)]); // Message has no DbSet: messages are only read with their conversation.
-        Assert.DoesNotContain(typeof(ChatDbContext).GetProperties(), property => property.PropertyType == typeof(DbSet<Message>));
+        Assert.Empty(filters[typeof(AnswerTrace)]); // The same for how a question was answered.
+        Assert.DoesNotContain(
+            typeof(ChatDbContext).GetProperties(), property => property.PropertyType == typeof(DbSet<Message>) || property.PropertyType == typeof(DbSet<AnswerTrace>));
     }
 
     /// <summary>

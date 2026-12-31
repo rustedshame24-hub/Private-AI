@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using PrivateAI.API.Chat;
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.UnitTests.Api.Pipeline;
 

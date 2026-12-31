@@ -23,6 +23,126 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("PrivateAI.Chat.Domain.AnswerTrace", b =>
+                {
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("question_id");
+
+                    b.Property<string>("ChosenBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("chosen_by");
+
+                    b.Property<TimeSpan>("Duration")
+                        .HasColumnType("interval")
+                        .HasColumnName("duration");
+
+                    b.Property<string>("Failure")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("failure");
+
+                    b.Property<string>("HintFailure")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("hint_failure");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("message_kind");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("model");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string[]>("Problems")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("problems");
+
+                    b.Property<string>("RefusedRewrites")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("refused_rewrites");
+
+                    b.Property<Guid?>("ReplyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reply_id");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Steps")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("steps");
+
+                    b.Property<double?>("Temperature")
+                        .HasColumnType("double precision")
+                        .HasColumnName("temperature");
+
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("trace_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Versions", "PrivateAI.Chat.Domain.AnswerTrace.Versions#AnswerVersions", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<string>("Build")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("build");
+
+                            b1.Property<string>("Configuration")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("configuration_version");
+
+                            b1.Property<string>("Fingerprint")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("configuration_fingerprint");
+
+                            b1.Property<string>("Prompts")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("prompt_version");
+                        });
+
+                    b.HasKey("QuestionId");
+
+                    b.HasIndex("ReplyId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_answer_traces_reply_id");
+
+                    b.HasIndex("TraceId")
+                        .HasDatabaseName("ix_answer_traces_trace_id");
+
+                    b.ToTable("answer_traces", (string)null);
+                });
+
             modelBuilder.Entity("PrivateAI.Chat.Domain.Conversation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -240,6 +360,20 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                     b.ToTable("knowledge_documents", (string)null);
                 });
 
+            modelBuilder.Entity("PrivateAI.Chat.Domain.AnswerTrace", b =>
+                {
+                    b.HasOne("PrivateAI.Chat.Domain.Message", null)
+                        .WithOne("Trace")
+                        .HasForeignKey("PrivateAI.Chat.Domain.AnswerTrace", "QuestionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PrivateAI.Chat.Domain.Message", null)
+                        .WithMany()
+                        .HasForeignKey("ReplyId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
             modelBuilder.Entity("PrivateAI.Chat.Domain.Message", b =>
                 {
                     b.HasOne("PrivateAI.Chat.Domain.Conversation", null)
@@ -252,6 +386,11 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("PrivateAI.Chat.Domain.Conversation", b =>
                 {
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("PrivateAI.Chat.Domain.Message", b =>
+                {
+                    b.Navigation("Trace");
                 });
 #pragma warning restore 612, 618
         }

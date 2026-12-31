@@ -1,4 +1,5 @@
 using System.Globalization;
+using PrivateAI.SharedKernel.Prompts;
 using static PrivateAI.Sources.Connectors.Rest.RestFileText;
 
 namespace PrivateAI.Sources.Connectors.Rest;

@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Prompts;
+
 namespace PrivateAI.Sources.Connectors.Rest;
 
 /// <summary>The checks for texts that every part of a REST connector file has, and how such a text is taken over.</summary>

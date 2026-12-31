@@ -99,8 +99,12 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
             text = text[..MaxMessageCharacters];
         }
 
-        var previous = question.Previous is { } source ? sources.Find(source)?.Guide.Name ?? source.Value : "none (first message)";
-        return $"Previous answer source: {previous}\n{string.Concat(question.Hints.Select(hint => $"{hint}\n"))}Message: {text}";
+        var previous = question.Previous is { } source ? sources.Find(source)?.Guide.Name ?? source.Value : ChatPrompts.Picker["first message"];
+        return ChatPrompts.Picker.Write(
+            "question",
+            ("previous", previous),
+            ("hints", string.Concat(question.Hints.Select(hint => $"{hint}\n"))),
+            ("message", text));
     }
 
     /// <summary>The source the reply names, if it is a JSON object naming one of <paramref name="offered"/>.</summary>

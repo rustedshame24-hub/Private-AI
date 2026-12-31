@@ -332,7 +332,7 @@ public sealed class ChatWithAttendanceTests
 
         Assert.Equal(MessageRole.User, conversation.Messages[^1].Role);
         Assert.Equal("bikin pie absensi K-002 tanggal 1 sampai 5 Desember 2026", conversation.Messages[^1].StandaloneQuestion);
-        Assert.Equal(2, _conversations.SaveCount - saved); // the message, and what it is answered as
+        Assert.Equal(3, _conversations.SaveCount - saved); // the message, what it is answered as, and that it was stopped
     }
 
     [Fact]

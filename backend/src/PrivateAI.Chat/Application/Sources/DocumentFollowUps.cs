@@ -87,7 +87,7 @@ internal static class DocumentFollowUps
 
         return PutsSomethingElseInPlace(new QuestionText(message))
             ? question
-            : $"{question}\n\n(Answer only the last question: \"{message.Trim()}\")";
+            : SourcePrompts.Documents.Write("last question only", ("question", question), ("message", message.Trim()));
     }
 
     /// <summary>"Kalau yang kontrak?" and "yang 0131?" do, while "yang tanda tangan siapa?" asks something else about the same.</summary>

@@ -3,7 +3,7 @@ using PrivateAI.SharedKernel.Chat;
 namespace PrivateAI.Chat.Application;
 
 /// <summary>
-/// The answer source picker's instructions, put together from the part each source brings along
+/// The answer source picker's instructions: the frame in picker.md with the part each source brings along
 /// (<see cref="PickerGuide"/>). With the built-in sources they are exactly the measured text; a test keeps their hash.
 /// </summary>
 internal static class PickerInstructions
@@ -23,14 +23,14 @@ internal static class PickerInstructions
         var absent = all.Where(source => !ids.Contains(source.Info.Id)).Select(source => source.Guide.WhenNotOffered).OfType<PickerLine>();
         var descriptions = guides.Select(guide => new PickerLine(guide.Order, $"{guide.Name}: {guide.Description}"));
         var dataNames = Either([.. guides.OrderBy(guide => guide.Order).Select(guide => guide.DataName).OfType<string>()]);
-        return $"""
-            You choose where a company assistant gets the answer to the user's message. Reply with JSON only, such as {$"{{\"{field}\": \"{guides[0].Name}\"}}"}; "{field}" is one of: {string.Join(", ", guides.Select(guide => guide.Name))}.
-            {WithOptional(descriptions)}
-            Rules:
-            {Lines(guides.SelectMany(guide => guide.Rules).Concat(absent).Where(Said).Select(line => WithData(line, dataNames)))}
-            Examples:
-            {WithOptional(guides.SelectMany(guide => guide.Examples).Where(Said))}
-            """;
+        return ChatPrompts.Picker.Write(
+            "instructions",
+            ("example", $"{{\"{field}\": \"{guides[0].Name}\"}}"),
+            ("field", field),
+            ("names", string.Join(", ", guides.Select(guide => guide.Name))),
+            ("descriptions", WithOptional(descriptions)),
+            ("rules", Lines(guides.SelectMany(guide => guide.Rules).Concat(absent).Where(Said).Select(line => WithData(line, dataNames)))),
+            ("examples", WithOptional(guides.SelectMany(guide => guide.Examples).Where(Said))));
 
         bool Said(PickerLine line) => line.AlsoNames.All(ids.Contains);
     }

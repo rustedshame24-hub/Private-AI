@@ -38,6 +38,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0035 – Mencari dengan kode, makna, lalu kata](#adr-0035--mencari-dengan-kode-makna-lalu-kata)
 - [ADR-0036 – Lanjutan tentang dokumen dicari bersama pertanyaan sebelumnya](#adr-0036--lanjutan-tentang-dokumen-dicari-bersama-pertanyaan-sebelumnya)
 - [ADR-0037 – Jawaban dari dokumen diperiksa kode](#adr-0037--jawaban-dari-dokumen-diperiksa-kode)
+- [ADR-0038 – Setiap pertanyaan punya jejak, dan prompt punya versi](#adr-0038--setiap-pertanyaan-punya-jejak-dan-prompt-punya-versi)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -1703,3 +1704,42 @@ Nomor kutipan, angka yang disalin, dan "tidak ditemukan" hanya aturan di prompt.
 - (−) Hanya angka dan nomor kutipan yang diperiksa. Kalimat yang salah tanpa angka tidak ketahuan, misalnya "cuti karyawan kontrak tidak perlu diajukan".
 - (−) Angka yang salah tetapi kebetulan ada di potongan yang sama juga tidak ketahuan.
 - (−) Kalimat dari backend selalu berbahasa Indonesia, seperti pertanyaan balik di ADR-0031.
+
+## ADR-0038 – Setiap pertanyaan punya jejak, dan prompt punya versi
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-31
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R4")](03-hasil-ukur.md#rancangan-r4-lingkar-belajar)
+- **Terkait:** ADR-0007 (jawaban hanya disimpan kalau lengkap), ADR-0024 (pemilik dan tenant), ADR-0030 (log diagnostik)
+
+### Konteks
+
+Database menyimpan pertanyaan dan jawabannya, tetapi tidak menyimpan cara jawabannya dibuat: siapa yang memilih sumbernya, tulis ulang apa yang ditolak, tahap mana yang lama, dan dengan prompt yang mana. Pertanyaan yang gagal hanya menyisakan pertanyaannya. Log diagnostik (ADR-0030) sengaja tidak memuat isi pertanyaan, jadi tidak bisa menjawabnya. Prompt bawaan tersebar di sebelas file kode, tanpa penanda versi.
+
+### Keputusan
+
+1. **Satu baris jejak per pertanyaan** di tabel `answer_traces`: cara pesannya dibaca, sumber dan cara dipilihnya, setiap tahap dengan waktu dan tokennya, tulis ulang yang ditolak, model, versi, hasil akhir, dan masalah yang dikenali kode.
+2. **Jejak menempel pada pertanyaan, bukan pada jawaban.** Pertanyaan yang gagal atau dihentikan tidak punya jawaban, tetapi tetap punya jejak dengan kode penyebabnya.
+3. **Jejak disimpan bersama jawabannya, dalam satu simpanan.** Untuk yang tidak terjawab, jejaknya disimpan sendiri. Kalau itu gagal, pengguna tetap menerima penyebab yang asli, dan log mendapat satu peringatan.
+4. **Data dari API tidak masuk ke jejak.** Dari bug yang tidak dikenal hanya jenis error-nya yang disimpan, bukan pesannya.
+5. **Jejak adalah bagian dari percakapannya.** Hanya terlihat pemiliknya, dan terhapus bersama percakapannya.
+6. **Prompt bawaan ada di file `.md`** di folder `Prompts/` modul pemiliknya, dan ikut di dalam build. Yang boleh berbeda per pelanggan tetap di folder pelanggan (ADR-0026).
+7. **Versi dihitung dari isinya** (12 karakter pertama SHA-256), untuk prompt bawaan dan untuk folder pelanggan. Keduanya, nomor di `customer.json`, dan commit kode dicatat di setiap jejak dan di log saat API mulai.
+
+### Alternatif yang ditolak
+
+- **Menambah isi ke log diagnostik:** log dibaca orang lain, bukan hanya pemilik pertanyaannya, dan tidak ikut terhapus bersama percakapannya.
+- **Menyimpan hasil API di jejak** supaya kejadiannya bisa diulang: data pribadi karyawan akan tersalin ke database aplikasi.
+- **Kolom tambahan di `messages`:** pertanyaan yang gagal tidak punya baris jawaban, dan setiap pembacaan percakapan ikut memuat isinya.
+- **Nomor versi yang dinaikkan manual untuk prompt:** lupa menaikkannya tidak terlihat.
+- **OpenTelemetry dengan server penampung:** satu layanan lagi untuk dijalankan, dan isinya tetap harus disaring.
+
+### Konsekuensi
+
+- (+) Penyebab jawaban yang gagal bisa dibaca dari database, dengan ID yang sama seperti di log.
+- (+) Dua jawaban yang berbeda bisa dibandingkan prompt, konfigurasi, dan modelnya.
+- (+) Simpanannya bertambah kurang dari 1 ms (median 2,7 ms menjadi 3,5 ms).
+- (−) Kalau database sendiri yang menolak jawabannya, misalnya percakapan yang sama ditanya dari dua tab, tidak ada jejak. Penyebabnya hanya ada di log.
+- (−) Commit kode tidak menunjukkan perubahan yang belum di-commit. Versi prompt tetap menunjukkannya untuk prompt.
+- (−) Teks tulis ulang yang ditolak bisa mengulang nama orang dari pertanyaannya.
+- (−) Jawaban sebelum R4a tidak punya jejak.

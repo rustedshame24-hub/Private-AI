@@ -295,7 +295,9 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R3a | Index dokumen: potongan kecil, versi, index ulang, hapus yang tahan restart | S3, S5, K3 | ✅ Selesai 2026-12-30 | #19 |
 | R3b | Pencarian dokumen: kode, BM25, pertanyaan lanjutan, model embedding pembanding | S1, S2, S4, S7 | ✅ Selesai 2026-12-30 | #20 |
 | R3c | Pemeriksa jawaban dokumen, dan sitasi dengan versi | S8 | ✅ Selesai 2026-12-30 | #21 |
-| R4 | Lingkar belajar | L1, L3–L6 | ⬜ Belum | — |
+| R4a | Prompt berversi, dan jejak untuk setiap pertanyaan | L3, L4 | ✅ Selesai 2026-12-31 | #22 |
+| R4b | Penilaian jawaban, dan halaman Tinjauan | L1, L6 | ⬜ Belum | — |
+| R4c | Soal uji dari pemakaian, dan evaluasi dengan satu perintah | L5 | ⬜ Belum | — |
 | R5 | Memori | L2 | ⬜ Belum | — |
 | R6 | Frontend dinamis | U1–U5 | ⬜ Belum | — |
 | R7 | Login dan fondasi enterprise | F1–F6 | ⬜ Belum | — |
@@ -414,6 +416,8 @@ Dikerjakan dalam tiga PR (R3a–R3c). Rancangan, hasil ukur sebelum mulai, dan s
 - **Selesai kalau:** `DocumentSearchQualityTests` kode 10/10 dengan makna 20/20 dan di luar topik 6/6; `RagAnswerQualityTests` memenuhi aturan section 2; skema index bisa diganti lewat index ulang; pertanyaan tanpa potongan yang cocok dijawab "tidak ditemukan" tanpa memanggil model; jawaban dengan angka yang tidak ada di dokumen diberi tanda; penghapusan dokumen selesai walaupun API dimatikan di tengah proses.
 
 ### R4. Lingkar belajar (L1, L3–L6)
+
+Dikerjakan dalam tiga PR (R4a–R4c). Rancangan, keputusan, dan syaratnya ada di [Rancangan R4](../arsitektur/03-hasil-ukur.md#rancangan-r4-lingkar-belajar).
 
 - Jejak jawaban: pertanyaan asli dan hasil tulis ulang, sumber dan cara dipilihnya, versi prompt, model, potongan dan skornya, panggilan alat, waktu per tahap, dan hasil akhirnya.
 - Feedback per jawaban: penilaian dan koreksi, lewat API dan UI.
@@ -581,6 +585,13 @@ Yang diputuskan di rancangan R7:
 - **bge-m3 tetap dipakai.** `qwen3-embedding:0.6b` lebih sering salah di pertanyaan di luar topik dan dua kali lebih lambat.
 - **Jawaban yang tidak lolos pemeriksa hanya ditandai,** tidak diblokir atau diulang, karena angka hasil hitungan yang benar juga tidak ada di sumber.
 
+**2026-12-31**
+
+- **R4 dipecah menjadi tiga PR:** jejak (R4a), penilaian dan tinjauan (R4b), dan evaluasi (R4c).
+- **Jejak jawaban tidak memuat data dari API,** supaya data pribadi karyawan tidak tersalin ke database aplikasi.
+- **Soal uji dari pemakaian disimpan di database aplikasi,** bukan di repo, dan diuji dengan data di aplikasi.
+- **Menghapus percakapan menghapus jejak, penilaian, dan tinjauannya.** Soal uji tetap ada, karena sengaja dibuat.
+
 ### 8.2 Masih terbuka
 
 Belum menghalangi R0–R6:
@@ -612,3 +623,4 @@ Keputusan produk (pelanggan pilot, model deploy, sistem bisnis sungguhan) dicata
 | 2026-12-30 | R3a | Index dokumen mencatat resepnya dan dibuat ulang sendiri saat pengaturannya berubah. Dokumen dipotong kecil (150–400 karakter) dengan judul bagiannya, dan model membaca teks di sekitarnya. Dokumen punya versi: versi baru menggantikan yang lama begitu siap, dan nama file yang sama ditanyakan. Hapus dan ganti versi diselesaikan worker, juga setelah restart. Benchmark 70 soal: di dokumen panjang, makna naik dari 10–12 ke 20 dari 20 dan kata langka dari 3 ke 7 dari 7; versi dari 0 ke 3 dari 3; kode dari 7 ke 9 dari 10. Pemilih sumber 267 dari 274, satu di bawah R0: soalnya pesan lanjutan yang di aplikasi tidak ditanyakan ke pemilih. Kelas connector, absensi dan karyawan, dan percakapan tidak dijalankan sampai selesai karena memori laptop habis; permintaan ke model untuk ketiganya sama persis dengan sebelumnya. Unit test 2275, integration 208, frontend 181, semuanya lolos. Rinciannya di [Rancangan R3](../arsitektur/03-hasil-ukur.md#rancangan-r3-pencarian-dokumen-dan-pemeriksa-jawabannya) section 13 |
 | 2026-12-30 | R3b | Pencarian dokumen dengan kode, makna, lalu kata jarang (BM25), dan lanjutan yang dicari bersama pertanyaan sebelumnya, dalam enam commit. Tolok ukur 70 soal: 70 dengan satu file per topik, 69 di kedua bentuk file panjang. bge-m3 tetap dipakai. Jawaban model untuk 14 percakapan benar 46 dari 47, setelah rancangan awalnya dikoreksi. Pemilih sumber 267 dari 274, sama dengan R3a. Unit test 2426, integration 212, semuanya lolos. Dokumen OpenAPI dan 136 permintaan ke model lain sama persis dengan R3a. Rinciannya di [Rancangan R3](../arsitektur/03-hasil-ukur.md#rancangan-r3-pencarian-dokumen-dan-pemeriksa-jawabannya) section 13 |
 | 2026-12-30 | R3c | Pertanyaan tanpa potongan yang cocok dijawab backend tanpa model, dengan kode yang tidak ditemukan. Angka dan nomor kutipan di jawaban dicocokkan dengan sumbernya, dan yang tidak cocok ditandai "Perlu dicek": tidak ada tanda keliru di 148 jawaban, dan 47 dari 48 angka yang diubah ketahuan. Sitasi menyebut versi dan tanggal. Satu bug R3b diperbaiki: selama index dibuat ulang, pencarian dokumen gagal. Benchmark pencarian sama dengan R3b. Skenario pemilih 2 cek gagal, dari satu jawaban model yang memang berubah-ubah. Unit test 2506, integration 214, frontend 188, semuanya lolos. OpenAPI hanya bertambah, dan 135 permintaan ke model sama persis dengan R3b. R3 selesai. Rinciannya di [Rancangan R3](../arsitektur/03-hasil-ukur.md#rancangan-r3-pencarian-dokumen-dan-pemeriksa-jawabannya) section 13 |
+| 2026-12-31 | R4a | Setiap pertanyaan sekarang punya jejak: cara dibaca, sumber dan cara dipilihnya, waktu dan token per tahap, tulis ulang yang ditolak, dan hasil akhirnya, juga untuk yang gagal dan yang dihentikan. Data dari API tidak ada di dalamnya. Prompt bawaan pindah dari sebelas file kode ke enam file `.md`, dan versinya dihitung dari isinya. Menyimpan jejak menambah kurang dari 1 ms per jawaban. Unit test 2557, integration 221, semuanya lolos. OpenAPI tidak berubah, dan 135 permintaan ke model sama persis dengan R3c. `RagAnswerQualityTests` 0 cek gagal; uji ulang skenario karyawan dari R2e masih tertunda karena memori laptop. Rinciannya di [Rancangan R4](../arsitektur/03-hasil-ukur.md#rancangan-r4-lingkar-belajar) section 13 |

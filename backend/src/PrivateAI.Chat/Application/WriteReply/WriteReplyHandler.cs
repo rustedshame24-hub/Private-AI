@@ -23,6 +23,8 @@ public sealed class WriteReplyHandler(
     AnswerSourcePicker picker,
     ToolRunner toolRunner,
     IRewriteLog rewriteLog,
+    IAnswerTraceLog traceLog,
+    AnswerVersions versions,
     TimeProvider timeProvider) : IStreamCommandHandler<WriteReplyCommand, ReplyUpdate>
 {
     /// <summary>
@@ -46,6 +48,7 @@ public sealed class WriteReplyHandler(
     /// with the question before it instead (<see cref="IAnswerSource.RelateToLast"/>), and so does the model. A message that only
     /// asks what can be asked needs neither the rewrite nor the first round: the toolbox names the call itself
     /// (<see cref="IChatToolbox.HelpCall"/>). A question no document answers takes no round at all: the application says so.
+    /// How it went is saved with the reply, or without one when it failed or was stopped (<see cref="AnswerTrace"/>).
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
@@ -57,31 +60,67 @@ public sealed class WriteReplyHandler(
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var reply = command.Reply;
-        var answer = new StringBuilder();
-        var rounds = new List<GenerationStats>();
-        var requested = new List<ChatToolCall>();
+        var notes = new ReplyNotes(command.Reply.Model, versions, timeProvider);
+        Exception? failure = null;
 
         // Disposed however the stream ends: finished, failed, or abandoned by the caller.
         using var busy = chatActivity.BeginReply();
-        var context = MessageContext.Read(reply.Conversation, sources, Today);
-        var choice = await ChooseSourceAsync(reply, context, cancellationToken);
-        if (choice.Stats is { } pickStats)
+        var updates = WriteAsync(command.Reply, notes, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        try
         {
-            rounds.Add(pickStats);
-        }
+            while (true)
+            {
+                try
+                {
+                    if (!await updates.MoveNextAsync())
+                    {
+                        break;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    failure = exception;
+                    throw;
+                }
 
+                yield return updates.Current;
+            }
+        }
+        finally
+        {
+            await updates.DisposeAsync(); // ends the step it was in, which the trace then has
+            if (!notes.HasEnded)
+            {
+                await SaveWhyUnansweredAsync(command.Reply, notes, failure, cancellationToken);
+            }
+        }
+    }
+
+    private async IAsyncEnumerable<ReplyUpdate> WriteAsync(
+        PendingReply reply, ReplyNotes notes, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var answer = new StringBuilder();
+        var rounds = new ModelRounds(chatModel, notes);
+        var requested = new List<ChatToolCall>();
+
+        var context = MessageContext.Read(reply.Conversation, sources, Today);
+        var choice = await ChooseSourceAsync(reply, context, notes, cancellationToken);
+        rounds.Count(choice.Stats);
         var source = choice.Source.Info.Id;
         var label = sources.LabelOf(source)!;
+        notes.Chose(source, choice.ChosenBy, choice.HintFailure);
         yield return new ReplySourceChosen(source, choice.ChosenBy, label, choice.HintFailure);
 
         var kind = context.KindFor(choice.Source);
+        notes.Kind = kind;
         if (kind is MessageKind.New or MessageKind.OtherTopic or MessageKind.Choice || (kind == MessageKind.FollowUp && choice.Source.Questions is null))
         {
             rewriteLog.Write(new RewriteRun(kind, RewriteOutcome.NotNeeded, []));
         }
 
-        var preparedReply = await requests.PrepareAsync(reply.Conversation, reply.Model, choice.Source, choice.Hint, context.GoesOnFrom(choice.Source), cancellationToken);
+        var preparedReply = await notes.DoAsync(
+            AnswerStepKind.Prepare,
+            () => requests.PrepareAsync(reply.Conversation, reply.Model, choice.Source, choice.Hint, context.GoesOnFrom(choice.Source), cancellationToken));
         if (preparedReply.Question is { } searched)
         {
             await SaveQuestionAsync(reply.Conversation, searched, cancellationToken);
@@ -94,16 +133,19 @@ public sealed class WriteReplyHandler(
 
         if (preparedReply is WrittenReply written)
         {
+            notes.Found(AnswerProblem.NotFound);
             yield return new ReplyText(written.Text);
-            yield return new ReplyFinished(await SaveAnswerAsync(reply, written.Text, Total(rounds), written.Sources, toolCalls: null, source), label);
+            yield return new ReplyFinished(await SaveAnswerAsync(reply, written.Text, rounds, notes, AnswerOutcome.NotFound, written.Sources, toolCalls: null), label);
             yield break;
         }
 
         var prepared = (ModelReply)preparedReply;
+        notes.Temperature = prepared.Request.Temperature;
         var looksNothingUp = prepared is { Sources: null, Tools: null };
         var missing = looksNothingUp && !string.IsNullOrEmpty(choice.Missing) ? $"{choice.Missing}\n\n" : "";
         if (missing.Length > 0)
         {
+            notes.Found(AnswerProblem.NotFound);
             yield return new ReplyText(missing);
         }
 
@@ -117,12 +159,12 @@ public sealed class WriteReplyHandler(
         }
         else if (prepared.Tools is not null)
         {
-            var (asked, choices) = await QuestionAsync(kind, choice.Source, context, prepared, rounds, cancellationToken);
+            var (asked, choices) = await QuestionAsync(kind, choice.Source, context, prepared, rounds, notes, cancellationToken);
             if (choices is not null)
             {
                 var text = AskedBack.Text(choices);
                 yield return new ReplyText(text);
-                yield return new ReplyFinished(await SaveAnswerAsync(reply, text, Total(rounds), prepared.Sources, used, source, choices), label);
+                yield return new ReplyFinished(await SaveAnswerAsync(reply, text, rounds, notes, AnswerOutcome.AskedBack, prepared.Sources, used, choices), label);
                 yield break;
             }
 
@@ -132,9 +174,10 @@ public sealed class WriteReplyHandler(
 
         if (help is null)
         {
-            await foreach (var text in StreamRoundAsync(firstRound, answer, rounds, requested, cancellationToken))
+            await foreach (var text in rounds.StreamAsync(firstRound, requested, cancellationToken))
             {
-                yield return text;
+                answer.Append(text);
+                yield return new ReplyText(text);
             }
         }
 
@@ -144,16 +187,23 @@ public sealed class WriteReplyHandler(
             var results = new List<ChatToolResult>();
             foreach (var toolCall in requested)
             {
-                var result = await toolRunner.RunAsync(source, prepared.Tools.Toolbox, toolCall, question, cancellationToken);
+                var result = await notes.DoAsync(
+                    AnswerStepKind.RunTool, () => toolRunner.RunAsync(source, prepared.Tools.Toolbox, toolCall, question, cancellationToken));
                 results.Add(result);
+                if (!result.Succeeded)
+                {
+                    notes.Found(AnswerProblem.ToolFailed);
+                }
+
                 var record = new MessageToolCall(toolCall.Name, result.Arguments ?? toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart);
                 used!.Add(record);
                 yield return new ReplyToolCalled(record, result.LeftOut);
             }
 
-            await foreach (var text in StreamRoundAsync(AnswerRound(firstRound, prepared.Tools, results), answer, rounds, requested, cancellationToken))
+            await foreach (var text in rounds.StreamAsync(AnswerRound(firstRound, prepared.Tools, results), requested, cancellationToken))
             {
-                yield return text;
+                answer.Append(text);
+                yield return new ReplyText(text);
             }
         }
 
@@ -162,8 +212,20 @@ public sealed class WriteReplyHandler(
         var check = prepared.Sources is { Count: > 0 } read
             ? PassageCheck.Of(modelText, read, prepared.Question ?? reply.Conversation.Messages[^1].Content)
             : null;
+        if (check is { Numbers.Count: > 0 } or { Citations.Count: > 0 })
+        {
+            notes.Found(AnswerProblem.NeedsCheck);
+        }
+
         var saved = await SaveAnswerAsync(
-            reply, string.IsNullOrWhiteSpace(modelText) ? modelText : missing + modelText, Total(rounds), prepared.Sources, used, source, check: check);
+            reply,
+            string.IsNullOrWhiteSpace(modelText) ? modelText : missing + modelText,
+            rounds,
+            notes,
+            AnswerOutcome.Answered,
+            prepared.Sources,
+            used,
+            check: check);
         yield return new ReplyFinished(saved, label);
     }
 
@@ -174,7 +236,8 @@ public sealed class WriteReplyHandler(
     /// The source the request named, the one the message goes on with, or the one the model picks from the question, the
     /// previous reply's source and what the offered sources found for the question.
     /// </summary>
-    private async Task<SourceChoice> ChooseSourceAsync(PendingReply reply, MessageContext context, CancellationToken cancellationToken)
+    private async Task<SourceChoice> ChooseSourceAsync(
+        PendingReply reply, MessageContext context, ReplyNotes notes, CancellationToken cancellationToken)
     {
         if (reply.RequestedSource is { } requested)
         {
@@ -191,6 +254,7 @@ public sealed class WriteReplyHandler(
 
         var message = reply.Conversation.Messages[^1].Content;
         var hints = new Dictionary<SourceId, SourceHint>();
+        var begun = notes.Begin();
         foreach (var source in offered)
         {
             if (await source.FindHintAsync(message, context.GoesOnFrom(source, clearly: true), cancellationToken) is { } hint)
@@ -199,9 +263,16 @@ public sealed class WriteReplyHandler(
             }
         }
 
+        if (hints.Count > 0)
+        {
+            notes.Did(AnswerStepKind.Search, begun);
+        }
+
         var lines = hints.Values.Select(hint => hint.PickerLine).OfType<string>().ToList();
-        var pick = await picker.PickAsync(
-            new PickerQuestion(message, reply.Conversation.PreviousAnswerSource, lines), reply.Model, cancellationToken);
+        var pick = await notes.DoAsync(
+            AnswerStepKind.PickSource,
+            () => picker.PickAsync(new PickerQuestion(message, reply.Conversation.PreviousAnswerSource, lines), reply.Model, cancellationToken),
+            picked => picked.Stats);
         return new SourceChoice(
             sources.Find(pick.Source)!,
             pick.ChosenBy,
@@ -209,36 +280,6 @@ public sealed class WriteReplyHandler(
             hints.GetValueOrDefault(pick.Source),
             hints.Values.Select(hint => hint.Failure).FirstOrDefault(failure => failure is not null),
             string.Join(' ', hints.Values.Select(hint => hint.Missing).OfType<string>()));
-    }
-
-    /// <summary>
-    /// One request to the model: streams its text, adds it to <paramref name="answer"/>, and collects the tool
-    /// calls (only when the request offered tools) and the round's cost.
-    /// </summary>
-    private async IAsyncEnumerable<ReplyText> StreamRoundAsync(
-        ChatRequest request,
-        StringBuilder answer,
-        List<GenerationStats> rounds,
-        List<ChatToolCall> toolCalls,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        await foreach (var update in chatModel.StreamReplyAsync(request, cancellationToken))
-        {
-            if (update is ChatTextDelta delta)
-            {
-                answer.Append(delta.Text);
-                yield return new ReplyText(delta.Text);
-            }
-            else if (update is ChatToolCallRequested toolCall && request.Tools is not null)
-            {
-                toolCalls.Add(toolCall.ToolCall);
-            }
-            else if (update is ChatCompleted completed)
-            {
-                rounds.Add(completed.Stats);
-                yield break;
-            }
-        }
     }
 
     /// <summary>
@@ -251,7 +292,8 @@ public sealed class WriteReplyHandler(
         IAnswerSource source,
         MessageContext context,
         ModelReply prepared,
-        List<GenerationStats> rounds,
+        ModelRounds rounds,
+        ReplyNotes notes,
         CancellationToken cancellationToken)
     {
         if (kind is not (MessageKind.FollowUp or MessageKind.Unclear))
@@ -259,7 +301,7 @@ public sealed class WriteReplyHandler(
             return (context.QuestionFor(kind, source), null);
         }
 
-        var (completed, outcome, problems) = await CompletedAsync(kind, source.Questions!, context.Earlier!.Text, prepared, rounds, cancellationToken);
+        var (completed, outcome, problems) = await CompletedAsync(kind, source.Questions!, context.Earlier!.Text, prepared, rounds, notes, cancellationToken);
         completed ??= context.CompletedByCode(source);
         var choices = kind == MessageKind.Unclear && completed is not null ? context.ChoicesFor(source, completed) : null;
         rewriteLog.Write(new RewriteRun(kind, outcome, problems, AskedBack: choices is not null));
@@ -291,18 +333,19 @@ public sealed class WriteReplyHandler(
     /// while a rewrite that lost "tidak hadir" says something else, and nobody notices. A follow-up that only misses a condition
     /// of the earlier question is used all the same, as it may have been replaced.
     /// </remarks>
-    private async Task<(string? Question, RewriteOutcome Outcome, IReadOnlyList<RewriteProblemKind> Problems)> CompletedAsync(
+    private static async Task<(string? Question, RewriteOutcome Outcome, IReadOnlyList<RewriteProblemKind> Problems)> CompletedAsync(
         MessageKind kind,
         IQuestionReader questions,
         string earlier,
         ModelReply prepared,
-        List<GenerationStats> rounds,
+        ModelRounds rounds,
+        ReplyNotes notes,
         CancellationToken cancellationToken)
     {
         var message = prepared.Request.Messages[^1].Content;
         var toolbox = prepared.Tools!.Toolbox;
         var ask = FollowUpQuestion.Request(prepared.Request, earlier, message, toolbox.FollowUp);
-        if (FollowUpQuestion.Read(await ReplyAsync(ask, rounds, cancellationToken)) is not { } first)
+        if (FollowUpQuestion.Read(await rounds.RewriteAsync(ask, cancellationToken)) is not { } first)
         {
             return (null, RewriteOutcome.None, []);
         }
@@ -313,13 +356,22 @@ public sealed class WriteReplyHandler(
             return (first, RewriteOutcome.Used, []);
         }
 
-        var again = FollowUpQuestion.Read(await ReplyAsync(FollowUpQuestion.Retry(ask, first, problems), rounds, cancellationToken));
+        notes.Refused(first, problems);
+        var again = FollowUpQuestion.Read(await rounds.RewriteAsync(FollowUpQuestion.Retry(ask, first, problems), cancellationToken));
         var problemsAgain = again is null ? [] : ProblemsOf(again);
         IReadOnlyList<RewriteProblemKind> kinds = [.. problems.Concat(problemsAgain).Select(problem => problem.Kind).Distinct()];
         var onlyMisses = kind == MessageKind.FollowUp && problemsAgain.All(problem => problem.Kind == RewriteProblemKind.LostCondition);
-        return again is not null && (problemsAgain.Count == 0 || onlyMisses)
-            ? (again, RewriteOutcome.UsedAfterRefusal, kinds)
-            : (null, RewriteOutcome.RefusedTwice, kinds);
+        if (again is not null && (problemsAgain.Count == 0 || onlyMisses))
+        {
+            return (again, RewriteOutcome.UsedAfterRefusal, kinds);
+        }
+
+        if (again is not null)
+        {
+            notes.Refused(again, problemsAgain);
+        }
+
+        return (null, RewriteOutcome.RefusedTwice, kinds);
 
         IReadOnlyList<RewriteProblem> ProblemsOf(string rewritten)
         {
@@ -328,40 +380,11 @@ public sealed class WriteReplyHandler(
         }
     }
 
-    /// <summary>The model's whole reply to a request that is not shown; its cost is counted.</summary>
-    private async Task<string> ReplyAsync(ChatRequest request, List<GenerationStats> rounds, CancellationToken cancellationToken)
-    {
-        var reply = new StringBuilder();
-        await foreach (var update in chatModel.StreamReplyAsync(request, cancellationToken))
-        {
-            if (update is ChatTextDelta delta)
-            {
-                reply.Append(delta.Text);
-            }
-            else if (update is ChatCompleted completed)
-            {
-                rounds.Add(completed.Stats);
-                break;
-            }
-        }
-
-        return reply.ToString();
-    }
-
     /// <summary>The first round's question without tools, its system prompt replaced by one holding the results.</summary>
     private static ChatRequest AnswerRound(ChatRequest firstRound, ToolUse tools, IReadOnlyList<ChatToolResult> results) =>
         firstRound.Continue(
             [new ChatTurn(ChatRole.System, tools.AnsweringPrompt(results)), .. firstRound.Messages.Skip(1)], // [0] is the system prompt
             tools: null);
-
-    /// <summary>The cost of the whole reply: every round's tokens and time added up.</summary>
-    private static GenerationStats Total(List<GenerationStats> rounds) =>
-        rounds.Count == 1
-            ? rounds[0]
-            : new GenerationStats(
-                rounds.Sum(stats => stats.PromptTokens),
-                rounds.Sum(stats => stats.CompletionTokens),
-                TimeSpan.FromTicks(rounds.Sum(stats => stats.Duration.Ticks)));
 
     /// <param name="Stats">What the picker round cost; <c>null</c> when the request named the source.</param>
     /// <param name="Hint">What the source found for the question before it was picked.</param>
@@ -375,13 +398,15 @@ public sealed class WriteReplyHandler(
         Exception? HintFailure,
         string? Missing = null);
 
+    /// <summary>Saves the reply with how it was made.</summary>
     private async Task<Message> SaveAnswerAsync(
         PendingReply reply,
         string answer,
-        GenerationStats stats,
+        ModelRounds rounds,
+        ReplyNotes notes,
+        AnswerOutcome outcome,
         IReadOnlyList<MessageSource>? sources,
         IReadOnlyList<MessageToolCall>? toolCalls,
-        SourceId answerSource,
         IReadOnlyList<MessageChoice>? choices = null,
         MessageCheck? check = null)
     {
@@ -391,10 +416,35 @@ public sealed class WriteReplyHandler(
         }
 
         var message = reply.Conversation.AddAssistantMessage(
-            answer, reply.Model, stats, timeProvider.GetUtcNow(), sources, toolCalls, answerSource, CurrentTrace.Id, choices, check);
+            answer, reply.Model, rounds.Total, timeProvider.GetUtcNow(), sources, toolCalls, notes.Source, CurrentTrace.Id, choices, check);
+        reply.Conversation.TraceLastQuestion(notes.End(outcome));
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.
         await unitOfWork.SaveChangesAsync(CancellationToken.None);
         return message;
+    }
+
+    /// <summary>The question was saved before the model was asked; this adds why it has no answer.</summary>
+    /// <param name="failure">What ended it; <c>null</c> when the caller stopped reading.</param>
+    private async Task SaveWhyUnansweredAsync(PendingReply reply, ReplyNotes notes, Exception? failure, CancellationToken cancellationToken)
+    {
+        var isStopped = failure is null || (failure is OperationCanceledException && cancellationToken.IsCancellationRequested);
+        if (!isStopped)
+        {
+            notes.Found(AnswerProblem.NoAnswer);
+        }
+
+        reply.Conversation.TraceLastQuestion(
+            isStopped ? notes.End(AnswerOutcome.Stopped) : notes.End(AnswerOutcome.Failed, ReplyFailure.CodeOf(failure!)));
+        try
+        {
+            // The user may be gone, but why there is no answer is for later.
+            await unitOfWork.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            // The caller has to hear why there is no answer, not that this could not be written down.
+            traceLog.NotSaved(exception);
+        }
     }
 }

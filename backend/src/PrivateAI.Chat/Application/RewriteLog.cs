@@ -1,3 +1,4 @@
+using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application;

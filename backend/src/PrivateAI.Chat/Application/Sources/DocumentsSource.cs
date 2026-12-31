@@ -28,32 +28,25 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
     /// <summary>Enough of a passage to tell its topic, without crowding the instructions.</summary>
     private const int MaxPassageCharacters = 200;
 
-    private const string ClosestDocumentLabel = "Closest company document";
-
     public AnswerSourceInfo Info { get; } = new(
         BuiltInSources.Documents, "Dokumen", About: "Jawaban dari dokumen di halaman Pengetahuan, dengan sumbernya.");
 
     public PickerGuide Guide { get; } = new(
         Order: 30,
         Name: "dokumen",
-        Description: "the company's documents: rules, policies, SOPs and procedures, such as leave entitlement, overtime rules, allowances (meals, transport, business trips), safety, machines and materials, and how to use the company's own systems and accounts.",
+        Description: SourcePrompts.Documents["picker description"],
         Rules:
         [
-            new(11, "What this company gives, allows or requires, and how things are done here, is dokumen; the same question about the world in general is biasa."),
-            new(12, $"\"{ClosestDocumentLabel}\", when given, is the passage of the company's documents most similar to the message, found by a search. When that passage is about what the message asks, the answer is dokumen, even for a topic not listed above.")
+            .. SourcePrompts.Documents.PickerLines("picker rules"),
+            SourcePrompts.Documents.PickerLines("picker rule about the closest document").Single() with
             {
-                AboutData = $"A similar passage alone does not make {PickerLine.DataNames} dokumen.",
+                AboutData = SourcePrompts.Documents.Write("picker rule about other data", ("data", PickerLine.DataNames)),
             },
         ],
-        Examples:
-        [
-            new(30, "\"berapa hari izin menikah menurut peraturan perusahaan?\" -> dokumen"),
-            new(31, "\"langkah aman sebelum membersihkan mesin press?\" -> dokumen"),
-        ],
-        WhenNotOffered: new(10, "There are no company documents: questions about rules, policies or procedures are biasa."));
+        Examples: SourcePrompts.Documents.PickerLines("picker examples"),
+        WhenNotOffered: SourcePrompts.Documents.PickerLines("picker rule without documents").Single());
 
-    public SourceCapability Capability { get; } = new(
-        Order: 10, Text: "Company documents: rules, policies, SOPs and procedures uploaded on the Pengetahuan page.");
+    public SourceCapability Capability { get; } = new(Order: 10, SourcePrompts.Documents["capability"]);
 
     public async Task<bool> IsOfferedAsync(CancellationToken cancellationToken) =>
         await sender.Send(new AnyDocumentReadyQuery(), cancellationToken);
@@ -120,7 +113,11 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
             text = $"{text[..MaxPassageCharacters]}…";
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"{ClosestDocumentLabel}: {best.FileName} (similarity {best.Score:0.00}): \"{text}\"");
+        return SourcePrompts.Documents.Write(
+            "closest document",
+            ("file", best.FileName),
+            ("similarity", best.Score.ToString("0.00", CultureInfo.InvariantCulture)),
+            ("passage", text));
     }
 
     /// <summary>Keeps the passages found for the picker, so the answer does not search again.</summary>

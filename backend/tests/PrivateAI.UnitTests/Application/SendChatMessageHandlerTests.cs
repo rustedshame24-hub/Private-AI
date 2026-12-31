@@ -158,7 +158,7 @@ public sealed class SendChatMessageHandlerTests
         await Assert.ThrowsAsync<ChatModelException>(() => CollectAsync(reply));
 
         Assert.Single(Assert.Single(_repository.Conversations).Messages);
-        Assert.Equal(1, _repository.SaveCount);
+        Assert.Equal(2, _repository.SaveCount); // the question, and why it has no answer
     }
 
     [Fact]

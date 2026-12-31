@@ -108,6 +108,23 @@ public sealed class Message
     /// </summary>
     public MessageCheck? Check { get; private set; }
 
+    /// <summary>
+    /// How the question was answered, or why it was not; <c>null</c> for replies, for questions asked before it was kept, and unless it
+    /// was loaded on purpose: the chat does not show it.
+    /// </summary>
+    public AnswerTrace? Trace { get; private set; }
+
     /// <summary>Keeps what the message is answered as; its own words are not kept twice.</summary>
     internal void AnswerAs(string question) => StandaloneQuestion = question == Content ? null : question;
+
+    internal void TracedAs(AnswerTrace trace, Message? reply)
+    {
+        if (Trace is not null)
+        {
+            throw new InvalidOperationException("The question has a trace already.");
+        }
+
+        trace.BelongsTo(this, reply);
+        Trace = trace;
+    }
 }
