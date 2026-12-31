@@ -52,4 +52,7 @@ public enum ReviewDecision
 
     /// <summary>Nothing needs to be done about it.</summary>
     Ignored,
+
+    /// <summary>It is a test question now (<see cref="TestQuestion"/>). Decided by making one, never by itself.</summary>
+    BecameTest,
 }

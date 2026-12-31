@@ -396,6 +396,18 @@ Untuk jawaban yang salah atau bermasalah, cara termudah adalah halaman **Tinjaua
 | Jawaban bermasalah tidak ada di Tinjauan | Dinilai "Benar", sudah diputuskan, atau ditanyakan sebelum R4a dan belum dinilai "Salah" |
 | "Tidak tercatat, karena ditanyakan sebelum jejak disimpan" | Jawaban dari sebelum R4a |
 
+Jawaban yang dijadikan soal uji ditanyakan lagi dengan perintah `evaluate` (sejak R4c, [caranya](../arsitektur/01-cara-kerja.md#141-mengukur-sebuah-perubahan-dengan-evaluate)):
+
+| Yang terlihat | Artinya |
+|---|---|
+| `Failed to connect to 127.0.0.1:5432` | PostgreSQL belum jalan |
+| `relation "test_questions" does not exist` | Tabelnya belum dibuat. Jalankan API sekali; tabelnya dibuat saat start |
+| `No question got an answer, so nothing was saved` | Ollama belum jalan, atau modelnya belum di-pull. Sebabnya ada di setiap soal, misalnya `no answer: Unavailable` |
+| `note … is not connected` | Sistem itu tidak bisa dihubungi, jadi soal tentangnya pasti salah di run ini |
+| `answered from no source` atau sumber lain | Yang salah adalah pemilih sumbernya, bukan jawabannya |
+| `does not say "…"`, padahal jawabannya benar | Kuncinya terlalu sempit. Hapus soalnya di halaman Tinjauan, lalu buat lagi dengan pilihan kata, misalnya "4 jam/empat jam" |
+| `is not the number of a run, and there is no file` | Untuk file, pakai path lengkap: `dotnet run` membacanya dari folder project API |
+
 Untuk jawaban lain, cara jawabannya dibuat ada di tabel `answer_traces`, satu baris per pertanyaan, juga untuk yang gagal (sejak R4a). Yang terakhir, dan setiap
 tahapnya:
 

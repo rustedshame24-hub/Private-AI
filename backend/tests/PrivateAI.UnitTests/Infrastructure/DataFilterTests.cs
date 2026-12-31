@@ -22,14 +22,20 @@ public sealed class DataFilterTests
         var filters = Model.GetEntityTypes().ToDictionary(
             entity => entity.ClrType, entity => entity.GetDeclaredQueryFilters().Select(filter => filter.Key).Order().ToArray());
 
-        Assert.Equal(5, filters.Count);
+        Assert.Equal(8, filters.Count);
         Assert.Equal(["Owner", "Tenant"], filters[typeof(Conversation)]);
         Assert.Equal(["Deleting", "Tenant"], filters[typeof(KnowledgeDocument)]);
         Assert.Equal(["Tenant"], filters[typeof(AnswerReview)]); // Only decided about by who can see the question.
+        Assert.Equal(["Tenant"], filters[typeof(TestQuestion)]); // Written for everyone who improves the answers.
+        Assert.Equal(["Tenant"], filters[typeof(EvaluationRun)]);
+        Assert.Empty(filters[typeof(EvaluationResult)]); // Only read with its run.
         Assert.Empty(filters[typeof(Message)]); // Message has no DbSet: messages are only read with their conversation.
         Assert.Empty(filters[typeof(AnswerTrace)]); // The same for how a question was answered.
         Assert.DoesNotContain(
-            typeof(ChatDbContext).GetProperties(), property => property.PropertyType == typeof(DbSet<Message>) || property.PropertyType == typeof(DbSet<AnswerTrace>));
+            typeof(ChatDbContext).GetProperties(),
+            property => property.PropertyType == typeof(DbSet<Message>)
+                || property.PropertyType == typeof(DbSet<AnswerTrace>)
+                || property.PropertyType == typeof(DbSet<EvaluationResult>));
     }
 
     /// <summary>

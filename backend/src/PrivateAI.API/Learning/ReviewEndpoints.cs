@@ -63,7 +63,7 @@ internal static class ReviewEndpoints
         return result.Value ? TypedResults.NoContent() : NotFound(questionId);
     }
 
-    private static ProblemHttpResult NotFound(Guid questionId) =>
+    internal static ProblemHttpResult NotFound(Guid questionId) =>
         TypedResults.Problem(
             statusCode: StatusCodes.Status404NotFound,
             title: "Nothing to review",

@@ -1,5 +1,5 @@
 using Mediator;
-using Microsoft.Extensions.Options;
+using PrivateAI.API.Commands;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.TryQuestion;
 using PrivateAI.Chat.Domain;
@@ -18,13 +18,13 @@ namespace PrivateAI.API.Checking;
 /// many records a call found.
 /// </remarks>
 /// <param name="connectorId">The one connector to check; <c>null</c> for all.</param>
-internal sealed class CheckCommand(string? connectorId, TextWriter output)
+internal sealed class CheckCommand(string? connectorId, TextWriter output) : IProgramCommand
 {
     private const string Name = "check";
 
     private readonly CheckReport _report = new(output);
 
-    /// <returns><c>null</c> when the program is started as a server.</returns>
+    /// <returns><c>null</c> when the program is started for something else.</returns>
     public static CheckCommand? From(string[] args, TextWriter output) => args switch
     {
         [Name, var id, ..] when !id.StartsWith('-') => new CheckCommand(id, output),
@@ -32,26 +32,14 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
         _ => null,
     };
 
-    /// <summary>Reports a customer folder that cannot be used; there is nothing else to check then.</summary>
-    /// <returns>The exit code.</returns>
-    public int FolderRefused(InvalidConfigurationException refusal)
-    {
-        _report.Heading("Customer folder");
-        foreach (var problem in refusal.Problems)
-        {
-            _report.Problem(problem.ToString());
-        }
+    public int FolderRefused(InvalidConfigurationException refusal) => _report.FolderRefused(refusal);
 
-        return _report.Finish();
-    }
-
-    /// <param name="services">The API's own services, not started.</param>
-    /// <returns>The exit code.</returns>
     public async Task<int> RunAsync(IServiceProvider services, CustomerSettings customer, CancellationToken cancellationToken)
     {
         _report.Heading($"Customer {customer.Name}, configuration version {customer.Version}");
-        if (!CanStart(services))
+        if (StartCheck.ProblemOf(services) is { } problem)
         {
+            _report.Problem(problem);
             return _report.Finish();
         }
 
@@ -82,22 +70,6 @@ internal sealed class CheckCommand(string? connectorId, TextWriter output)
         }
 
         return _report.Finish();
-    }
-
-    /// <summary>The checks the API makes when it starts, such as two sources with the same id.</summary>
-    private bool CanStart(IServiceProvider services)
-    {
-        try
-        {
-            services.GetRequiredService<IStartupValidator>().Validate();
-            services.CheckAnswerSources();
-            return true;
-        }
-        catch (Exception exception) when (exception is OptionsValidationException or AggregateException or InvalidOperationException)
-        {
-            _report.Problem(exception.Message);
-            return false;
-        }
     }
 
     /// <summary>Nothing reaches such a system. That is fine, unless it is the one that was to be checked.</summary>

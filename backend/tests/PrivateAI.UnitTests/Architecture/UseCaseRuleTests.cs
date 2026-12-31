@@ -21,7 +21,12 @@ public sealed class UseCaseRuleTests
     private static readonly Assembly Api = typeof(UseCasePipelineServiceCollectionExtensions).Assembly;
 
     private static readonly Assembly[] Modules =
-        [.. new[] { "PrivateAI.Chat", "PrivateAI.Knowledge", "PrivateAI.Knowledge.Contracts", "PrivateAI.Learning", "PrivateAI.Sources" }.Select(Assembly.Load)];
+        [
+            .. new[]
+            {
+                "PrivateAI.Chat", "PrivateAI.Chat.Contracts", "PrivateAI.Knowledge", "PrivateAI.Knowledge.Contracts", "PrivateAI.Learning", "PrivateAI.Sources",
+            }.Select(Assembly.Load),
+        ];
 
     /// <summary>The services an endpoint may take.</summary>
     private static readonly Type[] EndpointServices = [typeof(ISender), typeof(ILoggerFactory)];
@@ -61,7 +66,7 @@ public sealed class UseCaseRuleTests
             .SelectMany(type => type.GetInterfaces().Where(IsValidator).Select(contract => (contract, (Type?)type)))
             .ToList();
 
-        Assert.Equal(8, validators.Count);
+        Assert.Equal(10, validators.Count);
         Assert.Empty(validators.Except(registered));
     }
 
@@ -100,7 +105,7 @@ public sealed class UseCaseRuleTests
             .Where(method => method.Name.StartsWith("Save", StringComparison.Ordinal))
             .Select(method => $"{method.DeclaringType!.Name}.{method.Name}");
 
-        Assert.Equal(6, repositories.Count);
+        Assert.Equal(10, repositories.Count);
         Assert.Empty(saving);
     }
 

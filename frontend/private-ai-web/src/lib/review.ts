@@ -120,7 +120,7 @@ function describeOutcome({ outcome, failure, durationSeconds }: TraceDto): strin
 }
 
 /** A known cause in words; any other is a bug, whose code helps to find it. */
-function failureText(code: string): string {
+export function failureText(code: string): string {
   return failures[code] ?? `kesalahan tak terduga (${code})`;
 }
 

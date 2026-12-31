@@ -46,10 +46,11 @@ internal sealed record ReviewItemResponse(
 
 /// <summary>Body of GET /api/reviews/{questionId}.</summary>
 /// <param name="Trace">How the question was answered; null for one asked before that was kept.</param>
-internal sealed record ReviewResponse(ReviewItemResponse Item, TraceResponse? Trace)
+/// <param name="GoesOnFrom">The question before it, when it was read as going on from that; else null.</param>
+internal sealed record ReviewResponse(ReviewItemResponse Item, TraceResponse? Trace, string? GoesOnFrom)
 {
     public static ReviewResponse From(AnswerWithTrace answer) =>
-        new(ReviewItemResponse.From(answer.Answer), answer.Trace is null ? null : TraceResponse.From(answer.Trace));
+        new(ReviewItemResponse.From(answer.Answer), answer.Trace is null ? null : TraceResponse.From(answer.Trace), answer.GoesOnFrom);
 }
 
 /// <summary>How a question was answered, or why it was not.</summary>

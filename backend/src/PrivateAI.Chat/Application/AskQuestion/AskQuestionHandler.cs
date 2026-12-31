@@ -1,0 +1,59 @@
+using Mediator;
+using PrivateAI.Chat.Application.WriteReply;
+using PrivateAI.Chat.Contracts;
+using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Identity;
+
+namespace PrivateAI.Chat.Application.AskQuestion;
+
+/// <summary>
+/// Has a question answered the way a user's is, and the one before it first, so that the conversation it goes on from is a real
+/// one. The conversation is never added to the repository, so the unit of work does not know it and saves nothing of it.
+/// </summary>
+public sealed class AskQuestionHandler(ISender sender, ICurrentUser user, ChatOptions options, TimeProvider timeProvider)
+    : IQueryHandler<AskQuestionQuery, AnswerGiven>
+{
+    public async ValueTask<AnswerGiven> Handle(AskQuestionQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var conversation = Conversation.Start(user.UserId, user.TenantId, query.Before ?? query.Question, timeProvider.GetUtcNow());
+        try
+        {
+            await AnswerAsync(conversation, cancellationToken);
+            if (query.Before is not null)
+            {
+                conversation.AddUserMessage(query.Question, timeProvider.GetUtcNow());
+                await AnswerAsync(conversation, cancellationToken);
+            }
+        }
+        catch (Exception exception) when (ReplyFailure.ExpectedCodeOf(exception) is not null)
+        {
+            // The trace has it. Anything else is a bug, and goes to the caller.
+        }
+
+        var reply = conversation.Messages[^1] is { Role: MessageRole.Assistant } last ? last : null;
+        var trace = conversation.Messages.Last(message => message.Role == MessageRole.User).Trace!;
+        return new AnswerGiven(EndingOf(trace), reply?.Content, trace.Source?.Value, trace.Failure);
+    }
+
+    private async Task AnswerAsync(Conversation conversation, CancellationToken cancellationToken)
+    {
+        var reply = new PendingReply(conversation, options.DefaultModel, requestedSource: null);
+        await foreach (var _ in sender.CreateStream(new WriteReplyCommand(reply), cancellationToken))
+        {
+            // The whole answer is read from the conversation when it is complete.
+        }
+    }
+
+    private static AnswerEnding EndingOf(AnswerTrace trace) => trace.Outcome switch
+    {
+        // Also when the model wrote something below "no document has M-77".
+        AnswerOutcome.Answered when trace.Problems.Contains(AnswerProblem.NotFound) => AnswerEnding.NotFound,
+        AnswerOutcome.Answered => AnswerEnding.Answered,
+        AnswerOutcome.NotFound => AnswerEnding.NotFound,
+        AnswerOutcome.AskedBack => AnswerEnding.AskedBack,
+        AnswerOutcome.Failed => AnswerEnding.Failed,
+        _ => throw new InvalidOperationException($"A question that was not stopped ended as {trace.Outcome}."),
+    };
+}

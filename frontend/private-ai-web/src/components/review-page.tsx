@@ -2,12 +2,21 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chatApi, reviewApi } from "@/lib/api-client";
-import type { AnswerSourceDto, ReviewDecision, ReviewItemDto, ReviewListDto, ReviewReason } from "@/lib/api-types";
+import { chatApi, reviewApi, testQuestionApi } from "@/lib/api-client";
+import type {
+  AnswerSourceDto,
+  CreateTestQuestionRequest,
+  ReviewDecision,
+  ReviewItemDto,
+  ReviewListDto,
+  ReviewReason,
+  TestQuestionDto,
+} from "@/lib/api-types";
 import { formatDateTime } from "@/lib/format";
 import { describeCheckMarks, reasonLabel, reviewReasons, sourceLabel } from "@/lib/review";
 import { ErrorBanner } from "./error-banner";
 import { ReviewDetails } from "./review-details";
+import { TestQuestionList } from "./test-question-list";
 
 /** Value of the filter that shows every reason. */
 const AllReasons = "all";
@@ -27,6 +36,8 @@ export function ReviewPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState<unknown>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [questions, setQuestions] = useState<TestQuestionDto[] | null>(null);
+  const questionsHeadingRef = useRef<HTMLHeadingElement>(null);
   // The list that was asked for last: an older answer that comes in later is not shown.
   const requestRef = useRef(0);
 
@@ -45,21 +56,39 @@ export function ReviewPage() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  const refreshQuestions = useCallback(() => testQuestionApi.list().then(setQuestions, setError), []);
   useEffect(() => {
     chatApi.getSources().then(setSources, setError);
-  }, []);
+    void refreshQuestions();
+  }, [refreshQuestions]);
 
-  const decide = async (item: ReviewItemDto, decision: ReviewDecision) => {
+  /** Does what takes an answer off the list, and says so. */
+  const settle = async (item: ReviewItemDto, act: () => Promise<void>, done: string) => {
     try {
-      await reviewApi.decide(item.questionId, decision);
+      await act();
       setOpenId(null);
-      setNotice(`${decided[decision]} “${item.question}” tidak ada lagi di daftar.`);
+      setNotice(`${done} “${item.question}” tidak ada lagi di daftar.`);
       // The button that had the focus goes away with its answer.
       headingRef.current?.focus();
     } catch (failure) {
       setError(failure);
     }
     await refresh();
+  };
+
+  const makeTest = async (item: ReviewItemDto, request: CreateTestQuestionRequest) => {
+    await settle(item, () => testQuestionApi.create(request), "Disimpan sebagai soal uji.");
+    await refreshQuestions();
+  };
+
+  const deleteQuestion = async (question: TestQuestionDto) => {
+    try {
+      await testQuestionApi.remove(question.id);
+      questionsHeadingRef.current?.focus();
+    } catch (failure) {
+      setError(failure);
+    }
+    await refreshQuestions();
   };
 
   const checkMarks = list && describeCheckMarks(list.checkMarks);
@@ -73,7 +102,7 @@ export function ReviewPage() {
         <h1 className="mt-6 font-display text-[2.25rem] leading-[1.1] font-semibold tracking-tight md:text-[2.75rem]">Tinjauan</h1>
         <p className="mt-3 max-w-[62ch] text-[1.0625rem] leading-relaxed text-muted">
           Jawaban yang dinilai salah di chat, dan yang bermasalah menurut aplikasi. Buka satu untuk melihat bagaimana jawabannya dibuat,
-          lalu tandai selesai kalau penyebabnya sudah ditangani, atau abaikan kalau tidak perlu tindakan.
+          lalu tandai selesai kalau penyebabnya sudah ditangani, abaikan kalau tidak perlu tindakan, atau jadikan soal uji.
         </p>
         {checkMarks && <p className="mt-4 max-w-[70ch] rounded-md bg-accent-wash px-4 py-3 text-[0.9375rem]">{checkMarks}</p>}
 
@@ -126,11 +155,24 @@ export function ReviewPage() {
               sources={sources}
               open={item.questionId === openId}
               onToggle={() => setOpenId(item.questionId === openId ? null : item.questionId)}
-              onDecide={(decision) => decide(item, decision)}
+              onDecide={(decision) => settle(item, () => reviewApi.decide(item.questionId, decision), decided[decision])}
+              onMakeTest={(request) => makeTest(item, request)}
               onError={setError}
             />
           ))}
         </ul>
+
+        <h2 ref={questionsHeadingRef} tabIndex={-1} className="mt-14 font-display text-[1.25rem] font-semibold tracking-tight outline-none">
+          Soal uji
+        </h2>
+        <p className="mt-2 max-w-[62ch] text-[0.9375rem] text-muted">
+          Jawaban salah yang dijadikan soal, supaya terlihat apakah sebuah perubahan memperbaikinya. Semuanya ditanyakan lagi dengan perintah{" "}
+          <code className="rounded bg-shelf px-1 py-0.5 text-[0.875em] break-words">dotnet run --project backend/src/PrivateAI.API -- evaluate</code>.
+        </p>
+        {questions?.length === 0 && (
+          <p className="mt-4 max-w-[60ch] text-muted">Belum ada soal uji. Buka satu jawaban di atas, lalu pilih “Jadikan soal uji”.</p>
+        )}
+        {questions !== null && questions.length > 0 && <TestQuestionList questions={questions} sources={sources} onDelete={deleteQuestion} />}
       </div>
     </main>
   );
@@ -142,6 +184,7 @@ function ReviewRow({
   open,
   onToggle,
   onDecide,
+  onMakeTest,
   onError,
 }: {
   item: ReviewItemDto;
@@ -149,6 +192,7 @@ function ReviewRow({
   open: boolean;
   onToggle: () => void;
   onDecide: (decision: ReviewDecision) => Promise<void>;
+  onMakeTest: (request: CreateTestQuestionRequest) => Promise<void>;
   onError: (error: unknown) => void;
 }) {
   const detailsId = `review-${item.questionId}`;
@@ -179,7 +223,7 @@ function ReviewRow({
       </button>
       {open && (
         <div id={detailsId} className="pr-1 pb-6 pl-6">
-          <ReviewDetails item={item} sources={sources} onDecide={onDecide} onError={onError} />
+          <ReviewDetails item={item} sources={sources} onDecide={onDecide} onMakeTest={onMakeTest} onError={onError} />
         </div>
       )}
     </li>

@@ -38,7 +38,10 @@ public sealed partial class SourcesTurnedOffQualityTests(PostgresFixture postgre
         postgres.SkipIfUnavailable();
         qdrant.SkipIfUnavailable();
         await OllamaTestServer.SkipUnlessRunningAsync(Ct);
-        using var customer = new TestCustomer().With("\"enabled\": true", "\"enabled\": false");
+        using var customer = new TestCustomer()
+            .WithDemoConnector("attendance")
+            .WithDemoConnector("employees")
+            .With("\"documents\": {", "\"attendance\": { \"enabled\": false }, \"employees\": { \"enabled\": false }, \"documents\": {");
         using var models = RagAnswerQualityTests.BuildRealModels();
         await using var api = new ApiTestHost(
             (await postgres.CreateIsolatedDatabaseAsync(Ct))!,
@@ -54,9 +57,11 @@ public sealed partial class SourcesTurnedOffQualityTests(PostgresFixture postgre
         await RagAnswerQualityTests.UploadHandbookAsync(client);
 
         var report = new StringBuilder();
-        var failures = new List<string>();
+        var scores = new QualityScores("sources-turned-off");
+        await scores.ReadSetupAsync(api.Services);
         for (var round = 1; round <= QualityTestModel.Rounds(Rounds); round++)
         {
+            scores.StartRound();
             foreach (var question in Questions)
             {
                 using var response = await client.PostAsJsonAsync("/api/chat", new { message = question }, Ct);
@@ -64,18 +69,15 @@ public sealed partial class SourcesTurnedOffQualityTests(PostgresFixture postgre
                 var source = events.Single(sse => sse.Name == "source").Data.GetProperty("source").GetString();
                 var answer = string.Concat(events.Where(sse => sse.Name == "delta").Select(sse => sse.Data.GetProperty("text").GetString()));
                 report.AppendLine(CultureInfo.InvariantCulture, $"[{source}] {question}\n  {answer.ReplaceLineEndings(" ")}");
-                if (source is "attendance" or "employees")
-                {
-                    failures.Add($"- {question}: answered from {source}, which is turned off");
-                }
-
-                failures.AddRange(MadeUp().Matches(answer).Select(found => $"- {question}: made up \"{found.Value}\""));
+                scores.Heard(answer);
+                scores.Check(question, source is not ("attendance" or "employees"), $"answered from {source}, which is turned off");
+                var madeUp = MadeUp().Matches(answer).Select(found => $"\"{found.Value}\"").ToList();
+                scores.Check(question, madeUp.Count == 0, $"made up {string.Join(", ", madeUp)}");
             }
         }
 
-        failures.ForEach(failure => report.AppendLine(failure));
-        TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
-        Assert.Empty(failures);
+        await scores.ReportAsync(report);
+        Assert.Empty(scores.Failures);
     }
 
     // A clock time, an employee number, a percentage, or a number of people.

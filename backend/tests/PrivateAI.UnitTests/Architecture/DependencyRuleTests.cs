@@ -15,6 +15,7 @@ public sealed class DependencyRuleTests
 {
     private const string SharedKernel = "PrivateAI.SharedKernel";
     private const string Chat = "PrivateAI.Chat";
+    private const string ChatContracts = "PrivateAI.Chat.Contracts";
     private const string Knowledge = "PrivateAI.Knowledge";
     private const string KnowledgeContracts = "PrivateAI.Knowledge.Contracts";
     private const string Learning = "PrivateAI.Learning";
@@ -29,8 +30,9 @@ public sealed class DependencyRuleTests
 
     public static TheoryData<string, string[]> ForbiddenDependencies => new()
     {
-        { SharedKernel, [Chat, Knowledge, KnowledgeContracts, Learning, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
-        { KnowledgeContracts, [Chat, Knowledge, Learning, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { SharedKernel, [Chat, ChatContracts, Knowledge, KnowledgeContracts, Learning, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { ChatContracts, [Chat, Knowledge, KnowledgeContracts, Learning, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { KnowledgeContracts, [Chat, ChatContracts, Knowledge, Learning, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Chat, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Knowledge, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Learning, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },

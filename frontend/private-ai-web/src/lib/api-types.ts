@@ -243,6 +243,56 @@ export interface ReviewDto {
   item: ReviewItemDto;
   /** Null for a question asked before it was kept. */
   trace: TraceDto | null;
+  /** The question before it, when it was read as going on from that. */
+  goesOnFrom: string | null;
+}
+
+/** Body of POST /api/test-questions. */
+export interface CreateTestQuestionRequest {
+  /** The question whose answer was reviewed. */
+  questionId: string;
+  question: string;
+  before: string | null;
+  source: AnswerSource;
+  mustBeNotFound: boolean;
+  /** Each as "a/b" for either a or b. */
+  mustSay: string[];
+  mustNotSay: string[];
+}
+
+/** One item of GET /api/test-questions. */
+export interface TestQuestionDto {
+  id: string;
+  question: string;
+  before: string | null;
+  source: AnswerSource;
+  mustBeNotFound: boolean;
+  mustSay: string[];
+  mustNotSay: string[];
+  createdAt: string;
+  /** Null when it was not asked yet. */
+  lastResult: TestQuestionResultDto | null;
+}
+
+/** How a test question went in the latest evaluation. */
+export interface TestQuestionResultDto {
+  /** The number the command "evaluate" shows. */
+  run: number;
+  startedAt: string;
+  /** How often the answer was right, of how often it was asked. */
+  right: number;
+  asked: number;
+  /** Of the last wrong answer. */
+  mistakes: MistakeDto[];
+  answer: string | null;
+}
+
+export type MistakeKind = "wrongSource" | "missingWords" | "forbiddenWords" | "notFound" | "shouldBeNotFound" | "askedBack" | "noAnswer";
+
+export interface MistakeDto {
+  kind: MistakeKind;
+  /** The source, the words or the code it is about. */
+  detail: string | null;
 }
 
 /** Text body of GET /health. */

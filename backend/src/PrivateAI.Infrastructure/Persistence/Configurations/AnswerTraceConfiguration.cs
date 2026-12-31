@@ -1,9 +1,5 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Diagnostics;
@@ -19,11 +15,6 @@ internal sealed class AnswerTraceConfiguration : IEntityTypeConfiguration<Answer
     private const int CodeMaxLength = 100;
     private const int ModelMaxLength = 200;
     private const int VersionMaxLength = 100;
-
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
-    };
 
     public void Configure(EntityTypeBuilder<AnswerTrace> builder)
     {
@@ -69,22 +60,12 @@ internal sealed class AnswerTraceConfiguration : IEntityTypeConfiguration<Answer
         builder.Property(trace => trace.Steps)
             .HasColumnName("steps")
             .HasColumnType("jsonb")
-            .HasConversion(AsJson<AnswerStep>(), Unchanged<AnswerStep>());
+            .HasConversion(JsonColumns.AsJson<AnswerStep>(), JsonColumns.Unchanged<AnswerStep>());
 
         // May repeat what the user wrote: as private as the question.
         builder.Property(trace => trace.RefusedRewrites)
             .HasColumnName("refused_rewrites")
             .HasColumnType("jsonb")
-            .HasConversion(AsJson<RefusedRewrite>(), Unchanged<RefusedRewrite>());
+            .HasConversion(JsonColumns.AsJson<RefusedRewrite>(), JsonColumns.Unchanged<RefusedRewrite>());
     }
-
-    private static ValueConverter<IReadOnlyList<T>, string> AsJson<T>() => new(
-        items => JsonSerializer.Serialize(items, Json),
-        json => JsonSerializer.Deserialize<List<T>>(json, Json)!);
-
-    /// <summary>A trace never changes after it is saved, so its lists are only compared by what is in them.</summary>
-    private static ValueComparer<IReadOnlyList<T>> Unchanged<T>() => new(
-        (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
-        items => items.Count,
-        items => items.ToList());
 }

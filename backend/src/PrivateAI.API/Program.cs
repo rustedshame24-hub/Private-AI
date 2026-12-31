@@ -2,6 +2,7 @@ using PrivateAI.AI;
 using PrivateAI.API;
 using PrivateAI.API.Chat;
 using PrivateAI.API.Checking;
+using PrivateAI.API.Commands;
 using PrivateAI.API.Diagnostics;
 using PrivateAI.API.Knowledge;
 using PrivateAI.API.Learning;
@@ -13,8 +14,8 @@ using PrivateAI.Infrastructure.Customers;
 using PrivateAI.RAG;
 using PrivateAI.SharedKernel.Configuration;
 
-// Started with `check`, the program only looks at the customer's folder and its connectors, and ends.
-var check = CheckCommand.From(args, Console.Out);
+// Started with `check` or `evaluate`, the program does only that, and ends.
+var command = ProgramCommand.From(args, Console.Out);
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -33,9 +34,9 @@ try
 {
     customer = CustomerFolder.Load(builder.Configuration, builder.Environment.ContentRootPath);
 }
-catch (InvalidConfigurationException refusal) when (check is not null)
+catch (InvalidConfigurationException refusal) when (command is not null)
 {
-    return check.FolderRefused(refusal);
+    return command.FolderRefused(refusal);
 }
 
 // Every command and query handler of the modules, and what runs around each of them (logging, input checks).
@@ -76,18 +77,18 @@ builder.Services.AddHealthChecks()
 // Every log line has the id of the question it belongs to; the same id is saved with the answer (CurrentTrace).
 builder.Logging.Configure(options => options.ActivityTrackingOptions = ActivityTrackingOptions.TraceId);
 
-if (check is not null)
+if (command is not null)
 {
     builder.Logging.ClearProviders(); // its report says what went wrong
 }
 
 var app = builder.Build();
 
-if (check is not null)
+if (command is not null)
 {
     await using (app)
     {
-        return await check.RunAsync(app.Services, customer, app.Lifetime.ApplicationStopping);
+        return await command.RunAsync(app.Services, customer, app.Lifetime.ApplicationStopping);
     }
 }
 
@@ -119,6 +120,7 @@ app.MapSourceEndpoints();
 app.MapKnowledgeEndpoints();
 app.MapConnectorEndpoints();
 app.MapReviewEndpoints();
+app.MapTestQuestionEndpoints();
 
 await app.RunAsync();
 return CheckReport.Passed;

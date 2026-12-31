@@ -92,6 +92,7 @@ public sealed class ReviewTests
     [Theory]
     [InlineData("done", null)]
     [InlineData("ignored", null)]
+    [InlineData("becameTest", "decision")] // comes with the question itself
     [InlineData("selesai", "decision")]
     [InlineData("1", "decision")]
     [InlineData(null, "decision")]

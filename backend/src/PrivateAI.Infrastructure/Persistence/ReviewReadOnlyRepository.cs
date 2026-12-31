@@ -43,7 +43,23 @@ internal sealed class ReviewReadOnlyRepository(ChatDbContext db) : IReviewReadOn
 
         return found is null
             ? null
-            : new AnswerWithTrace(ToAnswer(found), found.Trace is { } trace ? ToDetails(trace, found.StandaloneQuestion) : null);
+            : new AnswerWithTrace(
+                ToAnswer(found),
+                found.Trace is { } trace ? ToDetails(trace, found.StandaloneQuestion) : null,
+                found.Trace?.Kind is MessageKind.FollowUp or MessageKind.Unclear ? await QuestionBeforeAsync(found, cancellationToken) : null);
+    }
+
+    private Task<string?> QuestionBeforeAsync(Found found, CancellationToken cancellationToken)
+    {
+        var messages = db.Conversations.AsNoTracking()
+            .Where(conversation => conversation.Id == found.ConversationId)
+            .SelectMany(conversation => conversation.Messages);
+        return messages
+            .Where(message => message.Role == MessageRole.User
+                && message.Sequence < messages.Where(question => question.Id == found.QuestionId).Select(question => question.Sequence).Single())
+            .OrderByDescending(message => message.Sequence)
+            .Select(message => message.StandaloneQuestion ?? message.Content)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task<CheckMarkTally> TallyCheckMarksAsync(CancellationToken cancellationToken)

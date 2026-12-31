@@ -173,6 +173,27 @@ public sealed class ReviewRepositoryTests(PostgresFixture postgres) : IAsyncLife
         Assert.Equal(["lostPeriod"], refused.Problems);
     }
 
+    /// <summary>A test question made of a follow-up needs the question it goes on from, with everything that one took from before.</summary>
+    [Theory]
+    [InlineData(MessageKind.FollowUp, "absensi Gudang minggu lalu")]
+    [InlineData(MessageKind.New, null)]
+    public async Task The_question_a_follow_up_goes_on_from_is_read_with_it(MessageKind kind, string? expected)
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Start("absensi Produksi minggu lalu");
+        Answer(conversation, 0, "Ada 4.");
+        Ask(conversation, 1, "kalau Gudang?");
+        conversation.AnswerLastMessageAs("absensi Gudang minggu lalu");
+        Answer(conversation, 1, "Ada 2.");
+        Ask(conversation, 2, "siapa saja?");
+        conversation.TraceLastQuestion(Trace(AnswerOutcome.Failed, kind, AnswerProblem.NoAnswer));
+        await SaveAsync(conversation);
+
+        var answer = await ReadAsync(answers => answers.GetAsync(conversation.Messages[^1].Id, Ct));
+
+        Assert.Equal(expected, answer!.GoesOnFrom);
+    }
+
     [Fact]
     public async Task Only_the_owner_of_a_conversation_sees_its_answers()
     {
@@ -219,8 +240,11 @@ public sealed class ReviewRepositoryTests(PostgresFixture postgres) : IAsyncLife
         return reply;
     }
 
-    private static AnswerTrace Trace(AnswerOutcome outcome, params AnswerProblem[] problems) => new()
+    private static AnswerTrace Trace(AnswerOutcome outcome, params AnswerProblem[] problems) => Trace(outcome, null, problems);
+
+    private static AnswerTrace Trace(AnswerOutcome outcome, MessageKind? kind, params AnswerProblem[] problems) => new()
     {
+        Kind = kind,
         StartedAt = T0,
         Duration = TimeSpan.FromSeconds(1),
         Outcome = outcome,

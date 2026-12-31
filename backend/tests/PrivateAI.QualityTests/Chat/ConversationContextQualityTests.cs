@@ -72,16 +72,21 @@ public sealed class ConversationContextQualityTests(PostgresFixture postgres)
         client.Timeout = LongestAnswer;
 
         var results = new List<Result>();
+        var scores = new QualityScores("conversations");
+        await scores.ReadSetupAsync(api.Services);
         for (var round = 1; round <= QualityTestModel.Rounds(StandardRounds); round++)
         {
+            scores.StartRound();
             foreach (var conversation in asked)
             {
-                results.Add(await HoldAsync(client, model, conversation, round, report));
+                var result = await HoldAsync(client, model, conversation, round, report);
+                results.Add(result);
+                scores.Add($"C{conversation}", result.Failures, answer: null);
             }
         }
 
         var tooMany = Summarize(results, report);
-        TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
+        await scores.ReportAsync(report);
         Assert.Empty(tooMany);
     }
 

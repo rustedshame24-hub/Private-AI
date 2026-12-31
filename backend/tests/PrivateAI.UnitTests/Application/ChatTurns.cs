@@ -54,7 +54,7 @@ internal sealed class ChatTurns(
         return new ChatTurn(await check.Handle(command, handler.Handle, cancellationToken), StreamAsync);
     }
 
-    private IAsyncEnumerable<ReplyUpdate> StreamAsync(PendingReply reply, CancellationToken cancellationToken)
+    public IAsyncEnumerable<ReplyUpdate> StreamAsync(PendingReply reply, CancellationToken cancellationToken)
     {
         var handler = new WriteReplyHandler(
             conversations,

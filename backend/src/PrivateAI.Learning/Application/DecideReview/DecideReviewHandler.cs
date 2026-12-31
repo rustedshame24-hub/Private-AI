@@ -24,16 +24,7 @@ public sealed class DecideReviewHandler(
         }
 
         _ = EnumCode.TryRead<ReviewDecision>(command.Decision, out var decision); // the validator has read it already
-        var now = clock.GetUtcNow();
-        if (await reviews.GetAsync(command.QuestionId, cancellationToken) is { } review)
-        {
-            review.DecideAgain(decision, reviewer, now);
-        }
-        else
-        {
-            reviews.Add(AnswerReview.Of(command.QuestionId, decision, reviewer, now));
-        }
-
+        await reviews.DecideAsync(command.QuestionId, decision, reviewer, clock.GetUtcNow(), cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Validated.Accept(true);
     }

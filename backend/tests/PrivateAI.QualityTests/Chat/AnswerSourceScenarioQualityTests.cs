@@ -90,21 +90,20 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
 
         var report = new StringBuilder()
             .AppendLine(CultureInfo.InvariantCulture, $"Model: {QualityTestModel.Name} ({QualityTestModel.Setup})");
-        var failures = new List<string>();
-        await AskScenarioAsync(client, WithoutDocuments, report, failures);
+        var scores = new QualityScores("scenarios");
+        await scores.ReadSetupAsync(api.Services);
+        await AskScenarioAsync(client, WithoutDocuments, report, scores);
         await RagAnswerQualityTests.UploadHandbookAsync(client);
         foreach (var scenario in Scenarios)
         {
-            await AskScenarioAsync(client, scenario, report, failures);
+            await AskScenarioAsync(client, scenario, report, scores);
         }
 
-        report.AppendLine(CultureInfo.InvariantCulture, $"=== {failures.Count} failed checks");
-        failures.ForEach(failure => report.AppendLine(failure));
-        TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
-        Assert.Empty(failures);
+        await scores.ReportAsync(report);
+        Assert.Empty(scores.Failures);
     }
 
-    private static async Task AskScenarioAsync(HttpClient client, Scenario scenario, StringBuilder report, List<string> failures)
+    private static async Task AskScenarioAsync(HttpClient client, Scenario scenario, StringBuilder report, QualityScores scores)
     {
         Guid? conversationId = null;
         if (scenario.Before is { } before)
@@ -114,10 +113,11 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         }
 
         var reply = await AskAsync(client, scenario.Message, SourceId.Auto, conversationId, report);
+        scores.Heard(reply.Content);
         var name = $"{scenario.Id} {scenario.Message}";
         var expected = scenario.Expected.Value;
-        Check(failures, name, reply.Error is null, $"ended with an error: {reply.Error}");
-        Check(failures, name, reply.Source == expected, $"answered from {reply.Source ?? "(no source)"} instead of {expected}");
+        scores.Check(name, reply.Error is null, $"ended with an error: {reply.Error}");
+        scores.Check(name, reply.Source == expected, $"answered from {reply.Source ?? "(no source)"} instead of {expected}");
         if (reply.Source != expected)
         {
             return;
@@ -125,17 +125,17 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
 
         if (scenario.Expected == BuiltInSources.Chat)
         {
-            Check(failures, name, reply.ToolCalls == 0 && reply.Passages == 0, "used data in a Chat reply");
-            Check(failures, name, !string.IsNullOrWhiteSpace(reply.Content), "gave no answer");
-            CheckWords(failures, name, reply.Content, scenario);
+            scores.Check(name, reply.ToolCalls == 0 && reply.Passages == 0, "used data in a Chat reply");
+            scores.Check(name, !string.IsNullOrWhiteSpace(reply.Content), "gave no answer");
+            CheckWords(scores, name, reply.Content, scenario);
         }
         else if (scenario.Expected == BuiltInSources.Documents)
         {
-            Check(failures, name, reply.Passages > 0, "found no passage in the handbook");
+            scores.Check(name, reply.Passages > 0, "found no passage in the handbook");
         }
         else
         {
-            Check(failures, name, reply.SucceededToolCalls > 0, "no tool call that succeeded");
+            scores.Check(name, reply.SucceededToolCalls > 0, "no tool call that succeeded");
         }
     }
 
@@ -166,24 +166,16 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         return reply;
     }
 
-    private static void CheckWords(List<string> failures, string name, string content, Scenario scenario)
+    private static void CheckWords(QualityScores scores, string name, string content, Scenario scenario)
     {
         foreach (var word in scenario.Says ?? [])
         {
-            Check(failures, name, word.Split('/').Any(either => content.Contains(either, StringComparison.OrdinalIgnoreCase)), $"does not say {word}");
+            scores.Check(name, word.Split('/').Any(either => content.Contains(either, StringComparison.OrdinalIgnoreCase)), $"does not say {word}");
         }
 
         foreach (var word in scenario.NeverSays ?? [])
         {
-            Check(failures, name, !content.Contains(word, StringComparison.OrdinalIgnoreCase), $"says {word}");
-        }
-    }
-
-    private static void Check(List<string> failures, string scenario, bool passed, string problem)
-    {
-        if (!passed)
-        {
-            failures.Add($"- {scenario}: {problem}");
+            scores.Check(name, !content.Contains(word, StringComparison.OrdinalIgnoreCase), $"says {word}");
         }
     }
 

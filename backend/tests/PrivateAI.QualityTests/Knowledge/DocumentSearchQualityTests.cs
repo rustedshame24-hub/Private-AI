@@ -54,7 +54,7 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
             await UploadReadyAsync(client, topic.FileName, topic.Text, topic == DocumentSearchDataset.ShiftHandover ? older : null);
         }
 
-        await MeasureAsync(client, DocumentSearchDataset.Questions, (hit, question) => hit.FileName == question.Topic);
+        await MeasureAsync("search", api, client, DocumentSearchDataset.Questions, (hit, question) => hit.FileName == question.Topic);
     }
 
     /// <summary>The search on words is for these. Those that are off topic are asked again, as every question shares some word.</summary>
@@ -70,6 +70,8 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
         }
 
         await MeasureAsync(
+            "search-names",
+            api,
             client,
             [.. DocumentSearchDataset.NameQuestions, .. DocumentSearchDataset.Questions.Where(question => question.Kind is SearchKind.OffTopic or SearchKind.Meaning)],
             (hit, question) => hit.FileName == question.Topic);
@@ -94,6 +96,8 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
 
         var names = topics.ToDictionary(topic => topic.FileName, topic => topic.Name);
         await MeasureAsync(
+            $"search-long-files-{between.Replace(' ', '-')}",
+            api,
             client,
             DocumentSearchDataset.Questions,
             // The passage must say what its facts are about, or the model cannot know which machine the pressure belongs to.
@@ -141,11 +145,13 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
     }
 
     /// <summary>Asks every question, writes what was found, and fails when a kind does not get all of its questions.</summary>
+    /// <param name="test">Names the file with the scores.</param>
     private static async Task MeasureAsync(
-        HttpClient client, IReadOnlyList<SearchQuestion> questions, Func<Hit, SearchQuestion, bool> answers)
+        string test, ApiTestHost api, HttpClient client, IReadOnlyList<SearchQuestion> questions, Func<Hit, SearchQuestion, bool> answers)
     {
         var report = new StringBuilder();
-        var wrong = new List<string>();
+        var scores = new QualityScores(test);
+        await scores.ReadSetupAsync(api.Services);
         var counts = questions.GroupBy(question => question.Kind).ToDictionary(kind => kind.Key, kind => new Count(kind.Count()));
         foreach (var question in questions)
         {
@@ -162,10 +168,8 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
             var line = $"{question.Kind}: {(question.Earlier is null ? "" : $"{question.Earlier} > ")}{question.Text}";
             var found = hits.Count == 0 ? "(none)" : string.Join(", ", hits.Select(hit => string.Create(CultureInfo.InvariantCulture, $"{hit.FileName}#{hit.Chunk} {hit.Score:F3}")));
             report.AppendLine(CultureInfo.InvariantCulture, $"{(right ? "ok" : "NO")} {line}\n     {found}");
-            if (!right)
-            {
-                wrong.Add($"- {line}: {(question.Topic is null ? $"found {hits.Count}" : rank == 0 ? "not found" : $"came at {rank}")}");
-            }
+            scores.Heard(found);
+            scores.Check(line, right, question.Topic is null ? $"found {hits.Count}" : rank == 0 ? "not found" : $"came at {rank}");
         }
 
         report.AppendLine().AppendLine("Kind                     right   first  among the results");
@@ -174,9 +178,8 @@ public sealed class DocumentSearchQualityTests(PostgresFixture postgres, QdrantF
             report.AppendLine(CultureInfo.InvariantCulture, $"{kind,-24} {count.Right,2}/{count.Total,-2}  {count.First,5}  {count.Among,5}");
         }
 
-        wrong.ForEach(line => report.AppendLine(line));
-        TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
-        Assert.Empty(wrong);
+        await scores.ReportAsync(report);
+        Assert.Empty(scores.Failures);
     }
 
     /// <summary>The results the chat would use (the default number), best first.</summary>
