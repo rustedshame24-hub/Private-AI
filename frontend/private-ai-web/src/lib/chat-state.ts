@@ -202,7 +202,8 @@ function isSending(state: ChatState): boolean {
   return state.phase === "waiting" || state.phase === "streaming";
 }
 
-function fromSaved(message: MessageDto): ChatMessage {
+/** A message as the API has it, to be shown. */
+export function fromSaved(message: MessageDto): ChatMessage {
   return {
     key: message.id,
     role: message.role,

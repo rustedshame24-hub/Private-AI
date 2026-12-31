@@ -18,6 +18,18 @@ export function describeStats(stats: GenerationStats): string {
   );
 }
 
+const ShortestShown = 0.05; // rounds to 0,1; anything shorter would read "0 detik"
+
+/** "4,5 detik", or "kurang dari 0,1 detik". */
+export function formatSeconds(seconds: number): string {
+  return seconds < ShortestShown ? "kurang dari 0,1 detik" : `${oneDecimal.format(seconds)} detik`;
+}
+
+/** "1.320". */
+export function formatTokens(tokens: number): string {
+  return whole.format(tokens);
+}
+
 /** "llama3.1:8b-instruct-q4_K_M" becomes "llama3.1:8b"; the full name stays in tooltips and the API. */
 export function shortModelName(model: string): string {
   const [name, tag] = model.split(":", 2);
