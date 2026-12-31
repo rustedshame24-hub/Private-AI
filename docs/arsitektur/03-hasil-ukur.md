@@ -3914,3 +3914,48 @@ Urutan R4c ditulis saat R4c dimulai.
 - **Quality test:** `RagAnswerQualityTests` 0 cek gagal. Kelas lain tidak dijalankan, karena permintaan ke modelnya sama persis dengan R3c.
 - **Belum terukur:** skenario karyawan, yang tertunda sejak R2e. Ujinya dijalankan lagi, tetapi berhenti setelah 7 jawaban karena memori laptop hampir habis. Butuh 15–20 menit dengan memori kosong yang cukup.
 - **Dokumen:** ADR-0038, cara kerja, troubleshooting, dan README. Perintah SQL di troubleshooting sudah dijalankan di database kosong dengan tabel yang sama.
+
+**R4b langkah 1 (2026-12-31): penilaian disimpan bersama pesan**
+
+- **Empat kolom baru di `messages`:** `rating`, `rating_reason`, `rating_correction`, dan `rated_at`. Migration `AddMessageRating`.
+- **API:** `PUT` dan `DELETE /api/conversations/{id}/messages/{messageId}/rating`. Riwayat percakapan dan event `done` membawa penilaiannya.
+- **Yang ditolak:** pertanyaan pengguna dan pertanyaan balik (409), pesan di percakapan orang lain (404), dan alasan atau koreksi untuk jawaban yang dinilai "Benar" (400).
+- **Koreksi paling panjang 2.000 karakter.**
+- **Menilai jawaban lama saat jawaban berikutnya sedang ditulis** tidak mengganggu keduanya.
+
+**R4b langkah 2 (2026-12-31): tombol di chat**
+
+- **"Benar" dan "Salah" di bawah setiap jawaban,** termasuk jawaban "tidak ditemukan". Klik lagi untuk membatalkan.
+- **Yang sudah diketik tidak hilang** kalau "Salah" tidak sengaja diklik lagi, selama percakapannya masih terbuka.
+
+**R4b langkah 3 (2026-12-31): modul Learning**
+
+- **Modul baru `PrivateAI.Learning`** dengan tabel `answer_reviews`. Migration `AddAnswerReviews`.
+- **API:** `GET /api/reviews` (dengan saringan `reason`), `GET /api/reviews/{questionId}`, dan `PUT /api/reviews/{questionId}/decision`.
+- **Jawaban tanpa jejak,** yaitu sebelum R4a, masuk daftar kalau dinilai "Salah".
+- **Pertanyaan yang gagal sebelum R4a tidak masuk daftar,** karena tidak ada yang mencatat masalahnya.
+- **Mengubah alasan atau koreksi** setelah diputuskan juga memunculkannya lagi, karena ada informasi baru.
+- **Kecepatan:** dengan 10.000 percakapan, 60.000 pesan, dan 30.000 jejak, daftarnya selesai dalam 0,02 sampai 0,1 detik di laptop, tanpa index tambahan.
+
+**R4b langkah 4 (2026-12-31): halaman Tinjauan**
+
+- **Satu jawaban dibuka di tempat,** dengan percakapan sebelumnya, sumber, pencarian data, kata pengguna, dan jejaknya dalam kalimat biasa. Waktu per tahap dan versinya terlipat.
+- **Tampilan jawabannya sama dengan di chat,** karena memakai komponen yang sama (`components/turns.tsx`).
+
+**R4b langkah 5 (2026-12-31): percobaan dan hasil test**
+
+- **Dicoba di browser** dengan llama3.1:8b dan database sekali pakai, dengan sistem HR dan Maintenance tidak dijalankan:
+
+| Pertanyaan | Yang dilakukan | Di halaman Tinjauan |
+|---|---|---|
+| "tekanan injeksi M-05 berapa ?" | Dinilai "Benar" dengan keyboard, dibatalkan, lalu "Salah" dengan alasan dan koreksi | "Dinilai salah", dari Dokumen |
+| "tekanan injeksi M-77 berapa ?" | Tidak dinilai | "Tidak ditemukan", dari Maintenance |
+| "siapa yang sakit tanggal 2 desember 2026 ?" | Tidak dinilai | "Alat gagal", dari Absensi |
+
+- **Setelah "Selesai"** jawabannya hilang dari daftar, dan muncul lagi setelah koreksinya diubah.
+- **Juga dicoba** di layar selebar ponsel dan di mode gelap.
+- **Belum terlihat dengan model asli:** jenis "Perlu dicek" dan "Tidak terjawab". Keduanya diuji dengan model tiruan.
+- **Test:** unit 2609, integration 236, frontend 208, semuanya lolos.
+- **Permintaan ke model:** 135 dari 135 sama persis dengan R4a, jadi quality test tidak dijalankan.
+- **OpenAPI hanya bertambah.**
+- **Belum terukur:** skenario karyawan dari R2e, masih menunggu memori laptop yang cukup.

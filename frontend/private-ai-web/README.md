@@ -30,7 +30,7 @@ Kalau alamat API berbeda: `$env:NEXT_PUBLIC_API_BASE_URL = "http://localhost:POR
 
 ## Struktur
 
-- `src/lib/`: logika tanpa React (parser SSE, klien API chat dan pengetahuan, reducer chat, sumber jawaban, kutipan `[n]`, cek upload, pesan error, format), semuanya dengan tes `*.test.ts`.
+- `src/lib/`: logika tanpa React (parser SSE, klien API chat, pengetahuan, dan tinjauan, reducer chat, penilaian, kalimat untuk jejak, sumber jawaban, kutipan `[n]`, cek upload, pesan error, format), semuanya dengan tes `*.test.ts`.
 - `src/components/`: komponen tampilan. `ChatApp` memegang state, komponen lain hanya menampilkan.
 - `src/hooks/`: cek status layanan (`/health`).
 - `src/app/`: halaman, layout, dan tema (`globals.css`).
