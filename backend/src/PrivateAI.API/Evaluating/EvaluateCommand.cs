@@ -100,11 +100,17 @@ internal sealed class EvaluateCommand(EvaluateRequest request, TextWriter output
         return CheckReport.Passed;
     }
 
+    /// <param name="name">The number of a saved run, or the file of a quality test.</param>
     private async Task<ScoredRun?> FindAsync(ISender sender, string name, CancellationToken cancellationToken)
     {
         if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
         {
-            Refuse($"'{name}' is not the number of a run.");
+            if (File.Exists(name))
+            {
+                return await EvaluationFile.ReadAsync(name, cancellationToken);
+            }
+
+            Refuse($"'{name}' is not the number of a run, and there is no file {Path.GetFullPath(name)}.");
             return null;
         }
 

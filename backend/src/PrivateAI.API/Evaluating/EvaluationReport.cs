@@ -25,10 +25,7 @@ internal sealed class EvaluationReport(TextWriter output)
                 break;
             case EvaluationStarted started:
                 output.WriteLine($"{started.Questions} test question(s), {started.Rounds} round(s)");
-                WriteSetup(Scores.Setup(
-                    started.Setup.Model,
-                    started.Setup.Temperature,
-                    new RunVersions(started.Setup.Prompts, started.Setup.Configuration, started.Setup.Fingerprint, started.Setup.Build)));
+                WriteSetup(Scores.Setup(started.Setup));
                 output.WriteLine();
                 break;
             case AnswerJudged { Question: var question, Result: var result }:

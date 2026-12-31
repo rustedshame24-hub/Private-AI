@@ -1,4 +1,5 @@
 using System.Globalization;
+using PrivateAI.Chat.Contracts;
 using PrivateAI.Learning.Application;
 using PrivateAI.Learning.Domain;
 
@@ -24,6 +25,9 @@ internal static class Scores
                     shown.Answer);
             }),
         ]);
+
+    public static IReadOnlyDictionary<string, string> Setup(AnswerSetup setup) =>
+        Setup(setup.Model, setup.Temperature, new RunVersions(setup.Prompts, setup.Configuration, setup.Fingerprint, setup.Build));
 
     public static IReadOnlyDictionary<string, string> Setup(string model, double? temperature, RunVersions versions) => new Dictionary<string, string>
     {

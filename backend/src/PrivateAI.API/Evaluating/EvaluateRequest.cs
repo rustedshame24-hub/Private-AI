@@ -12,7 +12,7 @@ internal abstract record EvaluateRequest
         {Name}                    ask every test question, and save the score
         {Name} --rounds 3         the same, three times: a model does not always answer the same
         {Name} list               the latest runs
-        {Name} compare 6 7        what is better and worse in run 7
+        {Name} compare 6 7        what is better and worse in run 7; also for two files of a quality test
         """;
 
     private const string RoundsOption = "--rounds";

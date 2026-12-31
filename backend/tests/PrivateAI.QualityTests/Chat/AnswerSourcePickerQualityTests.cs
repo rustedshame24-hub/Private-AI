@@ -71,7 +71,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
     /// searched first, as the chat does. The criteria hold for A2, which is what the chat runs; A1 is the comparison.
     /// </summary>
     [Fact(Explicit = true)]
-    public Task The_picker_chooses_the_answer_source_of_each_question() => WithPickerAsync(AnswerSourceSettings.Standard, async pick =>
+    public Task The_picker_chooses_the_answer_source_of_each_question() => WithPickerAsync("picker", AnswerSourceSettings.Standard, async (pick, scores) =>
     {
         var report = Header("Cara A: AnswerSourcePicker");
 
@@ -88,7 +88,7 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
                 $"=== A2 {name}: {part.Count(outcome => outcome.IsRight)}/{part.Count} ({Percent(part.Count(outcome => outcome.IsRight), part.Count)})");
         }
 
-        Conclude(report, "A2", failures);
+        await ConcludeAsync(report, "A2", failures, scores, main);
     });
 
     /// <summary>
@@ -97,22 +97,25 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
     /// </summary>
     [Fact(Explicit = true)]
     public Task The_picker_still_chooses_well_without_attendance_and_employees() => WithPickerAsync(
+        "picker-without-hr",
         AnswerSourceSettings.Standard with { TurnedOff = new HashSet<SourceId> { HrSystem.Attendance, HrSystem.Employees } },
-        async pick =>
+        async (pick, scores) =>
         {
             var report = Header("AnswerSourcePicker tanpa Absensi dan Karyawan");
             var cases = Cases.Where(one => one.Expected is not (AttendanceLabel or EmployeesLabel)).ToList();
 
             var outcomes = await MeasureAsync(report, "Dokumen, Maintenance, dan Biasa, dengan potongan dokumen terdekat", cases, one => pick(one, true));
 
-            Conclude(report, "tanpa Absensi dan Karyawan", Criteria(outcomes));
+            await ConcludeAsync(report, "tanpa Absensi dan Karyawan", Criteria(outcomes), scores, outcomes);
         });
 
     /// <summary>
     /// The picker as the chat runs it, with the application's own sources and the maintenance connector. The handbook and
     /// <see cref="OtherDocuments"/> are ready, and searched first for a question that is picked with the closest passage.
     /// </summary>
-    private async Task WithPickerAsync(AnswerSourceSettings settings, Func<Func<PickerCase, bool, Task<Pick>>, Task> measure)
+    /// <param name="test">Names the file with the scores.</param>
+    private async Task WithPickerAsync(
+        string test, AnswerSourceSettings settings, Func<Func<PickerCase, bool, Task<Pick>>, QualityScores, Task> measure)
     {
         postgres.SkipIfUnavailable();
         qdrant.SkipIfUnavailable();
@@ -156,14 +159,27 @@ public sealed class AnswerSourcePickerQualityTests(PostgresFixture postgres, Qdr
 
         // Loads the models, so the first measured question is not slower than the rest.
         await PickAsync(Cases[0], withClosestPassage: true);
-        await measure(PickAsync);
+        var scores = new QualityScores(test);
+        await scores.ReadSetupAsync(api.Services);
+        await measure(PickAsync, scores);
     }
 
-    private static void Conclude(StringBuilder report, string title, List<string> failures)
+    private static async Task ConcludeAsync(
+        StringBuilder report, string title, List<string> failures, QualityScores scores, IReadOnlyList<Outcome> outcomes)
     {
+        foreach (var outcome in outcomes)
+        {
+            var previous = outcome.Case.Previous is { } source ? $" [sebelumnya {source}]" : string.Empty;
+            var documents = outcome.Case.DocumentsReady ? string.Empty : " [tanpa dokumen]";
+            scores.Add(
+                $"{outcome.Case.Message}{previous}{documents}",
+                outcome.IsRight ? [] : [$"dipilih {outcome.Pick.Chosen}, seharusnya {outcome.Case.Expected}"],
+                answer: null);
+        }
+
         report.AppendLine(CultureInfo.InvariantCulture, $"=== Kriteria {title}: {failures.Count} tidak terpenuhi");
         failures.ForEach(failure => report.AppendLine(failure));
-        TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
+        await scores.ReportAsync(report);
         Assert.Empty(failures);
     }
 

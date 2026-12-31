@@ -6,6 +6,9 @@ public static class RepositoryFolder
     /// <summary>The example customer that ships with the repository: <c>customers/demo</c>.</summary>
     public static string DemoCustomer { get; } = Path.Combine(Root(), "customers", "demo");
 
+    /// <summary>Where the quality tests write their results; not in git.</summary>
+    public static string QualityResults { get; } = Path.Combine(Root(), ".cache", "quality-results");
+
     private static string Root()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);

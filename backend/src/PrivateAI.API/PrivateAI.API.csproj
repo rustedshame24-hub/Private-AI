@@ -24,6 +24,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="PrivateAI.UnitTests" />
     <InternalsVisibleTo Include="PrivateAI.IntegrationTests" />
+    <InternalsVisibleTo Include="PrivateAI.QualityTests" />
   </ItemGroup>
 
   <ItemGroup>

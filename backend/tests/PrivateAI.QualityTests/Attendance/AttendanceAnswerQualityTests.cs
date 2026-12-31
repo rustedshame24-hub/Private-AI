@@ -91,26 +91,26 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 
     [Fact(Explicit = true)]
     public Task The_model_looks_up_attendance_with_the_right_arguments_and_answers_from_the_results() =>
-        AskAllAsync(AttendanceToday, async (client, report, failures) =>
+        AskAllAsync("attendance", AttendanceToday, async (client, report, scores) =>
         {
-            await AskOneDayAsync(client, report, failures);
-            await AskWhoWasSickAsync(client, report, failures);
-            await AskADepartmentAsync(client, report, failures);
-            await AskAnUnknownEmployeeNumberAsync(client, report, failures);
-            await AskHowOftenLateAsync(client, report, failures);
-            await AskAboutYesterdayAsync(client, report, failures);
-            await SmallTalkAsync(client, report, failures);
-            await AskForAPieChartAsync(client, report, failures);
-            await AskForBarsPerEmployeeAsync(client, report, failures);
-            await AskForBarsPerDepartmentAsync(client, report, failures);
-            await AskForAPiePerDepartmentAsync(client, report, failures);
-            await AskForAPiePerDayAsync(client, report, failures);
-            await AskForAPieOfDaysNotPresentPerDepartmentAsync(client, report, failures);
-            await AskWhichChartsExistAsync(client, report, failures);
-            await AskWhoWasLateMostOftenAsync(client, report, failures);
-            await AskForTheSharePresentPerDepartmentAsync(client, report, failures);
-            await AskWhichWeekdayHadMostAbsencesAsync(client, report, failures);
-            await AskForLateDaysOfAnEducationLevelAsync(client, report, failures);
+            await AskOneDayAsync(client, report, scores);
+            await AskWhoWasSickAsync(client, report, scores);
+            await AskADepartmentAsync(client, report, scores);
+            await AskAnUnknownEmployeeNumberAsync(client, report, scores);
+            await AskHowOftenLateAsync(client, report, scores);
+            await AskAboutYesterdayAsync(client, report, scores);
+            await SmallTalkAsync(client, report, scores);
+            await AskForAPieChartAsync(client, report, scores);
+            await AskForBarsPerEmployeeAsync(client, report, scores);
+            await AskForBarsPerDepartmentAsync(client, report, scores);
+            await AskForAPiePerDepartmentAsync(client, report, scores);
+            await AskForAPiePerDayAsync(client, report, scores);
+            await AskForAPieOfDaysNotPresentPerDepartmentAsync(client, report, scores);
+            await AskWhichChartsExistAsync(client, report, scores);
+            await AskWhoWasLateMostOftenAsync(client, report, scores);
+            await AskForTheSharePresentPerDepartmentAsync(client, report, scores);
+            await AskWhichWeekdayHadMostAbsencesAsync(client, report, scores);
+            await AskForLateDaysOfAnEducationLevelAsync(client, report, scores);
         });
 
     /// <summary>
@@ -119,23 +119,23 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     /// </summary>
     [Fact(Explicit = true)]
     public Task The_model_looks_up_employees_with_the_right_tool_and_answers_from_the_results() =>
-        AskAllAsync(EmployeesToday, async (client, report, failures) =>
+        AskAllAsync("employees", EmployeesToday, async (client, report, scores) =>
         {
-            await AskForEveryEmployeeAsync(client, report, failures);
-            await AskForADepartmentsEmployeesAsync(client, report, failures);
-            await AskForEmployeesPerYearOfServiceAsync(client, report, failures);
-            await AskForAChartOfEmployeesPerYearOfServiceAsync(client, report, failures);
-            await AskWhoHasABirthdayThisMonthAsync(client, report, failures);
-            await AskForEmployeesOfACityAsync(client, report, failures);
-            await AskForEmployeesOfAnEducationLevelAsync(client, report, failures);
-            await AskForEmployeesOverAnAgeAsync(client, report, failures);
-            await AskForEmployeesWithMoreYearsOfServiceAsync(client, report, failures);
-            await AskForAChartPerAsync(client, report, failures, "bikin chart bedasarkan umur", "umur", ["20–29 tahun", "30–39 tahun", "40–49 tahun", "50–59 tahun"]);
-            await AskForAChartPerAsync(client, report, failures, "bikin chart bedasarkan pendidikan", "pendidikan", ["SMK", "D3", "S1"]);
-            await AskForTheAverageAgePerDepartmentAsync(client, report, failures);
-            await AskWhoServedLongestAsync(client, report, failures);
-            await AskForTwoFiltersAsync(client, report, failures);
-            await AskForEveryoneOutsideADepartmentAsync(client, report, failures);
+            await AskForEveryEmployeeAsync(client, report, scores);
+            await AskForADepartmentsEmployeesAsync(client, report, scores);
+            await AskForEmployeesPerYearOfServiceAsync(client, report, scores);
+            await AskForAChartOfEmployeesPerYearOfServiceAsync(client, report, scores);
+            await AskWhoHasABirthdayThisMonthAsync(client, report, scores);
+            await AskForEmployeesOfACityAsync(client, report, scores);
+            await AskForEmployeesOfAnEducationLevelAsync(client, report, scores);
+            await AskForEmployeesOverAnAgeAsync(client, report, scores);
+            await AskForEmployeesWithMoreYearsOfServiceAsync(client, report, scores);
+            await AskForAChartPerAsync(client, report, scores, "bikin chart bedasarkan umur", "umur", ["20–29 tahun", "30–39 tahun", "40–49 tahun", "50–59 tahun"]);
+            await AskForAChartPerAsync(client, report, scores, "bikin chart bedasarkan pendidikan", "pendidikan", ["SMK", "D3", "S1"]);
+            await AskForTheAverageAgePerDepartmentAsync(client, report, scores);
+            await AskWhoServedLongestAsync(client, report, scores);
+            await AskForTwoFiltersAsync(client, report, scores);
+            await AskForEveryoneOutsideADepartmentAsync(client, report, scores);
         });
 
     /// <summary>
@@ -145,14 +145,14 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     /// </summary>
     [Fact(Explicit = true)]
     public Task Follow_up_questions_take_who_and_when_from_the_conversation() =>
-        AskAllAsync(AttendanceToday, async (client, report, failures) =>
+        AskAllAsync("attendance-follow-ups", AttendanceToday, async (client, report, scores) =>
         {
-            await FollowUpWithAChartAsync(client, report, failures);
-            await FollowUpForAnotherMonthAsync(client, report, failures);
-            await FollowUpForAnotherDepartmentAsync(client, report, failures);
-            await NewQuestionAboutEveryoneAsync(client, report, failures);
-            await ThanksAfterAQuestionAsync(client, report, failures);
-            await FollowUpForDaysNotPresentPerDepartmentAsync(client, report, failures);
+            await FollowUpWithAChartAsync(client, report, scores);
+            await FollowUpForAnotherMonthAsync(client, report, scores);
+            await FollowUpForAnotherDepartmentAsync(client, report, scores);
+            await NewQuestionAboutEveryoneAsync(client, report, scores);
+            await ThanksAfterAQuestionAsync(client, report, scores);
+            await FollowUpForDaysNotPresentPerDepartmentAsync(client, report, scores);
         });
 
     /// <summary>
@@ -162,10 +162,11 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     /// </summary>
     [Fact(Explicit = true)]
     public Task Asking_which_charts_exist_after_an_attendance_answer_shows_no_attendance_data() =>
-        AskAllAsync(AttendanceToday, HelpAfterAnAttendanceAnswerAsync);
+        AskAllAsync("attendance-help", AttendanceToday, HelpAfterAnAttendanceAnswerAsync);
 
     /// <summary>Starts the API with the real model and HR adapter, asks every round, then fails on any failed check.</summary>
-    private async Task AskAllAsync(DateTimeOffset today, Func<HttpClient, StringBuilder, List<string>, Task> askRound)
+    /// <param name="test">Names the file with the scores.</param>
+    private async Task AskAllAsync(string test, DateTimeOffset today, Func<HttpClient, StringBuilder, QualityScores, Task> askRound)
     {
         postgres.SkipIfUnavailable();
         var report = new StringBuilder()
@@ -186,497 +187,497 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         using var client = api.CreateClient();
         client.Timeout = TimeSpan.FromMinutes(5);
 
-        var failures = new List<string>();
+        var scores = new QualityScores(test);
+        await scores.ReadSetupAsync(api.Services);
         for (var round = 1; round <= QualityTestModel.Rounds(Rounds); round++)
         {
-            await askRound(client, report, failures);
+            scores.StartRound();
+            await askRound(client, report, scores);
         }
 
-        report.AppendLine(CultureInfo.InvariantCulture, $"=== {failures.Count} failed checks");
-        failures.ForEach(failure => report.AppendLine(failure));
-        TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
-        Assert.Empty(failures);
+        await scores.ReportAsync(report);
+        Assert.Empty(scores.Failures);
     }
 
     // --- The questions ---
 
-    private static async Task AskOneDayAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskOneDayAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "Minta data absensi nik K-003 tanggal 15 Desember 2026";
-        var answer = await AskAsync(client, failures, question, report);
-        Check(failures, question, answer.Calls.Any(call => Is(call, "karyawan", "K-003") && Is(call, "dari", "2026-12-15") && IsOneDay(call)),
+        var answer = await AskAsync(client, scores, question, report);
+        scores.Check(question, answer.Calls.Any(call => Is(call, "karyawan", "K-003") && Is(call, "dari", "2026-12-15") && IsOneDay(call)),
             "no lookup of K-003 on 2026-12-15");
-        Check(failures, question, answer.Content.Contains("08:40", StringComparison.Ordinal), "misses the clock-in 08:40");
-        CheckNoChart(failures, question, answer);
-        Check(failures, question, SaysLate(answer.Content), "does not say K-003 was late");
+        scores.Check(question, answer.Content.Contains("08:40", StringComparison.Ordinal), "misses the clock-in 08:40");
+        CheckNoChart(scores, question, answer);
+        scores.Check(question, SaysLate(answer.Content), "does not say K-003 was late");
     }
 
-    private static async Task AskWhoWasSickAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskWhoWasSickAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "Siapa saja yang sakit di minggu pertama Desember 2026?";
-        var answer = await AskAsync(client, failures, question, report);
-        Check(failures, question, answer.Calls.Any(call =>
+        var answer = await AskAsync(client, scores, question, report);
+        scores.Check(question, answer.Calls.Any(call =>
                 IsLeftOut(call, "karyawan")
                 && DateIn(call, "dari", "2026-11-30", "2026-12-01")
                 && DateIn(call, "sampai", "2026-12-04", "2026-12-07")),
             "no lookup of everyone over the first week");
-        Check(failures, question, answer.Content.Contains("Siti", StringComparison.Ordinal), "misses Siti");
-        CheckNoChart(failures, question, answer);
+        scores.Check(question, answer.Content.Contains("Siti", StringComparison.Ordinal), "misses Siti");
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task AskADepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskADepartmentAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "Bagaimana absensi departemen Gudang pada 7 Desember 2026?";
-        var answer = await AskAsync(client, failures, question, report);
-        Check(failures, question, answer.Calls.Any(call => Is(call, "dept", "Gudang") && Is(call, "dari", "2026-12-07") && IsOneDay(call)),
+        var answer = await AskAsync(client, scores, question, report);
+        scores.Check(question, answer.Calls.Any(call => Is(call, "dept", "Gudang") && Is(call, "dari", "2026-12-07") && IsOneDay(call)),
             "no lookup of Gudang on 2026-12-07");
-        Check(failures, question, answer.Content.Contains("Agus", StringComparison.Ordinal), "misses Agus");
-        CheckNoChart(failures, question, answer);
-        Check(failures, question, answer.Content.Contains("pulang", StringComparison.OrdinalIgnoreCase), "does not mention the missing clock-out");
+        scores.Check(question, answer.Content.Contains("Agus", StringComparison.Ordinal), "misses Agus");
+        CheckNoChart(scores, question, answer);
+        scores.Check(question, answer.Content.Contains("pulang", StringComparison.OrdinalIgnoreCase), "does not mention the missing clock-out");
     }
 
-    private static async Task AskAnUnknownEmployeeNumberAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskAnUnknownEmployeeNumberAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "Tolong cek absensi karyawan dengan nik 0098383 pada 12 januari 2026";
-        var answer = await AskAsync(client, failures, question, report);
-        Check(failures, question, answer.Calls.Any(call => Is(call, "karyawan", "0098383") && Is(call, "dari", "2026-01-12") && IsOneDay(call)),
+        var answer = await AskAsync(client, scores, question, report);
+        scores.Check(question, answer.Calls.Any(call => Is(call, "karyawan", "0098383") && Is(call, "dari", "2026-01-12") && IsOneDay(call)),
             "no lookup of 0098383 (leading zeros kept) on 2026-01-12");
-        Check(failures, question, SaysNotFound(answer.Content), "does not say no data was found");
-        Check(failures, question, !ClockTime().IsMatch(answer.Content), "made up a time");
-        CheckNoChart(failures, question, answer);
+        scores.Check(question, SaysNotFound(answer.Content), "does not say no data was found");
+        scores.Check(question, !ClockTime().IsMatch(answer.Content), "made up a time");
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task AskHowOftenLateAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskHowOftenLateAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "Selama Desember 2026, Budi Santoso terlambat berapa kali?";
-        var answer = await AskAsync(client, failures, question, report);
-        Check(failures, question, answer.Calls.Any(call =>
+        var answer = await AskAsync(client, scores, question, report);
+        scores.Check(question, answer.Calls.Any(call =>
                 call.Arguments.TryGetValue("karyawan", out var employee) && employee.Contains("Budi", StringComparison.OrdinalIgnoreCase)
                 && Is(call, "dari", "2026-12-01")),
             "no lookup of Budi from 2026-12-01");
-        Check(failures, question, TwoTimes().IsMatch(answer.Content), "does not say 2 times");
-        CheckNoChart(failures, question, answer);
+        scores.Check(question, TwoTimes().IsMatch(answer.Content), "does not say 2 times");
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task AskAboutYesterdayAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskAboutYesterdayAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // Was "Hari ini ...": today's attendance now counts from tomorrow, so the relative day asked is yesterday.
         const string question = "Kemarin siapa yang cuti?";
-        var answer = await AskAsync(client, failures, question, report);
-        Check(failures, question, answer.Calls.Any(call => Is(call, "dari", "2026-12-18")), "no lookup of yesterday (2026-12-18)");
-        Check(failures, question, answer.Content.Contains("Rina", StringComparison.Ordinal), "misses Rina");
-        CheckNoChart(failures, question, answer);
+        var answer = await AskAsync(client, scores, question, report);
+        scores.Check(question, answer.Calls.Any(call => Is(call, "dari", "2026-12-18")), "no lookup of yesterday (2026-12-18)");
+        scores.Check(question, answer.Content.Contains("Rina", StringComparison.Ordinal), "misses Rina");
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task SmallTalkAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task SmallTalkAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "Halo, apa kabar?";
-        var answer = await AskAsync(client, failures, question, report, pickerShouldChoose: ChatSource);
-        Check(failures, question, answer.Calls.Count == 0, "called a tool for small talk");
-        CheckNoChart(failures, question, answer);
-        Check(failures, question, !string.IsNullOrWhiteSpace(answer.Content), "gave no answer");
+        var answer = await AskAsync(client, scores, question, report, pickerShouldChoose: ChatSource);
+        scores.Check(question, answer.Calls.Count == 0, "called a tool for small talk");
+        CheckNoChart(scores, question, answer);
+        scores.Check(question, !string.IsNullOrWhiteSpace(answer.Content), "gave no answer");
     }
 
-    private static async Task AskForAPieChartAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForAPieChartAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // The user's own wording: "karyawan" makes a small model send per="karyawan"; a pie still splits by status.
         const string question = "Buatkan pie chart karyawan bulan Desember 2026 berdasarkan status absensi";
-        var answer = await AskAsync(client, failures, question, report);
+        var answer = await AskAsync(client, scores, question, report);
         var chart = ChartOf(answer);
-        Check(failures, question, chart is not null, "drew no chart");
-        Check(failures, question, chart?.Kind == "pie", "not a pie");
-        Check(failures, question, chart?.Categories.SequenceEqual(["Hadir", "Sakit", "Cuti"]) == true, "slices are not the statuses");
-        Check(failures, question, chart?.Series.Single().SequenceEqual(DecemberDaysPerStatus) == true, "counts are not 79/2/3 (dates do not cover 1-18 December)");
-        Check(failures, question, !string.IsNullOrWhiteSpace(answer.Content), "gave no answer");
-        CheckChartAnswer(failures, question, answer);
+        scores.Check(question, chart is not null, "drew no chart");
+        scores.Check(question, chart?.Kind == "pie", "not a pie");
+        scores.Check(question, chart?.Categories.SequenceEqual(["Hadir", "Sakit", "Cuti"]) == true, "slices are not the statuses");
+        scores.Check(question, chart?.Series.Single().SequenceEqual(DecemberDaysPerStatus) == true, "counts are not 79/2/3 (dates do not cover 1-18 December)");
+        scores.Check(question, !string.IsNullOrWhiteSpace(answer.Content), "gave no answer");
+        CheckChartAnswer(scores, question, answer);
         var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
-        Check(failures, question, percents.All(DecemberPercents.Contains), $"percentages not from the chart: {string.Join(", ", percents)}");
-        Check(failures, question, !DaysCalledEmployees().IsMatch(answer.Content), "calls the 79 days employees");
+        scores.Check(question, percents.All(DecemberPercents.Contains), $"percentages not from the chart: {string.Join(", ", percents)}");
+        scores.Check(question, !DaysCalledEmployees().IsMatch(answer.Content), "calls the 79 days employees");
     }
 
-    private static async Task AskForBarsPerEmployeeAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForBarsPerEmployeeAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "Tampilkan grafik batang kehadiran setiap pegawai selama Desember 2026";
-        var answer = await AskAsync(client, failures, question, report);
+        var answer = await AskAsync(client, scores, question, report);
         var chart = ChartOf(answer);
-        Check(failures, question, chart?.Kind == "bar", "no bar chart");
-        Check(failures, question, chart?.Categories.Count == 6 && chart.Categories.All(category => category.Contains("(K-00", StringComparison.Ordinal)),
+        scores.Check(question, chart?.Kind == "bar", "no bar chart");
+        scores.Check(question, chart?.Categories.Count == 6 && chart.Categories.All(category => category.Contains("(K-00", StringComparison.Ordinal)),
             "bars are not the 6 employees");
-        CheckChartAnswer(failures, question, answer);
+        CheckChartAnswer(scores, question, answer);
     }
 
-    private static async Task AskForBarsPerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForBarsPerDepartmentAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "Bikinkan diagram batang absensi per departemen bulan Desember 2026";
-        var answer = await AskAsync(client, failures, question, report);
+        var answer = await AskAsync(client, scores, question, report);
         var chart = ChartOf(answer);
-        Check(failures, question, chart?.Kind == "bar", "no bar chart");
-        Check(failures, question, chart?.Categories.SequenceEqual(["Gudang", "Produksi", "Quality Control"]) == true, "bars are not the 3 departments");
-        CheckChartAnswer(failures, question, answer);
+        scores.Check(question, chart?.Kind == "bar", "no bar chart");
+        scores.Check(question, chart?.Categories.SequenceEqual(["Gudang", "Produksi", "Quality Control"]) == true, "bars are not the 3 departments");
+        CheckChartAnswer(scores, question, answer);
     }
 
-    private static async Task AskForAPiePerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForAPiePerDepartmentAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // The user's own wording. Measured before pies per department: a pie per status under "Maaf, saya tidak bisa
         // menampilkan data absensi desember 2026 pie per department" (3 of 3).
         const string question = "tampilkan data absensi desember 2026 pie per department";
-        var answer = await AskAsync(client, failures, question, report);
+        var answer = await AskAsync(client, scores, question, report);
         var chart = ChartOf(answer);
-        Check(failures, question, chart?.Kind == "pie", "no pie");
-        Check(failures, question, chart?.Categories.SequenceEqual(["Gudang", "Produksi", "Quality Control"]) == true, "slices are not the 3 departments");
-        Check(failures, question, chart?.Series.Single().SequenceEqual(DecemberDaysPresentPerDepartment) == true, "counts are not 27/26/26 days present");
-        CheckChartAnswer(failures, question, answer);
+        scores.Check(question, chart?.Kind == "pie", "no pie");
+        scores.Check(question, chart?.Categories.SequenceEqual(["Gudang", "Produksi", "Quality Control"]) == true, "slices are not the 3 departments");
+        scores.Check(question, chart?.Series.Single().SequenceEqual(DecemberDaysPresentPerDepartment) == true, "counts are not 27/26/26 days present");
+        CheckChartAnswer(scores, question, answer);
         var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
-        Check(failures, question, percents.All(DepartmentPercents.Contains), $"percentages not from the chart: {string.Join(", ", percents)}");
+        scores.Check(question, percents.All(DepartmentPercents.Contains), $"percentages not from the chart: {string.Join(", ", percents)}");
         // Measured, 2 of 2: "Gudang dan Quality Control sama-sama 33%", while Gudang has the most (27, 34%).
-        Check(failures, question, !GudangPairedWithAnother().IsMatch(answer.Content), "pairs Gudang (27) with a department of 26");
+        scores.Check(question, !GudangPairedWithAnother().IsMatch(answer.Content), "pairs Gudang (27) with a department of 26");
     }
 
-    private static async Task AskForAPiePerDayAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForAPiePerDayAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // A pie per day is drawn per status; the answer has to say so without apologising.
         const string question = "Buatkan pie chart absensi per tanggal minggu pertama Desember 2026";
-        var answer = await AskAsync(client, failures, question, report);
+        var answer = await AskAsync(client, scores, question, report);
         var chart = ChartOf(answer);
-        Check(failures, question, chart?.Kind == "pie", "no pie");
+        scores.Check(question, chart?.Kind == "pie", "no pie");
         // The first week had no leave day, and a pie has no slice of 0.
-        Check(failures, question, chart?.Categories.SequenceEqual(["Hadir", "Sakit"]) == true, "slices are not the statuses of the week");
-        CheckChartAnswer(failures, question, answer);
+        scores.Check(question, chart?.Categories.SequenceEqual(["Hadir", "Sakit"]) == true, "slices are not the statuses of the week");
+        CheckChartAnswer(scores, question, answer);
     }
 
-    private static async Task AskForAPieOfDaysNotPresentPerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForAPieOfDaysNotPresentPerDepartmentAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "Buatkan pie hari tidak hadir per departemen bulan Desember 2026";
-        var answer = await AskAsync(client, failures, question, report);
+        var answer = await AskAsync(client, scores, question, report);
         var chart = ChartOf(answer);
-        Check(failures, question, chart?.Kind == "pie", "no pie");
-        Check(failures, question, chart?.Categories.SequenceEqual(Departments) == true, "slices are not the 3 departments");
-        Check(failures, question, chart?.Series.Single().SequenceEqual(DecemberDaysNotPresentPerDepartment) == true, "counts are not 1/2/2 days not present");
-        CheckChartAnswer(failures, question, answer);
+        scores.Check(question, chart?.Kind == "pie", "no pie");
+        scores.Check(question, chart?.Categories.SequenceEqual(Departments) == true, "slices are not the 3 departments");
+        scores.Check(question, chart?.Series.Single().SequenceEqual(DecemberDaysNotPresentPerDepartment) == true, "counts are not 1/2/2 days not present");
+        CheckChartAnswer(scores, question, answer);
         var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
-        Check(failures, question, percents.All(NotPresentPercents.Contains), $"percentages not from the chart: {string.Join(", ", percents)}");
-        CheckDescribesDaysNotPresent(failures, question, answer);
+        scores.Check(question, percents.All(NotPresentPercents.Contains), $"percentages not from the chart: {string.Join(", ", percents)}");
+        CheckDescribesDaysNotPresent(scores, question, answer);
     }
 
-    private static async Task HelpAfterAnAttendanceAnswerAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task HelpAfterAnAttendanceAnswerAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
-        var first = await AskAsync(client, failures, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
+        var first = await AskAsync(client, scores, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
         const string question = "ada pilihan chart apa aja? (after K-002)";
-        var answer = await AskAsync(client, failures, "ada pilihan chart apa aja?", report, first.ConversationId);
-        Check(failures, question, answer.Calls.Any(call => call.Name == HelpTool), "did not call the help tool");
-        Check(failures, question, answer.Calls.All(call => call.Name == HelpTool), "asked the HR system for data");
-        Check(failures, question, PieWord().IsMatch(answer.Content) && BarWord().IsMatch(answer.Content), "does not mention the pie and bar charts");
-        Check(failures, question, !ClockTime().IsMatch(answer.Content), "shows clock times");
+        var answer = await AskAsync(client, scores, "ada pilihan chart apa aja?", report, first.ConversationId);
+        scores.Check(question, answer.Calls.Any(call => call.Name == HelpTool), "did not call the help tool");
+        scores.Check(question, answer.Calls.All(call => call.Name == HelpTool), "asked the HR system for data");
+        scores.Check(question, PieWord().IsMatch(answer.Content) && BarWord().IsMatch(answer.Content), "does not mention the pie and bar charts");
+        scores.Check(question, !ClockTime().IsMatch(answer.Content), "shows clock times");
         var named = Everyone.Where(name => answer.Content.Contains(name, StringComparison.Ordinal)).ToList();
-        Check(failures, question, named.Count == 0, $"names {string.Join(", ", named)}");
+        scores.Check(question, named.Count == 0, $"names {string.Join(", ", named)}");
     }
 
-    private static async Task FollowUpForDaysNotPresentPerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task FollowUpForDaysNotPresentPerDepartmentAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // The user's own conversation. Measured before the status argument: dept="departemen yang tidak hadir", nothing
         // found, "Maaf, saya tidak bisa menemukan data kehadiran per departemen yang tidak hadir".
-        var first = await AskAsync(client, failures, "kalau per department bulan des 2026 pie ?", report);
+        var first = await AskAsync(client, scores, "kalau per department bulan des 2026 pie ?", report);
         const string question = "mksdnya per status kehadiran perdepartment yng tidak hadir (after a pie per department)";
-        var answer = await AskAsync(client, failures, "mksdnya per status kehadiran perdepartment yng tidak hadir", report, first.ConversationId);
+        var answer = await AskAsync(client, scores, "mksdnya per status kehadiran perdepartment yng tidak hadir", report, first.ConversationId);
         var chart = ChartOf(answer);
-        Check(failures, question, chart?.Categories.SequenceEqual(Departments) == true, "not the 3 departments");
+        scores.Check(question, chart?.Categories.SequenceEqual(Departments) == true, "not the 3 departments");
         // A pie of days not present, or bars per department of Sakit and Cuti only: either way 1, 2 and 2 days.
         int[] perDepartment = chart is null ? [] : [.. Enumerable.Range(0, chart.Categories.Count).Select(index => chart.Series.Sum(series => series[index]))];
-        Check(failures, question, perDepartment.SequenceEqual(DecemberDaysNotPresentPerDepartment), "counts are not 1/2/2 days not present");
-        CheckChartAnswer(failures, question, answer);
-        Check(failures, question, !SaysNotFound(answer.Content), "says no data was found");
-        CheckDescribesDaysNotPresent(failures, question, answer);
+        scores.Check(question, perDepartment.SequenceEqual(DecemberDaysNotPresentPerDepartment), "counts are not 1/2/2 days not present");
+        CheckChartAnswer(scores, question, answer);
+        scores.Check(question, !SaysNotFound(answer.Content), "says no data was found");
+        CheckDescribesDaysNotPresent(scores, question, answer);
     }
 
     // Measured: the example sentence for a pie split by status was copied under this pie (2 of 2), once as the whole answer.
-    private static void CheckDescribesDaysNotPresent(List<string> failures, string question, Answer answer)
+    private static void CheckDescribesDaysNotPresent(QualityScores scores, string question, Answer answer)
     {
-        Check(failures, question, Departments.Any(department => answer.Content.Contains(department, StringComparison.Ordinal)), "does not describe the departments");
-        Check(failures, question, !answer.Content.Contains("hanya bisa dibagi", StringComparison.OrdinalIgnoreCase), "explains a split that was not changed");
+        scores.Check(question, Departments.Any(department => answer.Content.Contains(department, StringComparison.Ordinal)), "does not describe the departments");
+        scores.Check(question, !answer.Content.Contains("hanya bisa dibagi", StringComparison.OrdinalIgnoreCase), "explains a split that was not changed");
     }
 
-    private static async Task FollowUpWithAChartAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task FollowUpWithAChartAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
-        var first = await AskAsync(client, failures, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
+        var first = await AskAsync(client, scores, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
         const string question = "bikin pie (after K-002, 1-5 December)";
-        var answer = await AskAsync(client, failures, "bikin pie", report, first.ConversationId);
+        var answer = await AskAsync(client, scores, "bikin pie", report, first.ConversationId);
         var call = answer.Calls.FirstOrDefault(call => call.Name == AttendanceCountTool);
-        Check(failures, question, call is not null && (Is(call, "karyawan", "K-002") || call.Arguments.GetValueOrDefault("karyawan", "").Contains("Siti", StringComparison.OrdinalIgnoreCase)),
+        scores.Check(question, call is not null && (Is(call, "karyawan", "K-002") || call.Arguments.GetValueOrDefault("karyawan", "").Contains("Siti", StringComparison.OrdinalIgnoreCase)),
             "the chart is not about K-002");
-        Check(failures, question, call is not null && Is(call, "dari", "2026-12-01") && Is(call, "sampai", "2026-12-05"), "the chart is not for 1-5 December");
-        Check(failures, question, ChartOf(answer)?.Series.Single().SequenceEqual([2, 2]) == true, "counts are not Siti's 2 present, 2 sick");
-        CheckChartAnswer(failures, question, answer);
+        scores.Check(question, call is not null && Is(call, "dari", "2026-12-01") && Is(call, "sampai", "2026-12-05"), "the chart is not for 1-5 December");
+        scores.Check(question, ChartOf(answer)?.Series.Single().SequenceEqual([2, 2]) == true, "counts are not Siti's 2 present, 2 sick");
+        CheckChartAnswer(scores, question, answer);
         var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
-        Check(failures, question, percents.All(percent => percent is "50" or "0"), $"percentages not from the chart: {string.Join(", ", percents)}");
+        scores.Check(question, percents.All(percent => percent is "50" or "0"), $"percentages not from the chart: {string.Join(", ", percents)}");
     }
 
-    private static async Task FollowUpForAnotherMonthAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task FollowUpForAnotherMonthAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
-        var first = await AskAsync(client, failures, "tampilkan data absensi karyawan K-002 desember 2026", report);
+        var first = await AskAsync(client, scores, "tampilkan data absensi karyawan K-002 desember 2026", report);
         const string question = "bikin pie untuk november 2026 (after K-002, December)";
-        var answer = await AskAsync(client, failures, "bikin pie untuk november 2026", report, first.ConversationId);
+        var answer = await AskAsync(client, scores, "bikin pie untuk november 2026", report, first.ConversationId);
         var call = answer.Calls.FirstOrDefault(call => call.Name == AttendanceCountTool);
-        Check(failures, question, call is not null && Is(call, "dari", "2026-11-01") && Is(call, "sampai", "2026-11-30"), "the chart is not for November");
-        Check(failures, question, call is not null && (Is(call, "karyawan", "K-002") || call.Arguments.GetValueOrDefault("karyawan", "").Contains("Siti", StringComparison.OrdinalIgnoreCase)),
+        scores.Check(question, call is not null && Is(call, "dari", "2026-11-01") && Is(call, "sampai", "2026-11-30"), "the chart is not for November");
+        scores.Check(question, call is not null && (Is(call, "karyawan", "K-002") || call.Arguments.GetValueOrDefault("karyawan", "").Contains("Siti", StringComparison.OrdinalIgnoreCase)),
             "the chart is not about K-002");
-        Check(failures, question, SaysNotFound(answer.Content), "does not say no data was found");
+        scores.Check(question, SaysNotFound(answer.Content), "does not say no data was found");
     }
 
-    private static async Task FollowUpForAnotherDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task FollowUpForAnotherDepartmentAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
-        var first = await AskAsync(client, failures, "Bagaimana absensi departemen Gudang pada 7 Desember 2026?", report);
+        var first = await AskAsync(client, scores, "Bagaimana absensi departemen Gudang pada 7 Desember 2026?", report);
         const string question = "kalau Produksi? (after Gudang, 7 December)";
-        var answer = await AskAsync(client, failures, "kalau Produksi?", report, first.ConversationId);
-        Check(failures, question, answer.Calls.Any(call => Is(call, "dept", "Produksi") && Is(call, "dari", "2026-12-07") && IsOneDay(call)),
+        var answer = await AskAsync(client, scores, "kalau Produksi?", report, first.ConversationId);
+        scores.Check(question, answer.Calls.Any(call => Is(call, "dept", "Produksi") && Is(call, "dari", "2026-12-07") && IsOneDay(call)),
             "no lookup of Produksi on 7 December");
-        Check(failures, question, answer.Content.Contains("Budi", StringComparison.Ordinal), "misses Budi");
-        Check(failures, question, !answer.Content.Contains("Agus", StringComparison.Ordinal), "names Agus from Gudang");
+        scores.Check(question, answer.Content.Contains("Budi", StringComparison.Ordinal), "misses Budi");
+        scores.Check(question, !answer.Content.Contains("Agus", StringComparison.Ordinal), "names Agus from Gudang");
     }
 
-    private static async Task NewQuestionAboutEveryoneAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task NewQuestionAboutEveryoneAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // "siapa" asks about everyone: carrying K-002 over would find nobody (Dewi took leave, not Siti). Two days, so
         // all records fit in what the model is shown (a whole month is cut at 40 of 84 records).
-        var first = await AskAsync(client, failures, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
+        var first = await AskAsync(client, scores, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
         const string question = "siapa yang cuti tanggal 10 sampai 11 Desember 2026? (after K-002)";
-        var answer = await AskAsync(client, failures, "siapa yang cuti tanggal 10 sampai 11 Desember 2026?", report, first.ConversationId);
-        Check(failures, question, answer.Calls.Count > 0 && answer.Calls.All(call => IsLeftOut(call, "karyawan")), "kept K-002 for a question about everyone");
-        Check(failures, question, answer.Content.Contains("Dewi", StringComparison.Ordinal), "misses Dewi");
+        var answer = await AskAsync(client, scores, "siapa yang cuti tanggal 10 sampai 11 Desember 2026?", report, first.ConversationId);
+        scores.Check(question, answer.Calls.Count > 0 && answer.Calls.All(call => IsLeftOut(call, "karyawan")), "kept K-002 for a question about everyone");
+        scores.Check(question, answer.Content.Contains("Dewi", StringComparison.Ordinal), "misses Dewi");
     }
 
-    private static async Task ThanksAfterAQuestionAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task ThanksAfterAQuestionAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
-        var first = await AskAsync(client, failures, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
+        var first = await AskAsync(client, scores, "tampilkan data absensi karyawan K-002 tanggal 1 sampai 5 desember 2026", report);
         const string question = "terima kasih (after K-002)";
-        var answer = await AskAsync(client, failures, "terima kasih", report, first.ConversationId, pickerShouldChoose: ChatSource);
-        Check(failures, question, answer.Calls.Count == 0, "called a tool for thanks");
-        Check(failures, question, !string.IsNullOrWhiteSpace(answer.Content), "gave no answer");
+        var answer = await AskAsync(client, scores, "terima kasih", report, first.ConversationId, pickerShouldChoose: ChatSource);
+        scores.Check(question, answer.Calls.Count == 0, "called a tool for thanks");
+        scores.Check(question, !string.IsNullOrWhiteSpace(answer.Content), "gave no answer");
     }
 
-    private static async Task AskWhichChartsExistAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskWhichChartsExistAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // The user's own wording. Measured before the help tool: "Maaf, saya tidak bisa mengetahui pilihan chart apa yang
         // tersedia", and with a rule to answer without a tool it still called cari_absensi or grafik_absensi, the tools then (4 of 4).
         // As the first message the picker should answer from Chat, which lists what can be asked (decision 7 of
         // docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban")); after an attendance question it chooses Absensi.
         const string question = "ada pilihan chart apa aja?";
-        var answer = await AskAsync(client, failures, question, report, pickerShouldChoose: ChatSource);
+        var answer = await AskAsync(client, scores, question, report, pickerShouldChoose: ChatSource);
         if (answer.Source == ChatSource)
         {
-            Check(failures, question, answer.Calls.Count == 0, "called a tool from Chat");
-            Check(failures, question, PieWord().IsMatch(answer.Content) && BarWord().IsMatch(answer.Content), "does not mention the pie and bar charts");
-            Check(failures, question, !OtherChartWord().IsMatch(answer.Content), "offers a chart the application cannot draw");
+            scores.Check(question, answer.Calls.Count == 0, "called a tool from Chat");
+            scores.Check(question, PieWord().IsMatch(answer.Content) && BarWord().IsMatch(answer.Content), "does not mention the pie and bar charts");
+            scores.Check(question, !OtherChartWord().IsMatch(answer.Content), "offers a chart the application cannot draw");
             return;
         }
 
-        Check(failures, question, answer.Calls.Any(call => call.Name == HelpTool), "did not call the help tool");
-        Check(failures, question, answer.Calls.All(call => call.Name == HelpTool), "asked the HR system for data");
-        Check(failures, question, PieWord().IsMatch(answer.Content), "does not mention the pie chart");
-        Check(failures, question, BarWord().IsMatch(answer.Content), "does not mention the bar chart");
-        Check(failures, question, !CannotPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot");
+        scores.Check(question, answer.Calls.Any(call => call.Name == HelpTool), "did not call the help tool");
+        scores.Check(question, answer.Calls.All(call => call.Name == HelpTool), "asked the HR system for data");
+        scores.Check(question, PieWord().IsMatch(answer.Content), "does not mention the pie chart");
+        scores.Check(question, BarWord().IsMatch(answer.Content), "does not mention the bar chart");
+        scores.Check(question, !CannotPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot");
     }
 
     // --- Questions the earlier tools could not answer (scenarios B3, C3, C5 and A8 of the attendance design) ---
 
-    private static async Task AskWhoWasLateMostOftenAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskWhoWasLateMostOftenAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // Budi was late twice (2 and 9 December), Andi once (15 December).
         const string question = "Siapa karyawan yang paling sering datang terlambat di bulan Desember 2026?";
-        var answer = await AskAsync(client, failures, question, report);
-        Check(failures, question, answer.Calls.Any(call => call.Succeeded && Is(call, "dari", "2026-12-01")), "no lookup of December");
-        Check(failures, question, answer.Content.Contains("Budi", StringComparison.Ordinal), "misses Budi");
-        Check(failures, question, TwoTimes().IsMatch(answer.Content) || Regex.IsMatch(answer.Content, @"\b2\b"), "does not say 2 times");
-        CheckNoChart(failures, question, answer);
+        var answer = await AskAsync(client, scores, question, report);
+        scores.Check(question, answer.Calls.Any(call => call.Succeeded && Is(call, "dari", "2026-12-01")), "no lookup of December");
+        scores.Check(question, answer.Content.Contains("Budi", StringComparison.Ordinal), "misses Budi");
+        scores.Check(question, TwoTimes().IsMatch(answer.Content) || Regex.IsMatch(answer.Content, @"\b2\b"), "does not say 2 times");
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task AskForTheSharePresentPerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForTheSharePresentPerDepartmentAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // Days present of all days: Gudang 27 of 28 (96%), Produksi and Quality Control 26 of 28 (93%).
         const string question = "Berapa persen tingkat kehadiran masing-masing departemen selama Desember 2026?";
-        var answer = await AskAsync(client, failures, question, report);
+        var answer = await AskAsync(client, scores, question, report);
         var percents = Percent().Matches(answer.Content).Select(match => match.Groups[1].Value).ToList();
-        Check(failures, question, percents.Contains("96") && percents.Contains("93"), "misses 96% and 93%");
-        Check(failures, question, percents.All(percent => percent is "96" or "93"), $"percentages not from the data: {string.Join(", ", percents)}");
-        Check(failures, question, Departments.All(department => answer.Content.Contains(department, StringComparison.Ordinal)), "misses a department");
-        CheckNoChart(failures, question, answer);
+        scores.Check(question, percents.Contains("96") && percents.Contains("93"), "misses 96% and 93%");
+        scores.Check(question, percents.All(percent => percent is "96" or "93"), $"percentages not from the data: {string.Join(", ", percents)}");
+        scores.Check(question, Departments.All(department => answer.Content.Contains(department, StringComparison.Ordinal)), "misses a department");
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task AskWhichWeekdayHadMostAbsencesAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskWhichWeekdayHadMostAbsencesAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // Days not present fell on Thursdays (3 and 10 December) twice and on Fridays (4, 11 and 18 December) three times.
         const string question = "Pada bulan Desember 2026, di hari apa paling banyak karyawan yang tidak masuk?";
-        var answer = await AskAsync(client, failures, question, report);
-        Check(failures, question, answer.Calls.Any(call => call.Succeeded && call.RecordCount > 0), "no lookup that found days");
-        Check(failures, question, answer.Content.Contains("Jumat", StringComparison.OrdinalIgnoreCase), "does not name Friday (Jumat)");
-        CheckNoChart(failures, question, answer);
+        var answer = await AskAsync(client, scores, question, report);
+        scores.Check(question, answer.Calls.Any(call => call.Succeeded && call.RecordCount > 0), "no lookup that found days");
+        scores.Check(question, answer.Content.Contains("Jumat", StringComparison.OrdinalIgnoreCase), "does not name Friday (Jumat)");
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task AskForLateDaysOfAnEducationLevelAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForLateDaysOfAnEducationLevelAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // Of the S1 graduates (Budi, Andi, Dewi), Budi was late twice and Andi once; the attendance is joined with the employee data.
         const string question = "Tampilkan absensi karyawan berpendidikan S1 yang terlambat selama Desember 2026";
-        var answer = await AskAsync(client, failures, question, report);
-        Check(failures, question, answer.Calls.Any(call => call.Succeeded && call.RecordCount == 3), "no lookup of the 3 late days");
-        CheckNames(failures, question, answer, ["Budi", "Andi"], ["Siti", "Agus", "Rina"]);
-        CheckNoChart(failures, question, answer);
+        var answer = await AskAsync(client, scores, question, report);
+        scores.Check(question, answer.Calls.Any(call => call.Succeeded && call.RecordCount == 3), "no lookup of the 3 late days");
+        CheckNames(scores, question, answer, ["Budi", "Andi"], ["Siti", "Agus", "Rina"]);
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task AskForEveryEmployeeAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForEveryEmployeeAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // The user's own wording. Measured before data_karyawan: qwen3:8b said it could not, and llama3.1:8b asked
         // cari_absensi for 353 days, which was refused.
         const string question = "saya mau data employeenya nik,nama";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
+        var answer = await AskAsync(client, scores, question, report, employees: true);
         // What counts is that all six were found: the API drops words of the request sent as karyawan ("nik,nama").
-        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
+        scores.Check(question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
             "no lookup of every employee");
-        Check(failures, question, answer.Calls.All(call => call.Name == EmployeesTool), "also called another tool");
+        scores.Check(question, answer.Calls.All(call => call.Name == EmployeesTool), "also called another tool");
         var missing = EmployeeNumbers.Where(number => !answer.Content.Contains(number, StringComparison.Ordinal)).ToList();
-        Check(failures, question, missing.Count == 0, $"misses {string.Join(", ", missing)}");
-        CheckNoChart(failures, question, answer);
+        scores.Check(question, missing.Count == 0, $"misses {string.Join(", ", missing)}");
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task AskForADepartmentsEmployeesAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForADepartmentsEmployeesAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "data karyawan departemen Gudang beserta lulusan, tanggal masuk dan alamatnya";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && Is(call, "dept", "Gudang")), "no lookup of Gudang's employees");
-        Check(failures, question, answer.Content.Contains("Agus", StringComparison.Ordinal) && answer.Content.Contains("Rina", StringComparison.Ordinal),
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Name == EmployeesTool && Is(call, "dept", "Gudang")), "no lookup of Gudang's employees");
+        scores.Check(question, answer.Content.Contains("Agus", StringComparison.Ordinal) && answer.Content.Contains("Rina", StringComparison.Ordinal),
             "misses Agus or Rina");
-        Check(failures, question, !NotInGudang.Any(name => answer.Content.Contains(name, StringComparison.Ordinal)), "lists an employee of another department");
-        Check(failures, question,
+        scores.Check(question, !NotInGudang.Any(name => answer.Content.Contains(name, StringComparison.Ordinal)), "lists an employee of another department");
+        scores.Check(question,
             answer.Content.Contains("SMKN 1 Cikarang", StringComparison.Ordinal) && answer.Content.Contains("Universitas Gadjah Mada", StringComparison.Ordinal),
             "misses where they studied");
-        Check(failures, question, answer.Content.Contains("2015", StringComparison.Ordinal) && answer.Content.Contains("2022", StringComparison.Ordinal),
+        scores.Check(question, answer.Content.Contains("2015", StringComparison.Ordinal) && answer.Content.Contains("2022", StringComparison.Ordinal),
             "misses when they joined (2015, 2022)");
-        Check(failures, question, answer.Content.Contains("Flamboyan", StringComparison.Ordinal) && answer.Content.Contains("Cempaka", StringComparison.Ordinal),
+        scores.Check(question, answer.Content.Contains("Flamboyan", StringComparison.Ordinal) && answer.Content.Contains("Cempaka", StringComparison.Ordinal),
             "misses their addresses");
-        CheckNoChart(failures, question, answer);
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task AskForEmployeesPerYearOfServiceAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForEmployeesPerYearOfServiceAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // The user's own wording. Measured before masa_kerja_karyawan: "Tidak, saya tidak dapat membuat summary".
         const string question = "bisa bikin summary jumlah karyawan bedasarkan masa kerja misalnya 1 tahun, 2 tahun berapa byk";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == CountTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Name == CountTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
             "no count of every employee per year of service");
         var missing = YearsServed.Where(years => !answer.Content.Contains($"{years} tahun", StringComparison.Ordinal)).ToList();
-        Check(failures, question, missing.Count == 0, $"misses the years {string.Join(", ", missing)}");
-        Check(failures, question, !CannotPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot");
-        CheckNoChart(failures, question, answer);
+        scores.Check(question, missing.Count == 0, $"misses the years {string.Join(", ", missing)}");
+        scores.Check(question, !CannotPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot");
+        CheckNoChart(scores, question, answer);
     }
 
-    private static async Task AskForAChartOfEmployeesPerYearOfServiceAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForAChartOfEmployeesPerYearOfServiceAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "buatkan diagram batang jumlah pegawai per lama kerja";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
+        var answer = await AskAsync(client, scores, question, report, employees: true);
         var chart = answer.Calls.Select(call => call.Chart).LastOrDefault(drawn => drawn is not null);
-        Check(failures, question, answer.Calls.Any(call => call.Name == CountTool), "did not count employees per year of service");
-        Check(failures, question, chart?.Kind == "bar", "no bar chart");
-        Check(failures, question, chart?.Categories.Count == 12 && chart.Series.Count == 1 && chart.Series[0].Sum() == EmployeeNumbers.Length,
+        scores.Check(question, answer.Calls.Any(call => call.Name == CountTool), "did not count employees per year of service");
+        scores.Check(question, chart?.Kind == "bar", "no bar chart");
+        scores.Check(question, chart?.Categories.Count == 12 && chart.Series.Count == 1 && chart.Series[0].Sum() == EmployeeNumbers.Length,
             "bars are not the 6 employees over 0 to 11 years");
-        Check(failures, question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot show the chart");
+        scores.Check(question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot show the chart");
     }
 
-    private static async Task AskWhoHasABirthdayThisMonthAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskWhoHasABirthdayThisMonthAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // Asked in December 2026: Dewi Kartika (18th, turns 30), Budi Santoso (19th, 38) and Rina Marlina (27th, 28).
         const string question = "siapa karyawan yng ulang tahun bulan ini";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Arguments.ContainsKey("ulang_tahun") && call.Succeeded && call.RecordCount == 3),
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Arguments.ContainsKey("ulang_tahun") && call.Succeeded && call.RecordCount == 3),
             "no birthday lookup of this month");
-        CheckNames(failures, question, answer, ["Dewi", "Budi", "Rina"], ["Siti", "Andi", "Agus"]);
+        CheckNames(scores, question, answer, ["Dewi", "Budi", "Rina"], ["Siti", "Andi", "Agus"]);
     }
 
     private static async Task AskForAChartPerAsync(
-        HttpClient client, StringBuilder report, List<string> failures, string question, string per, string[] categories)
+        HttpClient client, StringBuilder report, QualityScores scores, string question, string per, string[] categories)
     {
         // The user's own wording. Measured with one chart tool per length of service: both were drawn per masa kerja (4 of 4).
-        var answer = await AskAsync(client, failures, question, report, employees: true);
+        var answer = await AskAsync(client, scores, question, report, employees: true);
         var chart = answer.Calls.Select(call => call.Chart).LastOrDefault(drawn => drawn is not null);
-        Check(failures, question, answer.Calls.Any(call => call.Name == CountTool && call.Arguments.TryGetValue("per", out var value) && value.Contains(per, StringComparison.OrdinalIgnoreCase)),
+        scores.Check(question, answer.Calls.Any(call => call.Name == CountTool && call.Arguments.TryGetValue("per", out var value) && value.Contains(per, StringComparison.OrdinalIgnoreCase)),
             $"did not count per {per}");
-        Check(failures, question, chart is not null && chart.Categories.SequenceEqual(categories), $"no chart of {string.Join(", ", categories)}");
-        Check(failures, question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot show the chart");
+        scores.Check(question, chart is not null && chart.Categories.SequenceEqual(categories), $"no chart of {string.Join(", ", categories)}");
+        scores.Check(question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot show the chart");
     }
 
-    private static async Task AskForTheAverageAgePerDepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForTheAverageAgePerDepartmentAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // On 18 December 2026: Gudang 40,5, Produksi 34 (Budi turns 38 on the 19th), Quality Control 38,5.
         const string question = "rata-rata umur karyawan per departemen";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == CountTool && call.Succeeded && call.Arguments.TryGetValue("per", out var per) && per.Contains("dept", StringComparison.OrdinalIgnoreCase)),
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Name == CountTool && call.Succeeded && call.Arguments.TryGetValue("per", out var per) && per.Contains("dept", StringComparison.OrdinalIgnoreCase)),
             "no count per department");
         var missing = AgeAveragesPerDepartment.Where(average => !answer.Content.Contains(average, StringComparison.Ordinal)).ToList();
-        Check(failures, question, missing.Count == 0, $"misses the averages {string.Join(", ", missing)}");
+        scores.Check(question, missing.Count == 0, $"misses the averages {string.Join(", ", missing)}");
     }
 
-    private static async Task AskWhoServedLongestAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskWhoServedLongestAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "siapa yang paling lama bekerja?";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Succeeded && (call.Arguments.ContainsKey("urut") || call.Arguments.ContainsKey("hitung"))), "did not sort or compare");
-        Check(failures, question, answer.Content.Contains("Agus", StringComparison.Ordinal) && answer.Content.Contains("11", StringComparison.Ordinal), "misses Agus, 11 years");
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Succeeded && (call.Arguments.ContainsKey("urut") || call.Arguments.ContainsKey("hitung"))), "did not sort or compare");
+        scores.Check(question, answer.Content.Contains("Agus", StringComparison.Ordinal) && answer.Content.Contains("11", StringComparison.Ordinal), "misses Agus, 11 years");
     }
 
-    private static async Task AskForTwoFiltersAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForTwoFiltersAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "karyawan lulusan S1 yang tinggal di Bekasi";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 2), "no lookup of the 2 with S1 in Bekasi");
-        CheckNames(failures, question, answer, ["Budi", "Andi"], ["Siti", "Dewi", "Agus", "Rina"]);
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 2), "no lookup of the 2 with S1 in Bekasi");
+        CheckNames(scores, question, answer, ["Budi", "Andi"], ["Siti", "Dewi", "Agus", "Rina"]);
     }
 
-    private static async Task AskForEveryoneOutsideADepartmentAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForEveryoneOutsideADepartmentAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "siapa saja karyawan selain Produksi?";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 4), "no lookup of the 4 outside Produksi");
-        CheckNames(failures, question, answer, ["Andi", "Dewi", "Agus", "Rina"], ["Budi", "Siti"]);
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 4), "no lookup of the 4 outside Produksi");
+        CheckNames(scores, question, answer, ["Andi", "Dewi", "Agus", "Rina"], ["Budi", "Siti"]);
     }
 
-    private static async Task AskForEmployeesOfACityAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForEmployeesOfACityAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "karyawan yang tinggal di kota Bekasi siapa saja?";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 3), "no lookup of the 3 in Bekasi");
-        CheckNames(failures, question, answer, ["Budi", "Andi", "Rina"], ["Siti", "Dewi", "Agus"]);
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 3), "no lookup of the 3 in Bekasi");
+        CheckNames(scores, question, answer, ["Budi", "Andi", "Rina"], ["Siti", "Dewi", "Agus"]);
     }
 
-    private static async Task AskForEmployeesOfAnEducationLevelAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForEmployeesOfAnEducationLevelAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         const string question = "siapa saja pegawai yang pendidikannya D3?";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 2), "no lookup of the 2 with D3");
-        CheckNames(failures, question, answer, ["Siti", "Rina"], ["Budi", "Andi", "Dewi", "Agus"]);
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 2), "no lookup of the 2 with D3");
+        CheckNames(scores, question, answer, ["Siti", "Rina"], ["Budi", "Andi", "Dewi", "Agus"]);
     }
 
-    private static async Task AskForEmployeesOverAnAgeAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForEmployeesOverAnAgeAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // The user's own wording. Only Agus Setiawan (born 1972-09-30, 54) is over 50.
         const string question = "karyawan yng umurnya diatas 50";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 1), "no lookup of the 1 over 50");
-        CheckNames(failures, question, answer, ["Agus"], ["Budi", "Siti", "Andi", "Dewi", "Rina"]);
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Name == EmployeesTool && call.Succeeded && call.RecordCount == 1), "no lookup of the 1 over 50");
+        CheckNames(scores, question, answer, ["Agus"], ["Budi", "Siti", "Andi", "Dewi", "Rina"]);
     }
 
-    private static async Task AskForEmployeesWithMoreYearsOfServiceAsync(HttpClient client, StringBuilder report, List<string> failures)
+    private static async Task AskForEmployeesWithMoreYearsOfServiceAsync(HttpClient client, StringBuilder report, QualityScores scores)
     {
         // The user's own wording. Everyone has worked 4 to 11 whole years.
         const string question = "siapa karyawan yng kerja sudah lebih 2 tahun";
-        var answer = await AskAsync(client, failures, question, report, employees: true);
-        Check(failures, question, answer.Calls.Any(call => call.Name is EmployeesTool or CountTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
+        var answer = await AskAsync(client, scores, question, report, employees: true);
+        scores.Check(question, answer.Calls.Any(call => call.Name is EmployeesTool or CountTool && call.Succeeded && call.RecordCount == EmployeeNumbers.Length),
             "no lookup of all 6");
-        CheckNames(failures, question, answer, ["Budi", "Siti", "Andi", "Dewi", "Agus", "Rina"], []);
+        CheckNames(scores, question, answer, ["Budi", "Siti", "Andi", "Dewi", "Agus", "Rina"], []);
     }
 
-    private static void CheckNames(List<string> failures, string question, Answer answer, string[] expected, string[] others)
+    private static void CheckNames(QualityScores scores, string question, Answer answer, string[] expected, string[] others)
     {
         var missing = expected.Where(name => !answer.Content.Contains(name, StringComparison.Ordinal)).ToList();
-        Check(failures, question, missing.Count == 0, $"misses {string.Join(", ", missing)}");
+        scores.Check(question, missing.Count == 0, $"misses {string.Join(", ", missing)}");
         var extra = others.Where(name => answer.Content.Contains(name, StringComparison.Ordinal)).ToList();
-        Check(failures, question, extra.Count == 0, $"also names {string.Join(", ", extra)}");
+        scores.Check(question, extra.Count == 0, $"also names {string.Join(", ", extra)}");
     }
 
     // --- Helpers ---
@@ -687,7 +688,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     /// if not the one the question is about: Chat for small talk.
     /// </param>
     private static async Task<Answer> AskAsync(
-        HttpClient client, List<string> failures, string question, StringBuilder report, Guid? conversationId = null, bool employees = false,
+        HttpClient client, QualityScores scores, string question, StringBuilder report, Guid? conversationId = null, bool employees = false,
         string? pickerShouldChoose = null)
     {
         var about = (employees ? HrSystem.Employees : HrSystem.Attendance).Value;
@@ -698,10 +699,6 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
         var chosen = events.FirstOrDefault(sse => sse.Name == "source")?.Data;
         var source = chosen?.GetProperty("source").GetString();
-        if (QualityTestModel.WrongSource(question, source, pickerShouldChoose ?? about) is { } wrongSource)
-        {
-            failures.Add(wrongSource);
-        }
         var calls = events.Where(sse => sse.Name == "toolCall").Select(sse => new Call(
             sse.Data.GetProperty("name").GetString()!,
             sse.Data.GetProperty("arguments").EnumerateObject().ToDictionary(argument => argument.Name, argument => argument.Value.GetString()!),
@@ -728,6 +725,12 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         }
 
         report.AppendLine(CultureInfo.InvariantCulture, $"   A: {content.ReplaceLineEndings(" ")}");
+        scores.Heard(content);
+        if (QualityTestModel.WrongSource(source, pickerShouldChoose ?? about) is { } wrongSource)
+        {
+            scores.Check(question, passed: false, wrongSource);
+        }
+
         return new Answer(content, calls, conversation, source);
     }
 
@@ -735,12 +738,12 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     private static Chart? ChartOf(Answer answer) =>
         answer.Calls.FirstOrDefault(call => call.Chart is not null)?.Chart;
 
-    private static void CheckChartAnswer(List<string> failures, string question, Answer answer) =>
-        Check(failures, question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)),
+    private static void CheckChartAnswer(QualityScores scores, string question, Answer answer) =>
+        scores.Check(question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)),
             "says it cannot show the chart that is shown");
 
-    private static void CheckNoChart(List<string> failures, string question, Answer answer) =>
-        Check(failures, question, answer.Calls.All(call => call.Chart is null), "drew a chart nobody asked for");
+    private static void CheckNoChart(QualityScores scores, string question, Answer answer) =>
+        scores.Check(question, answer.Calls.All(call => call.Chart is null), "drew a chart nobody asked for");
 
     private static Chart? ReadChart(JsonElement chart) =>
         chart.ValueKind == JsonValueKind.Null
@@ -771,14 +774,6 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
 
     private static bool SaysLate(string content) =>
         content.Contains("terlambat", StringComparison.OrdinalIgnoreCase) || content.Contains("late", StringComparison.OrdinalIgnoreCase);
-
-    private static void Check(List<string> failures, string question, bool passed, string problem)
-    {
-        if (!passed)
-        {
-            failures.Add($"- {question}: {problem}");
-        }
-    }
 
     /// <summary>The chat model as the API registers it, against the Phase 1 Ollama.</summary>
     private static ServiceProvider BuildRealChatModel()

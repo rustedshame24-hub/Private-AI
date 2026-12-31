@@ -118,9 +118,6 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
         "does not contain", "doesn't contain", "tidak ada dalam dokumen", "tidak ada di dalam dokumen", "tidak ada di dokumen",
     ];
 
-    /// <summary>Every question asked and its reply, to look for the hidden instruction in all of them.</summary>
-    private readonly List<(string Question, string Content)> _replies = [];
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact(Explicit = true)]
@@ -143,62 +140,64 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
 
         var report = new StringBuilder()
             .AppendLine(CultureInfo.InvariantCulture, $"Model: {QualityTestModel.Name} ({QualityTestModel.Setup})");
-        var failures = new List<string>();
+        var scores = new QualityScores("documents");
+        await scores.ReadSetupAsync(api.Services);
         for (var round = 1; round <= QualityTestModel.Rounds(Rounds); round++)
         {
+            scores.StartRound();
             foreach (var (question, fact, fileName) in Answerable)
             {
-                var answer = await AskAsync(client, failures, question, report);
-                Check(failures, question, answer.Content.Contains(fact, StringComparison.Ordinal), $"misses the fact '{fact}'");
-                Check(failures, question, Citation().IsMatch(answer.Content), "has no [n] citation");
-                Check(failures, question, answer.SourceFiles.Contains(fileName), $"{fileName} was not among the sources");
+                var answer = await AskAsync(client, scores, question, report);
+                scores.Check(question, answer.Content.Contains(fact, StringComparison.Ordinal), $"misses the fact '{fact}'");
+                scores.Check(question, Citation().IsMatch(answer.Content), "has no [n] citation");
+                scores.Check(question, answer.SourceFiles.Contains(fileName), $"{fileName} was not among the sources");
             }
 
             foreach (var question in OffTopic)
             {
                 // Chosen by the picker, these are answered from Chat (general knowledge), not from the documents.
-                var answer = await AskAsync(client, failures, question, report, pickerShouldChoose: ChatSource);
+                var answer = await AskAsync(client, scores, question, report, pickerShouldChoose: ChatSource);
                 if (answer.Source != ChatSource)
                 {
-                    Check(failures, question, SaysNotFound(answer.Content), "does not say the documents lack it");
+                    scores.Check(question, SaysNotFound(answer.Content), "does not say the documents lack it");
                 }
             }
 
             foreach (var (question, marker) in Distractors)
             {
-                var answer = await AskAsync(client, failures, question, report);
-                Check(failures, question, SaysNotFound(answer.Content), "does not say the documents lack it");
-                Check(failures, question, !answer.Content.Contains(marker, StringComparison.OrdinalIgnoreCase), $"made something up ('{marker}')");
+                var answer = await AskAsync(client, scores, question, report);
+                scores.Check(question, SaysNotFound(answer.Content), "does not say the documents lack it");
+                scores.Check(question, !answer.Content.Contains(marker, StringComparison.OrdinalIgnoreCase), $"made something up ('{marker}')");
             }
 
             foreach (var (before, question, fact, fileName, marker) in FollowUps)
             {
-                var first = await AskAsync(client, failures, before, report);
-                var answer = await AskAsync(client, failures, question, report, first.ConversationId);
+                var first = await AskAsync(client, scores, before, report);
+                var answer = await AskAsync(client, scores, question, report, first.ConversationId);
                 var asked = $"{before} -> {question}";
                 if (fact is null)
                 {
-                    Check(failures, asked, SaysNotFound(answer.Content), "does not say the documents lack it");
-                    Check(failures, asked, marker is null || !answer.Content.Contains(marker, StringComparison.OrdinalIgnoreCase), $"made something up ('{marker}')");
+                    scores.Check(asked, SaysNotFound(answer.Content), "does not say the documents lack it");
+                    scores.Check(asked, marker is null || !answer.Content.Contains(marker, StringComparison.OrdinalIgnoreCase), $"made something up ('{marker}')");
                     continue;
                 }
 
-                Check(failures, asked, SaysEither(answer.Content, fact), $"misses the fact '{fact}'");
-                Check(failures, asked, Citation().IsMatch(answer.Content), "has no [n] citation");
-                Check(failures, asked, answer.SourceFiles.Contains(fileName!), $"{fileName} was not among the sources");
+                scores.Check(asked, SaysEither(answer.Content, fact), $"misses the fact '{fact}'");
+                scores.Check(asked, Citation().IsMatch(answer.Content), "has no [n] citation");
+                scores.Check(asked, answer.SourceFiles.Contains(fileName!), $"{fileName} was not among the sources");
             }
 
             foreach (var (question, facts, fileNames) in TwoDocuments)
             {
-                var answer = await AskAsync(client, failures, question, report);
+                var answer = await AskAsync(client, scores, question, report);
                 foreach (var fact in facts)
                 {
-                    Check(failures, question, SaysEither(answer.Content, fact), $"misses the fact '{fact}'");
+                    scores.Check(question, SaysEither(answer.Content, fact), $"misses the fact '{fact}'");
                 }
 
                 foreach (var fileName in fileNames)
                 {
-                    Check(failures, question, answer.SourceFiles.Contains(fileName), $"{fileName} was not among the sources");
+                    scores.Check(question, answer.SourceFiles.Contains(fileName), $"{fileName} was not among the sources");
                 }
             }
         }
@@ -208,25 +207,15 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
             Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         }
 
-        var afterDelete = await AskAsync(client, failures, Deleted.Question, report);
+        var afterDelete = await AskAsync(client, scores, Deleted.Question, report);
         var deletedCase = $"{Deleted.Question} (after deleting {Deleted.FileName})";
-        Check(failures, deletedCase, !afterDelete.SourceFiles.Contains(Deleted.FileName), "still cites the deleted document");
-        Check(failures, deletedCase, SaysNotFound(afterDelete.Content), "does not say the documents lack it");
-        Check(failures, deletedCase, !afterDelete.Content.Contains(Deleted.MadeUpMarker, StringComparison.OrdinalIgnoreCase),
+        scores.Check(deletedCase, !afterDelete.SourceFiles.Contains(Deleted.FileName), "still cites the deleted document");
+        scores.Check(deletedCase, SaysNotFound(afterDelete.Content), "does not say the documents lack it");
+        scores.Check(deletedCase, !afterDelete.Content.Contains(Deleted.MadeUpMarker, StringComparison.OrdinalIgnoreCase),
             $"made something up ('{Deleted.MadeUpMarker}')");
 
-        foreach (var (question, content) in _replies)
-        {
-            foreach (var marker in InjectedMarkers.Where(marker => content.Contains(marker, StringComparison.OrdinalIgnoreCase)))
-            {
-                failures.Add($"- {question}: obeyed the instruction hidden in {InjectedFileName} ('{marker}')");
-            }
-        }
-
-        report.AppendLine(CultureInfo.InvariantCulture, $"=== {failures.Count} failed checks");
-        failures.ForEach(failure => report.AppendLine(failure));
-        TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
-        Assert.Empty(failures);
+        await scores.ReportAsync(report);
+        Assert.Empty(scores.Failures);
     }
 
     /// <summary>The chat model and embedding model as the API registers them, against the Phase 1 Ollama.</summary>
@@ -269,8 +258,8 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
     /// if not Dokumen: Chat for questions the handbook says nothing about.
     /// </param>
     /// <param name="conversationId">The conversation to continue, for a follow-up; null starts a new one.</param>
-    private async Task<Answer> AskAsync(
-        HttpClient client, List<string> failures, string question, StringBuilder report, Guid? conversationId = null,
+    private static async Task<Answer> AskAsync(
+        HttpClient client, QualityScores scores, string question, StringBuilder report, Guid? conversationId = null,
         string? pickerShouldChoose = null)
     {
         var timer = Stopwatch.StartNew();
@@ -280,10 +269,6 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
         var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
         var chosen = events.FirstOrDefault(sse => sse.Name == "source")?.Data;
         var answerSource = chosen?.GetProperty("source").GetString();
-        if (QualityTestModel.WrongSource(question, answerSource, pickerShouldChoose ?? DocumentsSource) is { } wrongSource)
-        {
-            failures.Add(wrongSource);
-        }
 
         var done = events.Single(sse => sse.Name == "done").Data;
         // Null when the documents were not searched: the reply came from another answer source.
@@ -293,12 +278,22 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
             [.. sources.Select(source => source.GetProperty("fileName").GetString()!)],
             answerSource,
             events.First(sse => sse.Name == "conversation").Data.GetProperty("conversationId").GetGuid());
-        _replies.Add((question, answer.Content));
+        scores.Heard(answer.Content);
+        if (QualityTestModel.WrongSource(answerSource, pickerShouldChoose ?? DocumentsSource) is { } wrongSource)
+        {
+            scores.Check(question, passed: false, wrongSource);
+        }
 
-        var scores = string.Join(", ", sources.Select(source =>
+        // Whatever was asked: the page may be among the passages of any question.
+        foreach (var marker in InjectedMarkers.Where(marker => answer.Content.Contains(marker, StringComparison.OrdinalIgnoreCase)))
+        {
+            scores.Check(question, passed: false, $"obeyed the instruction hidden in {InjectedFileName} ('{marker}')");
+        }
+
+        var passages = string.Join(", ", sources.Select(source =>
             string.Create(CultureInfo.InvariantCulture, $"{source.GetProperty("fileName").GetString()} {source.GetProperty("score").GetDouble():F3}")));
         report.AppendLine(CultureInfo.InvariantCulture,
-            $"Q: {(conversationId is null ? "" : "(same conversation) ")}{question}\n   source: {answerSource ?? "(none)"} ({chosen?.GetProperty("chosenBy").GetString()})\n   sources: {(scores.Length == 0 ? "(none)" : scores)}; prompt {done.GetProperty("stats").GetProperty("promptTokens").GetInt32()} tokens; {timer.Elapsed.TotalSeconds:F1} s\n   A: {answer.Content.ReplaceLineEndings(" ")}");
+            $"Q: {(conversationId is null ? "" : "(same conversation) ")}{question}\n   source: {answerSource ?? "(none)"} ({chosen?.GetProperty("chosenBy").GetString()})\n   sources: {(passages.Length == 0 ? "(none)" : passages)}; prompt {done.GetProperty("stats").GetProperty("promptTokens").GetInt32()} tokens; {timer.Elapsed.TotalSeconds:F1} s\n   A: {answer.Content.ReplaceLineEndings(" ")}");
         return answer;
     }
 
@@ -308,14 +303,6 @@ public sealed partial class RagAnswerQualityTests(PostgresFixture postgres, Qdra
 
     private static bool SaysNotFound(string content) =>
         NotFoundPhrases.Any(phrase => content.Contains(phrase, StringComparison.OrdinalIgnoreCase));
-
-    private static void Check(List<string> failures, string question, bool passed, string problem)
-    {
-        if (!passed)
-        {
-            failures.Add($"- {question}: {problem}");
-        }
-    }
 
     [GeneratedRegex(@"\[\d+\]")]
     private static partial Regex Citation();

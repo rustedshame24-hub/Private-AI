@@ -57,13 +57,13 @@ internal static class QualityTestModel
         + (PickerChoosesSource ? "answer source chosen by the picker" : "answer source named in the request");
 
     /// <summary>
-    /// A failed check when the picker chose another answer source than the one expected; none when the test named
+    /// What is wrong when the picker chose another answer source than the one expected; nothing when the test named
     /// the source itself.
     /// </summary>
-    public static string? WrongSource(string question, string? chosen, string expected) =>
+    public static string? WrongSource(string? chosen, string expected) =>
         !PickerChoosesSource || chosen == expected
             ? null
-            : $"- {question}: answered from {chosen ?? "(no source)"} instead of {expected}";
+            : $"answered from {chosen ?? "(no source)"} instead of {expected}";
 
     /// <summary>
     /// API settings that make <see cref="Name"/> the default model, with the temperature asked for; none for the

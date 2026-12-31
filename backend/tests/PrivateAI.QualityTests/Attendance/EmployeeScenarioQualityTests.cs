@@ -71,87 +71,87 @@ public sealed partial class AttendanceAnswerQualityTests
     /// </summary>
     [Fact(Explicit = true)]
     public Task The_model_answers_every_other_employee_scenario_of_the_design() =>
-        AskAllAsync(EmployeesToday, async (client, report, failures) =>
+        AskAllAsync("employee-scenarios", EmployeesToday, async (client, report, scores) =>
         {
             var asked = EmployeeScenarios.Where(scenario => QualityTestModel.Asks(scenario.Id)).ToList();
             Assert.NotEmpty(asked); // A mistyped id must not pass.
             foreach (var scenario in asked)
             {
-                await AskScenarioAsync(client, report, failures, scenario);
+                await AskScenarioAsync(client, report, scores, scenario);
             }
         });
 
-    private static async Task AskScenarioAsync(HttpClient client, StringBuilder report, List<string> failures, EmployeeScenario scenario)
+    private static async Task AskScenarioAsync(HttpClient client, StringBuilder report, QualityScores scores, EmployeeScenario scenario)
     {
         Guid? conversation = null;
         if (scenario.Before is { } before)
         {
-            conversation = (await AskAsync(client, failures, before, report, employees: !scenario.BeforeIsAttendance)).ConversationId;
+            conversation = (await AskAsync(client, scores, before, report, employees: !scenario.BeforeIsAttendance)).ConversationId;
         }
 
         var question = $"{scenario.Id} {scenario.Question}";
-        var answer = await AskAsync(client, failures, scenario.Question, report, conversation, employees: true,
+        var answer = await AskAsync(client, scores, scenario.Question, report, conversation, employees: true,
             pickerShouldChoose: scenario.Tool is null ? ChatSource : null);
 
         if (scenario.Tool is null)
         {
-            Check(failures, question, answer.Calls.Count == 0, "called a tool");
+            scores.Check(question, answer.Calls.Count == 0, "called a tool");
             return;
         }
 
         var used = answer.Calls.Where(call => scenario.Tool == AnyEmployeeTool ? call.Name is EmployeesTool or CountTool : call.Name == scenario.Tool).ToList();
         if (scenario.NoData)
         {
-            Check(failures, question, !answer.Calls.Any(call => call.Succeeded && call.RecordCount > 0), "answered from data it was not asked for");
-            CheckNames(failures, question, answer, [], Everyone);
+            scores.Check(question, !answer.Calls.Any(call => call.Succeeded && call.RecordCount > 0), "answered from data it was not asked for");
+            CheckNames(scores, question, answer, [], Everyone);
             return;
         }
 
-        Check(failures, question, used.Any(call => call.Succeeded && (scenario.Records is null || call.RecordCount == scenario.Records)),
+        scores.Check(question, used.Any(call => call.Succeeded && (scenario.Records is null || call.RecordCount == scenario.Records)),
             scenario.Records is { } records ? $"no {scenario.Tool} call with {records} records" : $"no {scenario.Tool} call");
 
         if (scenario.Names is { } names)
         {
             var missing = names.Where(name => !Named(answer.Content, name)).ToList();
-            Check(failures, question, missing.Count == 0, $"misses {string.Join(", ", missing)}");
+            scores.Check(question, missing.Count == 0, $"misses {string.Join(", ", missing)}");
             if (scenario.NamesOnly)
             {
                 var extra = Everyone.Except(names).Where(name => Named(answer.Content, name)).ToList();
-                Check(failures, question, extra.Count == 0, $"also names {string.Join(", ", extra)}");
+                scores.Check(question, extra.Count == 0, $"also names {string.Join(", ", extra)}");
             }
 
             if (scenario.InOrder && missing.Count == 0)
             {
                 var positions = names.Select(name => NameWord(name).Match(answer.Content).Index).ToList();
-                Check(failures, question, positions.SequenceEqual(positions.Order()), $"not in the order {string.Join(", ", names)}");
+                scores.Check(question, positions.SequenceEqual(positions.Order()), $"not in the order {string.Join(", ", names)}");
             }
         }
         else if (scenario.NamesOnly)
         {
-            CheckNames(failures, question, answer, [], Everyone);
+            CheckNames(scores, question, answer, [], Everyone);
         }
 
         foreach (var phrase in scenario.Says ?? [])
         {
-            Check(failures, question, phrase.Split('/').Any(either => answer.Content.Contains(either, StringComparison.OrdinalIgnoreCase)), $"does not say {phrase}");
+            scores.Check(question, phrase.Split('/').Any(either => answer.Content.Contains(either, StringComparison.OrdinalIgnoreCase)), $"does not say {phrase}");
         }
 
         if (scenario.ChartKind is { } kind)
         {
             var chart = answer.Calls.Select(call => call.Chart).LastOrDefault(drawn => drawn is not null);
-            Check(failures, question, chart?.Kind == kind, $"no {kind} chart");
-            Check(failures, question, scenario.Categories is null || (chart is not null && chart.Categories.SequenceEqual(scenario.Categories)),
+            scores.Check(question, chart?.Kind == kind, $"no {kind} chart");
+            scores.Check(question, scenario.Categories is null || (chart is not null && chart.Categories.SequenceEqual(scenario.Categories)),
                 $"chart is not of {string.Join(", ", scenario.Categories ?? [])}");
-            Check(failures, question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot show the chart");
+            scores.Check(question, !CannotShowPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot show the chart");
         }
         else
         {
-            Check(failures, question, answer.Calls.All(call => call.Chart is null), "drew a chart nobody asked for");
+            scores.Check(question, answer.Calls.All(call => call.Chart is null), "drew a chart nobody asked for");
         }
 
         if (scenario.NoClockTimes)
         {
-            Check(failures, question, !ClockTime().IsMatch(answer.Content), "gives clock times the employee data does not have");
+            scores.Check(question, !ClockTime().IsMatch(answer.Content), "gives clock times the employee data does not have");
         }
     }
 

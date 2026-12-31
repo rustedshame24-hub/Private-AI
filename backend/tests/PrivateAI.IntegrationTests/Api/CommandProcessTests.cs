@@ -60,6 +60,8 @@ public sealed class CommandProcessTests : IDisposable
     [Theory]
     [InlineData("evaluate list", "Failed to connect to 127.0.0.1:1")]
     [InlineData("evaluate", "Failed to connect to 127.0.0.1:1")]
+    [InlineData("evaluate compare 1 nowhere.json", "Failed to connect to 127.0.0.1:1")]
+    [InlineData("evaluate compare nowhere.json 1", "'nowhere.json' is not the number of a run, and there is no file ")]
     [InlineData("evaluate --rounds many", "--rounds must be a whole number from 1 to 10.")]
     public async Task An_evaluation_that_cannot_be_done_says_why(string command, string why)
     {
@@ -67,6 +69,30 @@ public sealed class CommandProcessTests : IDisposable
 
         Assert.StartsWith(why, output, StringComparison.Ordinal);
         Assert.Equal(1, exitCode);
+    }
+
+    /// <summary>The database is down here too: the results of a quality test are only in their files.</summary>
+    [Fact]
+    public async Task Two_files_of_a_quality_test_are_compared_without_the_database()
+    {
+        var (first, second) = (Result("first", right: 1), Result("second", right: 3));
+
+        var (exitCode, output) = await RunAsync($"evaluate compare {first} {second}");
+
+        Assert.Contains("\nBetter: 1\n  1/3 -> 3/3  Cuti?\n", output, StringComparison.Ordinal);
+        Assert.Equal(0, exitCode);
+
+        string Result(string name, int right)
+        {
+            var path = Path.Combine(_customer.Folder, $"{name}.json");
+            File.WriteAllText(path, $$"""
+                {
+                  "name": "{{name}}", "startedAt": "2026-12-31T09:00:00Z", "setup": { "model": "m" },
+                  "questions": [{ "key": "a", "text": "Cuti?", "right": {{right}}, "asked": 3, "mistakes": [], "answer": null }]
+                }
+                """);
+            return path;
+        }
     }
 
     [Fact]
