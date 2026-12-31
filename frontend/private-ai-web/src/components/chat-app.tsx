@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { AnswerSourceDto, KnowledgeDocumentDto, MessageChoiceDto, ModelsDto } from "@/lib/api-types";
+import type { AnswerSourceDto, KnowledgeDocumentDto, MessageChoiceDto, ModelsDto, RateReplyRequest } from "@/lib/api-types";
 import { waitingAnnouncement } from "@/lib/answer-source";
 import { chatApi, knowledgeApi } from "@/lib/api-client";
 import { chatReducer, initialChatState, type ChatState } from "@/lib/chat-state";
@@ -87,6 +87,24 @@ export function ChatApp() {
     replyRef.current?.abort();
     replyRef.current = null;
     dispatch({ type: "stopped" });
+  };
+
+  const rate = async (messageId: string, rating: RateReplyRequest | null) => {
+    if (chat.conversationId === null) {
+      return false;
+    }
+    try {
+      if (rating === null) {
+        await chatApi.takeBackRating(chat.conversationId, messageId);
+        dispatch({ type: "rated", messageId, rating: null });
+      } else {
+        dispatch({ type: "rated", messageId, rating: await chatApi.rateReply(chat.conversationId, messageId, rating) });
+      }
+      return true;
+    } catch (error) {
+      dispatch({ type: "failed", error });
+      return false;
+    }
   };
 
   const startNewChat = () => {
@@ -180,6 +198,7 @@ export function ChatApp() {
           sources={sources}
           readyDocuments={readyDocuments}
           onChoose={choose}
+          onRate={rate}
         />
 
         <div className="mx-auto w-full max-w-[46rem] space-y-3 px-5 pt-2 pb-5 md:px-8">

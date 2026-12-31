@@ -7,6 +7,7 @@ import type {
   MessageCheckDto,
   MessageChoiceDto,
   MessageDto,
+  MessageRatingDto,
   MessageRole,
   MessageSourceDto,
   ToolCallDto,
@@ -37,6 +38,8 @@ export interface ChatMessage {
   choices: MessageChoiceDto[] | null;
   /** What to look at in a reply from the documents; null when it was not checked, also while it is being written. */
   check: MessageCheckDto | null;
+  /** What the user thinks of the reply; null until they say. */
+  rating: MessageRatingDto | null;
   state: MessageState;
 }
 
@@ -63,6 +66,7 @@ export type ChatAction =
   | { type: "streamEvent"; event: ChatStreamEvent }
   | { type: "sendFailed"; error: unknown }
   | { type: "stopped" }
+  | { type: "rated"; messageId: string; rating: MessageRatingDto | null }
   | { type: "failed"; error: unknown }
   | { type: "errorDismissed" };
 
@@ -110,6 +114,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
             answerSourceLabel: null,
             choices: null,
             check: null,
+            rating: null,
             state: "sending",
           },
         ],
@@ -120,6 +125,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return isSending(state) ? endReply(state, "interrupted", action.error) : state;
     case "stopped":
       return isSending(state) ? endReply(state, "stopped", null) : state;
+    case "rated":
+      return { ...state, messages: updateWhere(state.messages, (m) => m.key === action.messageId, (m) => ({ ...m, rating: action.rating })) };
     case "failed":
       return { ...state, error: action.error };
     case "errorDismissed":
@@ -150,6 +157,7 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
             answerSourceLabel: null,
             choices: null,
             check: null,
+            rating: null,
             state: "streaming",
           },
         ],
@@ -207,6 +215,7 @@ function fromSaved(message: MessageDto): ChatMessage {
     answerSourceLabel: message.answerSourceLabel ?? null,
     choices: message.choices ?? null,
     check: message.check ?? null,
+    rating: message.rating ?? null,
     state: "saved",
   };
 }

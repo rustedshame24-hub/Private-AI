@@ -91,6 +91,29 @@ export interface MessageChoiceDto {
   question: string;
 }
 
+export type RatingVerdict = "right" | "wrong";
+
+/** What is wrong with a reply, as far as the user can tell. */
+export type RatingReason = "wrongSource" | "wrongData" | "notAnswered" | "other";
+
+/** What the user thinks of a reply. */
+export interface MessageRatingDto {
+  verdict: RatingVerdict;
+  /** Null when it is right, or when the user did not say; the same for the correction. */
+  reason: RatingReason | null;
+  /** What the answer should have been. */
+  correction: string | null;
+  /** When the rating last changed. */
+  ratedAt: string;
+}
+
+/** Body of PUT /api/conversations/{id}/messages/{messageId}/rating; the last two only for a wrong reply. */
+export interface RateReplyRequest {
+  verdict: RatingVerdict;
+  reason?: RatingReason | null;
+  correction?: string | null;
+}
+
 export interface MessageDto {
   id: string;
   role: MessageRole;
@@ -110,6 +133,8 @@ export interface MessageDto {
   choices?: MessageChoiceDto[] | null;
   /** Empty lists when nothing was found; null or absent when the reply was not written from documents. */
   check?: MessageCheckDto | null;
+  /** Null or absent until the user says what they think of the reply. */
+  rating?: MessageRatingDto | null;
 }
 
 export interface ConversationDto {

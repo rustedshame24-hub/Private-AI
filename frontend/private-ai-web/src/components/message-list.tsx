@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { canChoose, type ChatMessage, type ChatPhase, type MessageState } from "@/lib/chat-state";
-import type { AnswerSourceDto, MessageChoiceDto, MessageSourceDto, ToolCallDto } from "@/lib/api-types";
+import type { AnswerSourceDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
 import { ChoosingSourceText, DocumentsSource, answeredFrom, listedSources, lookupsHeading, waitingText } from "@/lib/answer-source";
 import { textAroundChoices } from "@/lib/choices";
 import { splitCitations } from "@/lib/citations";
@@ -15,7 +15,9 @@ import {
   hrLookups,
   shortModelName,
 } from "@/lib/format";
+import { canRate } from "@/lib/rating";
 import { ChartView } from "./chart-view";
+import { ReplyRating } from "./reply-rating";
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -28,6 +30,8 @@ interface MessageListProps {
   readyDocuments: number | null;
   /** The user chose one of the questions a reply asks about. */
   onChoose: (choice: MessageChoiceDto) => void;
+  /** The user said whether a reply is right, or took that back (null). Resolves with whether it was saved. */
+  onRate: (messageId: string, rating: RateReplyRequest | null) => Promise<boolean>;
 }
 
 // Only follow new text when the reader is already near the bottom; never yank them back while they scroll up.
@@ -42,7 +46,7 @@ const notes: Partial<Record<MessageState, string>> = {
 };
 
 /** The conversation as a transcript. Message text is rendered as plain text, never as HTML (prevents XSS). */
-export function MessageList({ messages, phase, model, sources, readyDocuments, onChoose }: MessageListProps) {
+export function MessageList({ messages, phase, model, sources, readyDocuments, onChoose, onRate }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
 
@@ -73,7 +77,12 @@ export function MessageList({ messages, phase, model, sources, readyDocuments, o
               {message.role === "user" ? (
                 <UserTurn message={message} />
               ) : (
-                <AssistantTurn message={message} sources={sources} onChoose={canChoose(messages, message, phase) ? onChoose : null} />
+                <AssistantTurn
+                  message={message}
+                  sources={sources}
+                  onChoose={canChoose(messages, message, phase) ? onChoose : null}
+                  onRate={(rating) => onRate(message.key, rating)}
+                />
               )}
             </li>
           ))}
@@ -144,11 +153,13 @@ function AssistantTurn({
   message,
   sources,
   onChoose,
+  onRate,
 }: {
   message: ChatMessage;
   sources: AnswerSourceDto[];
   /** Null when the choices of this reply can no longer be chosen. */
   onChoose: ((choice: MessageChoiceDto) => void) | null;
+  onRate: (rating: RateReplyRequest | null) => Promise<boolean>;
 }) {
   const streaming = message.state === "streaming";
   const lookups = hrLookups(message.toolCalls ?? []);
@@ -188,6 +199,7 @@ function AssistantTurn({
           <span className="text-[0.8125rem] text-muted tabular-nums">{describeStats(message.stats)}</span>
         </p>
       )}
+      {canRate(message) && <ReplyRating rating={message.rating} onRate={onRate} />}
       <StateNote state={message.state} />
     </div>
   );
