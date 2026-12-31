@@ -22,7 +22,8 @@ public sealed record AnswerToReview(
 /// <summary>The same, with how it was answered.</summary>
 /// <param name="Answer">The question and why it is here.</param>
 /// <param name="Trace"><c>null</c> for a question asked before traces were kept.</param>
-public sealed record AnswerWithTrace(AnswerToReview Answer, TraceDetails? Trace);
+/// <param name="GoesOnFrom">The question before it, in words that say it all, when it was read as going on from that; else <c>null</c>.</param>
+public sealed record AnswerWithTrace(AnswerToReview Answer, TraceDetails? Trace, string? GoesOnFrom = null);
 
 /// <summary>
 /// How a question was answered, to be shown. The words are those of the Chat module's trace, in camelCase; this module decides

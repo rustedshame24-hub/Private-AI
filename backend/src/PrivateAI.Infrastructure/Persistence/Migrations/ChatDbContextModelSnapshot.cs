@@ -412,6 +412,61 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                     b.ToTable("answer_reviews", (string)null);
                 });
 
+            modelBuilder.Entity("PrivateAI.Learning.Domain.TestQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Before")
+                        .HasColumnType("text")
+                        .HasColumnName("question_before");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("MustBeNotFound")
+                        .HasColumnType("boolean")
+                        .HasColumnName("must_be_not_found");
+
+                    b.PrimitiveCollection<string[]>("MustNotSay")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("must_not_say");
+
+                    b.PrimitiveCollection<string[]>("MustSay")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("must_say");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("question");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_test_questions_tenant_id");
+
+                    b.ToTable("test_questions", (string)null);
+                });
+
             modelBuilder.Entity("PrivateAI.Chat.Domain.AnswerTrace", b =>
                 {
                     b.HasOne("PrivateAI.Chat.Domain.Message", null)

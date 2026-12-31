@@ -119,6 +119,7 @@ app.MapSourceEndpoints();
 app.MapKnowledgeEndpoints();
 app.MapConnectorEndpoints();
 app.MapReviewEndpoints();
+app.MapTestQuestionEndpoints();
 
 await app.RunAsync();
 return CheckReport.Passed;

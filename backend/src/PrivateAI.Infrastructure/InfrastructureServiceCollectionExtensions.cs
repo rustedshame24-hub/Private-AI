@@ -54,6 +54,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IKnowledgeUnitOfWork, KnowledgeUnitOfWork>();
         services.AddScoped<IAnswerReviewRepository, AnswerReviewRepository>();
         services.AddScoped<IReviewReadOnlyRepository, ReviewReadOnlyRepository>();
+        services.AddScoped<ITestQuestionRepository, TestQuestionRepository>();
+        services.AddScoped<ITestQuestionReadOnlyRepository, TestQuestionReadOnlyRepository>();
         services.AddScoped<ILearningUnitOfWork, LearningUnitOfWork>();
         return services;
     }

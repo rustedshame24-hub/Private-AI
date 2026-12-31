@@ -66,7 +66,7 @@ public sealed class UseCaseRuleTests
             .SelectMany(type => type.GetInterfaces().Where(IsValidator).Select(contract => (contract, (Type?)type)))
             .ToList();
 
-        Assert.Equal(8, validators.Count);
+        Assert.Equal(10, validators.Count);
         Assert.Empty(validators.Except(registered));
     }
 
@@ -105,7 +105,7 @@ public sealed class UseCaseRuleTests
             .Where(method => method.Name.StartsWith("Save", StringComparison.Ordinal))
             .Select(method => $"{method.DeclaringType!.Name}.{method.Name}");
 
-        Assert.Equal(6, repositories.Count);
+        Assert.Equal(8, repositories.Count);
         Assert.Empty(saving);
     }
 

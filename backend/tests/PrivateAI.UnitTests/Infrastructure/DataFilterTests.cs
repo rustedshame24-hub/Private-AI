@@ -22,10 +22,11 @@ public sealed class DataFilterTests
         var filters = Model.GetEntityTypes().ToDictionary(
             entity => entity.ClrType, entity => entity.GetDeclaredQueryFilters().Select(filter => filter.Key).Order().ToArray());
 
-        Assert.Equal(5, filters.Count);
+        Assert.Equal(6, filters.Count);
         Assert.Equal(["Owner", "Tenant"], filters[typeof(Conversation)]);
         Assert.Equal(["Deleting", "Tenant"], filters[typeof(KnowledgeDocument)]);
         Assert.Equal(["Tenant"], filters[typeof(AnswerReview)]); // Only decided about by who can see the question.
+        Assert.Equal(["Tenant"], filters[typeof(TestQuestion)]); // Written for everyone who improves the answers.
         Assert.Empty(filters[typeof(Message)]); // Message has no DbSet: messages are only read with their conversation.
         Assert.Empty(filters[typeof(AnswerTrace)]); // The same for how a question was answered.
         Assert.DoesNotContain(

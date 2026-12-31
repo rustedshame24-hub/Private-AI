@@ -7,13 +7,13 @@ using PrivateAI.SharedKernel.Identity;
 namespace PrivateAI.Infrastructure.Persistence;
 
 /// <summary>
-/// EF Core session for the application's tables: chat history, knowledge documents and reviewed answers.
+/// EF Core session for the application's tables: chat history, knowledge documents, reviewed answers and test questions.
 /// One instance per HTTP request (scoped).
 /// </summary>
 /// <remarks>
 /// Every query only sees the current user's data: a conversation is its owner's, a document is its tenant's
-/// (ADR-0024), and so is what was decided about an answer. A document that is being deleted is hidden from everyone. The filters are here, not in the repositories, so that
-/// a query written later cannot forget them.
+/// (ADR-0024), and so are what was decided about an answer and the test questions. A document that is being deleted is hidden
+/// from everyone. The filters are here, not in the repositories, so that a query written later cannot forget them.
 /// They also apply to ExecuteDelete and ExecuteUpdate. Skipping one takes IgnoreQueryFilters with its name.
 /// </remarks>
 public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurrentUser user) : DbContext(options)
@@ -28,6 +28,8 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurr
 
     public DbSet<AnswerReview> AnswerReviews => Set<AnswerReview>();
 
+    public DbSet<TestQuestion> TestQuestions => Set<TestQuestion>();
+
     // Read by the filters at every query. EF Core builds the model once and then puts the querying context in their place.
     private UserId CurrentUserId => user.UserId;
 
@@ -37,7 +39,7 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurr
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
-        // Picks up every IEntityTypeConfiguration in this assembly (conversations, messages, knowledge documents, reviews).
+        // Picks up every IEntityTypeConfiguration in this assembly (conversations, messages, knowledge documents, reviews, test questions).
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ChatDbContext).Assembly);
 
         modelBuilder.Entity<Conversation>()
@@ -48,5 +50,7 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurr
             .HasQueryFilter(DeletingFilter, document => document.Status != DocumentStatus.Deleting);
         modelBuilder.Entity<AnswerReview>()
             .HasQueryFilter(TenantFilter, review => review.TenantId == CurrentTenantId);
+        modelBuilder.Entity<TestQuestion>()
+            .HasQueryFilter(TenantFilter, question => question.TenantId == CurrentTenantId);
     }
 }
