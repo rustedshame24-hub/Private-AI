@@ -270,6 +270,29 @@ export interface TestQuestionDto {
   mustSay: string[];
   mustNotSay: string[];
   createdAt: string;
+  /** Null when it was not asked yet. */
+  lastResult: TestQuestionResultDto | null;
+}
+
+/** How a test question went in the latest evaluation. */
+export interface TestQuestionResultDto {
+  /** The number the command "evaluate" shows. */
+  run: number;
+  startedAt: string;
+  /** How often the answer was right, of how often it was asked. */
+  right: number;
+  asked: number;
+  /** Of the last wrong answer. */
+  mistakes: MistakeDto[];
+  answer: string | null;
+}
+
+export type MistakeKind = "wrongSource" | "missingWords" | "forbiddenWords" | "notFound" | "shouldBeNotFound" | "askedBack" | "noAnswer";
+
+export interface MistakeDto {
+  kind: MistakeKind;
+  /** The source, the words or the code it is about. */
+  detail: string | null;
 }
 
 /** Text body of GET /health. */

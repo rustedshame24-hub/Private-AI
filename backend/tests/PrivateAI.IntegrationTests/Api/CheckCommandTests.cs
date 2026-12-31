@@ -17,7 +17,7 @@ namespace PrivateAI.IntegrationTests.Api;
 
 /// <summary>
 /// The <c>check</c> command on the API's own services and PostgreSQL. The system behind the connector ("gudang", made up)
-/// and the chat model are scripted. How the command is started is in <see cref="CheckCommandProcessTests"/>.
+/// and the chat model are scripted. How the command is started is in <see cref="CommandProcessTests"/>.
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
 public sealed class CheckCommandTests(PostgresFixture postgres) : IDisposable

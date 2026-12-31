@@ -121,6 +121,8 @@ public sealed class TestQuestionUseCaseTests
 
         public Task<CheckMarkTally> TallyCheckMarksAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<IReadOnlyList<TestQuestion>> ListAllAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

@@ -1,7 +1,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { AnswerSourceDto, ReviewDto, TestQuestionDto } from "./api-types.ts";
-import { MaxPhrases, describeExpected, draftFrom, problemWith, relativeDateIn, toRequest, type TestQuestionDraft } from "./test-question.ts";
+import {
+  MaxPhrases,
+  describeExpected,
+  describeMistakes,
+  describeScore,
+  draftFrom,
+  problemWith,
+  relativeDateIn,
+  toRequest,
+  type TestQuestionDraft,
+} from "./test-question.ts";
 
 const sources: AnswerSourceDto[] = [{ id: "attendance", label: "Absensi", about: null, system: null }];
 
@@ -119,6 +129,7 @@ describe("describeExpected", () => {
     mustSay: ["4 jam/empat jam", "Budi"],
     mustNotSay: ["14 jam"],
     createdAt: "2026-12-31T09:00:00Z",
+    lastResult: null,
   };
 
   it("says in sentences what the right answer has", () => {
@@ -134,5 +145,32 @@ describe("describeExpected", () => {
       "Dijawab dari Absensi.",
       "Harus dijawab tidak ditemukan.",
     ]);
+  });
+});
+
+describe("describeScore", () => {
+  for (const [right, asked, said] of [
+    [1, 1, "Benar"],
+    [3, 3, "Benar"],
+    [0, 3, "Salah"],
+    [2, 3, "2 dari 3 benar"],
+  ] as const) {
+    it(`${right}/${asked} -> ${said}`, () =>
+      assert.equal(describeScore({ run: 1, startedAt: "", right, asked, mistakes: [], answer: null }), said));
+  }
+});
+
+describe("describeMistakes", () => {
+  it("says nothing about a right answer", () => assert.equal(describeMistakes([], sources), null));
+
+  it("puts everything that is wrong in one sentence", () => {
+    assert.equal(
+      describeMistakes([{ kind: "wrongSource", detail: "attendance" }, { kind: "missingWords", detail: "4 jam/empat jam" }], sources),
+      "Jawabannya diambil dari Absensi, dan tidak menyebut “4 jam” atau “empat jam”.",
+    );
+  });
+
+  it("names why there is no answer", () => {
+    assert.equal(describeMistakes([{ kind: "noAnswer", detail: "Unavailable" }], sources), "Jawabannya tidak ada: Ollama tidak menjawab.");
   });
 });

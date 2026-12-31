@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { AnswerSourceDto, TestQuestionDto } from "@/lib/api-types";
+import type { AnswerSourceDto, TestQuestionDto, TestQuestionResultDto } from "@/lib/api-types";
 import { formatDateTime } from "@/lib/format";
-import { describeExpected } from "@/lib/test-question";
+import { describeExpected, describeMistakes, describeScore } from "@/lib/test-question";
 
 interface TestQuestionListProps {
   questions: TestQuestionDto[];
@@ -37,7 +37,11 @@ function TestQuestionRow({ question, sources, onDelete }: { question: TestQuesti
           {question.before && <p className="text-[0.875rem] break-words text-muted">Setelah “{question.before}”:</p>}
           <p className="break-words whitespace-pre-wrap">{question.question}</p>
           <p className="mt-1 text-[0.875rem] break-words text-muted">{describeExpected(question, sources).join(" ")}</p>
-          <p className="mt-0.5 text-[0.8125rem] text-muted tabular-nums">Dibuat {formatDateTime(question.createdAt)}</p>
+          {question.lastResult ? (
+            <LastResult result={question.lastResult} sources={sources} />
+          ) : (
+            <p className="mt-1 text-[0.8125rem] text-muted tabular-nums">Dibuat {formatDateTime(question.createdAt)}, belum pernah diuji</p>
+          )}
         </div>
         {!confirming && (
           <button
@@ -62,5 +66,30 @@ function TestQuestionRow({ question, sources, onDelete }: { question: TestQuesti
         </div>
       )}
     </li>
+  );
+}
+
+/** How it went the last time, with the answer: it may be the test question that is out of date. */
+function LastResult({ result, sources }: { result: TestQuestionResultDto; sources: AnswerSourceDto[] }) {
+  const isRight = result.right === result.asked;
+  const mistakes = describeMistakes(result.mistakes, sources);
+  return (
+    <div className="mt-1.5 text-[0.875rem]">
+      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className={`rounded px-1.5 py-0.5 text-[0.8125rem] font-semibold ${isRight ? "bg-accent-wash text-accent" : "bg-alert-wash text-alert"}`}>
+          {describeScore(result)}
+        </span>
+        <span className="text-[0.8125rem] text-muted tabular-nums">
+          Evaluasi {result.run}, {formatDateTime(result.startedAt)}
+        </span>
+      </p>
+      {mistakes && <p className="mt-1 break-words">{mistakes}</p>}
+      {result.answer && (
+        <details className="mt-1">
+          <summary className="cursor-pointer text-muted">Jawabannya</summary>
+          <p className="mt-1 break-words whitespace-pre-wrap">{result.answer}</p>
+        </details>
+      )}
+    </div>
   );
 }

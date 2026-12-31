@@ -1,5 +1,5 @@
-import type { AnswerSourceDto, CreateTestQuestionRequest, ReviewDto, TestQuestionDto } from "./api-types.ts";
-import { sourceLabel } from "./review.ts";
+import type { AnswerSourceDto, CreateTestQuestionRequest, MistakeDto, ReviewDto, TestQuestionDto, TestQuestionResultDto } from "./api-types.ts";
+import { failureText, sourceLabel } from "./review.ts";
 
 /** What the API accepts (TestQuestion.cs). */
 export const MaxQuestionLength = 8_000;
@@ -79,6 +79,42 @@ export function describeExpected(question: TestQuestionDto, sources: AnswerSourc
     question.mustSay.length > 0 && `Harus ada: ${listed(question.mustSay)}.`,
     question.mustNotSay.length > 0 && `Tidak boleh ada: ${listed(question.mustNotSay)}.`,
   ].filter((line) => line !== false);
+}
+
+/** e.g. "Salah", or "2 dari 3 benar" when it was asked more than once and not always answered the same. */
+export function describeScore({ right, asked }: TestQuestionResultDto): string {
+  if (right === asked) {
+    return "Benar";
+  }
+  return right === 0 ? "Salah" : `${right} dari ${asked} benar`;
+}
+
+/** What was wrong with the answer, in one sentence; null when nothing was. */
+export function describeMistakes(mistakes: MistakeDto[], sources: AnswerSourceDto[]): string | null {
+  if (mistakes.length === 0) {
+    return null;
+  }
+  const said = mistakes.map((mistake) => describeMistake(mistake, sources)).join(", dan ");
+  return `Jawabannya ${said}.`;
+}
+
+function describeMistake({ kind, detail }: MistakeDto, sources: AnswerSourceDto[]): string {
+  switch (kind) {
+    case "wrongSource":
+      return detail ? `diambil dari ${sourceLabel(sources, detail)}` : "tidak punya sumber";
+    case "missingWords":
+      return `tidak menyebut ${quoted(detail ?? "")}`;
+    case "forbiddenWords":
+      return `menyebut ${quoted(detail ?? "")}`;
+    case "notFound":
+      return "tidak ditemukan, padahal ada";
+    case "shouldBeNotFound":
+      return "tidak mengatakan bahwa datanya tidak ditemukan";
+    case "askedBack":
+      return "berupa pertanyaan balik";
+    case "noAnswer":
+      return `tidak ada: ${failureText(detail ?? "")}`;
+  }
 }
 
 /** e.g. "“4 jam” atau “empat jam”, dan “Budi”". */

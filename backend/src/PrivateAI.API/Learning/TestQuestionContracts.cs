@@ -1,4 +1,5 @@
 using PrivateAI.Learning.Application;
+using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.API.Learning;
 
@@ -28,6 +29,7 @@ internal sealed record TestQuestionCreatedResponse(Guid Id);
 /// <param name="MustBeNotFound">True when the right answer is that nothing was found.</param>
 /// <param name="MustSay">What the answer must have, each as "a/b" for either a or b.</param>
 /// <param name="MustNotSay">What it may not have.</param>
+/// <param name="LastResult">How it went in the latest evaluation; null when it was not asked yet.</param>
 internal sealed record TestQuestionResponse(
     Guid Id,
     string Question,
@@ -36,7 +38,8 @@ internal sealed record TestQuestionResponse(
     bool MustBeNotFound,
     IReadOnlyList<string> MustSay,
     IReadOnlyList<string> MustNotSay,
-    DateTimeOffset CreatedAt)
+    DateTimeOffset CreatedAt,
+    TestQuestionResultResponse? LastResult)
 {
     public static TestQuestionResponse From(TestQuestionDetails question) =>
         new(
@@ -47,5 +50,28 @@ internal sealed record TestQuestionResponse(
             question.MustBeNotFound,
             question.MustSay,
             question.MustNotSay,
-            question.CreatedAt);
+            question.CreatedAt,
+            question.LastResult is { } result ? TestQuestionResultResponse.From(result) : null);
 }
+
+/// <param name="Run">The number of the evaluation, as the command "evaluate" shows it.</param>
+/// <param name="Right">How often the answer was right.</param>
+/// <param name="Asked">How often it was asked.</param>
+/// <param name="Mistakes">What was wrong in the last wrong answer; empty when none was.</param>
+/// <param name="Answer">That answer, or the last one when all were right; null when there is none.</param>
+internal sealed record TestQuestionResultResponse(
+    int Run, DateTimeOffset StartedAt, int Right, int Asked, IReadOnlyList<MistakeResponse> Mistakes, string? Answer)
+{
+    public static TestQuestionResultResponse From(TestQuestionResult result) =>
+        new(
+            result.Run,
+            result.StartedAt,
+            result.Right,
+            result.Asked,
+            [.. result.Mistakes.Select(mistake => new MistakeResponse(EnumCode.Of(mistake.Kind), mistake.Detail))],
+            result.Answer);
+}
+
+/// <param name="Kind">wrongSource, missingWords, forbiddenWords, notFound, shouldBeNotFound, askedBack or noAnswer.</param>
+/// <param name="Detail">The source, the words or the code it is about; null when the kind says it all.</param>
+internal sealed record MistakeResponse(string Kind, string? Detail);

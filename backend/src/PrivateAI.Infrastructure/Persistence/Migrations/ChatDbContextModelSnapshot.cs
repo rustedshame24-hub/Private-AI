@@ -412,6 +412,127 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                     b.ToTable("answer_reviews", (string)null);
                 });
 
+            modelBuilder.Entity("PrivateAI.Learning.Domain.EvaluationResult", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<Guid>("TestQuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("test_question_id");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("integer")
+                        .HasColumnName("round");
+
+                    b.Property<string>("Answer")
+                        .HasColumnType("text")
+                        .HasColumnName("answer");
+
+                    b.Property<TimeSpan>("Duration")
+                        .HasColumnType("interval")
+                        .HasColumnName("duration");
+
+                    b.Property<bool>("IsRight")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_right");
+
+                    b.Property<string>("Mistakes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("mistakes");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source");
+
+                    b.HasKey("RunId", "TestQuestionId", "Round");
+
+                    b.HasIndex("TestQuestionId")
+                        .HasDatabaseName("ix_evaluation_results_test_question_id");
+
+                    b.ToTable("evaluation_results", (string)null);
+                });
+
+            modelBuilder.Entity("PrivateAI.Learning.Domain.EvaluationRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<TimeSpan>("Duration")
+                        .HasColumnType("interval")
+                        .HasColumnName("duration");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("model");
+
+                    b.Property<int>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<int>("Number"));
+
+                    b.Property<int>("Rounds")
+                        .HasColumnType("integer")
+                        .HasColumnName("rounds");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<double?>("Temperature")
+                        .HasColumnType("double precision")
+                        .HasColumnName("temperature");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Versions", "PrivateAI.Learning.Domain.EvaluationRun.Versions#RunVersions", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<string>("Build")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("build");
+
+                            b1.Property<string>("Configuration")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("configuration_version");
+
+                            b1.Property<string>("Fingerprint")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("configuration_fingerprint");
+
+                            b1.Property<string>("Prompts")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("prompt_version");
+                        });
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ux_evaluation_runs_number");
+
+                    b.ToTable("evaluation_runs", (string)null);
+                });
+
             modelBuilder.Entity("PrivateAI.Learning.Domain.TestQuestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -499,6 +620,21 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PrivateAI.Learning.Domain.EvaluationResult", b =>
+                {
+                    b.HasOne("PrivateAI.Learning.Domain.EvaluationRun", null)
+                        .WithMany("Results")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PrivateAI.Learning.Domain.TestQuestion", null)
+                        .WithMany()
+                        .HasForeignKey("TestQuestionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PrivateAI.Chat.Domain.Conversation", b =>
                 {
                     b.Navigation("Messages");
@@ -507,6 +643,11 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("PrivateAI.Chat.Domain.Message", b =>
                 {
                     b.Navigation("Trace");
+                });
+
+            modelBuilder.Entity("PrivateAI.Learning.Domain.EvaluationRun", b =>
+                {
+                    b.Navigation("Results");
                 });
 #pragma warning restore 612, 618
         }

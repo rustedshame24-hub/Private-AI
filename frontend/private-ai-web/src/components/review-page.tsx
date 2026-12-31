@@ -166,7 +166,8 @@ export function ReviewPage() {
           Soal uji
         </h2>
         <p className="mt-2 max-w-[62ch] text-[0.9375rem] text-muted">
-          Jawaban salah yang dijadikan soal, supaya terlihat apakah sebuah perubahan memperbaikinya.
+          Jawaban salah yang dijadikan soal, supaya terlihat apakah sebuah perubahan memperbaikinya. Semuanya ditanyakan lagi dengan perintah{" "}
+          <code className="rounded bg-shelf px-1 py-0.5 text-[0.875em] break-words">dotnet run --project backend/src/PrivateAI.API -- evaluate</code>.
         </p>
         {questions?.length === 0 && (
           <p className="mt-4 max-w-[60ch] text-muted">Belum ada soal uji. Buka satu jawaban di atas, lalu pilih “Jadikan soal uji”.</p>
