@@ -3,7 +3,7 @@ using System.Reflection;
 namespace PrivateAI.UnitTests.Architecture;
 
 /// <summary>
-/// Guards the Clean Architecture dependency rule: the modules (Chat, Knowledge, Sources) and the shared kernel never
+/// Guards the Clean Architecture dependency rule: the modules (Chat, Knowledge, Learning, Sources) and the shared kernel never
 /// depend on the adapters or the host, and the adapters (Infrastructure, AI, RAG) never depend on each other. No Private
 /// AI project may reference the dummy HR system or the maintenance simulator: like the real ones, they are reached over
 /// the network only. The MCP library stays in Infrastructure: the modules know a remote tool server only by its port.
@@ -17,6 +17,7 @@ public sealed class DependencyRuleTests
     private const string Chat = "PrivateAI.Chat";
     private const string Knowledge = "PrivateAI.Knowledge";
     private const string KnowledgeContracts = "PrivateAI.Knowledge.Contracts";
+    private const string Learning = "PrivateAI.Learning";
     private const string Sources = "PrivateAI.Sources";
     private const string Infrastructure = "PrivateAI.Infrastructure";
     private const string Ai = "PrivateAI.AI";
@@ -28,18 +29,19 @@ public sealed class DependencyRuleTests
 
     public static TheoryData<string, string[]> ForbiddenDependencies => new()
     {
-        { SharedKernel, [Chat, Knowledge, KnowledgeContracts, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
-        { KnowledgeContracts, [Chat, Knowledge, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { SharedKernel, [Chat, Knowledge, KnowledgeContracts, Learning, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { KnowledgeContracts, [Chat, Knowledge, Learning, Sources, Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Chat, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Knowledge, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { Learning, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Sources, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Infrastructure, [Ai, Rag, Api, HrSimulator, MaintenanceSimulator] },
-        { Ai, [Sources, Infrastructure, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
-        { Rag, [Chat, Sources, Infrastructure, Ai, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { Ai, [Learning, Sources, Infrastructure, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { Rag, [Chat, Learning, Sources, Infrastructure, Ai, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Api, [HrSimulator, MaintenanceSimulator, McpLibrary] },
     };
 
-    private static readonly string[] Modules = [Chat, Knowledge, Sources];
+    private static readonly string[] Modules = [Chat, Knowledge, Learning, Sources];
 
     /// <summary>Direct references between modules that are allowed for now, and the stage that removes each.</summary>
     private static readonly Dictionary<(string From, string To), string> TemporaryModuleReferences = new()

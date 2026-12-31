@@ -5,8 +5,10 @@ import type {
   ConversationSummary,
   HealthStatus,
   MessageDto,
+  MessageRatingDto,
   MessageSourceDto,
   ModelsDto,
+  RateReplyRequest,
   SendMessageRequest,
   ToolCallDto,
 } from "./api-types.ts";
@@ -25,6 +27,9 @@ export interface ChatApi {
   listConversations(): Promise<ConversationSummary[]>;
   getConversation(id: string): Promise<ConversationDto>;
   deleteConversation(id: string): Promise<void>;
+  /** Says whether a reply is right, in place of what was said before; resolves with the rating as it was saved. */
+  rateReply(conversationId: string, messageId: string, rating: RateReplyRequest): Promise<MessageRatingDto>;
+  takeBackRating(conversationId: string, messageId: string): Promise<void>;
   /** Resolves with the status even when it is Unhealthy (HTTP 503); throws only if the API is unreachable. */
   getHealth(): Promise<HealthStatus>;
   /** Streams the reply; resolves after the "done" or "error" event. Abort with `signal` to stop it. */
@@ -48,6 +53,19 @@ export function createChatApi(baseUrl: string, fetchImpl: typeof fetch = fetch):
       await sendOk(`/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
     },
 
+    async rateReply(conversationId, messageId, rating) {
+      const response = await sendOk(ratingPath(conversationId, messageId), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(rating),
+      });
+      return (await response.json()) as MessageRatingDto;
+    },
+
+    async takeBackRating(conversationId, messageId) {
+      await sendOk(ratingPath(conversationId, messageId), { method: "DELETE" });
+    },
+
     async getHealth() {
       const response = await send("/health");
       return (await response.text()) as HealthStatus;
@@ -63,6 +81,10 @@ export function createChatApi(baseUrl: string, fetchImpl: typeof fetch = fetch):
       await readEventStream(response, onEvent);
     },
   };
+}
+
+function ratingPath(conversationId: string, messageId: string): string {
+  return `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/rating`;
 }
 
 async function readEventStream(response: Response, onEvent: (event: ChatStreamEvent) => void): Promise<void> {

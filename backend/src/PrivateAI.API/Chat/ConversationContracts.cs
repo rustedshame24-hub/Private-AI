@@ -2,6 +2,7 @@ using PrivateAI.Chat.Application.GetConversation;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.API.Chat;
 
@@ -48,6 +49,7 @@ internal sealed record ConversationResponse(
 /// What a reply from the documents says that its passages do not; empty lists when nothing was found. Null for every other
 /// message, and for replies saved before they were checked.
 /// </param>
+/// <param name="Rating">What the user thinks of a reply; null until they say.</param>
 internal sealed record MessageResponse(
     Guid Id,
     string Role,
@@ -60,7 +62,8 @@ internal sealed record MessageResponse(
     string? AnswerSource,
     string? AnswerSourceLabel,
     IReadOnlyList<MessageChoiceResponse>? Choices,
-    MessageCheckResponse? Check)
+    MessageCheckResponse? Check,
+    MessageRatingResponse? Rating)
 {
     /// <param name="answerSourceLabel">The label of the connector a reply came from; <c>null</c> for any other message.</param>
     public static MessageResponse From(Message message, string? answerSourceLabel) =>
@@ -81,7 +84,29 @@ internal sealed record MessageResponse(
             message.AnswerSource?.Value,
             answerSourceLabel,
             message.Choices is null ? null : [.. message.Choices.Select(choice => new MessageChoiceResponse(choice.Letter, choice.Question))],
-            message.Check is null ? null : new MessageCheckResponse(message.Check.Numbers, message.Check.Citations));
+            message.Check is null ? null : new MessageCheckResponse(message.Check.Numbers, message.Check.Citations),
+            message.Rating is null ? null : MessageRatingResponse.From(message.Rating));
+}
+
+/// <summary>Body of PUT /api/conversations/{id}/messages/{messageId}/rating.</summary>
+/// <param name="Verdict">"right" or "wrong".</param>
+/// <param name="Reason">What is wrong: wrongSource, wrongData, notAnswered or other. Only for a wrong reply, and it may be left out.</param>
+/// <param name="Correction">What the answer should have been. Only for a wrong reply, and it may be left out.</param>
+internal sealed record RateReplyRequest(string? Verdict, string? Reason = null, string? Correction = null);
+
+/// <summary>What the user thinks of a reply.</summary>
+/// <param name="Verdict">"right" or "wrong".</param>
+/// <param name="Reason">What is wrong: wrongSource, wrongData, notAnswered or other; null when the user did not say.</param>
+/// <param name="Correction">What the answer should have been; null when the user did not say.</param>
+/// <param name="RatedAt">When the rating last changed.</param>
+internal sealed record MessageRatingResponse(string Verdict, string? Reason, string? Correction, DateTimeOffset RatedAt)
+{
+    public static MessageRatingResponse From(MessageRating rating) =>
+        new(
+            EnumCode.Of(rating.Verdict),
+            rating.Reason is { } reason ? EnumCode.Of(reason) : null,
+            rating.Correction,
+            rating.RatedAt);
 }
 
 /// <summary>What the user should look at in a reply: code cannot tell whether it is wrong.</summary>

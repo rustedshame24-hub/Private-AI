@@ -12,11 +12,12 @@ public sealed partial class ModuleSourceTests
     private const string MediatorInterfaces = "Mediator.Abstractions";
 
     /// <summary>The modules split into Domain and Application folders.</summary>
-    public static TheoryData<string> LayeredModules => new() { "PrivateAI.Chat", "PrivateAI.Knowledge" };
+    public static TheoryData<string> LayeredModules => new() { "PrivateAI.Chat", "PrivateAI.Knowledge", "PrivateAI.Learning" };
 
     public static TheoryData<string> Modules => new()
     {
-        "PrivateAI.SharedKernel", "PrivateAI.Chat", "PrivateAI.Knowledge", "PrivateAI.Knowledge.Contracts", "PrivateAI.Sources",
+        "PrivateAI.SharedKernel", "PrivateAI.Chat", "PrivateAI.Knowledge", "PrivateAI.Knowledge.Contracts", "PrivateAI.Learning",
+        "PrivateAI.Sources",
     };
 
     /// <summary>

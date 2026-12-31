@@ -114,6 +114,34 @@ describe("createChatApi reads", () => {
   });
 });
 
+describe("createChatApi ratings", () => {
+  const rating = { verdict: "wrong", reason: "other", correction: "14 hari.", ratedAt: "2026-12-31T02:00:00Z" } as const;
+
+  it("saves a rating and gives it back as it was saved", async () => {
+    const { calls, fetchImpl } = fakeFetch(() => json(rating));
+
+    const saved = await createChatApi(BaseUrl, fetchImpl).rateReply("c1", "m2", { verdict: "wrong", reason: "other", correction: "14 hari." });
+
+    assert.deepEqual(saved, rating);
+    assert.deepEqual(calls, [
+      {
+        url: "http://api.test/api/conversations/c1/messages/m2/rating",
+        method: "PUT",
+        body: '{"verdict":"wrong","reason":"other","correction":"14 hari."}',
+        contentType: "application/json",
+      },
+    ]);
+  });
+
+  it("takes a rating back", async () => {
+    const { calls, fetchImpl } = fakeFetch(() => new Response(null, { status: 204 }));
+
+    await createChatApi(BaseUrl, fetchImpl).takeBackRating("c1", "m2");
+
+    assert.deepEqual(calls.map(({ method, url }) => [method, url]), [["DELETE", "http://api.test/api/conversations/c1/messages/m2/rating"]]);
+  });
+});
+
 describe("createChatApi errors", () => {
   it("turns problem details into an ApiError with status, code and detail", async () => {
     const problem = { status: 503, title: "The AI model is not available", detail: "Ollama is down", code: "Unavailable" };

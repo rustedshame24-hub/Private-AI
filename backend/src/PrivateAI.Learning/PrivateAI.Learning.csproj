@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Learning module: finding out which answers were wrong, so that they can be improved.
+       Domain holds what a person decided about an answer; Application holds the use cases and the ports Infrastructure
+       fills. It keeps no copy of a question or an answer: those are read from the Chat module's tables. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Command, query and handler interfaces only; the one package a module may install (ModuleSourceTests). -->
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PrivateAI.UnitTests" />
+  </ItemGroup>
+
+</Project>

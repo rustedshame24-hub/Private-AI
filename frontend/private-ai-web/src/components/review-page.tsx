@@ -1,0 +1,187 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { chatApi, reviewApi } from "@/lib/api-client";
+import type { AnswerSourceDto, ReviewDecision, ReviewItemDto, ReviewListDto, ReviewReason } from "@/lib/api-types";
+import { formatDateTime } from "@/lib/format";
+import { describeCheckMarks, reasonLabel, reviewReasons, sourceLabel } from "@/lib/review";
+import { ErrorBanner } from "./error-banner";
+import { ReviewDetails } from "./review-details";
+
+/** Value of the filter that shows every reason. */
+const AllReasons = "all";
+
+const decided: Record<ReviewDecision, string> = {
+  done: "Ditandai selesai.",
+  ignored: "Diabaikan.",
+};
+
+/** /tinjauan: the answers that went wrong, how each was made, and what is done about it. */
+export function ReviewPage() {
+  const [reason, setReason] = useState<ReviewReason | null>(null);
+  const [list, setList] = useState<ReviewListDto | null>(null);
+  const [sources, setSources] = useState<AnswerSourceDto[]>([]);
+  // One at a time, so that a citation always points at the passage of the answer that is open.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // The list that was asked for last: an older answer that comes in later is not shown.
+  const requestRef = useRef(0);
+
+  const refresh = useCallback(() => {
+    const request = ++requestRef.current;
+    return reviewApi.list(reason).then(
+      (loaded) => {
+        if (request === requestRef.current) {
+          setList(loaded);
+        }
+      },
+      (failure: unknown) => setError(failure),
+    );
+  }, [reason]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  useEffect(() => {
+    chatApi.getSources().then(setSources, setError);
+  }, []);
+
+  const decide = async (item: ReviewItemDto, decision: ReviewDecision) => {
+    try {
+      await reviewApi.decide(item.questionId, decision);
+      setOpenId(null);
+      setNotice(`${decided[decision]} “${item.question}” tidak ada lagi di daftar.`);
+      // The button that had the focus goes away with its answer.
+      headingRef.current?.focus();
+    } catch (failure) {
+      setError(failure);
+    }
+    await refresh();
+  };
+
+  const checkMarks = list && describeCheckMarks(list.checkMarks);
+
+  return (
+    <main className="min-h-dvh">
+      <div className="mx-auto w-full max-w-[60rem] px-5 py-8 md:px-8">
+        <Link href="/" className="text-[0.875rem] font-semibold text-accent underline-offset-2 hover:underline">
+          Kembali ke chat
+        </Link>
+        <h1 className="mt-6 font-display text-[2.25rem] leading-[1.1] font-semibold tracking-tight md:text-[2.75rem]">Tinjauan</h1>
+        <p className="mt-3 max-w-[62ch] text-[1.0625rem] leading-relaxed text-muted">
+          Jawaban yang dinilai salah di chat, dan yang bermasalah menurut aplikasi. Buka satu untuk melihat bagaimana jawabannya dibuat,
+          lalu tandai selesai kalau penyebabnya sudah ditangani, atau abaikan kalau tidak perlu tindakan.
+        </p>
+        {checkMarks && <p className="mt-4 max-w-[70ch] rounded-md bg-accent-wash px-4 py-3 text-[0.9375rem]">{checkMarks}</p>}
+
+        {error !== null && (
+          <div className="mt-6">
+            <ErrorBanner error={error} onDismiss={() => setError(null)} />
+          </div>
+        )}
+
+        <div className="mt-10 flex flex-wrap items-baseline justify-between gap-3">
+          <h2 ref={headingRef} tabIndex={-1} className="font-display text-[1.25rem] font-semibold tracking-tight outline-none">
+            Perlu ditinjau
+          </h2>
+          <label className="flex items-center gap-2 text-[0.8125rem] text-muted">
+            Jenis masalah
+            <select
+              value={reason ?? AllReasons}
+              onChange={(event) => {
+                setReason(reviewReasons.find(({ code }) => code === event.target.value)?.code ?? null);
+                setOpenId(null);
+              }}
+              className="rounded-md border border-rule bg-paper px-2 py-1.5 text-[0.875rem] text-ink"
+            >
+              <option value={AllReasons}>Semua</option>
+              {reviewReasons.map(({ code, label }) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p role="status" className="min-h-6 text-[0.875rem] text-muted">
+          {notice}
+        </p>
+
+        {list === null && error === null && <p className="mt-4 text-muted">Memuat daftar…</p>}
+        {list?.items.length === 0 && (
+          <p className="mt-4 max-w-[60ch] text-muted">
+            {reason === null
+              ? "Tidak ada yang perlu ditinjau. Jawaban yang Anda nilai “Salah” di chat akan muncul di sini."
+              : `Tidak ada jawaban dengan masalah “${reasonLabel(reason)}”.`}
+          </p>
+        )}
+        <ul className="mt-2 border-t border-rule empty:border-0">
+          {list?.items.map((item) => (
+            <ReviewRow
+              key={item.questionId}
+              item={item}
+              sources={sources}
+              open={item.questionId === openId}
+              onToggle={() => setOpenId(item.questionId === openId ? null : item.questionId)}
+              onDecide={(decision) => decide(item, decision)}
+              onError={setError}
+            />
+          ))}
+        </ul>
+      </div>
+    </main>
+  );
+}
+
+function ReviewRow({
+  item,
+  sources,
+  open,
+  onToggle,
+  onDecide,
+  onError,
+}: {
+  item: ReviewItemDto;
+  sources: AnswerSourceDto[];
+  open: boolean;
+  onToggle: () => void;
+  onDecide: (decision: ReviewDecision) => Promise<void>;
+  onError: (error: unknown) => void;
+}) {
+  const detailsId = `review-${item.questionId}`;
+  return (
+    <li className="border-b border-rule">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? detailsId : undefined}
+        onClick={onToggle}
+        className="flex w-full items-baseline gap-3 px-1 py-3 text-left hover:bg-shelf"
+      >
+        <span aria-hidden="true" className={`text-muted transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}>
+          ›
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`block break-words ${open ? "font-semibold" : "line-clamp-2"}`}>{item.question}</span>
+          <span className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[0.8125rem] text-muted">
+            {item.reasons.map((reason) => (
+              <span key={reason} className="rounded bg-alert-wash px-1.5 py-0.5 font-semibold text-alert">
+                {reasonLabel(reason)}
+              </span>
+            ))}
+            {item.source && <span>{sourceLabel(sources, item.source)}</span>}
+            <span className="tabular-nums">{formatDateTime(item.askedAt)}</span>
+          </span>
+        </span>
+      </button>
+      {open && (
+        <div id={detailsId} className="pr-1 pb-6 pl-6">
+          <ReviewDetails item={item} sources={sources} onDecide={onDecide} onError={onError} />
+        </div>
+      )}
+    </li>
+  );
+}

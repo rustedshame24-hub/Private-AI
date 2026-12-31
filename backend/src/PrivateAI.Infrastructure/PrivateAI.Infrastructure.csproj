@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Adapters for PostgreSQL (persistence) and connectors (MCP and REST). Implements ports declared in the Chat, Knowledge and Sources modules. -->
+  <!-- Adapters for PostgreSQL (persistence) and connectors (MCP and REST). Implements ports declared in the Chat, Knowledge, Learning and Sources modules. -->
 
   <ItemGroup>
     <!-- DI, options, configuration and health checks from the shared framework that ships with .NET. -->
@@ -24,6 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PrivateAI.Chat\PrivateAI.Chat.csproj" />
     <ProjectReference Include="..\PrivateAI.Knowledge\PrivateAI.Knowledge.csproj" />
+    <ProjectReference Include="..\PrivateAI.Learning\PrivateAI.Learning.csproj" />
     <ProjectReference Include="..\PrivateAI.Sources\PrivateAI.Sources.csproj" />
   </ItemGroup>
 

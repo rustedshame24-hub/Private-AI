@@ -25,6 +25,7 @@ public sealed class CorsTests
     [Theory]
     [InlineData("POST", "/api/chat")]
     [InlineData("DELETE", "/api/conversations/0195f3d2-0000-7000-8000-000000000000")]
+    [InlineData("PUT", "/api/conversations/0195f3d2-0000-7000-8000-000000000000/messages/0195f3d2-0000-7000-8000-000000000001/rating")]
     [InlineData("POST", "/api/knowledge/search")]
     [InlineData("DELETE", "/api/knowledge/documents/0195f3d2-0000-7000-8000-000000000000")]
     public async Task Preflight_from_the_chat_ui_is_allowed(string method, string path)
@@ -55,10 +56,10 @@ public sealed class CorsTests
         await using var api = CreateApi();
         using var client = api.CreateClient();
 
-        // The server announces what is allowed; the browser itself blocks anything else (e.g. PUT).
-        using var response = await client.SendAsync(Preflight("/api/chat", ChatUi, "PUT"), Ct);
+        // The server announces what is allowed; the browser itself blocks anything else (e.g. PATCH).
+        using var response = await client.SendAsync(Preflight("/api/chat", ChatUi, "PATCH"), Ct);
 
-        Assert.Equal(["DELETE", "GET", "POST"], HeaderList(response, "Access-Control-Allow-Methods"));
+        Assert.Equal(["DELETE", "GET", "POST", "PUT"], HeaderList(response, "Access-Control-Allow-Methods"));
         Assert.Equal(["Content-Type"], HeaderList(response, "Access-Control-Allow-Headers"));
     }
 

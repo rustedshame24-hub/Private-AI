@@ -10,6 +10,7 @@ using PrivateAI.Infrastructure.Persistence;
 using PrivateAI.Infrastructure.Persistence.Logs;
 using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Learning.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Identity;
 using PrivateAI.Sources.Connectors;
@@ -51,6 +52,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IKnowledgeDocumentRepository, KnowledgeDocumentRepository>();
         services.AddScoped<IKnowledgeDocumentReadOnlyRepository, KnowledgeDocumentReadOnlyRepository>();
         services.AddScoped<IKnowledgeUnitOfWork, KnowledgeUnitOfWork>();
+        services.AddScoped<IAnswerReviewRepository, AnswerReviewRepository>();
+        services.AddScoped<IReviewReadOnlyRepository, ReviewReadOnlyRepository>();
+        services.AddScoped<ILearningUnitOfWork, LearningUnitOfWork>();
         return services;
     }
 

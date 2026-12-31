@@ -69,6 +69,31 @@ public sealed class OwnershipApiTests(PostgresFixture postgres, QdrantFixture qd
         Assert.Equal(id, Assert.Single(await ListAsync(ani, "/api/conversations")).GetProperty("id").GetGuid());
     }
 
+    /// <summary>A rating says what someone asked and what they were told, also to a colleague.</summary>
+    [Fact]
+    public async Task A_reply_is_rated_only_by_the_owner_of_its_conversation()
+    {
+        SkipUnlessServicesRun();
+        await using var api = CreateApi();
+        using var ani = ClientOf(api, Ani);
+        var id = await AskAsync(ani, "Rahasia Ani");
+        var reply = (await ani.GetFromJsonAsync<JsonElement>($"/api/conversations/{id}", Ct)).GetProperty("messages")[1].GetProperty("id").GetGuid();
+        var rating = $"/api/conversations/{id}/messages/{reply}/rating";
+        using var rated = await ani.PutAsJsonAsync(rating, new { verdict = "right" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, rated.StatusCode);
+
+        foreach (var other in new[] { Beni, Citra })
+        {
+            using var client = ClientOf(api, other);
+            using var changed = await client.PutAsJsonAsync(rating, new { verdict = "wrong" }, Ct);
+            using var takenBack = await client.DeleteAsync(rating, Ct);
+            Assert.Equal([HttpStatusCode.NotFound, HttpStatusCode.NotFound], [changed.StatusCode, takenBack.StatusCode]);
+        }
+
+        var conversation = await ani.GetFromJsonAsync<JsonElement>($"/api/conversations/{id}", Ct);
+        Assert.Equal("right", conversation.GetProperty("messages")[1].GetProperty("rating").GetProperty("verdict").GetString());
+    }
+
     [Fact]
     public async Task Documents_are_shared_within_an_organisation_and_do_not_exist_outside_it()
     {

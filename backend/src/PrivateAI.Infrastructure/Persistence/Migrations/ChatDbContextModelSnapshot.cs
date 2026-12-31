@@ -65,7 +65,7 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("outcome");
 
-                    b.Property<string[]>("Problems")
+                    b.PrimitiveCollection<string[]>("Problems")
                         .IsRequired()
                         .HasColumnType("text[]")
                         .HasColumnName("problems");
@@ -243,6 +243,29 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("trace_id");
 
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Rating", "PrivateAI.Chat.Domain.Message.Rating#MessageRating", b1 =>
+                        {
+                            b1.Property<string>("Correction")
+                                .HasMaxLength(2000)
+                                .HasColumnType("character varying(2000)")
+                                .HasColumnName("rating_correction");
+
+                            b1.Property<DateTimeOffset>("RatedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("rated_at");
+
+                            b1.Property<string>("Reason")
+                                .HasMaxLength(32)
+                                .HasColumnType("character varying(32)")
+                                .HasColumnName("rating_reason");
+
+                            b1.Property<string>("Verdict")
+                                .IsRequired()
+                                .HasMaxLength(32)
+                                .HasColumnType("character varying(32)")
+                                .HasColumnName("rating");
+                        });
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Stats", "PrivateAI.Chat.Domain.Message.Stats#GenerationStats", b1 =>
                         {
                             b1.Property<int>("CompletionTokens")
@@ -360,6 +383,35 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                     b.ToTable("knowledge_documents", (string)null);
                 });
 
+            modelBuilder.Entity("PrivateAI.Learning.Domain.AnswerReview", b =>
+                {
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("question_id");
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("decision");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("QuestionId");
+
+                    b.ToTable("answer_reviews", (string)null);
+                });
+
             modelBuilder.Entity("PrivateAI.Chat.Domain.AnswerTrace", b =>
                 {
                     b.HasOne("PrivateAI.Chat.Domain.Message", null)
@@ -379,6 +431,15 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                     b.HasOne("PrivateAI.Chat.Domain.Conversation", null)
                         .WithMany("Messages")
                         .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PrivateAI.Learning.Domain.AnswerReview", b =>
+                {
+                    b.HasOne("PrivateAI.Chat.Domain.Message", null)
+                        .WithOne()
+                        .HasForeignKey("PrivateAI.Learning.Domain.AnswerReview", "QuestionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -39,6 +39,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0036 – Lanjutan tentang dokumen dicari bersama pertanyaan sebelumnya](#adr-0036--lanjutan-tentang-dokumen-dicari-bersama-pertanyaan-sebelumnya)
 - [ADR-0037 – Jawaban dari dokumen diperiksa kode](#adr-0037--jawaban-dari-dokumen-diperiksa-kode)
 - [ADR-0038 – Setiap pertanyaan punya jejak, dan prompt punya versi](#adr-0038--setiap-pertanyaan-punya-jejak-dan-prompt-punya-versi)
+- [ADR-0039 – Penilaian ada di pesannya, dan tinjauan dibaca langsung dari percakapan](#adr-0039--penilaian-ada-di-pesannya-dan-tinjauan-dibaca-langsung-dari-percakapan)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -1743,3 +1744,42 @@ Database menyimpan pertanyaan dan jawabannya, tetapi tidak menyimpan cara jawaba
 - (−) Commit kode tidak menunjukkan perubahan yang belum di-commit. Versi prompt tetap menunjukkannya untuk prompt.
 - (−) Teks tulis ulang yang ditolak bisa mengulang nama orang dari pertanyaannya.
 - (−) Jawaban sebelum R4a tidak punya jejak.
+
+---
+
+## ADR-0039 – Penilaian ada di pesannya, dan tinjauan dibaca langsung dari percakapan
+
+- **Status:** Diterima
+- **Tanggal:** 2026-12-31
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R4")](03-hasil-ukur.md#rancangan-r4-lingkar-belajar)
+- **Terkait:** ADR-0022 (project per modul), ADR-0024 (pemilik dan tenant), ADR-0038 (jejak)
+
+### Konteks
+
+Sejak ADR-0038 setiap pertanyaan punya jejak, tetapi hanya bisa dibaca lewat SQL, dan hanya menyebut masalah yang dikenali kode. Kode tidak tahu apakah sebuah jawaban benar; penggunanya tahu. Yang dibutuhkan: pengguna bisa menilai jawaban, dan yang salah terkumpul di satu tempat untuk ditinjau.
+
+### Keputusan
+
+1. **Penilaian adalah bagian dari pesan** (`Message.Rating`, empat kolom di `messages`), diubah lewat `Conversation`. Hanya jawaban yang bisa dinilai, dan hanya oleh pemilik percakapannya.
+2. **Tersimpan sejak klik pertama.** Alasan dan jawaban yang benar menyusul, dan boleh dilewati. Penilaian yang sama persis tidak mengubah waktunya.
+3. **Modul baru `PrivateAI.Learning`** memiliki keputusan tinjauan (`answer_reviews`: selesai atau diabaikan). Modul ini tidak mengenal modul Chat.
+4. **Daftar tinjauan dibaca langsung dari tabel percakapan dan jejak,** tanpa salinan kedua. Query-nya ada di `PrivateAI.Infrastructure`, satu-satunya project yang mengenal kedua modul, dan selalu mulai dari `conversations` supaya saringan pemilik dan tenant berlaku.
+5. **Kata pengguna mengalahkan tanda dari kode.** Jawaban yang dinilai "Benar" tidak masuk daftar, walaupun ditandai "Perlu dicek".
+6. **Yang sudah diputuskan muncul lagi** hanya kalau jawabannya dinilai "Salah", atau alasannya diubah, sesudah keputusan itu.
+7. **Penilaian tidak mengubah jawaban berikutnya.** Itu bagian memori (R5).
+
+### Alternatif yang ditolak
+
+- **Tabel penilaian sendiri:** satu jawaban punya paling banyak satu penilaian, dan setiap pembacaan percakapan membutuhkannya.
+- **Menyalin jawaban bermasalah ke tabel tinjauan:** salinannya harus ikut diubah saat dinilai ulang dan ikut dihapus saat percakapannya dihapus.
+- **Tinjauan di modul Chat:** soal uji dan evaluasi (R4c) memakainya juga, dan chat tidak membutuhkannya untuk menjawab.
+- **Rincian tinjauan dengan jawabannya sendiri di API:** isinya sama dengan `GET /api/conversations/{id}`, yang juga memuat percakapan sebelumnya. Halaman mengambil keduanya.
+
+### Konsekuensi
+
+- (+) Menghapus percakapan menghapus penilaian, jejak, dan tinjauannya, lewat foreign key.
+- (+) Seberapa sering tanda "Perlu dicek" keliru bisa dihitung dari pemakaian. Angka itu yang nanti menentukan apakah tandanya boleh menjadi penolakan.
+- (+) Tidak perlu index tambahan: dengan 10.000 percakapan (60.000 pesan) daftarnya selesai dalam kurang dari 0,1 detik.
+- (−) Modul Learning bergantung pada bentuk tabel modul Chat, lewat Infrastructure. Perubahan di sana diketahui dari test, bukan dari compiler modulnya.
+- (−) Sampai ada login dan peran (R7), setiap orang hanya meninjau pertanyaannya sendiri.
+- (−) Keputusan tidak bisa dibatalkan dari halaman. Yang terlanjur diputuskan muncul lagi kalau dinilai "Salah" lagi.

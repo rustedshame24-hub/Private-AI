@@ -7,6 +7,7 @@ using PrivateAI.API.Chat;
 using PrivateAI.API.Sources;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.ListConversations;
+using PrivateAI.Chat.Application.RateReply;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Infrastructure.Customers;
@@ -48,6 +49,7 @@ internal static class ApiServiceCollectionExtensions
         services.AddScoped<ToolRunner>(); // one of its logs keeps whose question it is
         services.AddScoped<IInputValidator<SendChatMessageCommand>, SendChatMessageValidator>();
         services.AddSingleton<IInputValidator<ListConversationsQuery>, ListConversationsValidator>();
+        services.AddSingleton<IInputValidator<RateReplyCommand>, RateReplyValidator>();
 
         return services;
     }
@@ -99,7 +101,7 @@ internal static class ApiServiceCollectionExtensions
         services.AddOptions<CorsOptions>()
             .Configure<IOptions<ChatUiCorsOptions>>((cors, chatUi) => cors.AddDefaultPolicy(policy => policy
                 .WithOrigins([.. chatUi.Value.AllowedOrigins])
-                .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Delete)
+                .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete)
                 .WithHeaders(HeaderNames.ContentType)
                 .WithExposedHeaders(TraceIdHeader.Name)));
 

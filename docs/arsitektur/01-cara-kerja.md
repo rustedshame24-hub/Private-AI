@@ -1221,8 +1221,9 @@ Urutan pemeriksaan:
      select sequence, content, standalone_question from messages where role = 'User' order by created_at desc limit 5;
      ```
    - Untuk mencoba banyak percakapan sekaligus, jalankan `ConversationContextQualityTests`. Laporannya memuat setiap hasil tulis ulang.
-7. **Baca jejaknya di database** (tabel `answer_traces`, sejak R4a). Satu baris per pertanyaan: siapa yang memilih sumbernya, setiap tahap dengan waktu dan tokennya, tulis ulang yang ditolak, versi prompt dan konfigurasi, dan untuk yang gagal, penyebabnya. Perintahnya ada di [panduan troubleshooting](../panduan/03-troubleshooting.md#melacak-satu-jawaban-yang-salah).
-8. **Jalankan quality test eksplisit** (butuh Ollama dan model yang sudah di-pull). Pakai `PRIVATEAI_TEST_CHAT_MODEL` untuk menguji model lain, misalnya `qwen3:8b`:
+7. **Buka halaman Tinjauan** (http://localhost:3000/tinjauan, sejak R4b). Isinya jawaban yang dinilai "Salah" dan yang bermasalah, dengan jejaknya dalam kalimat biasa.
+8. **Baca jejaknya di database** (tabel `answer_traces`, sejak R4a), juga untuk jawaban yang tidak masuk halaman itu. Satu baris per pertanyaan: siapa yang memilih sumbernya, setiap tahap dengan waktu dan tokennya, tulis ulang yang ditolak, versi prompt dan konfigurasi, dan untuk yang gagal, penyebabnya. Perintahnya ada di [panduan troubleshooting](../panduan/03-troubleshooting.md#melacak-satu-jawaban-yang-salah).
+9. **Jalankan quality test eksplisit** (butuh Ollama dan model yang sudah di-pull). Pakai `PRIVATEAI_TEST_CHAT_MODEL` untuk menguji model lain, misalnya `qwen3:8b`:
    ```bash
    dotnet build backend/tests/PrivateAI.QualityTests
    PRIVATEAI_TEST_CHAT_MODEL=qwen3:8b backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe \
@@ -1232,7 +1233,7 @@ Urutan pemeriksaan:
    - Tambahkan `PRIVATEAI_TEST_CHAT_TEMPERATURE=0.2` (misalnya) untuk mengukur temperature tertentu.
    - Tambahkan `PRIVATEAI_TEST_ANSWER_SOURCE=auto` supaya pertanyaan dikirim tanpa sumber, jadi pemilih yang memilih seperti di UI. Tanpa variabel ini, test menyebut sumbernya sendiri.
    - Quality test **tidak** membaca `appsettings.Development.json`. Model dan temperature hanya diambil dari variabel-variabel ini.
-9. **Perbaiki di lapisan yang tepat** (tabel 9.2). Tambahkan kalimat yang gagal sebagai unit test atau pertanyaan quality test **sebelum** memperbaiki. Lalu ukur ulang dengan **kedua model**.
+10. **Perbaiki di lapisan yang tepat** (tabel 9.2). Tambahkan kalimat yang gagal sebagai unit test atau pertanyaan quality test **sebelum** memperbaiki. Lalu ukur ulang dengan **kedua model**.
 
 ---
 
@@ -1645,6 +1646,7 @@ Jawaban mengalir sebagai event `delta`:
 | `choices` (jsonb) | kosong; terisi kalau jawabannya bertanya balik (sejak R2e) |
 | `answer_check` (jsonb) | kosong; untuk jawaban dari dokumen berisi angka dan nomor kutipan yang tidak ada di sumbernya (sejak R3c) |
 | `trace_id` | ID yang sama dengan di log dan di header `X-Trace-Id` (sejak R2d); kosong di pesan pengguna dan jawaban lama |
+| `rating`, `rating_reason`, `rating_correction`, `rated_at` | kosong sampai pengguna menilai jawabannya "Benar" atau "Salah" (sejak R4b) |
 
 Event terakhir:
 
@@ -1669,11 +1671,13 @@ Dalam simpanan yang sama, pertanyaannya mendapat satu baris jejak (sejak R4a, [A
 
 Kalau jawabannya gagal atau dihentikan, jejaknya disimpan sendiri, tanpa `reply_id`. Data dari vendor tidak ada di jejak.
 
+Jawaban yang dinilai "Salah", dan pertanyaan yang `problems`-nya terisi, muncul di halaman Tinjauan (sejak R4b, [ADR-0039](02-keputusan.md#adr-0039--penilaian-ada-di-pesannya-dan-tinjauan-dibaca-langsung-dari-percakapan)). Keputusannya disimpan di `answer_reviews`.
+
 ---
 
 ### 10. Yang tampil di UI
 
-`frontend/private-ai-web/src/components/message-list.tsx` (`AssistantTurn`):
+`frontend/private-ai-web/src/components/turns.tsx` (`AssistantTurn`):
 
 ```text
 llama3.1:8b · Dijawab dari: Maintenance

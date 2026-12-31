@@ -91,6 +91,29 @@ export interface MessageChoiceDto {
   question: string;
 }
 
+export type RatingVerdict = "right" | "wrong";
+
+/** What is wrong with a reply, as far as the user can tell. */
+export type RatingReason = "wrongSource" | "wrongData" | "notAnswered" | "other";
+
+/** What the user thinks of a reply. */
+export interface MessageRatingDto {
+  verdict: RatingVerdict;
+  /** Null when it is right, or when the user did not say; the same for the correction. */
+  reason: RatingReason | null;
+  /** What the answer should have been. */
+  correction: string | null;
+  /** When the rating last changed. */
+  ratedAt: string;
+}
+
+/** Body of PUT /api/conversations/{id}/messages/{messageId}/rating; the last two only for a wrong reply. */
+export interface RateReplyRequest {
+  verdict: RatingVerdict;
+  reason?: RatingReason | null;
+  correction?: string | null;
+}
+
 export interface MessageDto {
   id: string;
   role: MessageRole;
@@ -110,6 +133,8 @@ export interface MessageDto {
   choices?: MessageChoiceDto[] | null;
   /** Empty lists when nothing was found; null or absent when the reply was not written from documents. */
   check?: MessageCheckDto | null;
+  /** Null or absent until the user says what they think of the reply. */
+  rating?: MessageRatingDto | null;
 }
 
 export interface ConversationDto {
@@ -153,6 +178,72 @@ export type ChatStreamEvent =
   | { type: "delta"; text: string }
   | { type: "done"; message: MessageDto }
   | { type: "error"; code: string; message: string };
+
+/** Why an answer is to be looked at: the user said it is wrong, or code recognised a problem. */
+export type ReviewReason = "ratedWrong" | "notFound" | "toolFailed" | "needsCheck" | "noAnswer";
+
+/** done: what was wrong is taken care of. ignored: nothing needs to be done. */
+export type ReviewDecision = "done" | "ignored";
+
+/** A question whose answer is to be looked at; the answer itself is in its conversation. */
+export interface ReviewItemDto {
+  questionId: string;
+  conversationId: string;
+  /** Null when there is no answer. */
+  replyId: string | null;
+  askedAt: string;
+  question: string;
+  source: AnswerSource | null;
+  reasons: ReviewReason[];
+}
+
+/** How often the mark "Perlu dicek" was mistaken: answers with it, and those of them rated right and wrong. */
+export interface CheckMarksDto {
+  marked: number;
+  ratedRight: number;
+  ratedWrong: number;
+}
+
+/** GET /api/reviews: latest question first. */
+export interface ReviewListDto {
+  items: ReviewItemDto[];
+  checkMarks: CheckMarksDto;
+}
+
+/** One step of making an answer, e.g. "pickSource"; tokens are 0 for a step without the model. */
+export interface TraceStepDto {
+  kind: string;
+  durationSeconds: number;
+  promptTokens: number;
+  completionTokens: number;
+}
+
+/** How a question was answered, or why it was not. The words come from the API; one this UI does not know is shown as it is. */
+export interface TraceDto {
+  /** Finds everything done for the question in the log. */
+  traceId: string | null;
+  outcome: string;
+  failure: string | null;
+  messageKind: string | null;
+  /** What the message was answered as, when it was completed from the conversation. */
+  question: string | null;
+  source: AnswerSource | null;
+  chosenBy: AnswerSourceChosenBy | null;
+  hintFailure: string | null;
+  model: string;
+  temperature: number | null;
+  versions: { prompts: string; configuration: string; fingerprint: string; build: string };
+  durationSeconds: number;
+  steps: TraceStepDto[];
+  refusedRewrites: { text: string; problems: string[] }[];
+}
+
+/** GET /api/reviews/{questionId}. */
+export interface ReviewDto {
+  item: ReviewItemDto;
+  /** Null for a question asked before it was kept. */
+  trace: TraceDto | null;
+}
 
 /** Text body of GET /health. */
 export type HealthStatus = "Healthy" | "Degraded" | "Unhealthy";
