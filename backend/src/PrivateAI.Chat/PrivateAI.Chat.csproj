@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
+    <ProjectReference Include="..\PrivateAI.Chat.Contracts\PrivateAI.Chat.Contracts.csproj" />
     <ProjectReference Include="..\PrivateAI.Knowledge.Contracts\PrivateAI.Knowledge.Contracts.csproj" />
   </ItemGroup>
 

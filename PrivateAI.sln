@@ -45,6 +45,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.Knowledge.Contrac
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.Learning", "backend\src\PrivateAI.Learning\PrivateAI.Learning.csproj", "{6259A5A6-23C7-4526-ADA8-6D54BFD6A27D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateAI.Chat.Contracts", "backend\src\PrivateAI.Chat.Contracts\PrivateAI.Chat.Contracts.csproj", "{38C5CA17-B435-4101-83E2-0068518B5128}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -271,6 +273,18 @@ Global
 		{6259A5A6-23C7-4526-ADA8-6D54BFD6A27D}.Release|x64.Build.0 = Release|Any CPU
 		{6259A5A6-23C7-4526-ADA8-6D54BFD6A27D}.Release|x86.ActiveCfg = Release|Any CPU
 		{6259A5A6-23C7-4526-ADA8-6D54BFD6A27D}.Release|x86.Build.0 = Release|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Debug|x64.Build.0 = Debug|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Debug|x86.Build.0 = Debug|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Release|Any CPU.Build.0 = Release|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Release|x64.ActiveCfg = Release|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Release|x64.Build.0 = Release|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Release|x86.ActiveCfg = Release|Any CPU
+		{38C5CA17-B435-4101-83E2-0068518B5128}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -294,5 +308,6 @@ Global
 		{6BD9911C-860A-4654-9FE8-AB557A3C4059} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{EF4192BE-7245-4209-9732-4D97B36FDFDD} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{6259A5A6-23C7-4526-ADA8-6D54BFD6A27D} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{38C5CA17-B435-4101-83E2-0068518B5128} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
