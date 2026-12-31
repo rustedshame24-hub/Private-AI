@@ -6,11 +6,11 @@ using PrivateAI.API.Diagnostics;
 using PrivateAI.API.Knowledge;
 using PrivateAI.API.Pipeline;
 using PrivateAI.API.Sources;
+using PrivateAI.Chat.Domain;
 using PrivateAI.Infrastructure;
 using PrivateAI.Infrastructure.Customers;
 using PrivateAI.RAG;
 using PrivateAI.SharedKernel.Configuration;
-using PrivateAI.SharedKernel.Prompts;
 
 // Started with `check`, the program only looks at the customer's folder and its connectors, and ends.
 var check = CheckCommand.From(args, Console.Out);
@@ -87,7 +87,7 @@ if (check is not null)
     }
 }
 
-CustomerLog.Write(app.Logger, customer, app.Services.GetRequiredService<PromptVersion>());
+CustomerLog.Write(app.Logger, customer, app.Services.GetRequiredService<AnswerVersions>());
 app.Services.CheckAnswerSources();
 
 app.UseTraceIdHeader();

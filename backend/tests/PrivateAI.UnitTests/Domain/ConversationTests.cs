@@ -267,6 +267,34 @@ public sealed class ConversationTests
             () => conversation.AddAssistantMessage(content, ChatModel, SomeStats, StartTime));
     }
 
+    [Fact]
+    public void A_trace_belongs_to_the_latest_question_and_names_its_reply()
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+        conversation.TraceLastQuestion(SomeTrace(AnswerOutcome.Failed));
+        conversation.AddUserMessage("Halo?", StartTime);
+        conversation.AddAssistantMessage("Halo juga!", ChatModel, SomeStats, StartTime);
+
+        conversation.TraceLastQuestion(SomeTrace(AnswerOutcome.Answered));
+
+        var (failed, asked, reply) = (conversation.Messages[0], conversation.Messages[1], conversation.Messages[2]);
+        Assert.Equal((AnswerOutcome.Failed, failed.Id, null), (failed.Trace!.Outcome, failed.Trace.QuestionId, failed.Trace.ReplyId));
+        Assert.Equal((AnswerOutcome.Answered, asked.Id, reply.Id), (asked.Trace!.Outcome, asked.Trace.QuestionId, asked.Trace.ReplyId));
+        Assert.Null(reply.Trace);
+    }
+
+    [Fact]
+    public void A_question_is_only_traced_once()
+    {
+        var conversation = Conversation.Start("Halo", StartTime);
+        conversation.TraceLastQuestion(SomeTrace(AnswerOutcome.Failed));
+
+        Assert.Throws<InvalidOperationException>(() => conversation.TraceLastQuestion(SomeTrace(AnswerOutcome.Failed)));
+    }
+
+    private static AnswerTrace SomeTrace(AnswerOutcome outcome) =>
+        new() { Outcome = outcome, StartedAt = StartTime, Duration = TimeSpan.Zero, Model = ChatModel, Versions = new AnswerVersions("p", "1", "f", "b") };
+
     [Theory]
     [InlineData("")]
     [InlineData("  ")]

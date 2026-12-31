@@ -148,6 +148,16 @@ public sealed class Conversation
             check);
     }
 
+    /// <summary>Keeps how the latest question was answered, once: with its reply when there is one, or without when it failed.</summary>
+    /// <exception cref="InvalidOperationException">The question has a trace already.</exception>
+    public void TraceLastQuestion(AnswerTrace trace)
+    {
+        ArgumentNullException.ThrowIfNull(trace);
+
+        _messages.FindLast(message => message.Role == MessageRole.User)!
+            .TracedAs(trace, _messages[^1] is { Role: MessageRole.Assistant } reply ? reply : null);
+    }
+
     /// <summary>
     /// The answer source of the latest reply: a short follow-up such as "bikin pie" usually continues it.
     /// <c>null</c> before the first reply, or when that reply was saved without one.

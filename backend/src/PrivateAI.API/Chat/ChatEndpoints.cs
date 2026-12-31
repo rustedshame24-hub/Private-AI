@@ -154,15 +154,8 @@ internal static partial class ChatEndpoints
     /// The "error" event for an expected failure while the reply streams, with the same codes as the problem details
     /// the API answers with before streaming (<see cref="ApiExceptionHandler"/>); <c>null</c> for a bug.
     /// </summary>
-    private static ChatErrorEvent? ToErrorEvent(Exception exception) => exception switch
-    {
-        ChatModelException model => new ChatErrorEvent(model.Error.ToString(), model.Message),
-        ConversationConflictException conflict => new ChatErrorEvent("Conflict", conflict.Message),
-        EmbeddingModelException embedding => new ChatErrorEvent($"Embedding{embedding.Error}", embedding.Message),
-        KnowledgeIndexException index => new ChatErrorEvent($"KnowledgeIndex{index.Error}", index.Message),
-        MessageTooLongForDocumentsException tooLong => new ChatErrorEvent("MessageTooLong", tooLong.Message),
-        _ => null,
-    };
+    private static ChatErrorEvent? ToErrorEvent(Exception exception) =>
+        ReplyFailure.ExpectedCodeOf(exception) is { } code ? new ChatErrorEvent(code, exception.Message) : null;
 
     private static SseItem<object> ToEvent(ReplyUpdate update) => update switch
     {

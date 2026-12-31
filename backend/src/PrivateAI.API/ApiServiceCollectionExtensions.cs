@@ -12,7 +12,6 @@ using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Infrastructure.Customers;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
-using PrivateAI.SharedKernel.Prompts;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.API;
@@ -35,7 +34,7 @@ internal static class ApiServiceCollectionExtensions
         // Use cases receive the plain settings object, so the Application layer needs no options library.
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<ChatOptions>>().Value);
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(PromptVersion.Of([.. ChatPrompts.All, .. ConnectorPrompts.All]));
+        services.AddSingleton(VersionsInUse.Of(customer)); // kept with every answer
         services.TryAddSingleton<ChatActivity>(); // shared with document indexing, which waits for replies
         services.AddScoped<IAnswerSource, ChatSource>();
         services.AddScoped<IAnswerSource, DocumentsSource>();

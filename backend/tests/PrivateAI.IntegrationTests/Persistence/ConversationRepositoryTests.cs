@@ -5,6 +5,7 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.Infrastructure.Persistence;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.IntegrationTests.Persistence;
@@ -150,6 +151,78 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         Assert.Equal(["14"], reloaded[1].Check!.Numbers);
         Assert.Equal([3], reloaded[1].Check!.Citations);
         Assert.Empty(reloaded[3].Check!.Numbers);
+    }
+
+    /// <summary>As the API does it: the question is saved first, and its trace later, together with the reply.</summary>
+    [Fact]
+    public async Task How_a_question_was_answered_is_saved_with_its_reply()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("kalau lusa?", T0);
+        await SaveNewAsync(conversation);
+        var trace = new AnswerTrace
+        {
+            TraceId = "0af7651916cd43dd8448eb211c80319c",
+            StartedAt = T0,
+            Duration = TimeSpan.FromSeconds(4.5),
+            Outcome = AnswerOutcome.Answered,
+            Problems = [AnswerProblem.NotFound, AnswerProblem.NeedsCheck],
+            Kind = MessageKind.FollowUp,
+            Source = new SourceId("gudang"),
+            ChosenBy = AnswerSourceChosenBy.Conversation,
+            HintFailure = "EmbeddingUnavailable",
+            Model = ChatModel,
+            Temperature = 0.2,
+            Versions = new AnswerVersions("3fd7b59009ee", "4", "c3089144d587", "54a808501c64"),
+            Steps = [new(AnswerStepKind.Prepare, TimeSpan.FromMilliseconds(20)), new(AnswerStepKind.Answer, TimeSpan.FromSeconds(4), 900, 20)],
+            RefusedRewrites = [new("besok?", [RewriteProblemKind.LostWords, RewriteProblemKind.LostPeriod])],
+        };
+
+        await SaveInNewScopeAsync(async repository =>
+        {
+            var loaded = (await repository.GetAsync(conversation.Id, Ct))!;
+            loaded.AddAssistantMessage("Hujan.", ChatModel, Stats(), T0.AddSeconds(5));
+            loaded.TraceLastQuestion(trace);
+        });
+
+        var saved = Assert.Single(await TracesAsync(conversation.Id));
+        Assert.Equal((trace.QuestionId, trace.ReplyId), (saved.QuestionId, saved.ReplyId));
+        Assert.NotNull(saved.ReplyId);
+        Assert.Equivalent(trace, saved, strict: true);
+        // The chat shows none of it, so it is not read with the conversation.
+        Assert.Null((await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages[0].Trace);
+    }
+
+    [Fact]
+    public async Task A_question_without_a_reply_keeps_why_there_is_none()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Halo", T0);
+        conversation.TraceLastQuestion(Failed("Unavailable"));
+
+        await SaveNewAsync(conversation);
+
+        var saved = Assert.Single(await TracesAsync(conversation.Id));
+        Assert.Equal((AnswerOutcome.Failed, "Unavailable", null, null), (saved.Outcome, saved.Failure, saved.ReplyId, saved.Source));
+        Assert.Empty(saved.Steps);
+    }
+
+    [Fact]
+    public async Task Deleting_a_conversation_deletes_how_its_questions_were_answered()
+    {
+        postgres.SkipIfUnavailable();
+        var (deleted, kept) = (Conversation.Start("Halo", T0), Conversation.Start("Halo", T0));
+        foreach (var conversation in (Conversation[])[deleted, kept])
+        {
+            conversation.AddAssistantMessage("Halo juga!", ChatModel, Stats(), T0.AddSeconds(3));
+            conversation.TraceLastQuestion(Failed("Unavailable"));
+            await SaveNewAsync(conversation);
+        }
+
+        Assert.True(await InNewScopeAsync(repository => repository.DeleteAsync(deleted.Id, Ct)));
+
+        Assert.Empty(await TracesAsync(deleted.Id, deleted.Messages[0].Id));
+        Assert.Single(await TracesAsync(kept.Id, kept.Messages[0].Id));
     }
 
     [Fact]
@@ -386,6 +459,27 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
 
     private static GenerationStats Stats() =>
         new(promptTokens: 12, completionTokens: 3, duration: TimeSpan.FromSeconds(1.5));
+
+    private static AnswerTrace Failed(string why) => new()
+    {
+        StartedAt = T0,
+        Duration = TimeSpan.Zero,
+        Outcome = AnswerOutcome.Failed,
+        Failure = why,
+        Model = ChatModel,
+        Versions = new AnswerVersions("p", "1", "f", "b"),
+    };
+
+    /// <summary>The traces of a conversation's questions, or of one question also when its conversation is gone.</summary>
+    private async Task<List<AnswerTrace>> TracesAsync(Guid conversationId, Guid? questionId = null)
+    {
+        await using var scope = postgres.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
+        return await db.Set<AnswerTrace>()
+            .Where(trace => trace.QuestionId == questionId
+                || db.Set<Message>().Any(message => message.Id == trace.QuestionId && message.ConversationId == conversationId))
+            .ToListAsync(Ct);
+    }
 
     private static object[] Snapshot(Conversation conversation) =>
         [.. conversation.Messages.Select(message =>
