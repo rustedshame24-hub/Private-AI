@@ -24,6 +24,11 @@ public sealed class QdrantOptions
     [RegularExpression("^[a-z0-9_]{1,40}$", ErrorMessage = "CollectionName may only contain a-z, 0-9 and _.")]
     public string CollectionName { get; set; } = "knowledge_chunks";
 
+    /// <summary>The collection that finds earlier conversations. It has no text, and is made again from the database when it is lost.</summary>
+    [Required]
+    [RegularExpression("^[a-z0-9_]{1,40}$", ErrorMessage = "ConversationsCollectionName may only contain a-z, 0-9 and _.")]
+    public string ConversationsCollectionName { get; set; } = "conversation_topics";
+
     /// <summary>
     /// Numbers per vector; must equal the embedding model's output (bge-m3: 1024, nomic-embed-text: 768).
     /// Change it together with the model; the index is then built again when the API starts.

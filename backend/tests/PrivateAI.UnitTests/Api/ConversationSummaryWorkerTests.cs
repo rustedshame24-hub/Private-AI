@@ -1,15 +1,21 @@
 using System.Runtime.CompilerServices;
+using Mediator;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PrivateAI.API.Chat;
 using PrivateAI.API.Pipeline;
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.DeleteConversation;
 using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Application.Summaries;
 using PrivateAI.Chat.Domain;
+using PrivateAI.Memory.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Identity;
+using PrivateAI.SharedKernel.Search;
+using PrivateAI.TestSupport;
 using PrivateAI.UnitTests.Application;
+using PrivateAI.UnitTests.Application.EarlierConversations;
 using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Api;
@@ -29,6 +35,9 @@ public sealed class ConversationSummaryWorkerTests : IDisposable
     private readonly InMemoryConversationRepository _conversations = new();
     private readonly RecordingAccessPolicy _policy = new(allows: true);
     private readonly ListLoggerProvider _logs = new();
+    private readonly InMemoryConversationIndex _index = new();
+
+    private static TestUser DefaultOwner => new(DefaultIdentity.User, DefaultIdentity.Tenant);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -159,6 +168,80 @@ public sealed class ConversationSummaryWorkerTests : IDisposable
         });
     }
 
+    // --- Finding them again ---
+
+    [Fact]
+    public async Task A_summarised_conversation_can_be_found_by_its_owner()
+    {
+        var owner = TestUser.New();
+        var conversation = Conversation(owner, "Aku dari Gudang", LongAgo);
+        using var services = BuildServices(new WritingModel());
+
+        await RunWorkerAsync(services, () => WaitUntilAsync(() => Indexed(conversation)?.Version == "2/2"));
+
+        Assert.Equal((owner.UserId, owner.TenantId), (Indexed(conversation)!.OwnerId, Indexed(conversation)!.TenantId));
+    }
+
+    /// <summary>Its questions are still worth finding.</summary>
+    [Fact]
+    public async Task A_conversation_whose_summary_is_refused_can_be_found_too()
+    {
+        var conversation = Conversation(TestUser.New(), "Anggaranku 20 juta", LongAgo);
+        using var services = BuildServices(new WritingModel { Writes = "- Anggaran 77 juta" });
+
+        await RunWorkerAsync(services, () => WaitUntilAsync(() => Indexed(conversation)?.Version == "2/0"));
+    }
+
+    /// <summary>Such as after the index was lost, or the embedding model was changed.</summary>
+    [Fact]
+    public async Task What_is_summarised_but_not_in_the_index_is_indexed_on_start()
+    {
+        var model = new WritingModel();
+        var conversation = Conversation(TestUser.New(), "Aku dari Gudang", LongAgo);
+        conversation.SummariseFirst(2, "- Dari Gudang", [], ChatModel, LongAgo);
+        using var services = BuildServices(model);
+
+        await RunWorkerAsync(services, () => WaitUntilAsync(() => Indexed(conversation) is not null));
+
+        Assert.Equal(0, model.Asked);
+    }
+
+    [Fact]
+    public async Task A_deleted_conversation_leaves_the_index()
+    {
+        var conversation = Conversation(DefaultOwner, "Aku dari Gudang", LongAgo);
+        using var services = BuildServices(new WritingModel());
+
+        await RunWorkerAsync(services, async () =>
+        {
+            await WaitUntilAsync(() => Indexed(conversation) is not null);
+            await using (var scope = services.CreateAsyncScope())
+            {
+                Assert.True(await scope.ServiceProvider.GetRequiredService<ISender>().Send(new DeleteConversationCommand(conversation.Id), Ct));
+            }
+
+            await WaitUntilAsync(() => Indexed(conversation) is null);
+        });
+    }
+
+    /// <summary>Qdrant may start later than the API, and a long conversation needs its summary either way.</summary>
+    [Fact]
+    public async Task An_index_that_is_down_does_not_stop_the_summaries_and_is_tried_again()
+    {
+        _index.Failure = new SearchIndexException("Qdrant is not reachable.");
+        var (first, second) = (Conversation(TestUser.New(), "Aku dari Gudang", LongAgo), Conversation(TestUser.New(), "Aku dari Produksi", LongAgo));
+        using var services = BuildServices(new WritingModel());
+
+        await RunWorkerAsync(services, async () =>
+        {
+            await WaitUntilAsync(() => first.Summary is not null && second.Summary is not null);
+            _index.Failure = null;
+            await WaitUntilAsync(() => Indexed(first) is not null && Indexed(second) is not null);
+        });
+
+        Assert.Contains(_logs.Lines, line => line.Contains("Qdrant is not reachable.", StringComparison.Ordinal));
+    }
+
     public void Dispose() => _logs.Dispose();
 
     // --- The plan ---
@@ -207,6 +290,9 @@ public sealed class ConversationSummaryWorkerTests : IDisposable
         return conversation;
     }
 
+    private IndexedConversation? Indexed(Conversation conversation) =>
+        _index.Indexed.TryGetValue(conversation.Id, out var found) ? found.Conversation : null;
+
     /// <summary>The same registrations as the API, with in-memory adapters.</summary>
     private ServiceProvider BuildServices(IChatModel model, TimeSpan? summariseAfter = null) =>
         new ServiceCollection()
@@ -230,6 +316,8 @@ public sealed class ConversationSummaryWorkerTests : IDisposable
             .AddSingleton<ISummaryScheduler>(provider => provider.GetRequiredService<SummarySchedule>())
             .AddSingleton<ConversationSummaryWorker>()
             .AddSingleton<IAccessPolicy>(_policy)
+            .AddSingleton<IConversationIndex>(_index)
+            .AddSingleton<ITextEmbedder>(new KeywordEmbedder())
             .BuildServiceProvider(validateScopes: true);
 
     /// <summary>Starts the worker, runs <paramref name="whileRunning"/>, then stops it like the API shutting down.</summary>

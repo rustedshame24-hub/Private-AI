@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using PrivateAI.Chat.Application.Sources;
+using PrivateAI.Chat.Domain;
 
 namespace PrivateAI.Chat.Application.Summaries;
 
@@ -35,6 +36,20 @@ internal sealed partial class DataSaid
         _ownNumbers = [.. ownWords.SelectMany(NumbersInText.Read).SelectMany(number => number.Values)];
         _ownWords = new HashSet<string>(ownWords.SelectMany(text => Word().Matches(text).Select(word => word.Value)), StringComparer.OrdinalIgnoreCase);
         _ownText = string.Join(' ', ownWords.Select(SummaryCheck.Squashed));
+    }
+
+    /// <summary>For the answers of one conversation, which are added as they are read.</summary>
+    public static DataSaid In(Conversation conversation)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+
+        return new DataSaid(
+        [
+            .. conversation.Messages
+                .Where(message => message.Role == MessageRole.User)
+                .SelectMany(message => new[] { message.Content, message.Question })
+                .Distinct(),
+        ]);
     }
 
     /// <summary>Adds what an answer of a system or a document says.</summary>

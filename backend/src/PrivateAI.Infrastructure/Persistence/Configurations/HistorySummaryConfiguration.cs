@@ -32,6 +32,7 @@ internal sealed class HistorySummaryConfiguration : IEntityTypeConfiguration<His
             .HasConversion(JsonColumns.AsJson<string>(), JsonColumns.Unchanged<string>());
         builder.Property(summary => summary.Model).HasColumnName("model").HasMaxLength(ModelMaxLength);
         builder.Ignore(summary => summary.IsEmpty);
+        builder.Ignore(summary => summary.FactLines);
         builder.Property(summary => summary.WrittenAt).HasColumnName("written_at");
     }
 }

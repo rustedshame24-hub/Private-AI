@@ -13,6 +13,7 @@
   <ItemGroup>
     <!-- Only the thirty conversations: the project they are in brings containers and a web server along. -->
     <Compile Include="..\PrivateAI.TestSupport\ContextConversations.cs" Link="Application\ContextConversations.cs" />
+    <Compile Include="..\PrivateAI.TestSupport\KeywordEmbedder.cs" Link="Application\KeywordEmbedder.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,6 +21,7 @@
     <ProjectReference Include="..\..\src\PrivateAI.Chat\PrivateAI.Chat.csproj" />
     <ProjectReference Include="..\..\src\PrivateAI.Knowledge\PrivateAI.Knowledge.csproj" />
     <ProjectReference Include="..\..\src\PrivateAI.Learning\PrivateAI.Learning.csproj" />
+    <ProjectReference Include="..\..\src\PrivateAI.Memory\PrivateAI.Memory.csproj" />
     <ProjectReference Include="..\..\src\PrivateAI.Sources\PrivateAI.Sources.csproj" />
     <ProjectReference Include="..\..\src\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\PrivateAI.AI\PrivateAI.AI.csproj" />

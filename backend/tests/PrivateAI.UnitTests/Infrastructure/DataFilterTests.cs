@@ -43,7 +43,7 @@ public sealed class DataFilterTests
     /// <summary>
     /// Every exception is a background worker's: it looks up what an earlier run left unfinished, it removes the documents
     /// being deleted, and it builds the index again, which holds the documents of every tenant. Another looks up which conversations
-    /// to summarise: their ids and owners, and then it acts as the owner.
+    /// to summarise, and which to index: their ids, owners and number of messages, and then it acts as the owner.
     /// </summary>
     [Fact]
     public void Only_background_work_skips_a_filter()
@@ -52,7 +52,10 @@ public sealed class DataFilterTests
             .SelectMany(file => File.ReadLines(file).Where(line => line.Contains(".IgnoreQueryFilters(", StringComparison.Ordinal)).Select(_ => Path.GetFileName(file)));
 
         Assert.Equal(
-            ["ConversationReadOnlyRepository.cs", "KnowledgeDocumentReadOnlyRepository.cs", "KnowledgeDocumentRepository.cs", "KnowledgeDocumentRepository.cs"],
+            [
+                "ConversationReadOnlyRepository.cs", "ConversationReadOnlyRepository.cs",
+                "KnowledgeDocumentReadOnlyRepository.cs", "KnowledgeDocumentRepository.cs", "KnowledgeDocumentRepository.cs",
+            ],
             uses.Order());
     }
 

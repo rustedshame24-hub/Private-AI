@@ -59,6 +59,26 @@ public sealed class HistorySummaryRepositoryTests(PostgresFixture postgres)
         Assert.Equal((citra.UserId, citra.TenantId, T0.AddDays(1)), (ofCitra.OwnerId, ofCitra.TenantId, ofCitra.LastMessageAt));
     }
 
+    /// <summary>What finds conversations again compares these with what it has, without reading any message.</summary>
+    [Fact]
+    public async Task The_versions_of_every_user_s_conversations_are_listed_as_reading_them_would_say()
+    {
+        postgres.SkipIfUnavailable();
+        var ani = FixedUser.New();
+        var (ofAni, summarised) = (await SavedAsync(ani), await SavedAsync());
+        await ChangeAsync(summarised.Id, loaded => loaded.SummariseFirst(1, "- PC", [], ChatModel, T0));
+
+        await using var scope = postgres.Services.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IConversationReadOnlyRepository>();
+        var versions = await repository.ListVersionsAsync(Ct);
+
+        Assert.Equal(new SavedConversationVersion(ofAni.Id, ani.UserId, ani.TenantId, 2, 0), versions.Single(saved => saved.ConversationId == ofAni.Id));
+        Assert.Equal(
+            SavedConversationVersion.Of((await repository.GetAsync(summarised.Id, Ct))!),
+            versions.Single(saved => saved.ConversationId == summarised.Id));
+        Assert.Equal("2/1", versions.Single(saved => saved.ConversationId == summarised.Id).Version);
+    }
+
     /// <summary>Summarising takes seconds, and the user may delete the conversation meanwhile.</summary>
     [Theory]
     [InlineData(false)]

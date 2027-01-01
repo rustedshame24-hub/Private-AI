@@ -96,6 +96,9 @@ internal sealed class InMemoryConversationRepository : IConversationRepository, 
                 [.. _saved.Values.Where(conversation => conversation.NotSummarised > 0).OrderByDescending(conversation => conversation.UpdatedAt).Select(UnsummarisedConversation.From)])
             : Task.FromException<IReadOnlyList<UnsummarisedConversation>>(ListFailure);
 
+    public Task<IReadOnlyList<SavedConversationVersion>> ListVersionsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<SavedConversationVersion>>([.. _saved.Values.Select(SavedConversationVersion.Of)]);
+
     public void Add(Conversation conversation) => _added.Add(conversation);
 
     public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) =>

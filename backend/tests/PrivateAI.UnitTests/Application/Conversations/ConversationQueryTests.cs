@@ -8,6 +8,8 @@ using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
+using PrivateAI.UnitTests.Application.Summaries;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application.Conversations;
 
@@ -93,5 +95,5 @@ public sealed class ConversationQueryTests
             .Handle(new GetConversationQuery(id), Ct);
 
     private async Task<bool> DeleteAsync(Guid id) =>
-        await new DeleteConversationHandler(_conversations).Handle(new DeleteConversationCommand(id), Ct);
+        await new DeleteConversationHandler(_conversations, new RecordingSummaryScheduler(), TestUser.New(), TimeProvider.System).Handle(new DeleteConversationCommand(id), Ct);
 }

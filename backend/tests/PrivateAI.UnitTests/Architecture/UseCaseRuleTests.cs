@@ -24,7 +24,7 @@ public sealed class UseCaseRuleTests
         [
             .. new[]
             {
-                "PrivateAI.Chat", "PrivateAI.Chat.Contracts", "PrivateAI.Knowledge", "PrivateAI.Knowledge.Contracts", "PrivateAI.Learning", "PrivateAI.Sources",
+                "PrivateAI.Chat", "PrivateAI.Chat.Contracts", "PrivateAI.Knowledge", "PrivateAI.Knowledge.Contracts", "PrivateAI.Learning", "PrivateAI.Memory", "PrivateAI.Sources",
             }.Select(Assembly.Load),
         ];
 

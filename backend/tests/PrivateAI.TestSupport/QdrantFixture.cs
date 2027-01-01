@@ -77,6 +77,13 @@ public sealed class QdrantFixture : IAsyncLifetime
         return services.BuildServiceProvider(validateScopes: true);
     }
 
+    /// <summary>The collection for the conversations of a test, next to the one for its documents. A name has at most 40 characters.</summary>
+    public static string ConversationsOf(string collectionName)
+    {
+        var name = $"talk_{collectionName}";
+        return name.Length > 40 ? name[..40] : name;
+    }
+
     /// <summary>The "Qdrant" settings that point the API at this container.</summary>
     public Dictionary<string, string?> Settings(string collectionName, int vectorSize = 4, string? apiKey = null, string? url = null) =>
         new()
@@ -84,6 +91,7 @@ public sealed class QdrantFixture : IAsyncLifetime
             ["Qdrant:Url"] = url ?? Url,
             ["Qdrant:ApiKey"] = apiKey ?? ApiKey,
             ["Qdrant:CollectionName"] = collectionName,
+            ["Qdrant:ConversationsCollectionName"] = ConversationsOf(collectionName),
             ["Qdrant:VectorSize"] = vectorSize.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["Qdrant:RequestTimeout"] = "00:00:10",
         };

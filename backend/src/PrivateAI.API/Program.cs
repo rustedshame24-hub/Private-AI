@@ -65,6 +65,9 @@ builder.Services.AddDocumentTextProcessing(builder.Configuration);
 builder.Services.AddOllamaTextEmbedder(builder.Configuration);
 builder.Services.AddQdrantKnowledgeIndex(builder.Configuration);
 
+// Memory: finding earlier conversations. The same worker that summarises a conversation then makes it findable.
+builder.Services.AddQdrantConversationIndex();
+
 // The answers that went wrong, for whoever improves them.
 builder.Services.AddLearningUseCases();
 

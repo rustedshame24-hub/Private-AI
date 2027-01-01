@@ -4,14 +4,16 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PrivateAI.Knowledge.Application;
+using PrivateAI.Memory.Application;
 using PrivateAI.RAG.Chunking;
 using PrivateAI.RAG.Extraction;
 using PrivateAI.RAG.Qdrant;
+using PrivateAI.SharedKernel.Search;
 using Qdrant.Client;
 
 namespace PrivateAI.RAG;
 
-/// <summary>Registers the knowledge base adapters. Called once from the API's Program.cs (the composition root).</summary>
+/// <summary>Registers the adapters that search: the knowledge base and the earlier conversations. Called once from the API's Program.cs (the composition root).</summary>
 public static class RagServiceCollectionExtensions
 {
     // Same as the Ollama and PostgreSQL checks: /health must answer quickly even when a service hangs.
@@ -69,6 +71,17 @@ public static class RagServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>
+    /// Registers <see cref="IConversationIndex"/> on the same Qdrant, in a collection of its own. Needs
+    /// <see cref="AddQdrantKnowledgeIndex"/> and the embedding model.
+    /// </summary>
+    public static IServiceCollection AddQdrantConversationIndex(this IServiceCollection services) =>
+        services.AddSingleton<IConversationIndex>(provider => new QdrantConversationIndex(
+            provider.GetRequiredService<QdrantClient>(),
+            provider.GetRequiredService<IOptions<QdrantOptions>>().Value,
+            provider.GetRequiredService<ITextEmbedder>().Recipe,
+            provider.GetRequiredService<ILogger<QdrantConversationIndex>>()));
 
     /// <summary>Adds Qdrant to GET /health. Needs <see cref="AddQdrantKnowledgeIndex"/>.</summary>
     public static IHealthChecksBuilder AddQdrant(this IHealthChecksBuilder builder)
