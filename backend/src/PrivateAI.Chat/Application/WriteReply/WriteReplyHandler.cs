@@ -3,9 +3,9 @@ using System.Text;
 using Mediator;
 using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Domain;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Diagnostics;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application.WriteReply;
@@ -53,7 +53,7 @@ public sealed class WriteReplyHandler(
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
     /// <exception cref="ConversationConflictException">Another request added a message to this conversation meanwhile.</exception>
     /// <exception cref="EmbeddingModelException">The documents could not be searched: the embedding model failed.</exception>
-    /// <exception cref="KnowledgeIndexException">The documents could not be searched: the index failed.</exception>
+    /// <exception cref="SearchIndexException">The documents could not be searched: the index failed.</exception>
     /// <exception cref="Sources.MessageTooLongForDocumentsException">No document passage fits next to the message.</exception>
     public async IAsyncEnumerable<ReplyUpdate> Handle(
         WriteReplyCommand command, [EnumeratorCancellation] CancellationToken cancellationToken)

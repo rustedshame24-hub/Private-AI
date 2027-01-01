@@ -38,7 +38,7 @@ public sealed class DependencyRuleTests
         { Learning, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Sources, [Infrastructure, Ai, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Infrastructure, [Ai, Rag, Api, HrSimulator, MaintenanceSimulator] },
-        { Ai, [Learning, Sources, Infrastructure, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
+        { Ai, [Knowledge, Learning, Sources, Infrastructure, Rag, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Rag, [Chat, Learning, Sources, Infrastructure, Ai, Api, HrSimulator, MaintenanceSimulator, McpLibrary] },
         { Api, [HrSimulator, MaintenanceSimulator, McpLibrary] },
     };

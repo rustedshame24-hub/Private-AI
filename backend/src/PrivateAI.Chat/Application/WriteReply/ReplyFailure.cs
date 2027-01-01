@@ -1,5 +1,5 @@
 using PrivateAI.Chat.Application.Sources;
-using PrivateAI.Knowledge.Contracts;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Chat.Application.WriteReply;
 
@@ -12,7 +12,7 @@ public static class ReplyFailure
         ChatModelException model => model.Error.ToString(),
         ConversationConflictException => "Conflict",
         EmbeddingModelException embedding => $"Embedding{embedding.Error}",
-        KnowledgeIndexException index => $"KnowledgeIndex{index.Error}",
+        SearchIndexException index => $"KnowledgeIndex{index.Error}",
         MessageTooLongForDocumentsException => "MessageTooLong",
         _ => null,
     };

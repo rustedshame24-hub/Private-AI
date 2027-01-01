@@ -2,6 +2,7 @@ using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Application.SearchKnowledge;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
@@ -111,9 +112,9 @@ public sealed class SearchKnowledgeHandlerTests
     {
         _index.Recipe = null;
 
-        var error = await Assert.ThrowsAsync<KnowledgeIndexException>(() => SearchAsync("ganti mold"));
+        var error = await Assert.ThrowsAsync<SearchIndexException>(() => SearchAsync("ganti mold"));
 
-        Assert.Equal(KnowledgeIndexError.Preparing, error.Error);
+        Assert.Equal(SearchIndexError.Preparing, error.Error);
         Assert.Empty(_embedder.Queries);
     }
 

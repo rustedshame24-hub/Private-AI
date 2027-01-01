@@ -8,8 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.Knowledge.Application;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.TestSupport;
 using static PrivateAI.TestSupport.KnowledgeApiCalls;
 

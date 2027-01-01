@@ -1,6 +1,6 @@
 using Mediator;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Knowledge.Application.ProcessDocument;
 
@@ -104,7 +104,7 @@ public sealed class ProcessDocumentHandler(
                 ? new DocumentProcessingFailed(document.Id, NoChunksReason, Cause: null)
                 : new DocumentIndexed(document.Id, chunkCount);
         }
-        catch (Exception exception) when (exception is EmbeddingModelException or KnowledgeIndexException)
+        catch (Exception exception) when (exception is EmbeddingModelException or SearchIndexException)
         {
             // Expected outages; their messages are written for the user (what is down, what to run).
             return new DocumentProcessingFailed(document.Id, exception.Message, exception);

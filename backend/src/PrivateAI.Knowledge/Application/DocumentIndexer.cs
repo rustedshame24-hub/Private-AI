@@ -1,6 +1,6 @@
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Knowledge.Application;
 

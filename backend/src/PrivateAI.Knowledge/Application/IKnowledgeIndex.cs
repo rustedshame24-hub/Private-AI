@@ -1,5 +1,5 @@
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Identity;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Knowledge.Application;
 
@@ -10,22 +10,22 @@ namespace PrivateAI.Knowledge.Application;
 public interface IKnowledgeIndex
 {
     /// <summary>What the index in use was built with; <c>null</c> when there is none, or only one from before recipes were stored.</summary>
-    /// <exception cref="KnowledgeIndexException">The index server is unreachable or rejected the request.</exception>
+    /// <exception cref="SearchIndexException">The index server is unreachable or rejected the request.</exception>
     Task<IndexRecipe?> FindRecipeAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Starts a new, empty index next to the one in use, which keeps answering until the new one is finished. What an
     /// earlier build left unfinished is removed.
     /// </summary>
-    /// <exception cref="KnowledgeIndexException">The index server is unreachable or rejected the request.</exception>
+    /// <exception cref="SearchIndexException">The index server is unreachable or rejected the request.</exception>
     Task<IKnowledgeIndexBuild> BeginBuildAsync(IndexRecipe recipe, CancellationToken cancellationToken);
 
     /// <summary>Adds chunks, or replaces chunks with the same document and index.</summary>
-    /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
+    /// <exception cref="SearchIndexException">The index is unreachable or rejected the request.</exception>
     Task UpsertAsync(IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken);
 
     /// <summary>Removes every chunk of a document. Does nothing when there are none, or no index.</summary>
-    /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
+    /// <exception cref="SearchIndexException">The index is unreachable or rejected the request.</exception>
     Task DeleteDocumentAsync(Guid documentId, CancellationToken cancellationToken);
 
     /// <summary>Finds the chunks closest in meaning to the question, best first.</summary>
@@ -34,7 +34,7 @@ public interface IKnowledgeIndex
     /// <param name="limit">Maximum number of chunks to return.</param>
     /// <param name="minScore">Similarity (0 to 1) a chunk needs to count as relevant.</param>
     /// <param name="cancellationToken">Cancels the search.</param>
-    /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
+    /// <exception cref="SearchIndexException">The index is unreachable or rejected the request.</exception>
     Task<IReadOnlyList<KnowledgeIndexHit>> SearchAsync(
         TenantId tenant, ReadOnlyMemory<float> queryVector, int limit, double minScore, CancellationToken cancellationToken);
 
@@ -47,7 +47,7 @@ public interface IKnowledgeIndex
     /// <param name="codes">Keys as in <see cref="KnowledgeChunk.Codes"/>; at least one.</param>
     /// <param name="limit">Maximum number of chunks to return.</param>
     /// <param name="cancellationToken">Cancels the search.</param>
-    /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
+    /// <exception cref="SearchIndexException">The index is unreachable or rejected the request.</exception>
     Task<IReadOnlyList<KnowledgeIndexHit>> SearchCodesAsync(
         TenantId tenant, ReadOnlyMemory<float> queryVector, IReadOnlyCollection<string> codes, int limit, CancellationToken cancellationToken);
 
@@ -61,12 +61,12 @@ public interface IKnowledgeIndex
     /// <param name="limit">Maximum number of chunks to return.</param>
     /// <param name="minScore">Similarity in meaning a chunk still needs, as a rare word may have been about something else.</param>
     /// <param name="cancellationToken">Cancels the search.</param>
-    /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
+    /// <exception cref="SearchIndexException">The index is unreachable or rejected the request.</exception>
     Task<IReadOnlyList<KnowledgeIndexHit>> SearchWordsAsync(
         TenantId tenant, ReadOnlyMemory<float> queryVector, string text, int limit, double minScore, CancellationToken cancellationToken);
 
     /// <summary>Reads chunks by their place, to give the text around a chunk that was found. Places without a chunk are left out.</summary>
-    /// <exception cref="KnowledgeIndexException">The index is unreachable or rejected the request.</exception>
+    /// <exception cref="SearchIndexException">The index is unreachable or rejected the request.</exception>
     Task<IReadOnlyDictionary<ChunkPlace, TextChunk>> ReadAsync(
         IReadOnlyCollection<ChunkPlace> places, CancellationToken cancellationToken);
 }
@@ -75,11 +75,11 @@ public interface IKnowledgeIndex
 public interface IKnowledgeIndexBuild
 {
     /// <summary>Adds chunks, or replaces chunks with the same document and index.</summary>
-    /// <exception cref="KnowledgeIndexException">The index server is unreachable or rejected the request.</exception>
+    /// <exception cref="SearchIndexException">The index server is unreachable or rejected the request.</exception>
     Task UpsertAsync(IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken);
 
     /// <summary>Puts this index in use, in one step, and removes the one it replaces.</summary>
-    /// <exception cref="KnowledgeIndexException">The index server is unreachable or rejected the request.</exception>
+    /// <exception cref="SearchIndexException">The index server is unreachable or rejected the request.</exception>
     Task FinishAsync(CancellationToken cancellationToken);
 }
 

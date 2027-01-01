@@ -7,7 +7,6 @@ using PrivateAI.Chat.Application.ListModels;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Application.WriteReply;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.API.Chat;

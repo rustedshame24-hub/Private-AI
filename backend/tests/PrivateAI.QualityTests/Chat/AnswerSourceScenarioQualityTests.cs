@@ -7,12 +7,12 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PrivateAI.Chat.Application;
-using PrivateAI.Knowledge.Application;
 using PrivateAI.QualityTests.Attendance;
 using PrivateAI.QualityTests.Knowledge;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.QualityTests.Chat;

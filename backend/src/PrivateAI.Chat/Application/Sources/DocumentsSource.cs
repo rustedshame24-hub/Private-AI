@@ -3,6 +3,7 @@ using Mediator;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Questions;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Chat.Application.Sources;
 
@@ -68,7 +69,7 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
                 goesOnFrom,
                 found);
         }
-        catch (Exception exception) when (exception is EmbeddingModelException or KnowledgeIndexException)
+        catch (Exception exception) when (exception is EmbeddingModelException or SearchIndexException)
         {
             // The picker chooses without the closest passage, so other questions are still answered. If it picks the
             // documents, they are searched again and that failure ends the reply.
@@ -78,7 +79,7 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
 
     /// <exception cref="MessageTooLongForDocumentsException">Passages were found, but none fits next to the message.</exception>
     /// <exception cref="EmbeddingModelException">The question could not be turned into a search vector.</exception>
-    /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
+    /// <exception cref="SearchIndexException">The document index could not be searched.</exception>
     public async Task<SourceAnswer> PrepareAsync(SourceQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(question);

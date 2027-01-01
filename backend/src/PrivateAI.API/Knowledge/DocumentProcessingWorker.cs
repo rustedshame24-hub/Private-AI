@@ -6,9 +6,9 @@ using PrivateAI.Knowledge.Application.BuildIndex;
 using PrivateAI.Knowledge.Application.CleanUpDocument;
 using PrivateAI.Knowledge.Application.ListUnfinishedDocuments;
 using PrivateAI.Knowledge.Application.ProcessDocument;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Diagnostics;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.API.Knowledge;
 
@@ -64,7 +64,7 @@ internal sealed partial class DocumentProcessingWorker(
 
             return true;
         }
-        catch (Exception exception) when (exception is EmbeddingModelException or KnowledgeIndexException)
+        catch (Exception exception) when (exception is EmbeddingModelException or SearchIndexException)
         {
             LogIndexWaits(logger, exception.Message);
             return false;

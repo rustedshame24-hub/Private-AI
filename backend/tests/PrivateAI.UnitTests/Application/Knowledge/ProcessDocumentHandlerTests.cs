@@ -1,8 +1,8 @@
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Application.ProcessDocument;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -162,7 +162,7 @@ public sealed class ProcessDocumentHandlerTests
     public async Task Vector_index_failure_marks_the_document_failed_with_its_message()
     {
         var document = Seed(FiveSections());
-        _index.Failure = new KnowledgeIndexException("Qdrant is not reachable at localhost:6334.");
+        _index.Failure = new SearchIndexException("Qdrant is not reachable at localhost:6334.");
 
         var outcome = await ProcessAsync(document.Id);
 

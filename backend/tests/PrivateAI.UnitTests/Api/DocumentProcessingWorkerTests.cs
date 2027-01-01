@@ -2,11 +2,11 @@ using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.API.Knowledge;
 using PrivateAI.API.Pipeline;
 using PrivateAI.Knowledge.Application;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Diagnostics;
 using PrivateAI.SharedKernel.Identity;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.UnitTests.Application.Knowledge;
 using PrivateAI.UnitTests.Identity;
 
@@ -188,7 +188,7 @@ public sealed class DocumentProcessingWorkerTests
         var repository = new InMemoryKnowledgeDocumentRepository();
         var uploaded = TestDocuments.Upload("baru.pdf");
         repository.Seed(uploaded);
-        var index = new InMemoryKnowledgeIndex { Failure = new KnowledgeIndexException("Qdrant is not reachable.") };
+        var index = new InMemoryKnowledgeIndex { Failure = new SearchIndexException("Qdrant is not reachable.") };
         using var services = BuildServices(repository, index: index);
         var progress = services.GetRequiredService<IndexProgress>();
 

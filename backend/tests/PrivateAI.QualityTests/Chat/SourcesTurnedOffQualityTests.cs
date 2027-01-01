@@ -4,10 +4,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.Chat.Application;
-using PrivateAI.Knowledge.Application;
 using PrivateAI.QualityTests.Knowledge;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.TestSupport;
 
 namespace PrivateAI.QualityTests.Chat;

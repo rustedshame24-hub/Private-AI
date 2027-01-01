@@ -1,6 +1,7 @@
 using Mediator;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Messaging;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Knowledge.Application.SearchKnowledge;
 
@@ -9,7 +10,7 @@ public sealed class SearchKnowledgeHandler(PassageSearch search, KnowledgeOption
     : IQueryHandler<SearchKnowledgeQuery, Validated<IReadOnlyList<KnowledgeSearchResult>>>
 {
     /// <exception cref="EmbeddingModelException">The embedding model is unavailable.</exception>
-    /// <exception cref="KnowledgeIndexException">The index is unavailable.</exception>
+    /// <exception cref="SearchIndexException">The index is unavailable.</exception>
     public async ValueTask<Validated<IReadOnlyList<KnowledgeSearchResult>>> Handle(
         SearchKnowledgeQuery query, CancellationToken cancellationToken)
     {

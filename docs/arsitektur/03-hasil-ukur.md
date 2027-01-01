@@ -4192,6 +4192,25 @@ Aturannya sama dengan R3 dan R4: test dulu, hasilnya di-stage untuk dibaca, dan 
 | 4 | Pesan yang tidak muat diganti ringkasan | Permintaan sama persis kalau semuanya muat |
 | 5 | Quality test, dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
 
+**Urutan kerja R5b** (ditulis 2027-01-01, setelah R5a di-merge):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Yang dijadikan vektor diukur dulu | Percakapan yang benar ditemukan, dan skornya terpisah dari yang tidak pernah dibahas |
+| 2 | Model embedding dan pesan error index pindah ke `SharedKernel` | Perilaku tidak berubah. Setelah ini Memory tidak perlu mengenal Knowledge |
+| 3 | Modul Memory, index di collection sendiri, dan pekerja yang mengisinya | Dibuat ulang kalau index-nya hilang, dan mengikuti percakapan yang dihapus |
+| 4 | Sumber "Percakapan lama": mencari, menjawab dari pesan aslinya, dan menyimpan rujukannya | Pengguna B tidak menemukan percakapan pengguna A |
+| 5 | Pemilih sumber | Permintaan untuk pertanyaan lain sama persis, jadi 267 dari 274 tidak bisa turun |
+| 6 | Rujukan yang bisa diklik di halaman chat | Juga untuk percakapan yang sudah dihapus |
+| 7 | Quality test, dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
+
+Yang ditentukan saat menulis urutan ini:
+
+- **"Percakapan lama" hanya ditawarkan ke pemilih kalau pesannya merujuk percakapan** ("dulu kita bahas", "yang kamu sarankan"). Kode yang mengenalinya, dan model yang memutuskan. Dengan begitu pertanyaan lain tidak terpengaruh. Sumber ini juga bisa dipilih sendiri di kotak chat.
+- **Satu vektor per baris fakta dan per pertanyaan,** bukan satu per percakapan (langkah 1).
+- **Percakapan yang isinya pertanyaan data dijawab kode,** tanpa model: kapan ditanyakan, ke sistem mana, dan linknya.
+- **"Kemarin kita bahas apa aja?"** tidak punya topik untuk dicari, jadi dijawab dengan daftar percakapan terakhir.
+
 ### 12. Risiko
 
 | Risiko | Penanganan |
@@ -4255,3 +4274,15 @@ Sepuluh percakapan yang awalnya tidak muat lagi, masing-masing diringkas dua kal
 - **Test:** unit 2795, integration 259, frontend 235, semuanya lolos.
 - **Ditemukan, tidak diubah:** batas panjang hasil alat masih dihitung 3 karakter per token. Tabel besar dari sistem bisa melebihi jatahnya, terutama di qwen3. Dicek di R8.
 - **Belum diukur:** ringkasan dengan qwen3:8b.
+
+**R5b langkah 1 (2027-01-01): yang dijadikan vektor**
+
+Diukur dengan `bge-m3`: 20 percakapan karangan, 20 pertanyaan yang merujuk salah satunya, dan 10 yang tidak pernah dibahas. Percakapan yang benar ada di urutan pertama di semua cara, jadi yang membedakan adalah jarak skornya.
+
+| Yang dijadikan vektor | Skor terendah yang benar | Skor tertinggi yang tidak pernah dibahas |
+|---|---|---|
+| Satu per percakapan: judul, fakta, dan pertanyaannya | 0,51 | 0,47 |
+| Satu per pertanyaan, tanpa fakta | 0,47 | 0,53 |
+| **Satu per baris fakta dan per pertanyaan** | **0,59** | **0,54** |
+
+- **Kata yang merujuk dibuang dulu dari pencarian** ("dulu kita pernah bahas"). Kalau ikut dicari, skor tertinggi yang tidak pernah dibahas naik dari 0,54 menjadi 0,59, dan tidak ada lagi batas yang memisahkan keduanya.

@@ -4,8 +4,8 @@ using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI.Ollama;
 using PrivateAI.Knowledge.Application;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.QualityTests.Ollama;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.QualityTests.Knowledge;
 

@@ -1,6 +1,6 @@
 using Mediator;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Knowledge.Application.CleanUpDocument;
 
@@ -15,7 +15,7 @@ namespace PrivateAI.Knowledge.Application.CleanUpDocument;
 public sealed class CleanUpDocumentHandler(IKnowledgeDocumentRepository repository, IKnowledgeIndex index)
     : ICommandHandler<CleanUpDocumentCommand, bool>
 {
-    /// <exception cref="KnowledgeIndexException">The index is unreachable; the document keeps its status and is tried again.</exception>
+    /// <exception cref="SearchIndexException">The index is unreachable; the document keeps its status and is tried again.</exception>
     public async ValueTask<bool> Handle(CleanUpDocumentCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);

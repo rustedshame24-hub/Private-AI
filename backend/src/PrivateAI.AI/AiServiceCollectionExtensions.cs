@@ -4,7 +4,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using PrivateAI.AI.Ollama;
 using PrivateAI.Chat.Application;
-using PrivateAI.Knowledge.Application;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.AI;
 

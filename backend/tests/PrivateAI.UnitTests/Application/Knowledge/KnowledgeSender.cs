@@ -3,6 +3,7 @@ using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Application.AnyDocumentReady;
 using PrivateAI.Knowledge.Application.FindPassages;
 using PrivateAI.Knowledge.Contracts;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;

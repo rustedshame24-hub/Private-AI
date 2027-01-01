@@ -11,6 +11,7 @@ using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.UnitTests.Application;
 using PrivateAI.UnitTests.Application.Knowledge;
 

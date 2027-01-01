@@ -1,4 +1,5 @@
 using PrivateAI.Knowledge.Application;
+using PrivateAI.SharedKernel.Search;
 using Qdrant.Client.Grpc;
 
 namespace PrivateAI.RAG.Qdrant;
