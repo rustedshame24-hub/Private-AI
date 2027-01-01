@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.Memory.Application.ChangeNote;
 using PrivateAI.Memory.Application.DeleteAllNotes;
 using PrivateAI.Memory.Application.DeleteNote;
+using PrivateAI.Memory.Application.IgnoreProposal;
 using PrivateAI.Memory.Application.ListNotes;
+using PrivateAI.Memory.Application.ProposeNote;
 using PrivateAI.Memory.Application.SaveNote;
 using PrivateAI.Memory.Application.TurnMemoryOnOrOff;
 using PrivateAI.SharedKernel.Messaging;
@@ -42,6 +44,19 @@ internal static class MemoryEndpoints
             .WithName("TurnMemoryOnOrOff")
             .WithSummary("Use notes and earlier conversations or not; nothing is deleted");
 
+        memories.MapPost("/proposals", ProposeAsync)
+            .WithName("ProposeMemory")
+            .WithSummary("Ask whether the user just said something worth remembering")
+            .WithDescription(
+                "For a reply that was just finished. The model is asked only when the message tells something about the user and was answered " +
+                "by the model itself. 204 when there is nothing to propose, and when a next reply begins meanwhile. Nothing is remembered " +
+                "until the user saves it: POST /api/memories with proposalId.")
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        memories.MapDelete("/proposals/{id:guid}", IgnoreAsync)
+            .WithName("IgnoreMemoryProposal")
+            .WithSummary("Do not remember this, and do not propose it again");
+
         return app;
     }
 
@@ -51,7 +66,7 @@ internal static class MemoryEndpoints
     private static async Task<Results<Created<MemorySavedResponse>, ValidationProblem>> SaveAsync(
         SaveMemoryRequest request, ISender sender, CancellationToken cancellationToken)
     {
-        var result = await sender.Send(new SaveNoteCommand(request.Text, request.Kind, request.ValidUntil, request.ConversationId), cancellationToken);
+        var result = await sender.Send(new SaveNoteCommand(request.Text, request.Kind, request.ValidUntil, request.ConversationId, request.ProposalId), cancellationToken);
         if (result.Invalid is { } invalid)
         {
             return invalid.ToValidationProblem();
@@ -87,10 +102,19 @@ internal static class MemoryEndpoints
         return TypedResults.NoContent();
     }
 
-    private static ProblemHttpResult NotFound(Guid id) =>
+    private static async Task<Results<Ok<MemoryProposalResponse>, NoContent>> ProposeAsync(
+        ProposeMemoryRequest request, ISender sender, CancellationToken cancellationToken) =>
+        await sender.Send(new ProposeNoteCommand(request.ConversationId, request.ReplyId), cancellationToken) is { } proposal
+            ? TypedResults.Ok(MemoryProposalResponse.From(proposal))
+            : TypedResults.NoContent();
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> IgnoreAsync(Guid id, ISender sender, CancellationToken cancellationToken) =>
+        await sender.Send(new IgnoreProposalCommand(id), cancellationToken) ? TypedResults.NoContent() : NotFound(id, "Proposal");
+
+    private static ProblemHttpResult NotFound(Guid id, string what = "Note") =>
         TypedResults.Problem(
             statusCode: StatusCodes.Status404NotFound,
-            title: "Note not found",
-            detail: $"Note {id} does not exist (anymore).",
-            extensions: new Dictionary<string, object?> { ["code"] = "NoteNotFound" });
+            title: $"{what} not found",
+            detail: $"{what} {id} does not exist (anymore).",
+            extensions: new Dictionary<string, object?> { ["code"] = $"{what}NotFound" });
 }

@@ -355,6 +355,26 @@ export interface MemoriesDto {
   /** Whether notes and earlier conversations are used. */
   isOn: boolean;
   notes: MemoryNoteDto[];
+  proposals: MemoryProposalsDto;
+}
+
+/** What was proposed to the user so far. */
+export interface MemoryProposalsDto {
+  /** Those the user has not decided on; empty while the memory is off. */
+  open: MemoryProposalDto[];
+  saved: number;
+  ignored: number;
+}
+
+/** Something the user said that may be worth remembering. It is not remembered until they save it. */
+export interface MemoryProposalDto {
+  id: string;
+  conversationId: string;
+  /** The reply it is shown under. */
+  replyId: string;
+  /** In the user's own words. */
+  text: string;
+  kind: NoteKind;
 }
 
 /** Body of POST /api/memories. */
@@ -364,6 +384,8 @@ export interface SaveNoteRequest {
   kind?: NoteKind;
   validUntil?: string | null;
   conversationId?: string | null;
+  /** The proposal this answers, also when its words were changed. */
+  proposalId?: string | null;
 }
 
 /** Body of PUT /api/memories/{id}: the whole note. */

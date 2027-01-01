@@ -10,4 +10,6 @@ public static class MemoryPrompts
     internal static PromptFile Conversations { get; } = All.Single(file => file.Name == "conversations.md");
 
     internal static PromptFile Notes { get; } = All.Single(file => file.Name == "notes.md");
+
+    internal static PromptFile Proposals { get; } = All.Single(file => file.Name == "proposals.md");
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
-import type { MemoriesDto, MemoryNoteDto, NotesOfReplyDto } from "@/lib/api-types";
+import type { ChangeNoteRequest, MemoriesDto, MemoryNoteDto, MemoryProposalDto, NoteSavedDto, NotesOfReplyDto } from "@/lib/api-types";
 import { describeDay } from "@/lib/format";
 import { findNote, notesLeft } from "@/lib/memory";
 
@@ -12,6 +12,10 @@ export interface NoteActions {
   onForget: (id: string) => Promise<boolean>;
   /** Saves a note that belongs to the conversation on screen; resolves like onForget. */
   onRemember: (text: string) => Promise<boolean>;
+  /** Makes a note of a proposal. Resolves with what was saved, or null when that failed, which is shown elsewhere. */
+  onSaveProposal: (proposal: MemoryProposalDto, note: ChangeNoteRequest) => Promise<NoteSavedDto | null>;
+  /** Resolves like onForget. */
+  onIgnoreProposal: (proposal: MemoryProposalDto) => Promise<boolean>;
 }
 
 /** What a reply has to do with the notes of the user: those the model read, those asked for, or the one that was saved. */

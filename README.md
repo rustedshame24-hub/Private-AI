@@ -11,7 +11,7 @@ Yang sudah bisa dilakukan:
 - **Grafik absensi dan karyawan.** Minta misalnya "pie chart status absensi Desember 2026", "bar chart absensi per karyawan", atau "pie karyawan per kota". Grafiknya muncul di bawah pertanyaan, dengan angka yang dihitung oleh kode, bukan oleh AI, dan bisa diunduh sebagai PNG atau CSV.
 - **Tanya sistem vendor lewat MCP (connector).** Sistem yang punya server MCP didaftarkan dengan satu file JSON dan satu token, tanpa kode baru. Contohnya aplikasi maintenance tiruan: "work order mana yang masih terbuka?", "perawatan mana yang sudah terlambat?", "berapa downtime per mesin bulan ini? buatkan bar chart".
 - **Sumber jawaban dipilih otomatis.** Pengguna cukup bertanya; setiap jawaban menyebut "Dijawab dari: …".
-- **Mengingat yang Anda minta.** "Ingat ini: aku di bagian Gudang" dipakai di semua percakapan berikutnya, dan isinya bisa dilihat, diubah, atau dimatikan di halaman Ingatan. Yang pernah dibahas di percakapan lain juga bisa ditanyakan lagi, dengan link ke asalnya.
+- **Mengingat yang Anda minta.** "Ingat ini: aku di bagian Gudang" dipakai di semua percakapan berikutnya, dan isinya bisa dilihat, diubah, atau dimatikan di halaman Ingatan. Yang Anda ceritakan sambil bertanya diusulkan untuk diingat, dan hanya disimpan kalau Anda setuju. Yang pernah dibahas di percakapan lain juga bisa ditanyakan lagi, dengan link ke asalnya.
 - **Tanya sistem yang hanya punya REST API,** juga dengan satu file JSON dan satu token. Data karyawan di atas sudah berjalan dengan cara ini.
 - **Disesuaikan per pelanggan lewat satu folder,** contohnya `customers/demo`: nama sumber, prompt, connector, dan sumber mana yang dimatikan. Isinya diperiksa dengan perintah `check`.
 
@@ -318,7 +318,7 @@ Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap ja
 4. **Karyawan:** tanyakan misalnya "karyawan yang tinggal di Bekasi siapa saja?" (Dijawab dari: Karyawan). Datanya dari HR API tiruan yang sama.
 5. **Maintenance (connector MCP):** tanyakan "work order mana yang masih terbuka?" atau "pie work order per status" (Dijawab dari: Maintenance). Datanya bisa dicocokkan di http://localhost:5095/api/work-orders?status=open. Contoh lain dan jawaban yang diharapkan ada di [panduan connector MCP](docs/panduan/02-connector-mcp.md).
 6. **Percakapan lama:** bahas sesuatu di chat biasa, tunggu sekitar 10 menit sampai percakapannya diringkas, lalu buka percakapan baru dan tanyakan "waktu itu kita bahas apa soal …?" atau "yang pernah kamu sarankan soal … apa?" (Dijawab dari: Percakapan lama). Jawabannya memuat link ke percakapan asalnya.
-7. **Ingatan:** ketik "Ingat ini: aku bertanggung jawab atas mesin M-05". Lalu buka percakapan baru dan minta "buatkan judul laporan kerusakan untuk mesinku". Di bawah jawabannya ada "Catatan yang ikut dibaca". Semua catatan ada di `/ingatan`.
+7. **Ingatan:** ketik "Ingat ini: aku bertanggung jawab atas mesin M-05". Lalu buka percakapan baru dan minta "buatkan judul laporan kerusakan untuk mesinku". Di bawah jawabannya ada "Catatan yang ikut dibaca". Semua catatan ada di `/ingatan`. Coba juga "aku alergi kacang, ada ide camilan buat lembur?": di bawah jawabannya muncul usulan untuk mengingatnya.
 
 ### 12. Jalankan test dan verifikasi otomatis
 

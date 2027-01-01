@@ -71,6 +71,35 @@ public sealed class QdrantConversationIndexTests(QdrantFixture qdrant)
         Assert.Equal(new Dictionary<Guid, string> { [changed.Id] = "8/6" }, await index.ListVersionsAsync(Ct));
     }
 
+    /// <summary>It happens after every reply in it, and a question may come at any moment.</summary>
+    [Fact]
+    public async Task A_conversation_is_found_while_it_is_replaced()
+    {
+        qdrant.SkipIfUnavailable();
+        using var services = Services(NewCollectionName());
+        var index = services.GetRequiredService<IConversationIndex>();
+        var conversation = Of(Guid.CreateVersion7());
+        IReadOnlyList<TopicVector> topics = [new TopicVector(0, North), new TopicVector(2, East)];
+        await index.ReplaceAsync(conversation, topics, Ct);
+
+        var replacing = Task.Run(
+            async () =>
+            {
+                for (var time = 0; time < 50; time++)
+                {
+                    await index.ReplaceAsync(conversation with { Version = $"{time}/0" }, topics, Ct);
+                }
+            },
+            Ct);
+        do
+        {
+            Assert.NotEmpty(await index.SearchAsync(Owner, Tenant, North, limit: 1, Ct));
+        }
+        while (!replacing.IsCompleted);
+
+        await replacing;
+    }
+
     /// <summary>More than Qdrant gives in one answer.</summary>
     [Fact]
     public async Task Every_version_is_listed()

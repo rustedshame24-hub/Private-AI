@@ -38,7 +38,8 @@ export function MessageList({ messages, phase, model, sources, readyDocuments, o
     if (scroller && stickRef.current) {
       scroller.scrollTop = scroller.scrollHeight;
     }
-  }, [messages, phase]);
+    // What is proposed comes after the reply, and would otherwise stay out of sight.
+  }, [messages, phase, noteActions.memory]);
 
   const onScroll = () => {
     const scroller = scrollerRef.current;

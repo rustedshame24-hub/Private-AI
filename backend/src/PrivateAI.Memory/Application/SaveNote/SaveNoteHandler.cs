@@ -12,7 +12,14 @@ namespace PrivateAI.Memory.Application.SaveNote;
 /// cannot tell whether it replaces that one (<see cref="MemoryOptions.MinSameScore"/>), so the user is asked afterwards.
 /// </summary>
 public sealed class SaveNoteHandler(
-    INoteRepository notes, IMemoryUnitOfWork unitOfWork, NoteVectors vectors, MemoryOptions options, ISender sender, ICurrentUser user, TimeProvider clock)
+    INoteRepository notes,
+    IProposalRepository proposals,
+    IMemoryUnitOfWork unitOfWork,
+    NoteVectors vectors,
+    MemoryOptions options,
+    ISender sender,
+    ICurrentUser user,
+    TimeProvider clock)
     : ICommandHandler<SaveNoteCommand, Validated<NoteSaved>>
 {
     public async ValueTask<Validated<NoteSaved>> Handle(SaveNoteCommand command, CancellationToken cancellationToken)
@@ -26,11 +33,18 @@ public sealed class SaveNoteHandler(
             return Validated.Reject<NoteSaved>(new InvalidInput("conversationId", "There is no such conversation."));
         }
 
+        var proposal = command.ProposalId is { } proposalId ? await proposals.GetAsync(proposalId, cancellationToken) : null;
+        if (command.ProposalId is not null && proposal is null)
+        {
+            return Validated.Reject<NoteSaved>(new InvalidInput("proposalId", "There is no such proposal."));
+        }
+
         var text = NoteRules.OneLine(command.Text!);
         var saved = await notes.ListAsync(cancellationToken);
         var today = clock.Today();
         if (saved.FirstOrDefault(note => string.Equals(note.Text, text, StringComparison.OrdinalIgnoreCase) && note.HoldsOn(today)) is { } same)
         {
+            await AnswerAsync(proposal, cancellationToken);
             return Validated.Accept(new NoteSaved(SavedNote.Of(same), MayReplace: null, IsNew: false));
         }
 
@@ -40,11 +54,32 @@ public sealed class SaveNoteHandler(
         }
 
         var kind = EnumCode.TryRead<NoteKind>(command.Kind, out var given) ? given : NoteWords.KindOf(text);
-        var added = MemoryNote.Of(text, kind, command.ValidUntil, command.ConversationId, user, clock.GetUtcNow());
+        var added = MemoryNote.Of(text, kind, command.ValidUntil, proposal?.ConversationId ?? command.ConversationId, user, clock.GetUtcNow());
         var alike = await FindAlikeAsync(added, [.. saved.Where(note => note.HoldsOn(today))], cancellationToken);
         notes.Add(added);
+        MarkSaved(proposal);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Validated.Accept(new NoteSaved(SavedNote.Of(added), alike is null ? null : SavedNote.Of(alike), IsNew: true));
+    }
+
+    private async Task AnswerAsync(MemoryProposal? proposal, CancellationToken cancellationToken)
+    {
+        if (MarkSaved(proposal))
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>One that was answered before, as by a second click, stays as it is.</summary>
+    private bool MarkSaved(MemoryProposal? proposal)
+    {
+        if (proposal is not { Status: ProposalStatus.Open })
+        {
+            return false;
+        }
+
+        proposal.Saved(clock.GetUtcNow());
+        return true;
     }
 
     /// <summary>The earlier note that is closest to the new one, when it is close enough to be about the same.</summary>

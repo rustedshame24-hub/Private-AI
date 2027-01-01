@@ -78,11 +78,16 @@ internal sealed partial class QdrantConversationIndex(
                 $"A vector has {other.Vector.Length} numbers, but Qdrant:VectorSize is {options.VectorSize}. Set it to the embedding model's size (bge-m3: 1024, nomic-embed-text: 768).");
         }
 
-        // When it stops in between the version is missing, so the conversation is indexed again.
+        // What it has too many goes first and the rest is written over, so that it can be found at any moment. When it stops in between
+        // it has the version of before, and is indexed again.
         await RunAsync(
             async () =>
             {
-                await client.DeleteAsync(Name, OfConversations([conversation.Id]), wait: true, cancellationToken: cancellationToken);
+                await client.DeleteAsync(
+                    Name,
+                    OfConversations([conversation.Id]) & Range(PartField, new global::Qdrant.Client.Grpc.Range { Gte = topics.Count }),
+                    wait: true,
+                    cancellationToken: cancellationToken);
                 return await client.UpsertAsync(
                     Name, [.. topics.Select((topic, part) => ToPoint(conversation, topic, part))], wait: true, cancellationToken: cancellationToken);
             },

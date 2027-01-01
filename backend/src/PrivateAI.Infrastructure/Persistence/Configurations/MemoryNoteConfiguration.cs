@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Memory.Domain;
@@ -14,12 +13,6 @@ internal sealed class MemoryNoteConfiguration : IEntityTypeConfiguration<MemoryN
 {
     private const int KindMaxLength = 32;
     private const int RecipeMaxLength = 200;
-
-    /// <summary>A vector is replaced, never changed, so the same one is the same list.</summary>
-    private static readonly ValueComparer<IReadOnlyList<float>?> SameVector = new(
-        (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
-        vector => vector == null ? 0 : vector.Count,
-        vector => vector);
 
     public void Configure(EntityTypeBuilder<MemoryNote> builder)
     {
@@ -39,10 +32,7 @@ internal sealed class MemoryNoteConfiguration : IEntityTypeConfiguration<MemoryN
         builder.Property(note => note.CreatedAt).HasColumnName("created_at");
         builder.Property(note => note.ChangedAt).HasColumnName("changed_at");
 
-        builder.Property(note => note.Vector)
-            .HasColumnName("vector")
-            .HasColumnType("real[]")
-            .HasConversion(vector => vector == null ? null : vector.ToArray(), values => values, SameVector);
+        builder.Property(note => note.Vector).IsVector();
         builder.Property(note => note.VectorRecipe).HasColumnName("vector_recipe").HasMaxLength(RecipeMaxLength);
     }
 }

@@ -4229,6 +4229,24 @@ Yang ditentukan saat menulis urutan ini:
 - **Catatan baru selalu langsung disimpan.** Kalau ada yang mirip, jawabannya menawarkan "Ganti yang lama".
 - **ID catatan disimpan di pesannya,** bukan di jejaknya, karena halaman chat juga menampilkannya.
 
+**Urutan kerja R5d** (ditulis 2027-01-01, setelah R5c di-merge):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Cara bertanya ke model diukur dulu, juga kemiripan usulan dengan catatan yang ada | Cara yang dipakai dipilih dari angkanya, dan soal yang tidak dipakai untuk memilih disimpan untuk langkah 6 |
+| 2 | Aturan usulan dan tabel `memory_proposals` | Kalimat yang bukan dari pengguna, pertanyaan, alamat web, perintah, password, dan gaji tidak bisa menjadi usulan |
+| 3 | Bertanya ke model setelah jawabannya selesai, dan API-nya | Berhenti saat ada pesan baru. Permintaan lain ke model sama persis |
+| 4 | Simpan, Ubah, dan Abaikan | Yang diabaikan tidak diusulkan lagi. Pengguna B tidak bisa melihat atau menjawab usulan pengguna A |
+| 5 | Usulan di bawah jawaban, dan jumlahnya di halaman Ingatan | Masih ada setelah halaman dimuat ulang, dan hilang setelah dijawab |
+| 6 | Quality test, dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
+
+Yang ditentukan saat menulis urutan ini:
+
+- **Halaman chat yang meminta usulannya,** setelah jawabannya selesai. Jadi tidak ada pekerja di belakang, dan halaman yang sudah ditutup tidak memakai model.
+- **Usulannya memakai kata-kata pengguna sendiri,** sepotong kalimat dari pesannya. Model hanya menunjuk bagian mana yang layak, jadi tidak ada yang bisa ia karang.
+- **Gaji dan nomor identitas tidak pernah diusulkan.** Yang mau tetap bisa menyimpannya dengan "ingat ini".
+- **Yang diabaikan disimpan tanpa teksnya,** hanya vektornya, supaya tidak ada tulisan tentang pengguna yang tidak terlihat di halaman Ingatan.
+
 ### 12. Risiko
 
 | Risiko | Penanganan |
@@ -4447,3 +4465,81 @@ Setelah itu semuanya diukur lewat aplikasinya, tiga putaran, dengan llama3.1:8b:
 - **OpenAPI:** hanya bertambah: `/api/memories`, `notes` di pesan, dan keterangan event `notes`.
 - **Batasnya:** keinginan kadang tidak dituruti, terutama menjawab dalam bahasa lain. Pertanyaan berbahasa Inggris dengan catatan berbahasa Indonesia biasanya dijawab dalam bahasa Indonesia. Aplikasi tidak punya pengingat, jadi "ingatkan saya besok" dijawab seperti pertanyaan biasa.
 - **Belum diukur:** catatan dengan qwen3:8b.
+
+**R5d langkah 1 (2027-01-01): cara bertanya ke model, dan kapan sesuatu sudah diketahui**
+
+Soalnya ditulis sebelum diukur: 30 cerita yang layak diingat ("aku alergi kacang, ada ide camilan?") dan 36 kalimat yang hanya mirip ("aku lagi pusing nih, ada tips?"). Semuanya dengan llama3.1:8b, temperature 0.
+
+| Cara | Cerita yang ditemukan | Usulan yang keliru |
+|---|---|---|
+| Model membaca pesan utuh, lalu menyalin bagian yang layak | 9 dari 30 | 1 dari 10 |
+| Model menilai pesan utuh, lalu menyalin | 20 dari 30 | 4 dari 24 |
+| Kode memotong ceritanya, semuanya diusulkan | 29 dari 30 | 18 dari 47 |
+| … model menjawab "layak" atau "tidak", aturannya di instruksi | 0 dari 30 | – |
+| … dengan 16 contoh sebagai giliran percakapan | 29 dari 30 | 5 dari 34 |
+| … model memilih "ini tentang apa" dari daftar | 27 dari 30 | 2 dari 29 |
+| **… model menyebut "ini tentang apa" dengan kata bebas** | **28 dari 30** | **0 dari 28** |
+
+- **Dua cara terakhir sama baiknya di soal ini.** Yang keliru di "memilih dari daftar" menyebut hari ("besok"), dan sejak kode menolaknya hasilnya juga 28 dari 30 dan 0 dari 28. Bedanya baru terlihat di soal yang baru (langkah 6).
+- **Pertanyaannya yang mengacaukan model.** Pesan yang memuat cerita dan pertanyaan dianggap pertanyaan saja. Karena itu kode memisahkannya dulu.
+- **Contoh lebih kuat daripada aturan,** dan paling kuat kalau dikirim sebagai giliran percakapan.
+- **Sudah diketahui:** kalimat yang mengulang catatan dengan kata lain mendapat kemiripan 0,90 ke atas di 14 dari 16 pasangan. Yang mengubah catatannya 0,61–0,88 (satu kali 0,96), dan yang membicarakan hal lain paling tinggi 0,77. Batasnya 0,89, dan angka yang berbeda dari catatannya dianggap hal baru.
+
+**R5d langkah 2–4 (2027-01-01): aturan, tabel, API, dan jawaban pengguna**
+
+- **Kontrak baru di `PrivateAI.Chat.Contracts`:** `SaidToModelQuery` (apa yang dikatakan pengguna, hanya kalau model sendiri yang menjawab) dan `DescribeTextQuery` (model menamai sebuah teks). Modul Memory tidak perlu mengenal model chat.
+- **Menyimpan usulan** memakai `POST /api/memories` yang sudah ada, dengan `proposalId`. Mengabaikannya `DELETE /api/memories/proposals/{id}`.
+- **Jenis "Cara menjawab" harus didukung kata penggunanya,** karena dibaca di setiap pertanyaan. Model pernah menyebut "panggil aku Ardi" sebagai pekerjaan, dan stok yang dicatat di buku sebagai cara menjawab.
+- **Berbeda dari rancangan:** "Simpan" dan "Abaikan" dihitung dari baris usulannya, jadi hitungannya ikut hilang saat percakapannya dihapus.
+
+**R5d langkah 5 (2027-01-01): kartu usulan, dan halaman Ingatan**
+
+- **Muncul setelah jawabannya selesai,** di bawah tombol penilaian. Pembaca layar diberi tahu.
+- **Halaman Ingatan** menampilkan usulan yang belum dijawab. Tanpa itu ada tulisan tentang pengguna yang tersimpan tetapi tidak terlihat.
+- **Ditemukan saat dicoba:** di "Ubah dulu" kursornya mulai di awal kalimat. Sekarang di akhir.
+
+**R5d langkah 6 (2027-01-01): quality test, dokumen, dan percobaan dengan model asli**
+
+Lewat kode aplikasinya (`ProposalsQualityTests`). Setiap kelompok soal ditulis sebelum diukur, dan hanya kelompok yang belum pernah dipakai yang menilai:
+
+| Kelompok soal | Cara | Usulan | Keliru | Ditemukan |
+|---|---|---|---|---|
+| Kedua, saat masih baru | Memilih dari daftar | 28 | 2 | 26 dari 30 |
+| Ketiga, saat masih baru | Memilih dari daftar, dengan dua contoh tambahan | 22 | 3 | 19 dari 25 |
+| Keempat, saat masih baru | Kata bebas | 26 | 1 | 25 dari 30 |
+| Kelima, saat masih baru | Kata bebas, dengan perintah "hanya beri label" untuk qwen3 | 31 | 6 | 25 dari 30 |
+| Keenam, saat masih baru | Kata bebas, kalimatnya dalam tanda kutip | 29 | 4 | 25 dari 30 |
+| **Ketujuh, saat masih baru** | **… dan kode menolak keinginan, dugaan, dan yang sedang dilakukan (yang dipakai)** | **39** | **6** | **33 dari 40** |
+
+Semua angka di atas dengan llama3.1:8b. Cara yang dipakai, dengan dua model:
+
+| Model | Kelompok ketujuh: keliru | Kelompok ketujuh: ditemukan | Ketujuh kelompok bersama: keliru | Ditemukan |
+|---|---|---|---|---|
+| **qwen3:8b** | **2 dari 34 (6%)** | **32 dari 40** | 2 dari 183 | 181 dari 215 |
+| **llama3.1:8b** | **6 dari 39 (15%)** | **33 dari 40** | 9 dari 199 | 190 dari 215 |
+
+- **Syaratnya terpenuhi dengan qwen3:8b, dan tidak dengan llama3.1:8b.** Syaratnya: paling banyak 1 dari 10 usulan keliru, dan 7 dari 10 cerita diusulkan. Dengan llama yang pertama tidak tercapai: kira-kira 1 dari 7 usulannya tidak perlu. `ProposalsQualityTests` karena itu gagal dengan llama. Model production (`qwen3:32b`) belum diukur.
+- **Hasil kelompok keempat kebetulan bagus.** Dengan 1 dari 26 keliru, langkah ini sempat dianggap selesai. Tiga kelompok baru sesudahnya memberi 6 dari 31, 4 dari 29, dan 6 dari 39. Kelompok ketujuh sengaja lebih besar.
+- **Penambahan aturan dihentikan di sini.** Setiap perbaikan membetulkan kelompok yang lama, lalu kelompok yang baru menemukan bentuk lain.
+- **Hasil kedua sebenarnya sudah memenuhi syarat,** tetapi setelah diperbaiki sedikit, kelompok ketiga menunjukkan angkanya kebetulan bagus: 3 dari 22 keliru. Karena itu caranya diganti, bukan contohnya yang ditambah.
+- **Yang keliru** di kelompok ketujuh: "aku baru sampai kantor" dan "aku nggak jadi pakai yang itu" (kedua model), lalu "pamanku jualan bakso", "I like that idea", "kami kehabisan kertas", dan "kami baru terima barang rusak" (llama saja).
+- **Yang terlewat** oleh kedua model: "aku baru jadi ayah", "gudang kami sering kena tikus", "aku mau pensiun tahun depan", dan "rapat bulanan dipindah ke hari Kamis".
+- **qwen3:8b awalnya tidak mengusulkan apa pun** (0 dari 115). Ia menjawab penggunanya, bukan menamai kalimatnya. Dengan kalimat dalam tanda kutip (`They said: "…"`) ia menamainya. Perintah "hanya beri label" juga membetulkannya, tetapi llama jadi terlalu banyak mengusulkan.
+- **Waktunya** 0,3–0,5 detik dengan llama dan 0,6–0,9 detik dengan qwen3, setelah modelnya dimuat. Jawabannya tidak menunggu.
+- **Permintaan ke model yang lain:** 135 dari 135 sama persis dengan R4c.
+- **Dicoba di aplikasi** dengan llama3.1:8b, HR tiruan, dan database sekali pakai. Percobaan ini sebelum tanda kutip dan aturan terakhir ditambahkan; yang berubah sesudahnya hanya itu:
+
+| Yang dicoba | Hasil |
+|---|---|
+| "aku alergi kacang, ada ide camilan buat lembur?", lalu Simpan | Tersimpan sebagai Tentang Anda, dengan percakapan asalnya |
+| "aku kerja di gudang bagian penerimaan, …", lalu Ubah dulu | Yang tersimpan kalimat yang sudah diubah |
+| "aku lagi belajar Python sejak bulan lalu, …", lalu Abaikan, lalu diceritakan lagi dengan kata lain | Tidak ditanyakan lagi |
+| Halaman dimuat ulang sebelum usulannya dijawab | Usulannya masih ada, juga di halaman Ingatan |
+| Pesan berikutnya dikirim langsung | Usulannya dibatalkan |
+| "apa itu kaizen?", "makasih ya" | Tidak ada usulan, dan model tidak ditanya |
+| Sakelar Ingatan mati | Tidak ada usulan |
+
+- **Celah dari R5b, diperbaiki di sini:** setiap kali percakapan diindeks ulang, titik lamanya di Qdrant dihapus dulu, sehingga selama sekitar 10 milidetik ia tidak ditemukan. Ketahuan dari integration test yang kadang gagal. Sekarang hanya kelebihannya yang dihapus, dan sisanya ditimpa.
+- **Test:** unit 3121, integration 278, frontend 259, semuanya lolos.
+- **OpenAPI:** hanya bertambah: `/api/memories/proposals`, `proposals` di `GET /api/memories`, dan `proposalId` saat menyimpan catatan.
+- **Batasnya:** satu usulan per jawaban; cerita tanpa "aku" atau "kami" tidak dikenali; dan catatan "aku alergi kacang" yang disimpan dari usulan punya batas yang sama dengan catatan lain: belum tentu ikut saat ditanya "menu sarapan yang aman buat aku apa?" (batas R5c).

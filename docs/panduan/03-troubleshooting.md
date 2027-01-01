@@ -432,6 +432,15 @@ Catatan dibaca untuk jawaban Biasa dan Dokumen (sejak R5c, [cara kerjanya](../ar
 | "Ingat …" dijawab seperti pertanyaan biasa | Kalimatnya tidak jelas meminta disimpan. Tulis "Ingat ini: …" |
 | `The notes that matter for the question could not be looked up` di log | Model embedding belum jalan. Jawabannya tetap ditulis, dengan catatan "Cara menjawab" saja |
 
+Cerita Anda diusulkan untuk diingat di bawah jawaban Biasa (sejak R5d, [cara kerjanya](../arsitektur/01-cara-kerja.md#104-usulan-ingatan)):
+
+| Yang terlihat | Artinya |
+|---|---|
+| Tidak ada usulan, padahal Anda bercerita | Ceritanya tidak memakai "aku" atau "kami", menyebut hari ("besok"), sudah ada di catatan, pernah diabaikan, atau jawabannya bukan dari Biasa. Tulis "Ingat ini: …" untuk menyimpannya |
+| Usulannya tidak muncul karena pesan berikutnya dikirim cepat | Memang begitu: pesan berikutnya didahulukan |
+| Yang pernah diabaikan ingin disimpan | Tulis "Ingat ini: …", atau tambah sendiri di halaman Ingatan |
+| `POST /api/memories/proposals` gagal di log | Model chat atau model embedding belum jalan. Jawabannya tidak terpengaruh |
+
 Jawaban yang dijadikan soal uji ditanyakan lagi dengan perintah `evaluate` (sejak R4c, [caranya](../arsitektur/01-cara-kerja.md#141-mengukur-sebuah-perubahan-dengan-evaluate)):
 
 | Yang terlihat | Artinya |

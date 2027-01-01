@@ -36,6 +36,8 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurr
 
     public DbSet<MemoryNote> MemoryNotes => Set<MemoryNote>();
 
+    public DbSet<MemoryProposal> MemoryProposals => Set<MemoryProposal>();
+
     public DbSet<MemorySettings> MemorySettings => Set<MemorySettings>();
 
     // Read by the filters at every query. EF Core builds the model once and then puts the querying context in their place.
@@ -47,7 +49,7 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurr
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
-        // Picks up every IEntityTypeConfiguration in this assembly (conversations, messages, summaries, knowledge documents, reviews, test questions, runs, notes).
+        // Picks up every IEntityTypeConfiguration in this assembly (conversations, messages, summaries, knowledge documents, reviews, test questions, runs, notes, proposals).
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ChatDbContext).Assembly);
 
         modelBuilder.Entity<Conversation>()
@@ -65,6 +67,9 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurr
         modelBuilder.Entity<MemoryNote>()
             .HasQueryFilter(TenantFilter, note => note.TenantId == CurrentTenantId)
             .HasQueryFilter(OwnerFilter, note => note.OwnerId == CurrentUserId);
+        modelBuilder.Entity<MemoryProposal>()
+            .HasQueryFilter(TenantFilter, proposal => proposal.TenantId == CurrentTenantId)
+            .HasQueryFilter(OwnerFilter, proposal => proposal.OwnerId == CurrentUserId);
         modelBuilder.Entity<MemorySettings>()
             .HasQueryFilter(TenantFilter, settings => settings.TenantId == CurrentTenantId)
             .HasQueryFilter(OwnerFilter, settings => settings.OwnerId == CurrentUserId);

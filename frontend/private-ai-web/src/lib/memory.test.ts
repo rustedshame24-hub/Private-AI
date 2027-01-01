@@ -1,14 +1,27 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { MemoriesDto, MemoryNoteDto } from "./api-types.ts";
-import { MaxNoteLength, describeMemory, describeNotesToGo, describeValidity, isAside, kindLabel, noteOfCorrection, notesLeft } from "./memory.ts";
+import type { MemoriesDto, MemoryNoteDto, MemoryProposalDto } from "./api-types.ts";
+import {
+  MaxNoteLength,
+  describeMemory,
+  describeNotesToGo,
+  describeProposals,
+  describeValidity,
+  isAside,
+  kindLabel,
+  mayPropose,
+  noteOfCorrection,
+  notesLeft,
+  proposalFor,
+  withProposal,
+} from "./memory.ts";
 
 function note(id: string, conversationId: string | null = null): MemoryNoteDto {
   const at = "2027-01-03T02:00:00Z";
   return { id, text: id, kind: "context", validUntil: null, conversationId, conversationTitle: null, isOver: false, createdAt: at, changedAt: at };
 }
 
-const memory: MemoriesDto = { isOn: true, notes: [note("n1", "c1"), note("n2", "c1"), note("n3", "c2"), note("n4")] };
+const memory: MemoriesDto = { isOn: true, notes: [note("n1", "c1"), note("n2", "c1"), note("n3", "c2"), note("n4")], proposals: { open: [], saved: 0, ignored: 0 } };
 const read = (...ids: string[]) => ({ read: ids, saved: null, mayReplace: null });
 
 describe("a note", () => {
@@ -38,6 +51,34 @@ describe("the notes of a reply", () => {
     assert.equal(isAside(read("n1")), false);
     assert.equal(isAside({ read: [], saved: "n1", mayReplace: null }), true);
     assert.equal(isAside(read()), true);
+  });
+});
+
+describe("a proposal", () => {
+  const proposal: MemoryProposalDto = { id: "p1", conversationId: "c1", replyId: "m2", text: "aku alergi kacang", kind: "context" };
+
+  it("is only asked for when the model answered by itself and the memory is on", () => {
+    assert.equal(mayPropose(memory, { answerSource: "chat", notes: read("n1") }), true);
+    assert.equal(mayPropose(null, { answerSource: "chat", notes: null, choices: null }), true);
+    assert.equal(mayPropose({ ...memory, isOn: false }, { answerSource: "chat" }), false);
+    assert.equal(mayPropose(memory, { answerSource: "documents" }), false);
+    assert.equal(mayPropose(memory, { answerSource: "chat", notes: { read: [], saved: "n1", mayReplace: null } }), false);
+    assert.equal(mayPropose(memory, { answerSource: "chat", choices: [{}] }), false);
+  });
+
+  it("is found by its reply, once", () => {
+    const known = withProposal(withProposal(memory, proposal), proposal);
+
+    assert.equal(known.proposals.open.length, 1);
+    assert.equal(proposalFor(known, "m2"), proposal);
+    assert.equal(proposalFor(known, "m4"), null);
+    assert.equal(proposalFor(null, "m2"), null);
+    assert.equal(memory.proposals.open.length, 0);
+  });
+
+  it("is counted once the user decided", () => {
+    assert.equal(describeProposals({ open: [proposal], saved: 0, ignored: 0 }), null);
+    assert.equal(describeProposals({ open: [], saved: 9, ignored: 3 }), "Dari 12 usulan yang Anda jawab, 9 disimpan dan 3 diabaikan.");
   });
 });
 

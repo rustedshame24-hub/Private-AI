@@ -286,7 +286,7 @@ Sudah diputuskan:
 | # | Komponen | Fungsi | Sekarang | Tahap |
 |---|---|---|---|---|
 | 1 | Conversation History | Menyimpan semua percakapan | Ada: PostgreSQL ([ADR-0006](../arsitektur/02-keputusan.md#adr-0006--riwayat-chat-disimpan-di-postgresql-lewat-ef-core-10)). Pertanyaan lanjutan **dalam satu percakapan** ("bikin pie", lalu "bar") ditulis ulang dari riwayat ([ADR-0016](../arsitektur/02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat)) | R1c (pemilik dan tenant) |
-| 2 | Long-term Memory | Menyimpan informasi penting dari percakapan sebagai catatan tersendiri (preferensi, keputusan, konteks kerja) | Ada, kalau diminta ("ingat ini: …"), dengan halaman Ingatan (sejak R5c); usulan dari model belum | R5c, R5d |
+| 2 | Long-term Memory | Menyimpan informasi penting dari percakapan sebagai catatan tersendiri (preferensi, keputusan, konteks kerja) | Ada, kalau diminta ("ingat ini: …"), dengan halaman Ingatan (sejak R5c), atau diusulkan dan disetujui pengguna (sejak R5d) | R5c, R5d |
 | 3 | Semantic Retrieval | Mencari percakapan dan memori lama berdasarkan makna, bukan kata yang sama persis | Ada: dokumen dan percakapan (bge-m3 + Qdrant), dan catatan (bge-m3, vektornya di PostgreSQL) | R5b, R5c |
 | 4 | Context Injection | Memasukkan hasil pencarian ke prompt | Ada untuk potongan dokumen, hasil alat, percakapan lama, dan catatan | R5b, R5c |
 | 5 | Feedback Loop | Menyimpan koreksi dan penilaian pengguna, lalu memakainya | Penilaian dan koreksi tersimpan (R4b), dan koreksi jawaban Biasa bisa dijadikan catatan (R5c) | R4, R5c |
@@ -307,7 +307,7 @@ Sudah diputuskan:
 1. **Riwayat** (R1c): percakapan disimpan dengan pemilik dan tenant.
 2. **Pencarian percakapan lama:** setiap percakapan diringkas di PostgreSQL, dan Qdrant hanya menyimpan vektor dan ID ringkasannya, dengan pemilik dan tenant. Dicari kalau pengguna merujuk percakapan lama. Tahap ini sudah menjawab contoh di atas (selesai di R5b).
 3. **Memori eksplisit:** pengguna menyuruh "ingat ini"; ada halaman untuk mengelola memori (selesai di R5c).
-4. **Usulan dari model:** model mengusulkan apa yang layak diingat, kode memeriksanya, dan pengguna menekan Simpan atau Abaikan (R5d). Tombol penilaian dan koreksi sudah ada sejak R4.
+4. **Usulan dari model:** model mengusulkan apa yang layak diingat, kode memeriksanya, dan pengguna menekan Simpan atau Abaikan (selesai di R5d). Tombol penilaian dan koreksi sudah ada sejak R4.
 
 **Kriteria terima:**
 

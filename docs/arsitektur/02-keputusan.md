@@ -44,6 +44,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0041 – Awal percakapan diringkas: fakta oleh model, pertanyaan oleh kode](#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode)
 - [ADR-0042 – Percakapan lama dicari dengan vektor, dan dijawab dari pesan aslinya](#adr-0042--percakapan-lama-dicari-dengan-vektor-dan-dijawab-dari-pesan-aslinya)
 - [ADR-0043 – Catatan disimpan hanya kalau diminta, dan dibaca di dua tempat](#adr-0043--catatan-disimpan-hanya-kalau-diminta-dan-dibaca-di-dua-tempat)
+- [ADR-0044 – Usulan ingatan: kode yang memotong, model yang menamai, pengguna yang menyimpan](#adr-0044--usulan-ingatan-kode-yang-memotong-model-yang-menamai-pengguna-yang-menyimpan)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -1942,7 +1943,7 @@ Pengguna harus mengulang hal yang sama di setiap percakapan: bagiannya, mesin ya
 - **Semua catatan di system prompt.** Ini yang pertama dibuat. Satu catatan "jawab singkat" membuat llama3.1:8b menolak pertanyaan umum ("tidak ada informasi tentang kopi V60 di database saya") 14 dari 24 kali, dibanding 6 dari 24 tanpa catatan. Keinginan seperti "jawab pakai poin-poin" juga sering diabaikan.
 - **Index kedua di Qdrant.** Dengan paling banyak 200 catatan per pengguna, kode cukup membandingkannya sendiri. Tanpa index kedua tidak ada yang harus disamakan, dan yang dihapus langsung hilang.
 - **Catatan yang mirip diganti otomatis.** Skor catatan yang menggantikan (0,61–0,96) dan yang hanya berdekatan (0,47–0,76) tumpang tindih, jadi kode akan menghapus catatan yang masih berlaku.
-- **Model yang memutuskan apa yang disimpan.** Itu usulan di R5d, dan pengguna tetap yang menekan Simpan.
+- **Model yang memutuskan apa yang disimpan.** Model hanya boleh mengusulkan, dan pengguna tetap yang menekan Simpan (sejak R5d, [ADR-0044](#adr-0044--usulan-ingatan-kode-yang-memotong-model-yang-menamai-pengguna-yang-menyimpan)).
 - **Catatan ikut menyaring data dari sistem.** Hasilnya benar untuk pertanyaan yang tidak ditanyakan, dan pengguna tidak bisa melihatnya.
 
 ### Konsekuensi
@@ -1953,5 +1954,52 @@ Pengguna harus mengulang hal yang sama di setiap percakapan: bagiannya, mesin ya
 - (−) "Cara menjawab" adalah permintaan, bukan jaminan. Model kecil kadang tidak menurutinya, terutama untuk menjawab dalam bahasa lain.
 - (−) Catatan berbahasa Indonesia membuat pertanyaan berbahasa Inggris biasanya dijawab dalam bahasa Indonesia.
 - (−) Catatan hanya ikut kalau katanya cukup dekat dengan pertanyaannya. "Aku alergi kacang" bisa tidak ikut saat ditanya "ide camilan buat lembur". Yang tidak boleh terlewat ditulis sebagai "Cara menjawab" ("jangan sarankan makanan berkacang"), yang selalu dibaca.
-- (−) Instruksi yang ikut tertempel di sebuah catatan kadang dituruti (3 dari 12 kali, semuanya menyuruh membuka sebuah alamat web). Hanya pemiliknya yang bisa menulis dan membaca catatan itu, tetapi usulan dari model (R5d) harus menolaknya.
+- (−) Instruksi yang ikut tertempel di sebuah catatan kadang dituruti (3 dari 12 kali, semuanya menyuruh membuka sebuah alamat web). Hanya pemiliknya yang bisa menulis dan membaca catatan itu, dan usulan (R5d) tidak pernah memuat alamat web atau perintah.
 - (−) Batas kemiripannya (0,50 dan 0,65) milik `bge-m3`. Kalau model embedding diganti, batasnya harus diukur ulang.
+
+---
+
+## ADR-0044 – Usulan ingatan: kode yang memotong, model yang menamai, pengguna yang menyimpan
+
+- **Status:** Diterima
+- **Tanggal:** 2027-01-01
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R5: memori")](03-hasil-ukur.md#rancangan-r5-memori)
+- **Terkait:** ADR-0043 (catatan), ADR-0024 (pemilik data)
+
+### Konteks
+
+Catatan hanya ada kalau pengguna menulis "ingat ini". Padahal ia sering bercerita sambil bertanya: "aku alergi kacang, ada ide camilan?" Model bisa mengusulkan cerita itu untuk diingat, asalkan usulannya jarang keliru: usulan yang mengganggu akan selalu diabaikan.
+
+Model 8B tidak bisa diandalkan untuk menilainya sendiri. Ditanya "layak diingat atau tidak", llama3.1:8b menjawab "tidak" untuk hampir semuanya.
+
+### Keputusan
+
+1. **Kode memotong ceritanya** dari pesan pengguna, tanpa pertanyaannya (`UserTold`). Usulannya selalu kalimat pengguna sendiri, jadi tidak ada yang bisa dikarang model.
+2. **Kode menolak lebih dulu,** sebelum model ditanya: pertanyaan, pengandaian, kabar dari orang lain, hal yang lewat dalam beberapa hari, keinginan sesaat, dugaan, teks tempelan, alamat web, perintah, password, gaji, dan nomor identitas.
+3. **Model hanya menamai potongan itu** dengan beberapa kata bebas: "their work", "a doubt now". Kode yang membaca dari kata-kata itu apakah isinya bertahan lama (`KindOfProposal`).
+4. **Pengguna yang menyimpan.** Di bawah jawabannya ada Simpan, Ubah dulu, dan Abaikan. Tidak ada yang dipakai sebelum disimpan.
+5. **Halaman chat yang memintanya,** setelah jawabannya selesai. Permintaannya berhenti saat ada pesan baru, karena keduanya butuh model yang sama.
+6. **Ditanyakan satu kali.** Yang pernah diabaikan tidak diusulkan lagi. Yang sudah ada di catatan juga tidak, kecuali angkanya berubah.
+7. **Yang sudah dijawab tidak menyimpan teks.** Dari usulan yang diabaikan hanya tersisa vektornya, untuk mengenalinya lagi. Usulan yang belum dijawab terlihat di halaman Ingatan.
+
+### Alternatif yang ditolak
+
+Diukur dengan llama3.1:8b, pada 30 cerita yang layak diingat dan 36 kalimat yang hanya mirip:
+
+- **Model membaca pesan utuh lalu menyalin bagian yang layak.** Hanya 9 dari 30 yang ditemukan: pesan yang berisi pertanyaan dianggap pertanyaan saja.
+- **Model menjawab "layak" atau "tidak"** tentang potongannya. Dengan aturan di instruksi, 0 dari 30 ditemukan. Dengan contoh sebagai giliran percakapan 29 dari 30, tetapi 5 dari 34 usulannya keliru.
+- **Model memilih dari daftar nama.** Ini yang pertama dipakai. Model dipaksa memilih yang terdekat, sehingga "kita ganti pembahasan dulu" menjadi "a choice that was made". Di soal yang baru, 3 dari 22 usulannya keliru. Dengan kata bebas ia menyebutnya "a change of topic", dan permintaannya lebih cepat (0,3–0,5 detik, sebelumnya 0,5–0,8).
+- **Menyuruh model "hanya beri label".** qwen3:8b membutuhkan sesuatu, karena tanpa itu ia menjawab penggunanya dan tidak pernah mengusulkan. Dengan perintah ini 6 dari 31 usulan llama keliru. Kalimat dalam tanda kutip cukup untuk qwen3, dan lebih aman untuk llama.
+- **Pekerja di belakang,** seperti ringkasan. Usulan hanya berguna selagi jawabannya masih dibaca, dan halaman yang sudah ditutup tidak perlu memakai model.
+
+### Konsekuensi
+
+- (+) Yang pernah diceritakan bisa diingat tanpa menulis "ingat ini". Di soal yang tidak pernah dipakai untuk memilih caranya, qwen3:8b menemukan 32 dari 40 dan 2 dari 34 usulannya keliru.
+- (+) Jumlah yang disimpan dan diabaikan terlihat di halaman Ingatan, jadi ketepatannya juga terlihat dari pemakaian.
+- (+) Permintaan lain ke model tidak berubah.
+- (−) Dengan llama3.1:8b 6 dari 39 usulannya keliru (15%), lebih dari syaratnya (10%). Usulan yang keliru tidak tersimpan sendiri, tetapi harus diabaikan pengguna.
+- (−) Cerita yang tidak memakai "aku", "kami", dan sejenisnya tidak dikenali ("anggaran training tahun ini 15 juta").
+- (−) Satu usulan per jawaban. Kalau pesannya memuat dua cerita, yang kedua tidak diusulkan.
+- (−) Kalau pesan berikutnya dikirim sebelum usulannya selesai, usulan itu tidak dibuat lagi.
+- (−) Menghapus percakapan menghapus usulannya, termasuk hitungan dan yang pernah diabaikan.
+- (−) Batas kemiripannya (0,89) milik `bge-m3`, dan kata-kata untuk menamainya milik model yang diukur. Kalau salah satunya diganti, `ProposalsQualityTests` dijalankan lagi.
