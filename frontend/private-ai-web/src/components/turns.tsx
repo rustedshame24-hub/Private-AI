@@ -1,8 +1,8 @@
+import { memo, type ReactNode } from "react";
 import type { AnswerSourceDto, EarlierConversationDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
 import { ChoosingSourceText, PlainChatSource, answeredFrom, lookupsHeading, waitingText } from "@/lib/answer-source";
 import type { ChatMessage, MessageState } from "@/lib/chat-state";
 import { textAroundChoices } from "@/lib/choices";
-import { splitCitations } from "@/lib/citations";
 import {
   describeCheck,
   describeDay,
@@ -17,12 +17,13 @@ import {
 import { noteOfCorrection } from "@/lib/memory";
 import { canRate } from "@/lib/rating";
 import { ChartView } from "./chart-view";
+import { ReplyMarkdown } from "./reply-markdown";
 import { ReplyNotes, type NoteActions } from "./reply-notes";
 import { ReplyProposal } from "./reply-proposal";
 import { ReplyRating } from "./reply-rating";
 
-// One turn of a conversation, as the chat and the review page show it. Message text is rendered as plain text, never as HTML
-// (prevents XSS).
+// One turn of a conversation, as the chat and the review page show it. What the user typed is rendered as plain text, and a
+// reply as markdown that can neither load nor run anything (lib/markdown.ts).
 
 const notes: Partial<Record<MessageState, string>> = {
   // Whether the question itself was stored depends on where it failed (API down: no; model down: yes),
@@ -32,7 +33,7 @@ const notes: Partial<Record<MessageState, string>> = {
   stopped: "Dihentikan. Jawaban ini tidak disimpan.",
 };
 
-export function UserTurn({ message }: { message: ChatMessage }) {
+export const UserTurn = memo(function UserTurn({ message }: { message: ChatMessage }) {
   return (
     <div className="border-l-[3px] border-accent pl-4">
       <p className="text-[0.8125rem] font-semibold text-muted">Anda</p>
@@ -40,9 +41,9 @@ export function UserTurn({ message }: { message: ChatMessage }) {
       <StateNote state={message.state} />
     </div>
   );
-}
+});
 
-export function AssistantTurn({
+export const AssistantTurn = memo(function AssistantTurn({
   message,
   sources,
   onChoose,
@@ -56,7 +57,7 @@ export function AssistantTurn({
   /** Null when the choices of this reply can no longer be chosen. */
   onChoose: ((choice: MessageChoiceDto) => void) | null;
   /** Null where replies are only shown. */
-  onRate: ((rating: RateReplyRequest | null) => Promise<boolean>) | null;
+  onRate: ((messageId: string, rating: RateReplyRequest | null) => Promise<boolean>) | null;
   /** Null where conversations cannot be opened. */
   onOpenConversation: ((id: string) => void) | null;
   /** What the user asked; null when that is not known. */
@@ -114,13 +115,18 @@ export function AssistantTurn({
         </p>
       )}
       {onRate && canRate(message) && (
-        <ReplyRating rating={message.rating} onRate={onRate} noteOf={noteOf} onRemember={noteActions?.onRemember ?? null} />
+        <ReplyRating
+          rating={message.rating}
+          onRate={(rating) => onRate(message.key, rating)}
+          noteOf={noteOf}
+          onRemember={noteActions?.onRemember ?? null}
+        />
       )}
       {noteActions && message.state === "saved" && <ReplyProposal replyId={message.key} actions={noteActions} />}
       <StateNote state={message.state} />
     </div>
   );
-}
+});
 
 const citationStyle = "font-display font-semibold text-accent underline-offset-2 hover:underline";
 
@@ -136,26 +142,26 @@ function ReplyText({
 }) {
   const conversations = message.earlierConversations ?? [];
   return (
-    <p className={`mt-1 text-base leading-relaxed break-words whitespace-pre-wrap ${streaming ? "reply-caret" : ""}`}>
-      {splitCitations(message.content, message.sources?.length ?? conversations.length).map((part, index) =>
-        part.citation === undefined ? (
-          part.text
-        ) : conversations.length > 0 ? (
-          <OpenConversation key={index} conversation={conversations[part.citation - 1]} onOpen={onOpenConversation} className={citationStyle}>
-            {part.text}
+    <ReplyMarkdown
+      text={message.content}
+      citable={message.sources?.length ?? conversations.length}
+      streaming={streaming}
+      drawCitation={(number, mark) =>
+        conversations.length > 0 ? (
+          <OpenConversation conversation={conversations[number - 1]} onOpen={onOpenConversation} className={citationStyle}>
+            {mark}
           </OpenConversation>
         ) : (
           <a
-            key={index}
-            href={`#${sourceId(message.key, part.citation)}`}
-            onClick={() => openSource(sourceId(message.key, part.citation!))}
+            href={`#${sourceId(message.key, number)}`}
+            onClick={() => openSource(sourceId(message.key, number))}
             className={citationStyle}
           >
-            {part.text}
+            {mark}
           </a>
-        ),
-      )}
-    </p>
+        )
+      }
+    />
   );
 }
 
@@ -280,7 +286,7 @@ function OpenConversation({
   conversation: EarlierConversationDto;
   onOpen: ((id: string) => void) | null;
   className: string;
-  children: string;
+  children: ReactNode;
 }) {
   return onOpen ? (
     <button type="button" onClick={() => onOpen(conversation.conversationId)} title={`Buka: ${conversation.title}`} className={className}>

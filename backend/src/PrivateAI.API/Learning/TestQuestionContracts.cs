@@ -1,4 +1,6 @@
+using PrivateAI.API.Description;
 using PrivateAI.Learning.Application;
+using PrivateAI.Learning.Domain;
 using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.API.Learning;
@@ -13,9 +15,9 @@ namespace PrivateAI.API.Learning;
 /// <param name="MustNotSay">Words or numbers it may not have, written the same way.</param>
 internal sealed record CreateTestQuestionRequest(
     Guid QuestionId,
-    string? Question,
-    string? Before,
-    string? Source,
+    string? Question = null,
+    string? Before = null,
+    string? Source = null,
     bool MustBeNotFound = false,
     IReadOnlyList<string?>? MustSay = null,
     IReadOnlyList<string?>? MustNotSay = null);
@@ -74,4 +76,4 @@ internal sealed record TestQuestionResultResponse(
 
 /// <param name="Kind">wrongSource, missingWords, forbiddenWords, notFound, shouldBeNotFound, askedBack or noAnswer.</param>
 /// <param name="Detail">The source, the words or the code it is about; null when the kind says it all.</param>
-internal sealed record MistakeResponse(string Kind, string? Detail);
+internal sealed record MistakeResponse([WordsOf<MistakeKind>] string Kind, string? Detail);

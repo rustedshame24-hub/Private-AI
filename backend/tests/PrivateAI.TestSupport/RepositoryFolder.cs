@@ -6,6 +6,9 @@ public static class RepositoryFolder
     /// <summary>The example customer that ships with the repository: <c>customers/demo</c>.</summary>
     public static string DemoCustomer { get; } = Path.Combine(Root(), "customers", "demo");
 
+    /// <summary>The API as the web app knows it; its types are made from this.</summary>
+    public static string OpenApiDocument { get; } = Path.Combine(Root(), "frontend", "private-ai-web", "openapi.json");
+
     /// <summary>Where the quality tests write their results; not in git.</summary>
     public static string QualityResults { get; } = Path.Combine(Root(), ".cache", "quality-results");
 

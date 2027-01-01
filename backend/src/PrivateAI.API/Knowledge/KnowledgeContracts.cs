@@ -1,3 +1,4 @@
+using PrivateAI.API.Description;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
@@ -18,9 +19,9 @@ internal sealed record UploadDocumentForm(IFormFile File, Guid? Replaces = null,
 internal sealed record KnowledgeDocumentResponse(
     Guid Id,
     string FileName,
-    string Kind,
+    [Words("pdf", "text", "markdown", "word")] string Kind,
     long SizeBytes,
-    string Status,
+    [Words("processing", "ready", "failed", "replaced")] string Status,
     string? FailureReason,
     int ChunkCount,
     DateTimeOffset UploadedAt,
@@ -69,7 +70,8 @@ internal sealed record KnowledgeDocumentResponse(
 /// <param name="DocumentsDone">Documents already in the index being built.</param>
 /// <param name="DocumentsTotal">Documents it will have.</param>
 /// <param name="Problem">Why it waits; null unless the state is "waiting".</param>
-internal sealed record KnowledgeIndexResponse(string State, bool Searchable, int DocumentsDone, int DocumentsTotal, string? Problem)
+internal sealed record KnowledgeIndexResponse(
+    [WordsOf<IndexState>] string State, bool Searchable, int DocumentsDone, int DocumentsTotal, string? Problem)
 {
     public static KnowledgeIndexResponse From(IndexStatus status) =>
         new(StateName(status.State), status.Searchable, status.DocumentsDone, status.DocumentsTotal, status.Problem);

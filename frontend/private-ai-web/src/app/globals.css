@@ -89,7 +89,10 @@
   }
 }
 
-.reply-caret::after {
+/* At the end of what is written so far: the last line, also when that is in a list. Nothing is written yet: where it will begin. */
+.reply-caret:empty::after,
+.reply-caret > :last-child:not(ul, ol, pre, [role="region"])::after,
+.reply-caret > :is(ul, ol):last-child > li:last-child::after {
   content: "\258D";
   margin-left: 1px;
   color: var(--accent);
@@ -97,7 +100,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reply-caret::after {
+  .reply-caret::after,
+  .reply-caret *::after {
     animation: none;
   }
 }

@@ -206,7 +206,7 @@ describe("createChatApi sendMessage with documents or attendance", () => {
   it("hands out the answer source, the passages and each tool call before the reply text", async () => {
     const stream =
       'event: conversation\ndata: {"conversationId":"c1","title":"Cuti","userMessageId":"m1","model":"llama3.1:8b"}\n\n' +
-      'event: source\ndata: {"source":"documents","chosenBy":"picker"}\n\n' +
+      'event: source\ndata: {"source":"documents","chosenBy":"picker","label":null}\n\n' +
       `event: sources\ndata: ${JSON.stringify({ sources: [source] })}\n\n` +
       `event: toolCall\ndata: ${JSON.stringify(toolCall)}\n\n` +
       'event: delta\ndata: {"text":"12 hari [1]."}\n\n' +

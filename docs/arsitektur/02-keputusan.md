@@ -45,6 +45,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0042 – Percakapan lama dicari dengan vektor, dan dijawab dari pesan aslinya](#adr-0042--percakapan-lama-dicari-dengan-vektor-dan-dijawab-dari-pesan-aslinya)
 - [ADR-0043 – Catatan disimpan hanya kalau diminta, dan dibaca di dua tempat](#adr-0043--catatan-disimpan-hanya-kalau-diminta-dan-dibaca-di-dua-tempat)
 - [ADR-0044 – Usulan ingatan: kode yang memotong, model yang menamai, pengguna yang menyimpan](#adr-0044--usulan-ingatan-kode-yang-memotong-model-yang-menamai-pengguna-yang-menyimpan)
+- [ADR-0045 – Jawaban dibaca sebagai markdown tanpa HTML, gambar, dan link; tipe frontend dibuat dari OpenAPI](#adr-0045--jawaban-dibaca-sebagai-markdown-tanpa-html-gambar-dan-link-tipe-frontend-dibuat-dari-openapi)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -2003,3 +2004,47 @@ Diukur dengan llama3.1:8b, pada 30 cerita yang layak diingat dan 36 kalimat yang
 - (−) Kalau pesan berikutnya dikirim sebelum usulannya selesai, usulan itu tidak dibuat lagi.
 - (−) Menghapus percakapan menghapus usulannya, termasuk hitungan dan yang pernah diabaikan.
 - (−) Batas kemiripannya (0,89) milik `bge-m3`, dan kata-kata untuk menamainya milik model yang diukur. Kalau salah satunya diganti, `ProposalsQualityTests` dijalankan lagi.
+
+---
+
+## ADR-0045 – Jawaban dibaca sebagai markdown tanpa HTML, gambar, dan link; tipe frontend dibuat dari OpenAPI
+
+- **Status:** Diterima
+- **Tanggal:** 2027-01-01
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R6: frontend dinamis")](03-hasil-ukur.md#rancangan-r6-frontend-dinamis)
+- **Terkait:** ADR-0010 (UI memanggil API langsung), ADR-0014 (kutipan bernomor), ADR-0007 (jawaban mengalir)
+
+### Konteks
+
+- **Model menulis markdown, dan halaman menampilkannya mentah.** Dari 89 jawaban di database pemilik project, 17 memakai daftar poin, 13 daftar bernomor, dan 3 tabel.
+- **Isi jawaban tidak bisa dipercaya begitu saja.** Dokumen atau sistem bisa memuat teks yang menyuruh model menulis `![](https://…?data=…)`. Begitu gambar itu dimuat, datanya sudah keluar, tanpa satu klik pun.
+- **Tipe API ditulis tangan,** 442 baris, dan isi event chat tidak ada di dokumen OpenAPI. Kontrak yang berubah baru terasa saat halamannya rusak.
+- **Setiap potongan teks menggambar ulang seluruh percakapan.** Dengan markdown, itu menjadi jauh lebih berat.
+
+### Keputusan
+
+1. **Jawaban dibaca dengan `react-markdown` dan `remark-gfm`.** Pertanyaan pengguna tetap teks biasa.
+2. **HTML, gambar, dan link dimatikan di pembacanya,** bukan disaring dari hasilnya. Yang tampil adalah teks yang diketik model. Di belakangnya ada daftar elemen yang boleh digambar, sebagai kunci kedua.
+3. **Sitasi `[1]` dikenali kode** setelah markdown-nya dibaca, dan hanya kalau sumbernya ada. Di dalam kode, `[1]` tetap teks.
+4. **Tipe frontend dibuat dari OpenAPI.** `openapi.json` disimpan di repo, sehingga perubahan kontrak terlihat di PR. `scripts/update-api-types.ps1` membuat keduanya, dan dua test gagal kalau salah satunya ketinggalan.
+5. **Event chat ikut di OpenAPI** lewat satu record, `ChatEvents`, dengan satu properti per event. Nama event-nya dibaca dari tipe datanya, jadi kode dan dokumennya tidak bisa berbeda.
+6. **Hanya giliran yang isinya berubah yang digambar ulang** (`React.memo`). `lib/turn.ts` menentukan isi setiap giliran, dan di situ jumlah penggambaran ulang dihitung test.
+
+### Alternatif yang ditolak
+
+- **Membersihkan HTML dengan sanitizer.** Aman kalau daftarnya benar, tetapi jawaban tidak butuh HTML sama sekali. Yang tidak pernah dibaca tidak perlu dibersihkan.
+- **Link yang bisa diklik setelah konfirmasi.** Alamatnya tetap dari model, dan bisa dikarang atau dititipkan. Link yang boleh diklik hanya yang dibuat kode: sitasi dan percakapan lama.
+- **Pembaca markdown buatan sendiri.** Tabel dan daftar bertingkat punya banyak kasus tepi. Kedua library menambah 50 KB (gzip).
+- **Tipe dibuat saat build dari API yang sedang jalan.** Build frontend menjadi bergantung pada API, dan perubahan kontraknya tidak terlihat di PR.
+- **Daftar yang hanya menggambar pesan yang terlihat.** Tidak perlu: 100 pesan sudah ringan dengan `memo`, dan pencarian di halaman (Ctrl+F) tetap menemukan semuanya.
+
+### Konsekuensi
+
+- (+) Daftar, tabel, huruf tebal, dan kode tampil rapi, juga di percakapan lama dan di halaman Tinjauan.
+- (+) 18 contoh serangan di test, dan 12 di browser, tidak menjalankan atau memuat apa pun, juga saat jawabannya masih mengalir.
+- (+) Kontrak yang berubah menggagalkan test atau pemeriksaan tipe, bukan halaman penggunanya.
+- (+) Satu potongan teks di percakapan 100 pesan butuh 5 milidetik, sebelumnya 31.
+- (−) Alamat web di jawaban harus disalin sendiri.
+- (−) Setelah mengubah kontrak, ada satu perintah yang harus dijalankan.
+- (−) Nama yang dipakai untuk mematikan pembacanya milik `micromark`. Versi barunya bisa mengganti nama itu tanpa pesan, jadi test serangan dijalankan setiap kali library-nya diperbarui.
+- (−) Tabel ketikan model untuk data dari sistem masih tampil sampai R6c.

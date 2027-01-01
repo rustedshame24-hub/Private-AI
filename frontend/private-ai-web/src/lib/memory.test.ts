@@ -22,7 +22,7 @@ function note(id: string, conversationId: string | null = null): MemoryNoteDto {
 }
 
 const memory: MemoriesDto = { isOn: true, notes: [note("n1", "c1"), note("n2", "c1"), note("n3", "c2"), note("n4")], proposals: { open: [], saved: 0, ignored: 0 } };
-const read = (...ids: string[]) => ({ read: ids, saved: null, mayReplace: null });
+const read = (...ids: string[]) => ({ read: ids, saved: null, mayReplace: null, listed: null });
 
 describe("a note", () => {
   it("says what it is and how long it holds", () => {
@@ -49,7 +49,7 @@ describe("the notes of a reply", () => {
   it("make it an aside when none was read", () => {
     assert.equal(isAside(null), false);
     assert.equal(isAside(read("n1")), false);
-    assert.equal(isAside({ read: [], saved: "n1", mayReplace: null }), true);
+    assert.equal(isAside({ read: [], saved: "n1", mayReplace: null, listed: null }), true);
     assert.equal(isAside(read()), true);
   });
 });
@@ -62,7 +62,7 @@ describe("a proposal", () => {
     assert.equal(mayPropose(null, { answerSource: "chat", notes: null, choices: null }), true);
     assert.equal(mayPropose({ ...memory, isOn: false }, { answerSource: "chat" }), false);
     assert.equal(mayPropose(memory, { answerSource: "documents" }), false);
-    assert.equal(mayPropose(memory, { answerSource: "chat", notes: { read: [], saved: "n1", mayReplace: null } }), false);
+    assert.equal(mayPropose(memory, { answerSource: "chat", notes: { read: [], saved: "n1", mayReplace: null, listed: null } }), false);
     assert.equal(mayPropose(memory, { answerSource: "chat", choices: [{}] }), false);
   });
 

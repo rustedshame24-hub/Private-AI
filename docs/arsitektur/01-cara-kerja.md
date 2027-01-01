@@ -1021,7 +1021,9 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
    - Satu baris di file bantuan, supaya "bisa apa saja?" ikut menyebutnya.
    - Aturan menjawab hanya bila perlu, dan berupa aturan **bersyarat** (`when`).
 3. **UI**
-   - Teks argumen alat di `format.ts` (sampai R6). Label, teks halaman awal, dan nama sistemnya datang dari `GET /api/sources`.
+   - Teks argumen alat di `format.ts` (sampai R6b).
+   - Kalau kontrak API berubah, jalankan `scripts/update-api-types.ps1`, lalu baca perubahan di `openapi.json`. Yang hilang atau berganti nama merusak pemakai API.
+   - Label, teks halaman awal, dan nama sistemnya datang dari `GET /api/sources`.
 4. **Uji**
    - Unit test dengan file pesanan gudang (`OrdersFile`), dan contract test ke simulator kalau datanya baru.
    - `AttendanceFileTests` atau `EmployeesFileTests` gagal kalau teks yang terukur berubah. Ukur dulu, baru ganti sidik jarinya.
@@ -1874,7 +1876,7 @@ Kalau jawabannya dijadikan soal uji (sejak R4c, [ADR-0040](02-keputusan.md#adr-0
 
 ### 10. Yang tampil di UI
 
-`frontend/private-ai-web/src/components/turns.tsx` (`AssistantTurn`):
+`frontend/private-ai-web/src/components/turns.tsx` (`AssistantTurn`). Selama jawabannya mengalir, hanya giliran itu yang digambar ulang (`lib/turn.ts`):
 
 ```text
 llama3.1:8b · Dijawab dari: Maintenance
@@ -1891,6 +1893,7 @@ Menurut data yang tersedia, mesin M-02 memiliki downtime 42 menit, …
 | "Data dari Maintenance" | `lookupsHeading(sources, source, label)`, dengan nama sistem dari `GET /api/sources`. Absensi dan Karyawan: "Data dari sistem HR" |
 | Baris alat | `describeLookup(call)` di `lib/format.ts`: argumen ditampilkan apa adanya, tanpa yang kosong |
 | Grafik | `ChartView` (`components/chart-view.tsx`), komponen yang sama dengan grafik absensi |
+| Teks jawaban | `ReplyMarkdown` (`components/reply-markdown.tsx`): daftar, tabel, huruf tebal, kode, dan sitasi `[1]`. Aturannya di `lib/markdown.ts`: HTML, gambar, dan link dari model tampil sebagai teks (sejak R6a, [ADR-0045](02-keputusan.md#adr-0045--jawaban-dibaca-sebagai-markdown-tanpa-html-gambar-dan-link-tipe-frontend-dibuat-dari-openapi)) |
 
 Membuka percakapan ini lagi (`GET /api/conversations/{id}`) menampilkan hal yang sama dari database.
 

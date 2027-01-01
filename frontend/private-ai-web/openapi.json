@@ -1,0 +1,3374 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "PrivateAI.API | v1",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/sources": {
+      "get": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "List the answer sources that can be asked, in the order to show them",
+        "operationId": "ListSources",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SourceResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors": {
+      "get": {
+        "tags": [
+          "Connectors"
+        ],
+        "summary": "List the connectors with their tools: which are offered, why the others are not, and each tool's sha256 to pin",
+        "operationId": "ListConnectors",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectorResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat": {
+      "post": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Send a message and stream the reply",
+        "description": "Server-Sent Events: 'conversation' (ids and title), then 'source' (where the answer comes from: the source the request named, or the one the model picked when source is auto or left out), then 'sources' (only from the documents: the passages the reply may cite as [1], [2]), or 'conversations' (only from earlier conversations: those the reply may cite as [1], [2]), then 'notes' (only when the model reads notes of the user, or one was saved, or they are listed), then 'toolCall' for each lookup the model made (only from a connector; a count asked as a chart adds a 'chart' with the counts to draw), then many 'delta' (reply text), then 'done' (the saved reply with its stats, sources, tool calls and answer source) or 'error'. Omit conversationId to start a new conversation.",
+        "operationId": "SendMessage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageRequest"
+              },
+              "example": {
+                "message": "Halo, nama saya Budi. Jawab singkat saja.",
+                "model": "llama3.1:8b-instruct-q4_K_M"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatEvents"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/models": {
+      "get": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Models the user can choose from, and the default",
+        "operationId": "GetModels",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/conversations": {
+      "get": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "List conversations, most recently updated first (limit 1-200, default 50)",
+        "operationId": "ListConversations",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConversationSummary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/conversations/{id}": {
+      "get": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Get one conversation with all its messages",
+        "operationId": "GetConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Delete a conversation and all its messages",
+        "operationId": "DeleteConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/conversations/{id}/messages/{messageId}/rating": {
+      "put": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Say whether a reply is right, or change what was said; 409 for a message that is no answer",
+        "operationId": "RateReply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateReplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageRatingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Take the rating of a reply back",
+        "operationId": "TakeBackRating",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/knowledge/documents": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "Upload a PDF, DOCX, TXT or Markdown file (multipart/form-data, field 'file')",
+        "description": "Answers 202 as soon as the text is extracted and stored; the document is 'processing' until the background worker has indexed it, then 'ready' (or 'failed' with a reason). Poll the list to follow it. For a newer version of a ready document, send that document's id in the field 'replaces': it is searched until the new one is ready, and is 'replaced' from then on. A file with the name of a document in force is refused with 409 and code SameFileName, unless it says which it is: 'replaces', or 'keepBoth' = true for a document of its own.",
+        "operationId": "UploadDocument",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadDocumentForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "List documents with their status, newest upload first (limit 1-200, default 50)",
+        "operationId": "ListDocuments",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KnowledgeDocumentResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/knowledge/documents/{id}": {
+      "delete": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "Delete a document: hidden at once, then its search index entries and its text are removed in the background",
+        "operationId": "DeleteDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/knowledge/search": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "Find the passages that best answer a question, with their sources",
+        "operationId": "SearchKnowledge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchKnowledgeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchKnowledgeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/knowledge/index": {
+      "get": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "Whether the documents can be searched, and how far the index is when it is being built again",
+        "operationId": "GetKnowledgeIndex",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeIndexResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reviews": {
+      "get": {
+        "tags": [
+          "Reviews"
+        ],
+        "summary": "List the answers still to be looked at, latest question first (limit 1-200, default 50)",
+        "description": "Answers the user rated wrong, and those with a problem code recognised (reason: ratedWrong, notFound, toolFailed, needsCheck or noAnswer), unless the user rated them right. One that was decided about is left out, until it is rated wrong after that.",
+        "operationId": "ListReviews",
+        "parameters": [
+          {
+            "name": "reason",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reviews/{questionId}": {
+      "get": {
+        "tags": [
+          "Reviews"
+        ],
+        "summary": "How the question of one of these answers was answered",
+        "operationId": "GetReview",
+        "parameters": [
+          {
+            "name": "questionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reviews/{questionId}/decision": {
+      "put": {
+        "tags": [
+          "Reviews"
+        ],
+        "summary": "Decide about an answer, which takes it off the list: done or ignored",
+        "operationId": "DecideReview",
+        "parameters": [
+          {
+            "name": "questionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/test-questions": {
+      "get": {
+        "tags": [
+          "Test questions"
+        ],
+        "summary": "List the test questions, latest first (limit 1-200, default 50)",
+        "operationId": "ListTestQuestions",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TestQuestionResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Test questions"
+        ],
+        "summary": "Make a test question of a reviewed answer, which takes the answer off the list of reviews",
+        "description": "It is a copy: it stays when the conversation it came from is deleted.",
+        "operationId": "CreateTestQuestion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTestQuestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestQuestionCreatedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/test-questions/{id}": {
+      "delete": {
+        "tags": [
+          "Test questions"
+        ],
+        "summary": "Delete a test question for good",
+        "operationId": "DeleteTestQuestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/memories": {
+      "get": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Everything that is remembered of the user, and whether it is used",
+        "operationId": "ListMemories",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoriesResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Remember something",
+        "description": "It is saved also when an earlier note is about nearly the same (mayReplace): delete that one when the user says it is replaced.",
+        "operationId": "SaveMemory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMemoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemorySavedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Forget every note for good",
+        "operationId": "DeleteAllMemories",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/memories/{id}": {
+      "put": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Change a note",
+        "operationId": "ChangeMemory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeMemoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryNoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Forget a note for good",
+        "operationId": "DeleteMemory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/memories/settings": {
+      "put": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Use notes and earlier conversations or not; nothing is deleted",
+        "operationId": "TurnMemoryOnOrOff",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemorySettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/memories/proposals": {
+      "post": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Ask whether the user just said something worth remembering",
+        "description": "For a reply that was just finished. The model is asked only when the message tells something about the user and was answered by the model itself. 204 when there is nothing to propose, and when a next reply begins meanwhile. Nothing is remembered until the user saves it: POST /api/memories with proposalId.",
+        "operationId": "ProposeMemory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeMemoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryProposalResponse"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memories/proposals/{id}": {
+      "delete": {
+        "tags": [
+          "Memory"
+        ],
+        "summary": "Do not remember this, and do not propose it again",
+        "operationId": "IgnoreMemoryProposal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AnswerSourceEvent": {
+        "required": [
+          "source",
+          "chosenBy",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "chat, documents, or the id of a system registered by a connector file."
+          },
+          "chosenBy": {
+            "enum": [
+              "picker",
+              "request",
+              "fallback",
+              "conversation"
+            ],
+            "type": "string",
+            "description": "picker (the model chose), request (the request named it) fallback (the model's choice was unusable) or conversation (the words of the message say it)."
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The name to show for a connector, such as \"Gudang\"; null for the built-in sources, which the UI names itself."
+          }
+        },
+        "description": "Where the answer comes from (\"source\"), right after \"conversation\"."
+      },
+      "ChangeMemoryRequest": {
+        "required": [
+          "text",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "preference",
+              "context",
+              "decision"
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        },
+        "description": "Body of PUT /api/memories/{id}: the whole note."
+      },
+      "ChartSeriesResponse": {
+        "required": [
+          "name",
+          "values"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "One count per category of the chart, in the same order."
+          }
+        }
+      },
+      "ChatErrorEvent": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "description": "Reply failed after streaming had started (\"error\"). Code is Unavailable, ModelNotFound, Failed, Conflict,\nEmbeddingUnavailable, EmbeddingModelNotFound, EmbeddingFailed, KnowledgeIndexUnavailable or MessageTooLong."
+      },
+      "ChatEvents": {
+        "oneOf": [
+          {
+            "required": [
+              "event",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "event": {
+                "enum": [
+                  "conversation"
+                ],
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/ConversationStartedEvent"
+              }
+            }
+          },
+          {
+            "required": [
+              "event",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "event": {
+                "enum": [
+                  "source"
+                ],
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/AnswerSourceEvent"
+              }
+            }
+          },
+          {
+            "required": [
+              "event",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "event": {
+                "enum": [
+                  "sources"
+                ],
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/SourcesEvent"
+              }
+            }
+          },
+          {
+            "required": [
+              "event",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "event": {
+                "enum": [
+                  "conversations"
+                ],
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/ConversationsEvent"
+              }
+            }
+          },
+          {
+            "required": [
+              "event",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "event": {
+                "enum": [
+                  "notes"
+                ],
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/NotesEvent"
+              }
+            }
+          },
+          {
+            "required": [
+              "event",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "event": {
+                "enum": [
+                  "toolCall"
+                ],
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/MessageToolCallResponse"
+              }
+            }
+          },
+          {
+            "required": [
+              "event",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "event": {
+                "enum": [
+                  "delta"
+                ],
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/TextDeltaEvent"
+              }
+            }
+          },
+          {
+            "required": [
+              "event",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "event": {
+                "enum": [
+                  "done"
+                ],
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/MessageResponse"
+              }
+            }
+          },
+          {
+            "required": [
+              "event",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "event": {
+                "enum": [
+                  "error"
+                ],
+                "type": "string"
+              },
+              "data": {
+                "$ref": "#/components/schemas/ChatErrorEvent"
+              }
+            }
+          }
+        ],
+        "description": "The events of a reply stream by their names, each with the JSON it carries, in the order they are sent. The stream takes the names\nfrom here and the OpenAPI document describes this (ChatEventsDocumentTransformer), so neither can have an event\nthe other has not."
+      },
+      "CheckMarksResponse": {
+        "required": [
+          "marked",
+          "ratedRight",
+          "ratedWrong"
+        ],
+        "type": "object",
+        "properties": {
+          "marked": {
+            "type": "integer",
+            "description": "Answers with the mark.",
+            "format": "int32"
+          },
+          "ratedRight": {
+            "type": "integer",
+            "description": "Those the user rated right, so the mark was mistaken.",
+            "format": "int32"
+          },
+          "ratedWrong": {
+            "type": "integer",
+            "description": "Those the user rated wrong.",
+            "format": "int32"
+          }
+        }
+      },
+      "ConnectorResponse": {
+        "required": [
+          "id",
+          "label",
+          "type",
+          "connected",
+          "tools"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Whether the system answered the last time it was asked for its tools."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorToolResponse"
+            }
+          }
+        },
+        "description": "A system registered by a connector file, as it is now. Never its token."
+      },
+      "ConnectorToolParameterResponse": {
+        "required": [
+          "name",
+          "description",
+          "required"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "description": "One parameter as the model sees it: the allowed values and the format are part of its description."
+      },
+      "ConnectorToolResponse": {
+        "required": [
+          "name",
+          "description",
+          "parameters",
+          "active",
+          "reason",
+          "sha256",
+          "pinnedSha256"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The system's description; null when it does not offer the tool, or was not reached."
+          },
+          "parameters": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ConnectorToolParameterResponse"
+            },
+            "description": "What the model fills in; null when unknown or not flat."
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why it is not offered; null when it is."
+          },
+          "sha256": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The fingerprint of the definition the system offers now: copy it into the connector file to pin the tool."
+          },
+          "pinnedSha256": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The fingerprint in the connector file."
+          }
+        },
+        "description": "One tool of a connector: offered to the model, or why not."
+      },
+      "ConversationResponse": {
+        "required": [
+          "id",
+          "title",
+          "createdAt",
+          "updatedAt",
+          "messages"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageResponse"
+            }
+          }
+        },
+        "description": "Body of GET /api/conversations/{id}."
+      },
+      "ConversationsEvent": {
+        "required": [
+          "conversations"
+        ],
+        "type": "object",
+        "properties": {
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EarlierConversationResponse"
+            }
+          }
+        },
+        "description": "Earlier conversations the reply may cite (\"conversations\"), sent right after \"source\" when the answer comes from those. An empty\nlist means none was found."
+      },
+      "ConversationStartedEvent": {
+        "required": [
+          "conversationId",
+          "title",
+          "userMessageId",
+          "model"
+        ],
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "userMessageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "description": "First event of every reply stream (\"conversation\")."
+      },
+      "ConversationSummary": {
+        "required": [
+          "id",
+          "title",
+          "createdAt",
+          "updatedAt",
+          "messageCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "messageCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CreateTestQuestionRequest": {
+        "required": [
+          "questionId"
+        ],
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "description": "The question whose answer was reviewed; it leaves the list of GET /api/reviews.",
+            "format": "uuid"
+          },
+          "question": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What will be asked. Write dates in full: what \"last month\" means changes."
+          },
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What will be asked right before it, for a question that goes on from another; null when it stands on its own."
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id of the source the answer must come from (GET /api/sources)."
+          },
+          "mustBeNotFound": {
+            "type": "boolean",
+            "description": "True when the right answer is that nothing was found.",
+            "default": false
+          },
+          "mustSay": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Words or numbers the answer must have, each as \"4 jam/empat jam\" for either. Empty with mustBeNotFound."
+          },
+          "mustNotSay": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Words or numbers it may not have, written the same way."
+          }
+        },
+        "description": "Body of POST /api/test-questions."
+      },
+      "DecideReviewRequest": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "enum": [
+              "done",
+              "ignored"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "\"done\" when what was wrong is taken care of, \"ignored\" when nothing needs to be done."
+          }
+        },
+        "description": "Body of PUT /api/reviews/{questionId}/decision."
+      },
+      "EarlierConversationResponse": {
+        "required": [
+          "number",
+          "conversationId",
+          "title",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conversationId": {
+            "type": "string",
+            "description": "To open it; it may have been deleted since.",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title when the reply was written."
+          },
+          "at": {
+            "type": "string",
+            "description": "When that what the reply is about was said.",
+            "format": "date-time"
+          }
+        },
+        "description": "A conversation a reply can cite as [Number]."
+      },
+      "GenerationStatsResponse": {
+        "required": [
+          "promptTokens",
+          "completionTokens",
+          "durationSeconds",
+          "tokensPerSecond"
+        ],
+        "type": "object",
+        "properties": {
+          "promptTokens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completionTokens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "durationSeconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "tokensPerSecond": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
+      },
+      "KnowledgeDocumentResponse": {
+        "required": [
+          "id",
+          "fileName",
+          "kind",
+          "sizeBytes",
+          "status",
+          "failureReason",
+          "chunkCount",
+          "uploadedAt",
+          "processedAt",
+          "version",
+          "replacesId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pdf",
+              "text",
+              "markdown",
+              "word"
+            ],
+            "type": "string",
+            "description": "\"pdf\", \"text\", \"markdown\" or \"word\"."
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "enum": [
+              "processing",
+              "ready",
+              "failed",
+              "replaced"
+            ],
+            "type": "string",
+            "description": "\"processing\", \"ready\", \"failed\", or \"replaced\" when a newer version is in force."
+          },
+          "failureReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chunkCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "processedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "1, or one more than the document it replaces.",
+            "format": "int32"
+          },
+          "replacesId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The document this one is a newer version of; null when there is none. It may be deleted since.",
+            "format": "uuid"
+          }
+        },
+        "description": "One document in the knowledge base; body of the upload answer and items of the list."
+      },
+      "KnowledgeIndexResponse": {
+        "required": [
+          "state",
+          "searchable",
+          "documentsDone",
+          "documentsTotal",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "building",
+              "waiting",
+              "ready"
+            ],
+            "type": "string",
+            "description": "\"building\", \"waiting\" (it failed and is tried again by itself) or \"ready\"."
+          },
+          "searchable": {
+            "type": "boolean",
+            "description": "Whether the documents can be searched now: with the older index while a new one is built."
+          },
+          "documentsDone": {
+            "type": "integer",
+            "description": "Documents already in the index being built.",
+            "format": "int32"
+          },
+          "documentsTotal": {
+            "type": "integer",
+            "description": "Documents it will have.",
+            "format": "int32"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why it waits; null unless the state is \"waiting\"."
+          }
+        },
+        "description": "Answer of GET /api/knowledge/index."
+      },
+      "KnowledgeSearchResultResponse": {
+        "required": [
+          "documentId",
+          "fileName",
+          "pageNumber",
+          "chunkIndex",
+          "text",
+          "score",
+          "version",
+          "uploadedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "pageNumber": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Page the passage starts on; null for formats without pages.",
+            "format": "int32"
+          },
+          "chunkIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "description": "Similarity to the question, 0 to 1.",
+            "format": "double"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Version of the document: 1, or one more than the document it replaced.",
+            "format": "int32"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "description": "When that version was uploaded.",
+            "format": "date-time"
+          }
+        },
+        "description": "A passage and where it comes from."
+      },
+      "MemoriesResponse": {
+        "required": [
+          "isOn",
+          "notes",
+          "proposals"
+        ],
+        "type": "object",
+        "properties": {
+          "isOn": {
+            "type": "boolean",
+            "description": "Whether notes and earlier conversations are used."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryNoteResponse"
+            },
+            "description": "The one that changed last first."
+          },
+          "proposals": {
+            "description": "What was proposed to the user so far.",
+            "$ref": "#/components/schemas/MemoryProposalsResponse"
+          }
+        },
+        "description": "Body of GET /api/memories."
+      },
+      "MemoryNoteResponse": {
+        "required": [
+          "id",
+          "text",
+          "kind",
+          "validUntil",
+          "conversationId",
+          "conversationTitle",
+          "isOver",
+          "createdAt",
+          "changedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "preference",
+              "context",
+              "decision"
+            ],
+            "type": "string",
+            "description": "preference (read for every question), context or decision (read when it matters for the question)."
+          },
+          "validUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The last day it holds; null when it holds until it is deleted.",
+            "format": "date"
+          },
+          "conversationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Where it was said, which deletes the note when it is deleted; null when it was written by itself.",
+            "format": "uuid"
+          },
+          "conversationTitle": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What that conversation is called; null in the answer to a change."
+          },
+          "isOver": {
+            "type": "boolean",
+            "description": "Whether its last day has passed, so that it is no longer used."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "One thing the user wants to be remembered."
+      },
+      "MemoryProposalResponse": {
+        "required": [
+          "id",
+          "conversationId",
+          "replyId",
+          "text",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conversationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "replyId": {
+            "type": "string",
+            "description": "The reply to show it under.",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string",
+            "description": "What they said, in their own words."
+          },
+          "kind": {
+            "enum": [
+              "preference",
+              "context",
+              "decision"
+            ],
+            "type": "string",
+            "description": "The kind of note it would be: preference, context or decision."
+          }
+        },
+        "description": "Something the user said that may be worth remembering. It is not remembered until they save it."
+      },
+      "MemoryProposalsResponse": {
+        "required": [
+          "open",
+          "saved",
+          "ignored"
+        ],
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryProposalResponse"
+            },
+            "description": "Those the user has not decided on; empty while remembering is off."
+          },
+          "saved": {
+            "type": "integer",
+            "description": "How many the user made a note of.",
+            "format": "int32"
+          },
+          "ignored": {
+            "type": "integer",
+            "description": "How many the user did not want.",
+            "format": "int32"
+          }
+        }
+      },
+      "MemorySavedResponse": {
+        "required": [
+          "note",
+          "mayReplace"
+        ],
+        "type": "object",
+        "properties": {
+          "note": {
+            "description": "The note, or the one that said the same already.",
+            "$ref": "#/components/schemas/MemoryNoteResponse"
+          },
+          "mayReplace": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "An earlier note about nearly the same, to ask the user whether it should go; null when there is none.",
+                "$ref": "#/components/schemas/MemoryNoteResponse"
+              }
+            ]
+          }
+        }
+      },
+      "MemorySettingsRequest": {
+        "required": [
+          "isOn"
+        ],
+        "type": "object",
+        "properties": {
+          "isOn": {
+            "type": "boolean"
+          }
+        },
+        "description": "Body of PUT /api/memories/settings."
+      },
+      "MessageChartResponse": {
+        "required": [
+          "kind",
+          "title",
+          "categories",
+          "series"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "pie",
+              "bar"
+            ],
+            "type": "string",
+            "description": "\"pie\" or \"bar\"."
+          },
+          "title": {
+            "type": "string"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slices or bars, in drawing order, for example \"Hadir\", \"Sakit\", \"Cuti\"."
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartSeriesResponse"
+            }
+          }
+        },
+        "description": "A chart to draw under a reply. Each series has one value per category: a pie has one series (one slice per\ncategory); a bar chart has one bar per category, stacked from its series."
+      },
+      "MessageCheckResponse": {
+        "required": [
+          "numbers",
+          "citations"
+        ],
+        "type": "object",
+        "properties": {
+          "numbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Numbers, as the reply writes them, that are in nothing it cites and not in the question."
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Citation numbers that match none of the sources."
+          }
+        },
+        "description": "What the user should look at in a reply: code cannot tell whether it is wrong."
+      },
+      "MessageChoiceResponse": {
+        "required": [
+          "letter",
+          "question"
+        ],
+        "type": "object",
+        "properties": {
+          "letter": {
+            "type": "string",
+            "description": "What to send to choose it: \"A\"."
+          },
+          "question": {
+            "type": "string",
+            "description": "The whole question."
+          }
+        },
+        "description": "One question the user may choose."
+      },
+      "MessageRatingResponse": {
+        "required": [
+          "verdict",
+          "reason",
+          "correction",
+          "ratedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "enum": [
+              "right",
+              "wrong"
+            ],
+            "type": "string",
+            "description": "\"right\" or \"wrong\"."
+          },
+          "reason": {
+            "enum": [
+              "wrongSource",
+              "wrongData",
+              "notAnswered",
+              "other"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What is wrong: wrongSource, wrongData, notAnswered or other; null when the user did not say."
+          },
+          "correction": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What the answer should have been; null when the user did not say."
+          },
+          "ratedAt": {
+            "type": "string",
+            "description": "When the rating last changed.",
+            "format": "date-time"
+          }
+        },
+        "description": "What the user thinks of a reply."
+      },
+      "MessageResponse": {
+        "required": [
+          "id",
+          "role",
+          "content",
+          "model",
+          "createdAt",
+          "stats",
+          "sources",
+          "toolCalls",
+          "answerSource",
+          "answerSourceLabel",
+          "choices",
+          "check",
+          "rating",
+          "earlierConversations",
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "type": "string",
+            "description": "\"user\" or \"assistant\"."
+          },
+          "content": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stats": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GenerationStatsResponse"
+              }
+            ]
+          },
+          "sources": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MessageSourceResponse"
+            },
+            "description": "Passages the reply was given, numbered as cited; empty when the documents had nothing relevant;\nnull when the documents were not searched (and always for user messages)."
+          },
+          "toolCalls": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MessageToolCallResponse"
+            },
+            "description": "Tools the model ran for the reply, in order; empty when tools were offered but not used;\nnull when no tools were offered (and always for user messages)."
+          },
+          "answerSource": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Where a reply's answer came from: chat, documents, or the id of a system registered by a\nconnector file; null for user messages and replies saved before it was kept."
+          },
+          "answerSourceLabel": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The name to show for a connector, such as \"Gudang\" (its id when the connector is no longer registered); null\nfor the built-in sources, which the UI names itself."
+          },
+          "choices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MessageChoiceResponse"
+            },
+            "description": "What a reply asks the user to choose from, when their message could mean more than one question: send the letter of one as\nthe next message. They are in the content as well. Null for every other message."
+          },
+          "check": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "What a reply from the documents or from earlier conversations says that those do not; empty lists when nothing was found. Null\nfor every other message, and for replies saved before they were checked.",
+                "$ref": "#/components/schemas/MessageCheckResponse"
+              }
+            ]
+          },
+          "rating": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "What the user thinks of a reply; null until they say.",
+                "$ref": "#/components/schemas/MessageRatingResponse"
+              }
+            ]
+          },
+          "earlierConversations": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/EarlierConversationResponse"
+            },
+            "description": "Earlier conversations the reply refers to, numbered as cited; empty when none was found; null for every other message."
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "What the reply has to do with the notes of the user; null when nothing.",
+                "$ref": "#/components/schemas/NotesEvent"
+              }
+            ]
+          }
+        },
+        "description": "One message. Also the data of the \"done\" event that ends a reply stream."
+      },
+      "MessageSourceResponse": {
+        "required": [
+          "number",
+          "documentId",
+          "fileName",
+          "pageNumber",
+          "chunkIndex",
+          "text",
+          "score",
+          "version",
+          "uploadedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "pageNumber": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Page in a PDF; null for other files.",
+            "format": "int32"
+          },
+          "chunkIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Version of the document that was read; null in replies saved before it was kept.",
+            "format": "int32"
+          },
+          "uploadedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When that version was uploaded; null in replies saved before it was kept.",
+            "format": "date-time"
+          }
+        },
+        "description": "A document passage a reply can cite as [Number]."
+      },
+      "MessageToolCallResponse": {
+        "required": [
+          "name",
+          "arguments",
+          "succeeded",
+          "recordCount",
+          "chart"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "arguments": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the model asked for, as text, for example barang = \"kardus\"."
+          },
+          "succeeded": {
+            "type": "boolean",
+            "description": "False when the arguments were wrong or the data source failed."
+          },
+          "recordCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "chart": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The chart the tool drew (one that counts, asked with jenis), counts only; null otherwise or when nothing was found.",
+                "$ref": "#/components/schemas/MessageChartResponse"
+              }
+            ]
+          }
+        },
+        "description": "A tool the model ran, for example a lookup of orders. Also the data of the \"toolCall\" event.\nThe tool's records are not included: they may hold personal data, and the reply says what mattered."
+      },
+      "MistakeResponse": {
+        "required": [
+          "kind",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "wrongSource",
+              "missingWords",
+              "forbiddenWords",
+              "notFound",
+              "shouldBeNotFound",
+              "askedBack",
+              "noAnswer"
+            ],
+            "type": "string",
+            "description": "wrongSource, missingWords, forbiddenWords, notFound, shouldBeNotFound, askedBack or noAnswer."
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The source, the words or the code it is about; null when the kind says it all."
+          }
+        }
+      },
+      "ModelsResponse": {
+        "required": [
+          "defaultModel",
+          "allowedModels"
+        ],
+        "type": "object",
+        "properties": {
+          "defaultModel": {
+            "type": "string"
+          },
+          "allowedModels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "Body of GET /api/models."
+      },
+      "NotesEvent": {
+        "required": [
+          "read",
+          "saved",
+          "mayReplace",
+          "listed"
+        ],
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Ids of the notes the model reads for it; GET /api/memories has what they say. Empty when the reply is about a note itself."
+          },
+          "saved": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The note the message asked for: delete it when the user takes it back.",
+            "format": "uuid"
+          },
+          "mayReplace": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "An earlier note about nearly the same: delete it when the user says it is replaced.",
+            "format": "uuid"
+          },
+          "listed": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The notes the user asked to see, latest first; null when they did not."
+          }
+        },
+        "description": "What the reply has to do with the notes of the user (\"notes\"), before any text. Only sent when it has: most replies have no such event."
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProposeMemoryRequest": {
+        "required": [
+          "conversationId",
+          "replyId"
+        ],
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "replyId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "description": "Body of POST /api/memories/proposals: a reply that was just finished."
+      },
+      "RateReplyRequest": {
+        "required": [
+          "verdict"
+        ],
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "enum": [
+              "right",
+              "wrong"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "\"right\" or \"wrong\"."
+          },
+          "reason": {
+            "enum": [
+              "wrongSource",
+              "wrongData",
+              "notAnswered",
+              "other"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What is wrong: wrongSource, wrongData, notAnswered or other. Only for a wrong reply, and it may be left out."
+          },
+          "correction": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What the answer should have been. Only for a wrong reply, and it may be left out."
+          }
+        },
+        "description": "Body of PUT /api/conversations/{id}/messages/{messageId}/rating."
+      },
+      "ReviewItemResponse": {
+        "required": [
+          "questionId",
+          "conversationId",
+          "replyId",
+          "askedAt",
+          "question",
+          "source",
+          "reasons"
+        ],
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conversationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "replyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The answer; null when there is none.",
+            "format": "uuid"
+          },
+          "askedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "question": {
+            "type": "string"
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id of the answer source; null when none was chosen."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "ratedWrong",
+                "notFound",
+                "toolFailed",
+                "needsCheck",
+                "noAnswer"
+              ],
+              "type": "string"
+            },
+            "description": "Why it is here, at least one: ratedWrong, notFound, toolFailed, needsCheck, noAnswer."
+          }
+        },
+        "description": "A question whose answer is to be looked at. The answer is in GET /api/conversations/{conversationId}."
+      },
+      "ReviewListResponse": {
+        "required": [
+          "items",
+          "checkMarks"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewItemResponse"
+            },
+            "description": "The answers still to be looked at, latest question first."
+          },
+          "checkMarks": {
+            "description": "How often the mark \"needs a check\" was mistaken so far, whatever the list is filtered by.",
+            "$ref": "#/components/schemas/CheckMarksResponse"
+          }
+        },
+        "description": "Body of GET /api/reviews."
+      },
+      "ReviewResponse": {
+        "required": [
+          "item",
+          "trace",
+          "goesOnFrom"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ReviewItemResponse"
+          },
+          "trace": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "How the question was answered; null for one asked before that was kept.",
+                "$ref": "#/components/schemas/TraceResponse"
+              }
+            ]
+          },
+          "goesOnFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The question before it, when it was read as going on from that; else null."
+          }
+        },
+        "description": "Body of GET /api/reviews/{questionId}."
+      },
+      "SaveMemoryRequest": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What to remember, at most 300 characters. A password, a token or a key is refused."
+          },
+          "kind": {
+            "enum": [
+              "preference",
+              "context",
+              "decision"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "preference, context or decision; leave it out to go by the words."
+          },
+          "validUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The last day it holds.",
+            "format": "date"
+          },
+          "conversationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Where it was said.",
+            "format": "uuid"
+          },
+          "proposalId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The proposal this answers, also when the user changed its words; the conversation of that is then used.",
+            "format": "uuid"
+          }
+        },
+        "description": "Body of POST /api/memories."
+      },
+      "SearchKnowledgeRequest": {
+        "required": [
+          "query",
+          "limit"
+        ],
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The question to look up."
+          },
+          "limit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Most passages to return; the configured default when omitted.",
+            "format": "int32"
+          }
+        },
+        "description": "Body of POST /api/knowledge/search."
+      },
+      "SearchKnowledgeResponse": {
+        "required": [
+          "results"
+        ],
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSearchResultResponse"
+            }
+          }
+        },
+        "description": "Answer of POST /api/knowledge/search; empty when no document is relevant enough."
+      },
+      "SendMessageRequest": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Conversation to continue (the conversationId from an earlier 'conversation' event). Leave it out to start a new conversation.",
+            "format": "uuid"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What the user typed. Required, at most 8000 characters."
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Model that answers. Leave it out for the default (llama3.1:8b-instruct-q4_K_M). Allowed: llama3.1:8b-instruct-q4_K_M, llama3.2:3b-instruct-q4_K_M."
+          },
+          "useKnowledge": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Older way to choose the documents: the same as source 'documents'. Refused next to another source."
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Where the answer comes from: auto, chat, documents, or the id of a system registered by a connector file (GET /api/sources lists them all). Leave it out or 'auto' to let the model choose in a short round first; the 'source' event says what was chosen and how. 'documents' answers from the uploaded documents (a 'sources' event lists the passages, cited as [1], [2]); a connector lets the model look the data up with that system's tools (a 'toolCall' event shows each lookup); 'chat' answers from the model alone."
+          }
+        },
+        "description": "Body of POST /api/chat."
+      },
+      "SourceResponse": {
+        "required": [
+          "id",
+          "label",
+          "about",
+          "system"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Names the source in POST /api/chat and in a reply's answerSource."
+          },
+          "label": {
+            "type": "string",
+            "description": "The name to show."
+          },
+          "about": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What can be asked, to show on the start page; null for a source that should not be listed there."
+          },
+          "system": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The system its data comes from; null when it looks nothing up in one."
+          }
+        }
+      },
+      "SourcesEvent": {
+        "required": [
+          "sources"
+        ],
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageSourceResponse"
+            }
+          }
+        },
+        "description": "Passages the reply may cite (\"sources\"), sent right after \"source\" when the answer comes from the documents.\nAn empty list means nothing relevant was found."
+      },
+      "TestQuestionCreatedResponse": {
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "description": "Answer to POST /api/test-questions."
+      },
+      "TestQuestionResponse": {
+        "required": [
+          "id",
+          "question",
+          "before",
+          "source",
+          "mustBeNotFound",
+          "mustSay",
+          "mustNotSay",
+          "createdAt",
+          "lastResult"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string"
+          },
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What is asked right before it; null when it stands on its own."
+          },
+          "source": {
+            "type": "string",
+            "description": "The id of the source the answer must come from."
+          },
+          "mustBeNotFound": {
+            "type": "boolean",
+            "description": "True when the right answer is that nothing was found."
+          },
+          "mustSay": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the answer must have, each as \"a/b\" for either a or b."
+          },
+          "mustNotSay": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What it may not have."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastResult": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "How it went in the latest evaluation; null when it was not asked yet.",
+                "$ref": "#/components/schemas/TestQuestionResultResponse"
+              }
+            ]
+          }
+        },
+        "description": "A question that is asked again after a change, with what the right answer has."
+      },
+      "TestQuestionResultResponse": {
+        "required": [
+          "run",
+          "startedAt",
+          "right",
+          "asked",
+          "mistakes",
+          "answer"
+        ],
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "integer",
+            "description": "The number of the evaluation, as the command \"evaluate\" shows it.",
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "right": {
+            "type": "integer",
+            "description": "How often the answer was right.",
+            "format": "int32"
+          },
+          "asked": {
+            "type": "integer",
+            "description": "How often it was asked.",
+            "format": "int32"
+          },
+          "mistakes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MistakeResponse"
+            },
+            "description": "What was wrong in the last wrong answer; empty when none was."
+          },
+          "answer": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "That answer, or the last one when all were right; null when there is none."
+          }
+        }
+      },
+      "TextDeltaEvent": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "description": "One piece of reply text (\"delta\")."
+      },
+      "TraceResponse": {
+        "required": [
+          "traceId",
+          "outcome",
+          "failure",
+          "messageKind",
+          "question",
+          "source",
+          "chosenBy",
+          "hintFailure",
+          "model",
+          "temperature",
+          "versions",
+          "durationSeconds",
+          "steps",
+          "refusedRewrites"
+        ],
+        "type": "object",
+        "properties": {
+          "traceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id its work was logged with."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "answered, notFound, askedBack, failed or stopped."
+          },
+          "failure": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why there is no answer, as a code such as Unavailable."
+          },
+          "messageKind": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "How the message was read: first, new, followUp, otherTopic, unclear or choice."
+          },
+          "question": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What it was answered as, when it was completed from the conversation."
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chosenBy": {
+            "enum": [
+              "picker",
+              "request",
+              "fallback",
+              "conversation"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "How the source was chosen: picker, request, fallback or conversation."
+          },
+          "hintFailure": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the source was chosen without looking at the documents first, as a code; null when they could be."
+          },
+          "model": {
+            "type": "string"
+          },
+          "temperature": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "How freely the model wrote; null for its own setting.",
+            "format": "double"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/TraceVersionsResponse"
+          },
+          "durationSeconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceStepResponse"
+            },
+            "description": "What was done, in order."
+          },
+          "refusedRewrites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceRewriteResponse"
+            },
+            "description": "Completed questions the model wrote that could not be used."
+          }
+        },
+        "description": "How a question was answered, or why it was not."
+      },
+      "TraceRewriteResponse": {
+        "required": [
+          "text",
+          "problems"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "What the model made of the question."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it could not be used, as codes such as lostPeriod."
+          }
+        }
+      },
+      "TraceStepResponse": {
+        "required": [
+          "kind",
+          "durationSeconds",
+          "promptTokens",
+          "completionTokens"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "search, pickSource, prepare, rewrite, chooseTool, runTool or answer."
+          },
+          "durationSeconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "promptTokens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completionTokens": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TraceVersionsResponse": {
+        "required": [
+          "prompts",
+          "configuration",
+          "fingerprint",
+          "build"
+        ],
+        "type": "object",
+        "properties": {
+          "prompts": {
+            "type": "string",
+            "description": "Version of the prompts that come with the application."
+          },
+          "configuration": {
+            "type": "string",
+            "description": "The version the customer's folder gives itself."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "Version of what is in that folder."
+          },
+          "build": {
+            "type": "string",
+            "description": "The commit the application was built from."
+          }
+        }
+      },
+      "UploadDocumentForm": {
+        "required": [
+          "file"
+        ],
+        "type": "object",
+        "properties": {
+          "file": {
+            "description": "The PDF, DOCX, TXT or Markdown file.",
+            "$ref": "#/components/schemas/IFormFile"
+          },
+          "replaces": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Id of the document this file is a newer version of; left out for a document of its own.",
+            "format": "uuid"
+          },
+          "keepBoth": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "true to keep a document with the same file name next to this one."
+          }
+        },
+        "description": "The form of POST /api/knowledge/documents. Only describes it: the endpoint reads the form itself."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Chat"
+    },
+    {
+      "name": "Connectors"
+    },
+    {
+      "name": "Conversations"
+    },
+    {
+      "name": "Knowledge"
+    },
+    {
+      "name": "Reviews"
+    },
+    {
+      "name": "Test questions"
+    },
+    {
+      "name": "Memory"
+    }
+  ]
+}

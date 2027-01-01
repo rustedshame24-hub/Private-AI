@@ -1,5 +1,8 @@
+using PrivateAI.API.Description;
 using PrivateAI.Learning.Application;
 using PrivateAI.Learning.Application.ListAnswersToReview;
+using PrivateAI.Learning.Domain;
+using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.API.Learning;
@@ -31,7 +34,7 @@ internal sealed record ReviewItemResponse(
     DateTimeOffset AskedAt,
     string Question,
     string? Source,
-    IReadOnlyList<string> Reasons)
+    [WordsOf<ReviewReason>] IReadOnlyList<string> Reasons)
 {
     public static ReviewItemResponse From(AnswerToReview answer) =>
         new(
@@ -71,7 +74,7 @@ internal sealed record TraceResponse(
     string? MessageKind,
     string? Question,
     string? Source,
-    string? ChosenBy,
+    [WordsOf<AnswerSourceChosenBy>] string? ChosenBy,
     string? HintFailure,
     string Model,
     double? Temperature,
@@ -113,4 +116,4 @@ internal sealed record TraceRewriteResponse(string Text, IReadOnlyList<string> P
 
 /// <summary>Body of PUT /api/reviews/{questionId}/decision.</summary>
 /// <param name="Decision">"done" when what was wrong is taken care of, "ignored" when nothing needs to be done.</param>
-internal sealed record DecideReviewRequest(string? Decision);
+internal sealed record DecideReviewRequest([Words("done", "ignored")] string? Decision);

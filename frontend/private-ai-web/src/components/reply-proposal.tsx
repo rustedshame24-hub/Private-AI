@@ -20,7 +20,7 @@ export function ReplyProposal({ replyId, actions }: { replyId: string; actions: 
   const save = async (answered: MemoryProposalDto, note: ChangeNoteRequest) => {
     const result = await actions.onSaveProposal(answered, note);
     if (result !== null) {
-      setSaved({ read: [], saved: result.note.id, mayReplace: result.mayReplace?.id ?? null });
+      setSaved({ read: [], saved: result.note.id, mayReplace: result.mayReplace?.id ?? null, listed: null });
       say(`Tersimpan di Ingatan: “${result.note.text}”.${result.mayReplace ? " Ada catatan lama yang mirip. Selama keduanya ada, yang baru ini yang dipakai." : ""}`);
     }
     return result !== null;

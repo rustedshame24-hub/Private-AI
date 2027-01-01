@@ -1,7 +1,9 @@
+using PrivateAI.API.Description;
 using PrivateAI.Memory.Application;
 using PrivateAI.Memory.Application.ListNotes;
 using PrivateAI.Memory.Application.ProposeNote;
 using PrivateAI.Memory.Application.SaveNote;
+using PrivateAI.Memory.Domain;
 using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.API.Memory;
@@ -29,7 +31,7 @@ internal sealed record MemoryProposalsResponse(IReadOnlyList<MemoryProposalRespo
 /// <param name="ReplyId">The reply to show it under.</param>
 /// <param name="Text">What they said, in their own words.</param>
 /// <param name="Kind">The kind of note it would be: preference, context or decision.</param>
-internal sealed record MemoryProposalResponse(Guid Id, Guid ConversationId, Guid ReplyId, string Text, string Kind)
+internal sealed record MemoryProposalResponse(Guid Id, Guid ConversationId, Guid ReplyId, string Text, [WordsOf<NoteKind>] string Kind)
 {
     public static MemoryProposalResponse From(OpenProposal proposal) =>
         new(proposal.Id, proposal.ConversationId, proposal.ReplyId, proposal.Text, EnumCode.Of(proposal.Kind));
@@ -47,7 +49,7 @@ internal sealed record ProposeMemoryRequest(Guid ConversationId, Guid ReplyId);
 internal sealed record MemoryNoteResponse(
     Guid Id,
     string Text,
-    string Kind,
+    [WordsOf<NoteKind>] string Kind,
     DateOnly? ValidUntil,
     Guid? ConversationId,
     string? ConversationTitle,
@@ -68,7 +70,7 @@ internal sealed record MemoryNoteResponse(
 /// <param name="ConversationId">Where it was said.</param>
 /// <param name="ProposalId">The proposal this answers, also when the user changed its words; the conversation of that is then used.</param>
 internal sealed record SaveMemoryRequest(
-    string? Text, string? Kind = null, DateOnly? ValidUntil = null, Guid? ConversationId = null, Guid? ProposalId = null);
+    string? Text, [WordsOf<NoteKind>] string? Kind = null, DateOnly? ValidUntil = null, Guid? ConversationId = null, Guid? ProposalId = null);
 
 /// <param name="Note">The note, or the one that said the same already.</param>
 /// <param name="MayReplace">An earlier note about nearly the same, to ask the user whether it should go; null when there is none.</param>
@@ -79,7 +81,7 @@ internal sealed record MemorySavedResponse(MemoryNoteResponse Note, MemoryNoteRe
 }
 
 /// <summary>Body of PUT /api/memories/{id}: the whole note.</summary>
-internal sealed record ChangeMemoryRequest(string? Text, string? Kind, DateOnly? ValidUntil = null);
+internal sealed record ChangeMemoryRequest(string? Text, [WordsOf<NoteKind>] string? Kind, DateOnly? ValidUntil = null);
 
 /// <summary>Body of PUT /api/memories/settings.</summary>
 internal sealed record MemorySettingsRequest(bool IsOn);

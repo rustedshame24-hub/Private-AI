@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import type {
   AnswerSourceDto,
   ChangeNoteRequest,
@@ -40,6 +40,7 @@ export function ChatApp() {
   const proposalRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  const conversationId = chat.conversationId;
   const model = chosenModel ?? models?.defaultModel ?? null;
   const readyDocuments = documents?.filter((document) => document.status === "ready").length ?? null;
   const busy = chat.phase === "waiting" || chat.phase === "streaming";
@@ -77,7 +78,7 @@ export function ChatApp() {
 
   const send = async (text: string) => {
     proposalRef.current?.abort();
-    let conversationId = chat.conversationId;
+    let answeredIn = conversationId;
     let proposeFor: string | null = null;
     const reply = new AbortController();
     const isShown = () => replyRef.current === reply;
@@ -87,7 +88,7 @@ export function ChatApp() {
     try {
       await chatApi.sendMessage(
         // No answer source: the model chooses it for each question, and the "source" event says which.
-        { conversationId: chat.conversationId ?? undefined, message: text, model: model ?? undefined },
+        { conversationId: conversationId ?? undefined, message: text, model: model ?? undefined },
         (event) => {
           if (isShown()) {
             dispatch({ type: "streamEvent", event });
@@ -98,7 +99,7 @@ export function ChatApp() {
             void refreshMemory();
           }
           if (event.type === "conversation") {
-            conversationId = event.conversationId;
+            answeredIn = event.conversationId;
           }
           if (event.type === "done" && mayPropose(memory, event.message)) {
             proposeFor = event.message.id;
@@ -106,8 +107,8 @@ export function ChatApp() {
         },
         reply.signal,
       );
-      if (conversationId !== null && proposeFor !== null) {
-        void lookForProposal(conversationId, proposeFor);
+      if (answeredIn !== null && proposeFor !== null) {
+        void lookForProposal(answeredIn, proposeFor);
       }
     } catch (error) {
       // A stopped reply was already marked by stop(); a detached one is no longer on screen.
@@ -135,25 +136,26 @@ export function ChatApp() {
     dispatch({ type: "stopped" });
   };
 
-  const rate = async (messageId: string, rating: RateReplyRequest | null) => {
-    if (chat.conversationId === null) {
+  // Given to every turn. They stay the same while a reply is written, so that the other turns are not drawn again (lib/turn.ts).
+  const rate = useCallback(async (messageId: string, rating: RateReplyRequest | null) => {
+    if (conversationId === null) {
       return false;
     }
     try {
       if (rating === null) {
-        await chatApi.takeBackRating(chat.conversationId, messageId);
+        await chatApi.takeBackRating(conversationId, messageId);
         dispatch({ type: "rated", messageId, rating: null });
       } else {
-        dispatch({ type: "rated", messageId, rating: await chatApi.rateReply(chat.conversationId, messageId, rating) });
+        dispatch({ type: "rated", messageId, rating: await chatApi.rateReply(conversationId, messageId, rating) });
       }
       return true;
     } catch (error) {
       dispatch({ type: "failed", error });
       return false;
     }
-  };
+  }, [conversationId]);
 
-  const forget = async (noteId: string) => {
+  const forget = useCallback(async (noteId: string) => {
     try {
       await memoryApi.remove(noteId);
       await refreshMemory();
@@ -163,20 +165,20 @@ export function ChatApp() {
       await refreshMemory();
       return false;
     }
-  };
+  }, [refreshMemory]);
 
-  const remember = async (text: string) => {
+  const remember = useCallback(async (text: string) => {
     try {
-      await memoryApi.save({ text, kind: "context", conversationId: chat.conversationId });
+      await memoryApi.save({ text, kind: "context", conversationId: conversationId });
       await refreshMemory();
       return true;
     } catch (error) {
       dispatch({ type: "failed", error });
       return false;
     }
-  };
+  }, [conversationId, refreshMemory]);
 
-  const saveProposal = async (proposal: MemoryProposalDto, note: ChangeNoteRequest) => {
+  const saveProposal = useCallback(async (proposal: MemoryProposalDto, note: ChangeNoteRequest) => {
     try {
       const saved = await memoryApi.save({ ...note, proposalId: proposal.id });
       await refreshMemory();
@@ -185,9 +187,9 @@ export function ChatApp() {
       dispatch({ type: "failed", error });
       return null;
     }
-  };
+  }, [refreshMemory]);
 
-  const ignoreProposal = async (proposal: MemoryProposalDto) => {
+  const ignoreProposal = useCallback(async (proposal: MemoryProposalDto) => {
     try {
       await memoryApi.ignore(proposal.id);
       await refreshMemory();
@@ -197,7 +199,12 @@ export function ChatApp() {
       await refreshMemory();
       return false;
     }
-  };
+  }, [refreshMemory]);
+
+  const noteActions = useMemo(
+    () => ({ memory, onForget: forget, onRemember: remember, onSaveProposal: saveProposal, onIgnoreProposal: ignoreProposal }),
+    [memory, forget, remember, saveProposal, ignoreProposal],
+  );
 
   const startNewChat = () => {
     replyRef.current = null;
@@ -218,7 +225,7 @@ export function ChatApp() {
   };
 
   // A reference may be to a conversation that was deleted since. Then the one on screen stays.
-  const openReference = async (id: string) => {
+  const openReference = useCallback(async (id: string) => {
     try {
       const conversation = await chatApi.getConversation(id);
       replyRef.current = null;
@@ -227,7 +234,7 @@ export function ChatApp() {
     } catch (error) {
       dispatch({ type: "failed", error });
     }
-  };
+  }, []);
 
   // A link from another page names the conversation to open. Only once: going on from there is no longer about that link.
   const openLinked = useEffectEvent(() => {
@@ -240,7 +247,7 @@ export function ChatApp() {
   useEffect(() => openLinked(), []);
 
   const deleteConversation = async (id: string) => {
-    if (id === chat.conversationId) {
+    if (id === conversationId) {
       // Its reply would otherwise try to save into a conversation that no longer exists.
       replyRef.current?.abort();
       replyRef.current = null;
@@ -268,7 +275,7 @@ export function ChatApp() {
 
       <ConversationSidebar
         list={list}
-        activeId={chat.conversationId}
+        activeId={conversationId}
         health={health}
         readyDocuments={readyDocuments}
         memory={memory}
@@ -317,13 +324,7 @@ export function ChatApp() {
           onChoose={choose}
           onRate={rate}
           onOpenConversation={openReference}
-          noteActions={{
-            memory,
-            onForget: forget,
-            onRemember: remember,
-            onSaveProposal: saveProposal,
-            onIgnoreProposal: ignoreProposal,
-          }}
+          noteActions={noteActions}
         />
 
         <div className="mx-auto w-full max-w-[46rem] space-y-3 px-5 pt-2 pb-5 md:px-8">
