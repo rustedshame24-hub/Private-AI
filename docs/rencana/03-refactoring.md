@@ -298,7 +298,10 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R4a | Prompt berversi, dan jejak untuk setiap pertanyaan | L3, L4 | ✅ Selesai 2026-12-31 | #22 |
 | R4b | Penilaian jawaban, dan halaman Tinjauan | L1, L6 | ✅ Selesai 2026-12-31 | #23 |
 | R4c | Soal uji dari pemakaian, dan evaluasi dengan satu perintah | L5 | ✅ Selesai 2027-01-01 | #24 |
-| R5 | Memori | L2 | ⬜ Belum | — |
+| R5a | Ringkasan percakapan, dan jumlah token dari angka model | L2 | 🔄 Dikerjakan | — |
+| R5b | Pencarian percakapan lama | L2 | 📝 Rancangan | — |
+| R5c | Catatan ingatan, dan halaman Ingatan | L2 | 📝 Rancangan | — |
+| R5d | Usulan ingatan dari model | L2 | 📝 Rancangan | — |
 | R6 | Frontend dinamis | U1–U5 | ⬜ Belum | — |
 | R7 | Login dan fondasi enterprise | F1–F6 | ⬜ Belum | — |
 | R8 | Orkestrasi lanjutan | O3, O4, O6, O7 | ⬜ Belum | — |
@@ -431,7 +434,9 @@ Dikerjakan dalam tiga PR (R4a–R4c). Rancangan, keputusan, dan syaratnya ada di
 
 ### R5. Memori (L2)
 
-- Pencarian percakapan lama dan memori eksplisit ("ingat ini"), sesuai urutan di [02-arah-produk.md](02-arah-produk.md) section 11.11.
+Dikerjakan dalam empat PR (R5a–R5d). Rancangan, keputusan, dan syaratnya ada di [Rancangan R5](../arsitektur/03-hasil-ukur.md#rancangan-r5-memori).
+
+- Pencarian percakapan lama, catatan ingatan ("ingat ini"), dan usulan dari model yang disetujui pengguna, sesuai urutan di [02-arah-produk.md](02-arah-produk.md) section 11.11.
 - Riwayat yang terbuang diringkas; jumlah token dihitung dari angka model server, bukan perkiraan.
 - Pemisahan antar pengguna diuji dengan dua pengguna tiruan dari R1c.
 - **Selesai kalau:** kriteria terima section 11.11 lolos, dan quality test dokumen serta alat memenuhi aturan section 2 saat memori aktif.
@@ -591,6 +596,13 @@ Yang diputuskan di rancangan R7:
 - **Jejak jawaban tidak memuat data dari API,** supaya data pribadi karyawan tidak tersalin ke database aplikasi.
 - **Soal uji dari pemakaian disimpan di database aplikasi,** bukan di repo, dan diuji dengan data di aplikasi.
 - **Menghapus percakapan menghapus jejak, penilaian, dan tinjauannya.** Soal uji tetap ada, karena sengaja dibuat.
+
+**2027-01-01**
+
+- **R5 dipecah menjadi empat PR:** ringkasan (R5a), percakapan lama (R5b), catatan ingatan (R5c), dan usulan dari model (R5d).
+- **Percakapan lama hanya dicari kalau pengguna merujuknya,** bukan di setiap pertanyaan.
+- **Model mengusulkan apa yang diingat, dan pengguna yang menyetujui.** Tidak ada yang tersimpan sendiri.
+- **Percakapan, ringkasan, dan catatan disimpan di PostgreSQL.** Qdrant hanya menyimpan vektor dan ID untuk mencarinya, terpisah dari index dokumen.
 
 ### 8.2 Masih terbuka
 

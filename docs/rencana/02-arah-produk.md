@@ -60,7 +60,7 @@ Rencana 2026-12-21 membagi produk menjadi fase E0–E6 yang dibangun dari awal. 
 | E5 – Workflow approval | Alat write pertama (11.5) | Klasifikasi alat (R2a) | Seluruhnya |
 | E6 – Produksi dan skala | Server on-prem, uji beban, backup, update offline | R7 (observability) dan R9 (CI/CD, backup dan restore, TLS, runbook) | Uji beban dan konkurensi; monitoring dan alert; instalasi dan update offline; security review dan penetration test |
 | Modul Developer Assistant | Pengganti Phase 4–5 | — | Seluruhnya, setelah pencarian dokumen (R3) |
-| Modul Memori | Mengingat lintas percakapan (11.11) | R5 | Memori otomatis, kalau diputuskan |
+| Modul Memori | Mengingat lintas percakapan (11.11) | R5 | Memori yang tersimpan tanpa persetujuan, kalau usulannya terbukti tepat |
 
 **Alur katalog alat** (dipakai R2a):
 
@@ -265,11 +265,13 @@ Keputusan yang menyangkut refactoring dicatat di [03-refactoring.md](03-refactor
 - Provider login: direktori perusahaan atau akun lokal (diputuskan sebelum R7).
 - Posisi modul Developer Assistant terhadap pilot.
 - Apakah API CMMS atau ERP sungguhan tersedia untuk pilot, atau mulai dengan tiruan.
-- Memori otomatis ikut dibuat, atau cukup pencarian percakapan lama dan memori eksplisit (11.11).
 - **Hardware target dan model produksi:** workstation RTX 4070 Ti SUPER 16 GB dengan qwen3:14b (atau 8B), atau server 24–32 GB VRAM dengan qwen3:32b seperti di `appsettings.Production.json` sekarang. Diputuskan dari scorecard (11.7) dan uji beban ([01-rencana-poc.md](01-rencana-poc.md) section 10.5), bukan dari jumlah parameter. Diukur sebelum R8.
 - **Vision dan audio** (foto mesin, diagram, instruksi suara): masuk scope pilot maintenance atau tidak. Keduanya butuh model dan komponen tambahan, jadi masuk rumus VRAM.
 
-Sudah diputuskan: tidak ada build baru di repository lain; kode ini dilanjutkan (2026-12-25).
+Sudah diputuskan:
+
+- Tidak ada build baru di repository lain; kode ini dilanjutkan (2026-12-25).
+- Memori: model mengusulkan, pengguna menyetujui; tidak ada yang tersimpan sendiri (2027-01-01, [Rancangan R5](../arsitektur/03-hasil-ukur.md#rancangan-r5-memori)).
 
 ### 11.11 Memori percakapan dan personalisasi
 
@@ -287,7 +289,7 @@ Sudah diputuskan: tidak ada build baru di repository lain; kode ini dilanjutkan 
 | 2 | Long-term Memory | Menyimpan informasi penting dari percakapan sebagai catatan tersendiri (preferensi, keputusan, konteks kerja) | Belum ada | R5 |
 | 3 | Semantic Retrieval | Mencari percakapan dan memori lama berdasarkan makna, bukan kata yang sama persis | Ada untuk dokumen saja (bge-m3 + Qdrant) | R5, memakai ulang pipeline pencarian R3 |
 | 4 | Context Injection | Memasukkan hasil pencarian ke prompt | Ada untuk potongan dokumen dan hasil alat | R5 |
-| 5 | Feedback Loop | Menyimpan koreksi dan penilaian pengguna, lalu memakainya | Belum ada | R4 |
+| 5 | Feedback Loop | Menyimpan koreksi dan penilaian pengguna, lalu memakainya | Penilaian dan koreksi tersimpan (R4b); belum dipakai di jawaban berikutnya | R4, R5c |
 
 **Aturan:**
 
@@ -303,9 +305,9 @@ Sudah diputuskan: tidak ada build baru di repository lain; kode ini dilanjutkan 
 **Urutan pengerjaan:**
 
 1. **Riwayat** (R1c): percakapan disimpan dengan pemilik dan tenant.
-2. **Pencarian percakapan lama:** pesan diindeks ke Qdrant dengan pemilik dan tenant; pertanyaan baru mencari potongan yang relevan dan memasukkannya ke prompt. Tahap ini sudah menjawab contoh di atas.
+2. **Pencarian percakapan lama:** setiap percakapan diringkas di PostgreSQL, dan Qdrant hanya menyimpan vektor dan ID ringkasannya, dengan pemilik dan tenant. Dicari kalau pengguna merujuk percakapan lama. Tahap ini sudah menjawab contoh di atas.
 3. **Memori eksplisit:** pengguna menyuruh "ingat ini"; ada halaman untuk mengelola memori.
-4. **Memori otomatis:** model mengusulkan apa yang layak diingat, kode yang memvalidasi dan menyimpan. Belum dijadwalkan (11.10). Tombol penilaian dan koreksi dikerjakan di R4.
+4. **Usulan dari model:** model mengusulkan apa yang layak diingat, kode memeriksanya, dan pengguna menekan Simpan atau Abaikan (R5d). Tombol penilaian dan koreksi sudah ada sejak R4.
 
 **Kriteria terima:**
 
