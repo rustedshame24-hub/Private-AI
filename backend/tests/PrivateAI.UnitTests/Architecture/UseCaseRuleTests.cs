@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using PrivateAI.API;
 using PrivateAI.API.Knowledge;
 using PrivateAI.API.Learning;
+using PrivateAI.API.Memory;
 using PrivateAI.API.Pipeline;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.UnitTests.Api;
@@ -66,7 +67,7 @@ public sealed class UseCaseRuleTests
             .SelectMany(type => type.GetInterfaces().Where(IsValidator).Select(contract => (contract, (Type?)type)))
             .ToList();
 
-        Assert.Equal(10, validators.Count);
+        Assert.Equal(12, validators.Count);
         Assert.Empty(validators.Except(registered));
     }
 
@@ -105,7 +106,7 @@ public sealed class UseCaseRuleTests
             .Where(method => method.Name.StartsWith("Save", StringComparison.Ordinal))
             .Select(method => $"{method.DeclaringType!.Name}.{method.Name}");
 
-        Assert.Equal(10, repositories.Count);
+        Assert.Equal(13, repositories.Count);
         Assert.Empty(saving);
     }
 
@@ -142,6 +143,7 @@ public sealed class UseCaseRuleTests
             .AddUseCasePipeline()
             .AddChatUseCases(builder.Configuration, SomeCustomer.Settings)
             .AddKnowledgeUseCases(builder.Configuration)
-            .AddLearningUseCases();
+            .AddLearningUseCases()
+            .AddMemory(builder.Configuration);
     }
 }

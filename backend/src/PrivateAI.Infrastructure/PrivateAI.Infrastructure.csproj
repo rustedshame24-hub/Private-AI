@@ -25,6 +25,7 @@
     <ProjectReference Include="..\PrivateAI.Chat\PrivateAI.Chat.csproj" />
     <ProjectReference Include="..\PrivateAI.Knowledge\PrivateAI.Knowledge.csproj" />
     <ProjectReference Include="..\PrivateAI.Learning\PrivateAI.Learning.csproj" />
+    <ProjectReference Include="..\PrivateAI.Memory\PrivateAI.Memory.csproj" />
     <ProjectReference Include="..\PrivateAI.Sources\PrivateAI.Sources.csproj" />
   </ItemGroup>
 

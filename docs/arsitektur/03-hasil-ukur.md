@@ -4211,6 +4211,24 @@ Yang ditentukan saat menulis urutan ini:
 - **Percakapan yang isinya pertanyaan data dijawab kode,** tanpa model: kapan ditanyakan, ke sistem mana, dan linknya.
 - **"Kemarin kita bahas apa aja?"** tidak punya topik untuk dicari, jadi dijawab dengan daftar percakapan terakhir.
 
+**Urutan kerja R5c** (ditulis 2027-01-01, setelah R5b di-merge):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Kemiripan catatan diukur dulu | Diketahui batas untuk "relevan dengan pertanyaannya" dan untuk "mirip dengan catatan lama" |
+| 2 | Tabel `memories`, aturan menyimpan, dan API-nya | Pengguna B tidak bisa melihat, mengubah, atau menghapus catatan pengguna A. Menghapus percakapan menghapus catatannya |
+| 3 | Catatan dipakai di jawaban Biasa dan Dokumen | Tanpa catatan, permintaan ke model sama persis. Jawaban menyimpan ID catatan yang ikut dibaca |
+| 4 | "Ingat ini: …" di chat, dan sakelarnya | Yang bukan permintaan menyimpan ("ingatkan saya besok") tidak tersimpan. Selama mati, tidak ada yang dipakai atau disimpan |
+| 5 | Halaman Ingatan, dan catatan di halaman chat | Batalkan, Ganti yang lama, dan jumlah catatan saat menghapus percakapan |
+| 6 | Quality test, dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
+
+Yang ditentukan saat menulis urutan ini:
+
+- **Vektor catatan disimpan di PostgreSQL, bersama catatannya.** Paling banyak 200 catatan per pengguna, jadi cukup dibandingkan oleh kode. Dengan begitu tidak ada index kedua yang harus disamakan, dan yang dihapus hilang saat itu juga.
+- **Catatan yang mirip tidak dibuang otomatis** (berbeda dari section 7). Kemiripan tidak bisa membedakan "anggaran jadi 30 juta" dari catatan lain tentang hal yang sama (langkah 1). Keduanya dikirim dengan tanggalnya, dan model diberi tahu bahwa yang terbaru yang berlaku.
+- **Catatan baru selalu langsung disimpan.** Kalau ada yang mirip, jawabannya menawarkan "Ganti yang lama".
+- **ID catatan disimpan di pesannya,** bukan di jejaknya, karena halaman chat juga menampilkannya.
+
 ### 12. Risiko
 
 | Risiko | Penanganan |
@@ -4338,3 +4356,18 @@ Dua puluh percakapan, masing-masing ditanyakan dengan dua kalimat yang berbeda. 
 - **Batasnya:** percakapan baru bisa dicari setelah diringkas (10 menit setelah pesan terakhir), dan setelah upgrade sebagian percakapan belum ditemukan sampai index-nya selesai diisi. "Kemarin kita bahas apa aja?" juga menyebut percakapan yang isinya hanya melihat ke belakang. Sumber ini belum bisa dimatikan atau diganti namanya per pelanggan; sakelar untuk pengguna dikerjakan di R5c.
 - **Ditemukan, tidak diubah:** saat alat Karyawan gagal, llama3.1:8b mengarang dua nama dan NIK (satu kali, di pertanyaan "karyawan kita yang masuk tahun lalu siapa aja?"). Instruksinya sudah melarang, jadi jawaban untuk alat yang gagal sebaiknya ditulis kode, seperti "tidak ditemukan" di Dokumen. Dicatat untuk R8.
 - **Belum diukur:** percakapan lama dengan qwen3:8b.
+
+**R5c langkah 1 (2027-01-01): kemiripan catatan**
+
+Diukur dengan `bge-m3`: 16 catatan karangan, 31 pertanyaan yang jawabannya lebih baik dengan salah satunya ("ide camilan buat lembur" dan "aku alergi kacang"), dan 20 pertanyaan umum.
+
+| Batas | Catatan yang relevan ikut | Pertanyaan umum yang mendapat catatan |
+|---|---|---|
+| 0,44 | 30 dari 31 | 10 dari 20 |
+| 0,46 | 29 dari 31 | 6 dari 20 |
+| 0,48 | 28 dari 31 | 4 dari 20 |
+| 0,50 | 26 dari 31 | 1 dari 20 |
+| 0,55 | 19 dari 31 | 0 dari 20 |
+
+- **Batas awalnya 0,47.** Catatan yang tertinggal membuat jawabannya salah, sedangkan catatan yang tidak relevan bisa diabaikan model. Itu diuji di langkah 6.
+- **Mirip bukan berarti menggantikan.** Catatan yang memperbarui catatan lama mendapat 0,61–0,96, dan catatan tentang hal lain yang berdekatan 0,47–0,76. Karena itu aplikasi hanya menawarkan "Ganti yang lama", mulai 0,65 (10 dari 12 yang memperbarui, 3 dari 12 yang tidak).
