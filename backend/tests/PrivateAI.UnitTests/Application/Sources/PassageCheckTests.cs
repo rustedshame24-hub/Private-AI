@@ -57,7 +57,7 @@ public sealed class PassageCheckTests
     [Fact]
     public void The_file_name_and_the_page_are_part_of_what_the_model_read()
     {
-        MessageSource[] sources = [new(1, Guid.CreateVersion7(), "Kebijakan 2026.pdf", 7, 0, "Cuti diajukan ke atasan.", 0.8)];
+        CitedText[] sources = [CitedText.Of(new MessageSource(1, Guid.CreateVersion7(), "Kebijakan 2026.pdf", 7, 0, "Cuti diajukan ke atasan.", 0.8))];
 
         AssertFine(PassageCheck.Of("Menurut Kebijakan 2026 halaman 7, cuti diajukan ke atasan [1].", sources, "cuti ?"));
     }
@@ -110,6 +110,6 @@ public sealed class PassageCheckTests
 
     private static MessageCheck Check(string answer, string passage) => PassageCheck.Of(answer, Sources(passage), "pertanyaan ?");
 
-    private static MessageSource[] Sources(params string[] passages) =>
-        [.. passages.Select((text, index) => new MessageSource(index + 1, Guid.CreateVersion7(), "sop.md", null, index, text, 0.8))];
+    private static CitedText[] Sources(params string[] passages) =>
+        [.. passages.Select((text, index) => CitedText.Of(new MessageSource(index + 1, Guid.CreateVersion7(), "sop.md", null, index, text, 0.8)))];
 }

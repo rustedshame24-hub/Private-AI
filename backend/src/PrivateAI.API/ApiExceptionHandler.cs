@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using PrivateAI.Chat.Application;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Identity;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.API;
 
@@ -28,9 +28,9 @@ internal sealed partial class ApiExceptionHandler(
                 Problem(StatusCodes.Status503ServiceUnavailable, "The embedding model is not available", embedding.Message, $"Embedding{embedding.Error}"),
             EmbeddingModelException embedding =>
                 Problem(StatusCodes.Status502BadGateway, "The embedding model failed", embedding.Message, $"Embedding{embedding.Error}"),
-            KnowledgeIndexException { Error: KnowledgeIndexError.Preparing } index =>
+            SearchIndexException { Error: SearchIndexError.Preparing } index =>
                 Problem(StatusCodes.Status503ServiceUnavailable, "The knowledge index is being prepared", index.Message, "KnowledgeIndexPreparing"),
-            KnowledgeIndexException index =>
+            SearchIndexException index =>
                 Problem(StatusCodes.Status503ServiceUnavailable, "The knowledge index is not available", index.Message, "KnowledgeIndexUnavailable"),
             AccessDeniedException =>
                 Problem(StatusCodes.Status403Forbidden, "Not allowed", "You do not have access to this.", "AccessDenied"),

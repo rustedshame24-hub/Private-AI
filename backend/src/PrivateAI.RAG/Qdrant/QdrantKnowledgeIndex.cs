@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using PrivateAI.Knowledge.Application;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Identity;
+using PrivateAI.SharedKernel.Search;
 using Qdrant.Client;
 using Qdrant.Client.Grpc;
 using static Qdrant.Client.Grpc.Conditions;
@@ -202,7 +202,7 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
     }
 
     private async Task<ActiveIndex> GetActiveAsync(CancellationToken cancellationToken) =>
-        await FindActiveAsync(cancellationToken) ?? throw KnowledgeIndexException.Preparing();
+        await FindActiveAsync(cancellationToken) ?? throw new SearchIndexException(SearchIndexError.Preparing, "The document index is being prepared. Try again in a moment.");
 
     private async Task<ActiveIndex?> FindActiveAsync(CancellationToken cancellationToken)
     {
@@ -290,7 +290,7 @@ internal sealed partial class QdrantKnowledgeIndex(QdrantClient client, QdrantOp
     {
         if (vector.Length != expected)
         {
-            throw new KnowledgeIndexException(string.Create(
+            throw new SearchIndexException(string.Create(
                 CultureInfo.InvariantCulture,
                 $"A vector has {vector.Length} numbers, but the index stores vectors of {expected}. Set Qdrant:VectorSize to the embedding model's size (bge-m3: 1024, nomic-embed-text: 768)."));
         }

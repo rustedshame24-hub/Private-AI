@@ -249,6 +249,10 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("EarlierConversations")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("earlier_conversations");
+
                     b.Property<string>("Model")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")

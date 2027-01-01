@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Knowledge base adapters: reading uploaded files, chunking their text, and the Qdrant
-       vector index. Implements ports declared in the Knowledge module. -->
+  <!-- Search adapters: reading uploaded files, chunking their text, and the Qdrant vector indexes of the documents and of
+       the earlier conversations. Implements ports declared in the Knowledge and the Memory module. -->
 
   <ItemGroup>
     <!-- Logging, options and DI from the shared framework that ships with .NET: no extra downloads. -->
@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PrivateAI.Knowledge\PrivateAI.Knowledge.csproj" />
+    <ProjectReference Include="..\PrivateAI.Memory\PrivateAI.Memory.csproj" />
   </ItemGroup>
 
 </Project>

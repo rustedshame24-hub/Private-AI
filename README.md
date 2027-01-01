@@ -54,7 +54,7 @@ flowchart LR
     subgraph docker ["Docker (port hanya di 127.0.0.1)"]
         ollama[("Ollama :11434<br/>Llama 3.1 8B di GPU<br/>bge-m3 di CPU")]
         pg[("PostgreSQL :5432<br/>percakapan, teks dokumen")]
-        qdrant[("Qdrant :6333/6334<br/>vector potongan dokumen")]
+        qdrant[("Qdrant :6333/6334<br/>vector potongan dokumen dan percakapan")]
     end
 ```
 
@@ -62,7 +62,7 @@ flowchart LR
 |---|---|---|
 | Ollama | Menjalankan model AI: LLM untuk menjawab (GPU) dan model embedding `bge-m3` (CPU) | 11434 |
 | PostgreSQL 18 | Riwayat chat dan ringkasannya, teks dan metadata dokumen | 5432 |
-| Qdrant | Vector database untuk mencari potongan dokumen berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
+| Qdrant | Vector database untuk mencari potongan dokumen dan percakapan lama berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
 | API .NET 10 (`backend/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
 | UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …"), halaman Pengetahuan untuk unggah dokumen, dan halaman Tinjauan untuk jawaban yang salah | 3000 |
 | HR API tiruan (`simulators/HrSimulator/src/HrSimulator`) | Data absensi dan karyawan fiktif, meniru sistem HR internal | 5090 |
@@ -82,18 +82,19 @@ flowchart TD
     Knowledge["PrivateAI.Knowledge<br/>dokumen perusahaan (Domain + Application)"]
     Sources["PrivateAI.Sources<br/>connector, mesin query"]
     Learning["PrivateAI.Learning<br/>tinjauan jawaban yang salah, soal uji, evaluasi (Domain + Application)"]
+    Memory["PrivateAI.Memory<br/>mencari dan merujuk percakapan lama (Application)"]
     Contracts["PrivateAI.Chat.Contracts dan PrivateAI.Knowledge.Contracts<br/>query yang boleh dipakai modul lain"]
     Kernel["PrivateAI.SharedKernel<br/>tipe yang dipakai semua modul: alat, chart, kontrak sumber jawaban"]
 
     API --> Infra & AI & RAG & Chat
     Infra --> Chat & Knowledge & Sources & Learning
-    AI --> Chat & Knowledge
-    RAG --> Knowledge
-    Chat & Knowledge & Learning --> Contracts
-    Chat & Knowledge & Sources & Learning --> Kernel
+    AI --> Chat & Kernel
+    RAG --> Knowledge & Memory
+    Chat & Knowledge & Learning & Memory --> Contracts
+    Chat & Knowledge & Sources & Learning & Memory --> Kernel
 ```
 
-- **Port dan adapter:** folder `Application` di tiap modul mendefinisikan interface (misalnya `ITextEmbedder`, `IKnowledgeIndex`); project luar mengisinya dengan teknologi nyata. Untuk mengganti Ollama atau Qdrant, cukup tulis adapter baru.
+- **Port dan adapter:** folder `Application` di tiap modul mendefinisikan interface (misalnya `IChatModel`, `IKnowledgeIndex`); project luar mengisinya dengan teknologi nyata. Untuk mengganti Ollama atau Qdrant, cukup tulis adapter baru.
 - **API** hanya merangkai semuanya (dependency injection) dan menerjemahkan HTTP ke use case.
 - **Satu use case = satu pesan + satu handler** ([ADR-0023](docs/arsitektur/02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs)). Endpoint mengirim *command* (mengubah data) atau *query* (hanya membaca) lewat mediator. Setiap pesan melewati pipeline yang sama: log, izin, pemeriksaan input, lalu handler. Pesan, aturan input, dan handler ada dalam satu folder, misalnya `PrivateAI.Knowledge/Application/UploadDocument/`.
 - **Repository dan unit of work:** query membaca lewat `...ReadOnlyRepository`, command mengubah lewat `...Repository`, dan hanya handler command yang menyimpan, lewat unit of work modulnya (`IChatUnitOfWork`, `IKnowledgeUnitOfWork`, `ILearningUnitOfWork`).
@@ -112,7 +113,7 @@ flowchart TD
 
 4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `connectors/*.json` di folder pelanggan, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0041).
+Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0042).
 
 ---
 
@@ -305,7 +306,7 @@ Lalu buka:
 
 > Kalau port 3000 sudah dipakai aplikasi lain, Next.js pindah ke 3001. Origin itu juga harus diizinkan di API: di Terminal 1, set `$env:Cors__AllowedOrigins__1 = "http://localhost:3001"` sebelum `dotnet run`.
 
-### 11. Coba kelima sumber jawaban
+### 11. Coba semua sumber jawaban
 
 Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap jawaban.
 
@@ -314,6 +315,7 @@ Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap ja
 3. **Absensi:** tanyakan misalnya "Siapa saja di departemen Produksi yang terlambat pada Desember 2026?" (Dijawab dari: Absensi). Data dummy berisi 6 karyawan (departemen Gudang, Produksi, Quality Control) untuk tanggal 1–18 Desember 2026.
 4. **Karyawan:** tanyakan misalnya "karyawan yang tinggal di Bekasi siapa saja?" (Dijawab dari: Karyawan). Datanya dari HR API tiruan yang sama.
 5. **Maintenance (connector MCP):** tanyakan "work order mana yang masih terbuka?" atau "pie work order per status" (Dijawab dari: Maintenance). Datanya bisa dicocokkan di http://localhost:5095/api/work-orders?status=open. Contoh lain dan jawaban yang diharapkan ada di [panduan connector MCP](docs/panduan/02-connector-mcp.md).
+6. **Percakapan lama:** bahas sesuatu di chat biasa, tunggu sekitar 10 menit sampai percakapannya diringkas, lalu buka percakapan baru dan tanyakan "waktu itu kita bahas apa soal …?" atau "yang pernah kamu sarankan soal … apa?" (Dijawab dari: Percakapan lama). Jawabannya memuat link ke percakapan asalnya.
 
 ### 12. Jalankan test dan verifikasi otomatis
 
@@ -397,11 +399,12 @@ Private-AI/
 │   │   ├── PrivateAI.Knowledge/        modul dokumen: KnowledgeDocument (Domain); unggah, proses, cari, hapus (Application)
 │   │   ├── PrivateAI.Knowledge.Contracts/  query dan exception dokumen yang boleh dipakai modul lain
 │   │   ├── PrivateAI.Learning/         modul lingkar belajar: AnswerReview, TestQuestion, EvaluationRun (Domain); tinjauan, soal uji, dan evaluasi (Application)
+│   │   ├── PrivateAI.Memory/           modul memori: index percakapan, dan sumber jawaban "Percakapan lama" (Application); prompt bawaan (Prompts/)
 │   │   ├── PrivateAI.Sources/          modul sumber data: Connectors (MCP dan REST), Querying, Snapshots, Prompts
 │   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work, tabel log), client MCP dan REST, salinan harian, pembaca folder pelanggan
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
-│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Learning/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen dan ringkasan; Pipeline/ untuk semua use case; Identity/ untuk pengguna aktif; Diagnostics/ untuk penulis log; Commands/, Checking/, dan Evaluating/ untuk perintah check dan evaluate
+│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Learning/, Memory/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen dan ringkasan; Pipeline/ untuk semua use case; Identity/ untuk pengguna aktif; Diagnostics/ untuk penulis log; Commands/, Checking/, dan Evaluating/ untuk perintah check dan evaluate
 │   └── tests/
 │       ├── PrivateAI.UnitTests/        unit test + aturan arsitektur (referensi antar modul, folder Domain, paket)
 │       ├── PrivateAI.IntegrationTests/ PostgreSQL dan Qdrant sementara (Testcontainers), tanpa model; aman untuk CI

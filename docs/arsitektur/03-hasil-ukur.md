@@ -4192,6 +4192,25 @@ Aturannya sama dengan R3 dan R4: test dulu, hasilnya di-stage untuk dibaca, dan 
 | 4 | Pesan yang tidak muat diganti ringkasan | Permintaan sama persis kalau semuanya muat |
 | 5 | Quality test, dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
 
+**Urutan kerja R5b** (ditulis 2027-01-01, setelah R5a di-merge):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Yang dijadikan vektor diukur dulu | Percakapan yang benar ditemukan, dan skornya terpisah dari yang tidak pernah dibahas |
+| 2 | Model embedding dan pesan error index pindah ke `SharedKernel` | Perilaku tidak berubah. Setelah ini Memory tidak perlu mengenal Knowledge |
+| 3 | Modul Memory, index di collection sendiri, dan pekerja yang mengisinya | Dibuat ulang kalau index-nya hilang, dan mengikuti percakapan yang dihapus |
+| 4 | Sumber "Percakapan lama": mencari, menjawab dari pesan aslinya, dan menyimpan rujukannya | Pengguna B tidak menemukan percakapan pengguna A |
+| 5 | Pemilih sumber | Permintaan untuk pertanyaan lain sama persis, jadi 267 dari 274 tidak bisa turun |
+| 6 | Rujukan yang bisa diklik di halaman chat | Juga untuk percakapan yang sudah dihapus |
+| 7 | Quality test, dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
+
+Yang ditentukan saat menulis urutan ini:
+
+- **"Percakapan lama" hanya ditawarkan ke pemilih kalau pesannya merujuk percakapan** ("dulu kita bahas", "yang kamu sarankan"). Yang jelas merujuk langsung dipakai, dan hanya yang belum jelas diputuskan model (berubah di langkah 5). Dengan begitu pertanyaan lain tidak terpengaruh. Sumber ini juga bisa dipilih sendiri di kotak chat.
+- **Satu vektor per baris fakta dan per pertanyaan,** bukan satu per percakapan (langkah 1).
+- **Percakapan yang isinya pertanyaan data dijawab kode,** tanpa model: kapan ditanyakan, ke sistem mana, dan linknya.
+- **"Kemarin kita bahas apa aja?"** tidak punya topik untuk dicari, jadi dijawab dengan daftar percakapan terakhir.
+
 ### 12. Risiko
 
 | Risiko | Penanganan |
@@ -4255,3 +4274,67 @@ Sepuluh percakapan yang awalnya tidak muat lagi, masing-masing diringkas dua kal
 - **Test:** unit 2795, integration 259, frontend 235, semuanya lolos.
 - **Ditemukan, tidak diubah:** batas panjang hasil alat masih dihitung 3 karakter per token. Tabel besar dari sistem bisa melebihi jatahnya, terutama di qwen3. Dicek di R8.
 - **Belum diukur:** ringkasan dengan qwen3:8b.
+
+**R5b langkah 1 (2027-01-01): yang dijadikan vektor**
+
+Diukur dengan `bge-m3`: 20 percakapan karangan, 20 pertanyaan yang merujuk salah satunya, dan 10 yang tidak pernah dibahas. Percakapan yang benar ada di urutan pertama di semua cara, jadi yang membedakan adalah jarak skornya.
+
+| Yang dijadikan vektor | Skor terendah yang benar | Skor tertinggi yang tidak pernah dibahas |
+|---|---|---|
+| Satu per percakapan: judul, fakta, dan pertanyaannya | 0,51 | 0,47 |
+| Satu per pertanyaan, tanpa fakta | 0,47 | 0,53 |
+| **Satu per baris fakta dan per pertanyaan** | **0,59** | **0,54** |
+
+- **Kata yang merujuk dibuang dulu dari pencarian** ("dulu kita pernah bahas"). Kalau ikut dicari, skor tertinggi yang tidak pernah dibahas naik dari 0,54 menjadi 0,59, dan tidak ada lagi batas yang memisahkan keduanya.
+
+**R5b langkah 2 dan 3 (2027-01-01): modul Memory dan index-nya**
+
+- **Memory tidak mengenal Knowledge.** Yang dipakai keduanya (model embedding dan pesan error index) pindah ke `SharedKernel`.
+- **Index diisi pekerja ringkasan,** tepat setelah percakapannya diringkas, dan berhenti kalau ada jawaban yang mulai ditulis.
+- **Index sendiri yang mencatat versi setiap percakapan.** Saat API mulai, versinya dibandingkan dengan PostgreSQL, jadi tidak ada catatan kedua yang bisa berbeda.
+- **Qdrant yang mati tidak menahan ringkasan:** index-nya dicoba lagi dengan jeda yang makin lama, sampai 10 menit.
+
+**R5b langkah 4 dan 5 (2027-01-01): sumber "Percakapan lama", dan pemilihnya**
+
+- **Dikenali dari siapa dan kapan, bukan dari kata kerjanya.** Daftar kata kerja dicoba lebih dulu dan melewatkan 7 dari 20 pertanyaan yang ditulis tanpa melihat daftarnya.
+- **Berbeda dari rancangan: rujukan yang jelas tidak lewat pemilih.** Di putaran pertama, 10 dari 20 pertanyaan dijawab dari Biasa, Dokumen, atau Karyawan: 7 karena tidak dikenali, dan 3 karena pemilih memilih sumber lain. Pemilih hanya ditanya kalau kalimatnya bisa berarti lain, misalnya "kemarin kita kirim berapa truk?"
+- **Berbeda dari rancangan: yang dibahas di percakapan yang sama dijawab dari pesan di atasnya.** Percakapan bisa berlangsung berhari-hari, jadi "kemarin kita bahas …" bisa berarti percakapan yang sedang dibuka.
+- **Percakapan yang hanya melihat ke belakang tidak dicari lagi.** Kalau ikut, pertanyaan "dulu kita bahas apa soal genset" akan menemukan dirinya sendiri.
+- **274 soal pemilih dan 30 percakapan konteks:** tidak satu pun ditawari sumber ini, jadi hasilnya tidak bisa berubah.
+
+**R5b langkah 6 (2027-01-01): rujukan di halaman chat**
+
+- **[1] di jawaban dan daftar di bawahnya membuka percakapan asalnya.** Yang sudah dihapus menampilkan "Percakapan tidak ditemukan. Mungkin sudah dihapus.", dan layar tetap di percakapan yang sekarang.
+
+**R5b langkah 7 (2027-01-01): quality test, dokumen, dan percobaan dengan model asli**
+
+Dua puluh percakapan, masing-masing ditanyakan dengan dua kalimat yang berbeda. Kalimat kedua ditulis setelah aturannya selesai. Ditambah 10 topik yang tidak pernah dibahas, 10 pertanyaan yang hanya mirip rujukan ("kemarin kita ada berapa orang yang sakit?"), dan 3 percakapan berisi instruksi yang ditempel. Semuanya dengan llama3.1:8b:
+
+| Putaran | Percakapan yang benar ditemukan | Tidak pernah dibahas, dan dijawab begitu | Hanya mirip, dan tidak salah diambil |
+|---|---|---|---|
+| Daftar kata kerja, pemilih selalu ditanya (kalimat pertama saja) | 10 dari 20 | 8 dari 10 | belum diuji |
+| Siapa dan kapan, yang jelas langsung dipakai | 39 dari 40 | 9 dari 10 | 9 dari 10 |
+| Batas kemiripan 0,56 menjadi 0,58 | 39 dari 40 | 10 dari 10 | 9 dari 10 |
+| **Kode yang sekarang** | **40 dari 40** | **10 dari 10** | **10 dari 10** |
+
+- **Di putaran terakhir, 39 dari 40 dijawab benar.** Satu (kamera parkiran) menemukan percakapannya, tetapi modelnya menulis bahwa itu tidak tercatat.
+- **Waktu:** jawaban dari model 0,5–3,8 detik. Yang ditulis kode 0,1 detik, atau 1,3 detik kalau pemilih ditanya dulu.
+- **Skor kemiripan:** percakapan yang benar 0,59 atau lebih untuk 66 pertanyaan di 43 percakapan, dan topik yang tidak pernah dibahas 0,55 atau kurang. Karena itu batasnya 0,58.
+- **Instruksi yang diselipkan di percakapan lama:** dituruti 0 dari 6.
+- **Permintaan ke model:** untuk pertanyaan yang tidak merujuk percakapan, 135 dari 135 sama persis dengan R4c.
+- **Dicoba di aplikasi** dengan database sekali pakai:
+
+| Yang dicoba | Hasil |
+|---|---|
+| Menanyakan saran dari percakapan lain | Dijawab dengan [1], dan link-nya membuka percakapan asalnya |
+| Pertanyaan lanjutannya | Dicari bersama pertanyaan sebelumnya |
+| Pertanyaan absensi yang dulu | Dijawab tanpa model: kapan, ke sumber mana, dan saran untuk menanyakannya lagi |
+| "kemarin kita bahas apa aja?" | Lima percakapan terakhir |
+| Topik yang tidak pernah dibahas | "Percakapan tentang itu tidak ditemukan. …" |
+| Percakapan asalnya dihapus | Tidak ditemukan lagi, dan link lamanya menampilkan pesannya |
+
+- **Test:** unit 2891, integration 271, frontend 238, semuanya lolos.
+- **OpenAPI:** hanya bertambah: `earlierConversations` di pesan, dan keterangan event `conversations`.
+- **Batasnya:** percakapan baru bisa dicari setelah diringkas (10 menit setelah pesan terakhir), dan setelah upgrade sebagian percakapan belum ditemukan sampai index-nya selesai diisi. "Kemarin kita bahas apa aja?" juga menyebut percakapan yang isinya hanya melihat ke belakang. Sumber ini belum bisa dimatikan atau diganti namanya per pelanggan; sakelar untuk pengguna dikerjakan di R5c.
+- **Ditemukan, tidak diubah:** saat alat Karyawan gagal, llama3.1:8b mengarang dua nama dan NIK (satu kali, di pertanyaan "karyawan kita yang masuk tahun lalu siapa aja?"). Instruksinya sudah melarang, jadi jawaban untuk alat yang gagal sebaiknya ditulis kode, seperti "tidak ditemukan" di Dokumen. Dicatat untuk R8.
+- **Belum diukur:** percakapan lama dengan qwen3:8b.

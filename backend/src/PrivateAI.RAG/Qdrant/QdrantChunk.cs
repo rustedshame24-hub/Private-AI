@@ -1,5 +1,5 @@
 using PrivateAI.Knowledge.Application;
-using PrivateAI.Knowledge.Contracts;
+using PrivateAI.SharedKernel.Search;
 using Qdrant.Client.Grpc;
 
 namespace PrivateAI.RAG.Qdrant;
@@ -54,7 +54,7 @@ internal static class QdrantChunk
         return point;
     }
 
-    /// <exception cref="KnowledgeIndexException">The point does not have the fields of a chunk.</exception>
+    /// <exception cref="SearchIndexException">The point does not have the fields of a chunk.</exception>
     public static (Guid DocumentId, TextChunk Content) Read(PointId point, IReadOnlyDictionary<string, Value> payload)
     {
         if (!payload.TryGetValue(DocumentIdField, out var documentId) || !Guid.TryParse(documentId.StringValue, out var id)
@@ -62,7 +62,7 @@ internal static class QdrantChunk
             || !payload.TryGetValue(SeparatorField, out var separator)
             || !payload.TryGetValue(TextField, out var text))
         {
-            throw new KnowledgeIndexException($"Qdrant returned point {point} without the expected chunk fields.");
+            throw new SearchIndexException($"Qdrant returned point {point} without the expected chunk fields.");
         }
 
         return (id, new TextChunk(

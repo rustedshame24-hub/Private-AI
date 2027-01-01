@@ -1,4 +1,4 @@
-using PrivateAI.Knowledge.Application;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.TestSupport;
 

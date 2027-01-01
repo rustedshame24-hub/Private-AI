@@ -1,6 +1,7 @@
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Identity;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 

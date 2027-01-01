@@ -1,18 +1,18 @@
 using PrivateAI.SharedKernel.Chat;
-using PrivateAI.SharedKernel.Questions;
+using PrivateAI.SharedKernel.Prompts;
 
-namespace PrivateAI.Chat.Application.Sources;
+namespace PrivateAI.SharedKernel.Questions;
 
 /// <summary>
-/// Reads from the words of a message whether it goes on from a question that was answered from the documents. A connector file
-/// says which words are about its data; documents can be about anything, so what counts is how many words say what the message
-/// is about.
+/// Reads from the words of a message whether it goes on from a question that was answered from a text, such as the documents. A
+/// connector file says which words are about its data; a text can be about anything, so what counts is how many words say what the
+/// message is about.
 /// </summary>
 /// <remarks>
 /// Measured with bge-m3 on made-up factory documents: a follow-up is found together with the question before it (24 of 24, alone
 /// 10 of 24), and a question of its own alone (12 of 12 first, together with the one before it 6 of 12).
 /// </remarks>
-internal static class DocumentFollowUps
+public static class TextFollowUps
 {
     /// <summary>With more words that say what it is about, a message has a topic of its own: "kalau alarm kebakaran bunyi harus ngapain?".</summary>
     private const int MaxTopicWords = 2;
@@ -80,14 +80,17 @@ internal static class DocumentFollowUps
     /// in the place of what was asked, which it then calls "not found" again. Those are asked as they are.
     /// </remarks>
     /// <param name="question">The message after the question it goes on from.</param>
-    public static string AskedAs(string question, string message)
+    /// <param name="message">The message as typed.</param>
+    /// <param name="prompts">The source's prompts, which say it in a part "last question only".</param>
+    public static string AskedAs(string question, string message, PromptFile prompts)
     {
         ArgumentNullException.ThrowIfNull(question);
         ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(prompts);
 
         return PutsSomethingElseInPlace(new QuestionText(message))
             ? question
-            : SourcePrompts.Documents.Write("last question only", ("question", question), ("message", message.Trim()));
+            : prompts.Write("last question only", ("question", question), ("message", message.Trim()));
     }
 
     /// <summary>"Kalau yang kontrak?" and "yang 0131?" do, while "yang tanda tangan siapa?" asks something else about the same.</summary>
@@ -95,7 +98,7 @@ internal static class DocumentFollowUps
         MessageWords.StartsAsContinuation(message)
         && !(Which.Contains(message.Words.SkipWhile(MessageWords.IsLinking).First()) && message.Words.Any(MessageWords.Asks));
 
-    /// <summary>Thanks, or asks for a chart, which documents have none of: "bikin pie" is about the data before.</summary>
+    /// <summary>Thanks, or asks for a chart, which a text has none of: "bikin pie" is about the data before.</summary>
     private static bool EndsTheTopic(QuestionText text) =>
         SmallTalk.SaysThanks(text) || text.Words.Any(word => MessageWords.IsChart(MessageWords.WithoutSuffix(word)));
 

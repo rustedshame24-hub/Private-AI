@@ -7,7 +7,6 @@ using PrivateAI.Chat.Application.ListModels;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Application.WriteReply;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.API.Chat;
@@ -27,7 +26,8 @@ internal static partial class ChatEndpoints
             .WithDescription(
                 "Server-Sent Events: 'conversation' (ids and title), then 'source' (where the answer comes from: the source " +
                 "the request named, or the one the model picked when source is auto or left out), then 'sources' (only from " +
-                "the documents: the passages the reply may cite as [1], [2]), then 'toolCall' for each lookup the model made " +
+                "the documents: the passages the reply may cite as [1], [2]), or 'conversations' (only from earlier conversations: " +
+                "those the reply may cite as [1], [2]), then 'toolCall' for each lookup the model made " +
                 "(only from a connector; a count asked as a chart adds a 'chart' with the counts to draw), " +
                 "then many 'delta' (reply text), then 'done' (the saved reply with its stats, sources, tool calls and answer " +
                 "source) or 'error'. Omit conversationId to start a new conversation.")
@@ -166,6 +166,8 @@ internal static partial class ChatEndpoints
                 chosen.Label),
             "source"),
         ReplySourcesFound found => new SseItem<object>(new SourcesEvent(MessageSourceResponse.FromAll(found.Sources)!), "sources"),
+        ReplyConversationsFound found => new SseItem<object>(
+            new ConversationsEvent(EarlierConversationResponse.FromAll(found.Conversations)!), "conversations"),
         ReplyText text => new SseItem<object>(new TextDeltaEvent(text.Text), "delta"),
         ReplyToolCalled called => new SseItem<object>(MessageToolCallResponse.From(called.ToolCall), "toolCall"),
         ReplyFinished finished => new SseItem<object>(MessageResponse.From(finished.AssistantMessage, finished.Label), "done"),

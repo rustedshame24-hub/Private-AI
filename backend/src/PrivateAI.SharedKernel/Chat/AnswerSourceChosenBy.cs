@@ -12,6 +12,9 @@ public enum AnswerSourceChosenBy
     /// <summary>The picker's reply was unusable: the previous answer source, or plain chat.</summary>
     Fallback = 2,
 
-    /// <summary>The message goes on from the previous answer, so it stays with that source and no picker round ran.</summary>
+    /// <summary>
+    /// The words of the message said so, and no picker round ran: it goes on from the previous answer, or refers to an earlier
+    /// conversation (<see cref="IAnswerSource.IsMeantBy"/>).
+    /// </summary>
     Conversation = 3,
 }

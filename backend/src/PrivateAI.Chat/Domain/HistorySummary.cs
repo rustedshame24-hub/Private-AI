@@ -29,6 +29,10 @@ public sealed class HistorySummary
     /// <summary>What the user told, chose and decided, and was advised about that; empty when they told nothing.</summary>
     public string Facts { get; private set; }
 
+    /// <summary>The facts one by one, without the dash in front of each.</summary>
+    public IReadOnlyList<string> FactLines =>
+        [.. Facts.Split('\n').Select(line => line.TrimStart(' ', '-', '*').TrimEnd()).Where(line => line.Length > 0)];
+
     /// <summary>The questions that tell nothing about the user, the oldest first.</summary>
     public IReadOnlyList<string> Asked { get; private set; }
 

@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.Knowledge.Application;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Identity;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.TestSupport;
 using Qdrant.Client;
 using Qdrant.Client.Grpc;
@@ -284,11 +284,11 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
 
         Assert.Null(await index.FindRecipeAsync(Ct));
         await index.DeleteDocumentAsync(Guid.CreateVersion7(), Ct);
-        var searching = await Assert.ThrowsAsync<KnowledgeIndexException>(() => index.SearchAsync(Tenant, North, 1, 0, Ct));
-        var storing = await Assert.ThrowsAsync<KnowledgeIndexException>(
+        var searching = await Assert.ThrowsAsync<SearchIndexException>(() => index.SearchAsync(Tenant, North, 1, 0, Ct));
+        var storing = await Assert.ThrowsAsync<SearchIndexException>(
             () => index.UpsertAsync([Chunk(Guid.CreateVersion7(), 0, 1, "x", North)], Ct));
 
-        Assert.Equal((KnowledgeIndexError.Preparing, KnowledgeIndexError.Preparing), (searching.Error, storing.Error));
+        Assert.Equal((SearchIndexError.Preparing, SearchIndexError.Preparing), (searching.Error, storing.Error));
     }
 
     [Fact]
@@ -399,7 +399,7 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         using var services = qdrant.BuildServices(NewCollectionName(), vectorSize: 4);
         var index = await BuiltAsync(services);
 
-        var error = await Assert.ThrowsAsync<KnowledgeIndexException>(
+        var error = await Assert.ThrowsAsync<SearchIndexException>(
             () => index.UpsertAsync([Chunk(Guid.CreateVersion7(), 0, 1, "x", new float[768])], Ct));
 
         Assert.Contains("768", error.Message, StringComparison.Ordinal);
@@ -413,7 +413,7 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         qdrant.SkipIfUnavailable();
         using var services = qdrant.BuildServices(NewCollectionName(), apiKey: "kunci-yang-salah");
 
-        var error = await Assert.ThrowsAsync<KnowledgeIndexException>(
+        var error = await Assert.ThrowsAsync<SearchIndexException>(
             () => services.GetRequiredService<IKnowledgeIndex>().SearchAsync(Tenant, North, 1, 0, Ct));
 
         Assert.Contains("set-api-secrets", error.Message, StringComparison.Ordinal);
@@ -425,7 +425,7 @@ public sealed class QdrantKnowledgeIndexTests(QdrantFixture qdrant)
         qdrant.SkipIfUnavailable();
         using var services = qdrant.BuildServices(NewCollectionName(), url: "http://127.0.0.1:1/");
 
-        var error = await Assert.ThrowsAsync<KnowledgeIndexException>(
+        var error = await Assert.ThrowsAsync<SearchIndexException>(
             () => services.GetRequiredService<IKnowledgeIndex>().SearchAsync(Tenant, North, 1, 0, Ct));
 
         Assert.Contains("not reachable", error.Message, StringComparison.Ordinal);

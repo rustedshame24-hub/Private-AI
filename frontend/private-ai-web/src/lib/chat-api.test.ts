@@ -225,6 +225,20 @@ describe("createChatApi sendMessage with documents or attendance", () => {
     assert.deepEqual(events[3], { type: "toolCall", toolCall });
   });
 
+  it("hands out the earlier conversations a reply refers to", async () => {
+    const earlier = { number: 1, conversationId: "c9", title: "PC untuk AI", at: "2027-01-03T12:00:00Z" };
+    const { fetchImpl } = fakeFetch(() =>
+      eventStream(
+        `event: conversations\ndata: ${JSON.stringify({ conversations: [earlier] })}\n\n` + `event: done\ndata: ${JSON.stringify(doneMessage)}\n\n`,
+      ),
+    );
+    const events: ChatStreamEvent[] = [];
+
+    await createChatApi(BaseUrl, fetchImpl).sendMessage({ message: "dulu kita bahas PC apa?" }, (event) => events.push(event));
+
+    assert.deepEqual(events[0], { type: "conversations", conversations: [earlier] });
+  });
+
   it("hands out the label the API sends for a connector's answer source", async () => {
     const stream =
       'event: conversation\ndata: {"conversationId":"c1","title":"Stok","userMessageId":"m1","model":"llama3.1:8b"}\n\n' +

@@ -20,6 +20,9 @@ public interface IConversationReadOnlyRepository
     /// </summary>
     Task<IReadOnlyList<UnsummarisedConversation>> ListUnsummarisedAsync(CancellationToken cancellationToken);
 
-    /// <summary>Reads a conversation with all its messages in order, or <c>null</c> when it does not exist.</summary>
+    /// <summary>Which conversations are there, and how much does each say by now? Of every user, for background work.</summary>
+    Task<IReadOnlyList<SavedConversationVersion>> ListVersionsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Reads a conversation with all its messages in order and its summary, or <c>null</c> when it does not exist.</summary>
     Task<Conversation?> GetAsync(Guid id, CancellationToken cancellationToken);
 }

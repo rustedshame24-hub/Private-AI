@@ -1,8 +1,8 @@
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Knowledge.Application.CleanUpDocument;
 using PrivateAI.Knowledge.Application.DeleteDocument;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.UnitTests.Application.Knowledge;
 
@@ -57,9 +57,9 @@ public sealed class DeleteDocumentHandlerTests
         // Removing the row anyway would leave chunks in the index that nothing points to.
         var document = Seed();
         await DeleteAsync(document.Id);
-        _index.Failure = new KnowledgeIndexException("Qdrant is not reachable.");
+        _index.Failure = new SearchIndexException("Qdrant is not reachable.");
 
-        await Assert.ThrowsAsync<KnowledgeIndexException>(() => CleanUpAsync(document.Id));
+        await Assert.ThrowsAsync<SearchIndexException>(() => CleanUpAsync(document.Id));
 
         Assert.Single(_repository.Deleting);
     }

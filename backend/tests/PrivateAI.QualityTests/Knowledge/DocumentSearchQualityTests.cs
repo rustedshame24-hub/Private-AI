@@ -8,9 +8,9 @@ using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
-using PrivateAI.Knowledge.Application;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.TestSupport;
 using static PrivateAI.TestSupport.KnowledgeApiCalls;
 

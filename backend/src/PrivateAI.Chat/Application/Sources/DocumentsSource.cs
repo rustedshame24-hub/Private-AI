@@ -3,6 +3,7 @@ using Mediator;
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Questions;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Chat.Application.Sources;
 
@@ -14,7 +15,7 @@ public sealed class MessageTooLongForDocumentsException()
 /// <param name="Question">
 /// What was searched for, when the message goes on from the question before it; <c>null</c> when it was searched as typed.
 /// </param>
-/// <param name="AskedAs">What the model is asked then (<see cref="DocumentFollowUps.AskedAs"/>).</param>
+/// <param name="AskedAs">What the model is asked then (<see cref="TextFollowUps.AskedAs"/>).</param>
 internal sealed record PassageAnswer(KnowledgePrompt Prompt, string? Question, string? AskedAs) : SourceAnswer;
 
 /// <summary>
@@ -51,7 +52,7 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
     public async Task<bool> IsOfferedAsync(CancellationToken cancellationToken) =>
         await sender.Send(new AnyDocumentReadyQuery(), cancellationToken);
 
-    public QuestionRelation RelateToLast(string message) => DocumentFollowUps.Relate(message);
+    public QuestionRelation RelateToLast(string message) => TextFollowUps.Relate(message);
 
     /// <summary>
     /// The best passage for the message. Said only when there is one: measured with llama3.1:8b, a line saying there was
@@ -68,7 +69,7 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
                 goesOnFrom,
                 found);
         }
-        catch (Exception exception) when (exception is EmbeddingModelException or KnowledgeIndexException)
+        catch (Exception exception) when (exception is EmbeddingModelException or SearchIndexException)
         {
             // The picker chooses without the closest passage, so other questions are still answered. If it picks the
             // documents, they are searched again and that failure ends the reply.
@@ -78,7 +79,7 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
 
     /// <exception cref="MessageTooLongForDocumentsException">Passages were found, but none fits next to the message.</exception>
     /// <exception cref="EmbeddingModelException">The question could not be turned into a search vector.</exception>
-    /// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
+    /// <exception cref="SearchIndexException">The document index could not be searched.</exception>
     public async Task<SourceAnswer> PrepareAsync(SourceQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(question);
@@ -89,10 +90,10 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
         var whole = question.GoesOnFrom is null ? null : found.Question;
         if (found.Passages.Count == 0 && !SmallTalk.Is(question.Message) && !HelpQuestion.Is(question.Message))
         {
-            return new NotInDocuments(NotInDocuments.Say(found.MissingCodes), whole);
+            return new WrittenAnswer(NotInDocuments.Say(found.MissingCodes), IsFound: false) { Question = whole };
         }
 
-        var asked = whole is null ? null : DocumentFollowUps.AskedAs(whole, question.Message);
+        var asked = whole is null ? null : TextFollowUps.AskedAs(whole, question.Message, SourcePrompts.Documents);
         var prompt = KnowledgeContext.Build(
             options.SystemPrompt, found.Passages, options.HistoryTokenBudget - ChatContext.EstimateTokens(asked ?? question.Message));
         return found.Passages.Count > 0 && prompt.Sources.Count == 0

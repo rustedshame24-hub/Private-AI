@@ -1,5 +1,6 @@
 using PrivateAI.Knowledge.Contracts;
 using PrivateAI.SharedKernel.Identity;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Knowledge.Application;
 
@@ -29,10 +30,10 @@ public sealed class PassageSearch(
     /// <param name="limit">Most passages to return.</param>
     /// <param name="cancellationToken">Cancels the search.</param>
     /// <exception cref="EmbeddingModelException">The embedding model is unavailable.</exception>
-    /// <exception cref="KnowledgeIndexException">The index is unavailable, or the first one is not finished.</exception>
+    /// <exception cref="SearchIndexException">The index is unavailable, or the first one is not finished.</exception>
     public async Task<PassageSearchResult> FindAsync(string question, int limit, CancellationToken cancellationToken)
     {
-        var recipe = await index.FindRecipeAsync(cancellationToken) ?? throw KnowledgeIndexException.Preparing();
+        var recipe = await index.FindRecipeAsync(cancellationToken) ?? throw new SearchIndexException(SearchIndexError.Preparing, "The document index is being prepared. Try again in a moment.");
         var vector = await embedder.EmbedQueryAsync(question, recipe.Embedding, cancellationToken);
         var asked = recipe.HasCodes ? DocumentCodes.AskedIn(question) : null;
         IReadOnlyList<KnowledgeIndexHit> withCode = asked is null

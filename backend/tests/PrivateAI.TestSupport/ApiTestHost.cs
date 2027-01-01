@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PrivateAI.Chat.Application;
-using PrivateAI.Knowledge.Application;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.TestSupport;
 

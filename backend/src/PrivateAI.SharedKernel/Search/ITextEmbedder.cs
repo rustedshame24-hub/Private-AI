@@ -1,6 +1,4 @@
-using PrivateAI.Knowledge.Contracts;
-
-namespace PrivateAI.Knowledge.Application;
+namespace PrivateAI.SharedKernel.Search;
 
 /// <summary>
 /// Turns text into vectors whose distance reflects meaning. Implemented by an adapter in PrivateAI.AI

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Memory module: what was talked about in earlier conversations, for questions that refer to them.
+       Application holds the use cases, the answer source and the port the RAG adapter fills. The conversations stay in the Chat
+       module; here is only what finds them again. Apart from the knowledge base on purpose: memory belongs to one user. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
+    <ProjectReference Include="..\PrivateAI.Chat.Contracts\PrivateAI.Chat.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- What the model is told about earlier conversations (PromptFile). -->
+    <EmbeddedResource Include="Prompts\*.md" LogicalName="Prompts/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Command, query and handler interfaces only; the one package a module may install (ModuleSourceTests). -->
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PrivateAI.UnitTests" />
+  </ItemGroup>
+
+</Project>

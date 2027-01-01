@@ -9,10 +9,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PrivateAI.AI;
 using PrivateAI.Chat.Application;
-using PrivateAI.Knowledge.Application;
 using PrivateAI.QualityTests.Ollama;
 using PrivateAI.RAG.Qdrant;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.TestSupport;
 using static PrivateAI.TestSupport.KnowledgeApiCalls;
 

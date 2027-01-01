@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using PrivateAI.Knowledge.Application;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.AI.Ollama;
 

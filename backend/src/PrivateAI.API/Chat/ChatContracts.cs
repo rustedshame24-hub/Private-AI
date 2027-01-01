@@ -34,6 +34,12 @@ internal sealed record AnswerSourceEvent(string Source, string ChosenBy, string?
 /// </summary>
 internal sealed record SourcesEvent(IReadOnlyList<MessageSourceResponse> Sources);
 
+/// <summary>
+/// Earlier conversations the reply may cite ("conversations"), sent right after "source" when the answer comes from those. An empty
+/// list means none was found.
+/// </summary>
+internal sealed record ConversationsEvent(IReadOnlyList<EarlierConversationResponse> Conversations);
+
 /// <summary>One piece of reply text ("delta").</summary>
 internal sealed record TextDeltaEvent(string Text);
 

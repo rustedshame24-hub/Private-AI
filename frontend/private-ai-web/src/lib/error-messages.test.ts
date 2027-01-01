@@ -59,10 +59,10 @@ describe("describeError", () => {
   it("points to the embedding model when the documents cannot be searched", () => {
     const text = describeError(new ApiError(503, "The embedding model is not available", "EmbeddingUnavailable", "Connection refused"));
 
-    assert.match(text.title, /dokumen tidak bisa dicari/);
+    assert.match(text.title, /dokumen dan percakapan lama tidak bisa dicari/);
     assert.equal(text.detail, "Connection refused");
-    assert.match(describeError(new ApiError(503, "x", "EmbeddingModelNotFound")).title, /dokumen tidak bisa dicari/);
-    assert.match(describeError(new ApiError(502, "x", "EmbeddingFailed")).title, /dokumen tidak bisa dicari/);
+    assert.match(describeError(new ApiError(503, "x", "EmbeddingModelNotFound")).title, /tidak bisa dicari/);
+    assert.match(describeError(new ApiError(502, "x", "EmbeddingFailed")).title, /tidak bisa dicari/);
   });
 
   it("points to the Qdrant container when the search index is down", () => {

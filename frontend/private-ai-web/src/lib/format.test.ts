@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   describeCheck,
+  describeDay,
   describeSource,
   describeSourceVersion,
   describeLookup,
@@ -98,6 +99,12 @@ describe("describeSourceVersion", () => {
   it("says nothing for a reply saved before it was kept", () => {
     assert.equal(describeSourceVersion({}), null);
     assert.equal(describeSourceVersion({ version: null, uploadedAt: null }), null);
+  });
+});
+
+describe("describeDay", () => {
+  it("names the day with its year, as an earlier conversation may be old", () => {
+    assert.equal(describeDay("2027-01-03T12:00:00Z"), "3 Jan 2027");
   });
 });
 

@@ -1,10 +1,11 @@
-import type { AnswerSourceDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
+import type { AnswerSourceDto, EarlierConversationDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
 import { ChoosingSourceText, answeredFrom, lookupsHeading, waitingText } from "@/lib/answer-source";
 import type { ChatMessage, MessageState } from "@/lib/chat-state";
 import { textAroundChoices } from "@/lib/choices";
 import { splitCitations } from "@/lib/citations";
 import {
   describeCheck,
+  describeDay,
   describeLookup,
   describeSource,
   describeSourceVersion,
@@ -43,6 +44,7 @@ export function AssistantTurn({
   sources,
   onChoose,
   onRate,
+  onOpenConversation,
 }: {
   message: ChatMessage;
   sources: AnswerSourceDto[];
@@ -50,12 +52,16 @@ export function AssistantTurn({
   onChoose: ((choice: MessageChoiceDto) => void) | null;
   /** Null where replies are only shown. */
   onRate: ((rating: RateReplyRequest | null) => Promise<boolean>) | null;
+  /** Null where conversations cannot be opened. */
+  onOpenConversation: ((id: string) => void) | null;
 }) {
   const streaming = message.state === "streaming";
   const lookups = hrLookups(message.toolCalls ?? []);
   // Nothing to show yet: say what the reply is waiting for, from the answer source the API chose.
   const waiting = streaming && message.content === "" && lookups.length === 0;
   const check = describeCheck(message.check);
+  // The application writes some replies itself, such as "tidak ditemukan": no model, so no speed.
+  const byModel = (message.stats?.completionTokens ?? 0) > 0;
 
   return (
     <div className="pl-[calc(3px+1rem)]">
@@ -78,12 +84,15 @@ export function AssistantTurn({
       {message.choices ? (
         <ChoiceList content={message.content} choices={message.choices} onChoose={onChoose} />
       ) : (
-        <ReplyText message={message} streaming={streaming} />
+        <ReplyText message={message} streaming={streaming} onOpenConversation={onOpenConversation} />
       )}
       {check && <p className="mt-3 rounded-md bg-alert-wash px-3 py-2 text-[0.875rem] leading-relaxed text-alert">{check}</p>}
       {message.sources && message.sources.length > 0 && !streaming && <SourceList messageKey={message.key} sources={message.sources} />}
-      {/* The application writes some replies itself, such as "tidak ditemukan": no model, so no speed. */}
-      {message.stats && message.stats.completionTokens > 0 && (
+      {/* A reply of the application itself names them in its text already. */}
+      {message.earlierConversations && message.earlierConversations.length > 0 && byModel && (
+        <EarlierConversationList conversations={message.earlierConversations} onOpen={onOpenConversation} />
+      )}
+      {message.stats && byModel && (
         <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="font-display text-[0.9375rem] font-semibold text-accent tabular-nums">{formatSpeed(message.stats)}</span>
           <span className="text-[0.8125rem] text-muted tabular-nums">{describeStats(message.stats)}</span>
@@ -95,19 +104,34 @@ export function AssistantTurn({
   );
 }
 
-/** The reply, with its citations as links to the passages below it. */
-function ReplyText({ message, streaming }: { message: ChatMessage; streaming: boolean }) {
+const citationStyle = "font-display font-semibold text-accent underline-offset-2 hover:underline";
+
+/** The reply, with its citations as links to the passages below it, or to the conversations they name. */
+function ReplyText({
+  message,
+  streaming,
+  onOpenConversation,
+}: {
+  message: ChatMessage;
+  streaming: boolean;
+  onOpenConversation: ((id: string) => void) | null;
+}) {
+  const conversations = message.earlierConversations ?? [];
   return (
     <p className={`mt-1 text-base leading-relaxed break-words whitespace-pre-wrap ${streaming ? "reply-caret" : ""}`}>
-      {splitCitations(message.content, message.sources?.length ?? 0).map((part, index) =>
+      {splitCitations(message.content, message.sources?.length ?? conversations.length).map((part, index) =>
         part.citation === undefined ? (
           part.text
+        ) : conversations.length > 0 ? (
+          <OpenConversation key={index} conversation={conversations[part.citation - 1]} onOpen={onOpenConversation} className={citationStyle}>
+            {part.text}
+          </OpenConversation>
         ) : (
           <a
             key={index}
             href={`#${sourceId(message.key, part.citation)}`}
             onClick={() => openSource(sourceId(message.key, part.citation!))}
-            className="font-display font-semibold text-accent underline-offset-2 hover:underline"
+            className={citationStyle}
           >
             {part.text}
           </a>
@@ -197,6 +221,55 @@ function SourceList({ messageKey, sources }: { messageKey: string; sources: Mess
         })}
       </ol>
     </section>
+  );
+}
+
+/** The conversations the reply was given, numbered as cited; each opens that conversation. */
+function EarlierConversationList({
+  conversations,
+  onOpen,
+}: {
+  conversations: EarlierConversationDto[];
+  onOpen: ((id: string) => void) | null;
+}) {
+  return (
+    <section aria-label="Percakapan lama" className="mt-4">
+      <h3 className="text-[0.8125rem] text-muted">Percakapan lama</h3>
+      <ol className="mt-1 space-y-1">
+        {conversations.map((conversation) => (
+          <li key={conversation.number} className="flex gap-2 text-[0.875rem]">
+            <span className="font-display font-semibold text-accent tabular-nums">[{conversation.number}]</span>
+            <span className="min-w-0 break-words">
+              <OpenConversation conversation={conversation} onOpen={onOpen} className="text-left underline-offset-2 hover:underline">
+                {conversation.title}
+              </OpenConversation>
+              <span className="text-muted"> · {describeDay(conversation.at)}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Opens a conversation, or is plain text where that is not possible. Whether it still exists is only known after trying. */
+function OpenConversation({
+  conversation,
+  onOpen,
+  className,
+  children,
+}: {
+  conversation: EarlierConversationDto;
+  onOpen: ((id: string) => void) | null;
+  className: string;
+  children: string;
+}) {
+  return onOpen ? (
+    <button type="button" onClick={() => onOpen(conversation.conversationId)} title={`Buka: ${conversation.title}`} className={className}>
+      {children}
+    </button>
+  ) : (
+    children
   );
 }
 

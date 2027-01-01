@@ -1,5 +1,5 @@
 using Mediator;
-using PrivateAI.Knowledge.Contracts;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Knowledge.Application.BuildIndex;
 
@@ -16,7 +16,7 @@ public sealed class BuildIndexHandler(
     private const string UnexpectedErrorReason = "An unexpected error stopped the building of the index. The API log has the details.";
 
     /// <exception cref="EmbeddingModelException">The embedding model is unavailable; the index in use stays.</exception>
-    /// <exception cref="KnowledgeIndexException">The index server is unavailable; the index in use stays.</exception>
+    /// <exception cref="SearchIndexException">The index server is unavailable; the index in use stays.</exception>
     public async ValueTask<BuildIndexOutcome> Handle(BuildIndexCommand command, CancellationToken cancellationToken)
     {
         try
@@ -26,7 +26,7 @@ public sealed class BuildIndexHandler(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // Expected outages have messages written for the user; anything else may hold internals.
-            progress.Wait(exception is EmbeddingModelException or KnowledgeIndexException ? exception.Message : UnexpectedErrorReason);
+            progress.Wait(exception is EmbeddingModelException or SearchIndexException ? exception.Message : UnexpectedErrorReason);
             throw;
         }
     }

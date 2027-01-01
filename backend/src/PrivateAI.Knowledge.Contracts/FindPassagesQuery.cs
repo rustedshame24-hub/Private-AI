@@ -1,4 +1,5 @@
 using Mediator;
+using PrivateAI.SharedKernel.Search;
 
 namespace PrivateAI.Knowledge.Contracts;
 
@@ -9,7 +10,7 @@ namespace PrivateAI.Knowledge.Contracts;
 /// <param name="Message">What the user wrote; not blank.</param>
 /// <param name="GoesOnFrom">The question it goes on from, searched together with it; <c>null</c> when it is one of its own.</param>
 /// <exception cref="EmbeddingModelException">The message could not be turned into a search vector.</exception>
-/// <exception cref="KnowledgeIndexException">The document index could not be searched.</exception>
+/// <exception cref="SearchIndexException">The document index could not be searched.</exception>
 public sealed record FindPassagesQuery(string Message, string? GoesOnFrom = null) : IQuery<PassagesFound>;
 
 /// <param name="Question">The whole question: the message, not cut, after the one it goes on from.</param>

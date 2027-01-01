@@ -1,10 +1,10 @@
 using Grpc.Core;
-using PrivateAI.Knowledge.Contracts;
+using PrivateAI.SharedKernel.Search;
 using Qdrant.Client;
 
 namespace PrivateAI.RAG.Qdrant;
 
-/// <summary>Runs calls to Qdrant, turning its errors into <see cref="KnowledgeIndexException"/> with advice the user can act on.</summary>
+/// <summary>Runs calls to Qdrant, turning its errors into <see cref="SearchIndexException"/> with advice the user can act on.</summary>
 internal sealed class QdrantCalls(QdrantOptions options)
 {
     public static bool IsQdrantFailure(Exception exception) => exception is RpcException or QdrantException;
@@ -26,11 +26,11 @@ internal sealed class QdrantCalls(QdrantOptions options)
         }
         catch (RpcException exception)
         {
-            throw new KnowledgeIndexException(QdrantErrors.Explain(exception, options, action), exception);
+            throw new SearchIndexException(QdrantErrors.Explain(exception, options, action), exception);
         }
         catch (QdrantException exception)
         {
-            throw new KnowledgeIndexException($"Qdrant could not {action}: {exception.Message}", exception);
+            throw new SearchIndexException($"Qdrant could not {action}: {exception.Message}", exception);
         }
     }
 }

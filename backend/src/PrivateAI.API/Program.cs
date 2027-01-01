@@ -6,6 +6,7 @@ using PrivateAI.API.Commands;
 using PrivateAI.API.Diagnostics;
 using PrivateAI.API.Knowledge;
 using PrivateAI.API.Learning;
+using PrivateAI.API.Memory;
 using PrivateAI.API.Pipeline;
 using PrivateAI.API.Sources;
 using PrivateAI.Chat.Domain;
@@ -64,6 +65,10 @@ builder.Services.AddKnowledgeUseCases(builder.Configuration);
 builder.Services.AddDocumentTextProcessing(builder.Configuration);
 builder.Services.AddOllamaTextEmbedder(builder.Configuration);
 builder.Services.AddQdrantKnowledgeIndex(builder.Configuration);
+
+// Memory: answers from earlier conversations. The same worker that summarises a conversation then makes it findable.
+builder.Services.AddEarlierConversations(builder.Configuration);
+builder.Services.AddQdrantConversationIndex();
 
 // The answers that went wrong, for whoever improves them.
 builder.Services.AddLearningUseCases();

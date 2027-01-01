@@ -38,6 +38,15 @@ public interface IAnswerSource
     Task<bool> IsOfferedAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
     /// <summary>
+    /// Whether the words of a message say that it is for this source. Only for a source that few messages can be about.
+    /// </summary>
+    /// <returns>
+    /// <c>true</c>: they do, and nobody has to choose. <c>false</c>: it cannot be, and the picker is not told about the source, so its
+    /// instructions, and how well it chooses, stay as they are for such a message. <c>null</c>: the words cannot tell, and the picker chooses.
+    /// </returns>
+    bool? IsMeantBy(string message) => null;
+
+    /// <summary>
     /// What the source can tell the picker about this message, such as a passage that looks like it; <c>null</c> when
     /// it has nothing to say. Given back in <see cref="SourceQuestion.Hint"/> when the source is chosen.
     /// </summary>
@@ -73,4 +82,7 @@ public record SourceHint(string? PickerLine, Exception? Failure = null, string? 
 /// <param name="Hint">What this source found for the message before it was chosen; <c>null</c> when it was not asked.</param>
 /// <param name="Offered">Every source that can be asked now, this one included.</param>
 /// <param name="GoesOnFrom">The question it may go on from (<see cref="IAnswerSource.RelateToLast"/>); <c>null</c> when it is one of its own.</param>
-public sealed record SourceQuestion(string Message, SourceHint? Hint, IReadOnlyList<IAnswerSource> Offered, string? GoesOnFrom = null);
+/// <param name="ConversationId">The conversation it is asked in.</param>
+/// <param name="TokenBudget">Tokens for what the source adds to the system prompt, together with the question as it has it asked.</param>
+public sealed record SourceQuestion(
+    string Message, SourceHint? Hint, IReadOnlyList<IAnswerSource> Offered, string? GoesOnFrom, Guid ConversationId, int TokenBudget);

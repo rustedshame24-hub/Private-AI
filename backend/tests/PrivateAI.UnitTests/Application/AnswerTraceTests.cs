@@ -3,9 +3,9 @@ using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
-using PrivateAI.Knowledge.Contracts;
 using PrivateAI.Knowledge.Domain;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Search;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application.Attendance;
@@ -218,7 +218,7 @@ public sealed class AnswerTraceTests
         }
         else
         {
-            _index.Failure = new KnowledgeIndexException("Qdrant is not reachable.");
+            _index.Failure = new SearchIndexException("Qdrant is not reachable.");
         }
 
         await Assert.ThrowsAnyAsync<Exception>(() => AskAsync(ScriptedChatModel.Rounds(Says("x")), "cuti berapa hari?", BuiltInSources.Documents.Value));

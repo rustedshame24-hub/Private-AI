@@ -217,7 +217,7 @@ public sealed class ConnectorApiTests(PostgresFixture postgres) : IDisposable
         var sources = await client.GetFromJsonAsync<JsonElement>("/api/sources", Ct);
 
         Assert.Equal(
-            ["chat", "documents", "attendance", "employees", "gudang"],
+            ["chat", "documents", "attendance", "employees", "gudang", "conversations"],
             sources.EnumerateArray().Select(source => source.GetProperty("id").GetString()));
         Assert.Equal(
             """{"id":"chat","label":"Biasa","about":"Jawaban dari model saja, tanpa data tambahan.","system":null}""", sources[0].GetRawText());

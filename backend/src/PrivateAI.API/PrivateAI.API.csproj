@@ -15,6 +15,7 @@
     <ProjectReference Include="..\PrivateAI.Knowledge\PrivateAI.Knowledge.csproj" />
     <ProjectReference Include="..\PrivateAI.Knowledge.Contracts\PrivateAI.Knowledge.Contracts.csproj" />
     <ProjectReference Include="..\PrivateAI.Learning\PrivateAI.Learning.csproj" />
+    <ProjectReference Include="..\PrivateAI.Memory\PrivateAI.Memory.csproj" />
     <ProjectReference Include="..\PrivateAI.Sources\PrivateAI.Sources.csproj" />
     <ProjectReference Include="..\PrivateAI.Infrastructure\PrivateAI.Infrastructure.csproj" />
     <ProjectReference Include="..\PrivateAI.AI\PrivateAI.AI.csproj" />

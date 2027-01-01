@@ -145,7 +145,7 @@ function Turn({ message, sources }: { message: ChatMessage; sources: AnswerSourc
   return message.role === "user" ? (
     <UserTurn message={message} />
   ) : (
-    <AssistantTurn message={message} sources={sources} onChoose={null} onRate={null} />
+    <AssistantTurn message={message} sources={sources} onChoose={null} onRate={null} onOpenConversation={null} />
   );
 }
 

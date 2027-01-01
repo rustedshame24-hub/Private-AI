@@ -1,8 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- What other modules may use of the Chat module: asking a question the way a user does, without a conversation.
-       No logic, so another module never depends on how an answer is made. A change here is a change of the contract
+  <!-- What other modules may use of the Chat module: asking a question the way a user does, without a conversation, and
+       reading back what was talked about. No logic, so another module never depends on how an answer is made. A change here is a change of the contract
        between two modules. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrivateAI.SharedKernel\PrivateAI.SharedKernel.csproj" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Mediator.Abstractions" />
