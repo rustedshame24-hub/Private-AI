@@ -13,11 +13,12 @@ internal sealed class ConversationRepository(ChatDbContext db) : IConversationRe
     public Task<Conversation?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.Conversations
             .Include(conversation => conversation.Messages.OrderBy(message => message.Sequence))
+            .Include(conversation => conversation.Summary)
             .SingleOrDefaultAsync(conversation => conversation.Id == id, cancellationToken);
 
     public void Add(Conversation conversation) => db.Conversations.Add(conversation);
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
-        // Messages go too: the foreign key is ON DELETE CASCADE.
+        // Messages and the summary go too: their foreign keys are ON DELETE CASCADE.
         await db.Conversations.Where(conversation => conversation.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
 }

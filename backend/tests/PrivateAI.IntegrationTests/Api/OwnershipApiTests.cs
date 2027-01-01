@@ -2,11 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
-using PrivateAI.API.Identity;
 using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.Knowledge.Application;
@@ -46,13 +43,13 @@ public sealed class OwnershipApiTests(PostgresFixture postgres, QdrantFixture qd
     {
         SkipUnlessServicesRun();
         await using var api = CreateApi();
-        using var ani = ClientOf(api, Ani);
+        using var ani = UserFromHeader.ClientOf(api, Ani);
         var id = await AskAsync(ani, "Rahasia Ani");
         var asked = _model.Requests.Count;
 
         foreach (var other in new[] { Beni, Citra })
         {
-            using var client = ClientOf(api, other);
+            using var client = UserFromHeader.ClientOf(api, other);
             Assert.Empty(await ListAsync(client, "/api/conversations"));
             using var read = await client.GetAsync($"/api/conversations/{id}", Ct);
             using var continued = await client.PostAsJsonAsync("/api/chat", new { conversationId = id, message = "Lanjut", source = "chat" }, Ct);
@@ -75,7 +72,7 @@ public sealed class OwnershipApiTests(PostgresFixture postgres, QdrantFixture qd
     {
         SkipUnlessServicesRun();
         await using var api = CreateApi();
-        using var ani = ClientOf(api, Ani);
+        using var ani = UserFromHeader.ClientOf(api, Ani);
         var id = await AskAsync(ani, "Rahasia Ani");
         var reply = (await ani.GetFromJsonAsync<JsonElement>($"/api/conversations/{id}", Ct)).GetProperty("messages")[1].GetProperty("id").GetGuid();
         var rating = $"/api/conversations/{id}/messages/{reply}/rating";
@@ -84,7 +81,7 @@ public sealed class OwnershipApiTests(PostgresFixture postgres, QdrantFixture qd
 
         foreach (var other in new[] { Beni, Citra })
         {
-            using var client = ClientOf(api, other);
+            using var client = UserFromHeader.ClientOf(api, other);
             using var changed = await client.PutAsJsonAsync(rating, new { verdict = "wrong" }, Ct);
             using var takenBack = await client.DeleteAsync(rating, Ct);
             Assert.Equal([HttpStatusCode.NotFound, HttpStatusCode.NotFound], [changed.StatusCode, takenBack.StatusCode]);
@@ -99,9 +96,9 @@ public sealed class OwnershipApiTests(PostgresFixture postgres, QdrantFixture qd
     {
         SkipUnlessServicesRun();
         await using var api = CreateApi();
-        using var ani = ClientOf(api, Ani);
-        using var beni = ClientOf(api, Beni);
-        using var citra = ClientOf(api, Citra);
+        using var ani = UserFromHeader.ClientOf(api, Ani);
+        using var beni = UserFromHeader.ClientOf(api, Beni);
+        using var citra = UserFromHeader.ClientOf(api, Citra);
         var id = await UploadReadyOrNotAsync(ani, "cuti.txt", Encoding.UTF8.GetBytes(Policy));
         await WaitForStatusAsync(ani, id, "ready");
 
@@ -126,8 +123,8 @@ public sealed class OwnershipApiTests(PostgresFixture postgres, QdrantFixture qd
     {
         SkipUnlessServicesRun();
         await using var api = CreateApi();
-        using var ani = ClientOf(api, Ani);
-        using var citra = ClientOf(api, Citra);
+        using var ani = UserFromHeader.ClientOf(api, Ani);
+        using var citra = UserFromHeader.ClientOf(api, Citra);
         await WaitForStatusAsync(ani, await UploadReadyOrNotAsync(ani, "cuti.txt", Encoding.UTF8.GetBytes(Policy)), "ready");
 
         await AskAsync(citra, "Berapa hari cuti?", source: "documents");
@@ -145,9 +142,9 @@ public sealed class OwnershipApiTests(PostgresFixture postgres, QdrantFixture qd
     {
         SkipUnlessServicesRun();
         await using var api = CreateApi();
-        using var ani = ClientOf(api, Ani);
-        using var beni = ClientOf(api, Beni);
-        using var citra = ClientOf(api, Citra);
+        using var ani = UserFromHeader.ClientOf(api, Ani);
+        using var beni = UserFromHeader.ClientOf(api, Beni);
+        using var citra = UserFromHeader.ClientOf(api, Citra);
         var file = Encoding.UTF8.GetBytes(Policy);
         await UploadReadyOrNotAsync(ani, "cuti.txt", file);
 
@@ -174,7 +171,7 @@ public sealed class OwnershipApiTests(PostgresFixture postgres, QdrantFixture qd
         }
 
         await using var api = CreateApi();
-        using var citra = ClientOf(api, Citra);
+        using var citra = UserFromHeader.ClientOf(api, Citra);
 
         await WaitForStatusAsync(citra, document.Id, "ready");
     }
@@ -210,31 +207,4 @@ public sealed class OwnershipApiTests(PostgresFixture postgres, QdrantFixture qd
             _model,
             qdrant.Settings($"owners_{Guid.NewGuid():N}", KeywordEmbedder.Dimensions),
             configureServices: services => services.AddSingleton<IStartupFilter, UserFromHeader>());
-
-    private static HttpClient ClientOf(ApiTestHost api, FixedUser user)
-    {
-        var client = api.CreateClient();
-        client.DefaultRequestHeaders.Add(UserFromHeader.UserHeader, user.UserId.Value.ToString());
-        client.DefaultRequestHeaders.Add(UserFromHeader.TenantHeader, user.TenantId.Value.ToString());
-        return client;
-    }
-
-    /// <summary>What a login will do: say on whose behalf the request runs, before anything else.</summary>
-    private sealed class UserFromHeader : IStartupFilter
-    {
-        public const string UserHeader = "X-Test-User";
-        public const string TenantHeader = "X-Test-Tenant";
-
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            app.Use((HttpContext context, RequestDelegate rest) =>
-            {
-                context.RequestServices.GetRequiredService<RequestUser>().ActAs(
-                    new UserId(Guid.Parse(context.Request.Headers[UserHeader].ToString())),
-                    new TenantId(Guid.Parse(context.Request.Headers[TenantHeader].ToString())));
-                return rest(context);
-            });
-            next(app);
-        };
-    }
 }

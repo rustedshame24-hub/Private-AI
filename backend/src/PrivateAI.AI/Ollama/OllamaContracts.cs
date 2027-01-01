@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PrivateAI.Chat.Application;
 
 namespace PrivateAI.AI.Ollama;
 
@@ -39,11 +40,19 @@ internal sealed record OllamaFormatProperty(
 
 /// <summary>
 /// Model settings for one request: num_ctx is the context window in tokens, temperature how freely the model picks
-/// its words. Each is left out when null, so Ollama uses the model's own.
+/// its words, and num_predict after how many tokens it is cut off. Each is left out when null, so Ollama uses the model's own.
 /// </summary>
 internal sealed record OllamaChatOptions(
     [property: JsonPropertyName("num_ctx"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ContextWindowTokens,
-    [property: JsonPropertyName("temperature"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Temperature);
+    [property: JsonPropertyName("temperature"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Temperature,
+    [property: JsonPropertyName("num_predict"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxReplyTokens)
+{
+    /// <summary><c>null</c> when the request leaves everything to Ollama.</summary>
+    public static OllamaChatOptions? For(ChatRequest request) =>
+        request is { ContextWindowTokens: null, Temperature: null, MaxReplyTokens: null }
+            ? null
+            : new OllamaChatOptions(request.ContextWindowTokens, request.Temperature, request.MaxReplyTokens);
+}
 
 /// <summary>
 /// One chat message, sent and received. A received assistant message may carry the tool calls the model

@@ -26,16 +26,9 @@ internal static partial class PassageCheck
         var read = sources.Where(source => cited.Contains(source.Number)).ToList();
         var known = (read.Count > 0 ? read : sources)
             .SelectMany(source => new[] { source.Text, source.FileName, source.PageNumber?.ToString(CultureInfo.InvariantCulture) ?? "" })
-            .Append(question)
-            .SelectMany(NumbersInText.Read)
-            .SelectMany(number => number.Values)
-            .ToHashSet();
-        var said = ListNumber().Replace(Citation().Replace(answer, " "), "");
+            .Append(question);
         return new MessageCheck(
-            [.. NumbersInText.Read(said)
-                .Where(number => !number.IsLoose && !number.Values.Any(known.Contains))
-                .Select(number => number.Text)
-                .Distinct(StringComparer.OrdinalIgnoreCase)],
+            NumbersInText.NotIn(Citation().Replace(answer, " "), known),
             [.. cited.Where(number => number < 1 || number > sources.Count).Order()]);
     }
 
@@ -45,8 +38,4 @@ internal static partial class PassageCheck
 
     [GeneratedRegex("[0-9]+")]
     private static partial Regex Digits();
-
-    /// <summary>"1. Matikan mesin": counts the lines, says nothing.</summary>
-    [GeneratedRegex(@"^[ \t*-]*[0-9]{1,2}[.)](?=\s)", RegexOptions.Multiline)]
-    private static partial Regex ListNumber();
 }

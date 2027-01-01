@@ -1,17 +1,22 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace PrivateAI.SharedKernel.Chat;
 
 /// <summary>
 /// Knows whether a chat reply is being written right now, so background work can give way to it.
 /// Document indexing runs the embedding model on the CPU, and the chat model also needs the CPU for the
 /// layers that do not fit in GPU memory: measured, a reply drops from about 18 to 1 token per second while
-/// a document is indexed. Indexing therefore waits between batches while any reply is being written.
+/// a document is indexed. Indexing therefore waits between batches while any reply is being written. Summarising a conversation
+/// uses the chat model itself, and stops as soon as a reply begins.
 /// </summary>
 /// <remarks>One instance for the whole API (singleton); safe to use from many requests at once.</remarks>
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "It lives as long as the API, and a source without a timer holds nothing to free.")]
 public sealed class ChatActivity
 {
     private readonly Lock _gate = new();
     private int _replies;
     private TaskCompletionSource _idle = NewIdleSignal(completed: true);
+    private CancellationTokenSource _nextReply = new();
 
     /// <summary>True when no reply is being written.</summary>
     public bool IsIdle
@@ -25,17 +30,36 @@ public sealed class ChatActivity
         }
     }
 
+    /// <summary>
+    /// Cancelled when the next reply begins, for work that should then stop at once; cancelled already while one is being written.
+    /// </summary>
+    public CancellationToken NextReply
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _replies == 0 ? _nextReply.Token : new CancellationToken(canceled: true);
+            }
+        }
+    }
+
     /// <summary>Marks a reply as being written until the returned object is disposed.</summary>
     public IDisposable BeginReply()
     {
+        CancellationTokenSource? begun = null;
         lock (_gate)
         {
             if (_replies++ == 0)
             {
                 _idle = NewIdleSignal(completed: false);
+                begun = _nextReply;
+                _nextReply = new CancellationTokenSource();
             }
         }
 
+        // What stops does so on the thread pool, not here on the chat request's thread.
+        _ = begun?.CancelAsync();
         return new Reply(this);
     }
 

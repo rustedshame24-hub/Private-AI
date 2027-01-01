@@ -57,6 +57,13 @@ public sealed class ChatOptions : IValidatableObject
     [Range(256, 32768)]
     public int ReplyTokenReserve { get; set; } = 1024;
 
+    /// <summary>
+    /// How long nobody has written in a conversation before it is summarised in the background. One that is about to outgrow
+    /// <see cref="HistoryTokenBudget"/> does not wait for it.
+    /// </summary>
+    [Range(typeof(TimeSpan), "00:00:00", "1.00:00:00")]
+    public TimeSpan SummariseAfter { get; set; } = TimeSpan.FromMinutes(10);
+
     /// <summary>Longest message a user may send, in characters.</summary>
     [Range(1, 100_000)]
     public int MaxMessageLength { get; set; } = 8000;

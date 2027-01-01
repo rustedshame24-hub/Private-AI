@@ -40,6 +40,12 @@ public sealed class Conversation
 
     public IReadOnlyList<Message> Messages => _messages.AsReadOnly();
 
+    /// <summary>What the first messages were about; <c>null</c> as long as nobody summarised them.</summary>
+    public HistorySummary? Summary { get; private set; }
+
+    /// <summary>How many of the latest messages no summary is about.</summary>
+    public int NotSummarised => _messages.Count - (Summary?.MessageCount ?? 0);
+
     /// <summary>Starts a conversation with the user's first message, which also becomes its title.</summary>
     /// <param name="owner">Who starts it.</param>
     /// <param name="tenant">The organisation it belongs to.</param>
@@ -171,6 +177,37 @@ public sealed class Conversation
     /// <summary>Forgets what the user thought of a reply. Nothing happens when they had not said.</summary>
     /// <exception cref="InvalidOperationException">The conversation has no such message.</exception>
     public void TakeBackRating(Guid messageId) => Find(messageId).TakeBackRating();
+
+    /// <summary>
+    /// Keeps what the first messages were about, in place of an earlier summary. It is no activity: the conversation stays where it
+    /// is in the list.
+    /// </summary>
+    /// <param name="messageCount">How many messages it is about, from the first; never fewer than the summary before it.</param>
+    /// <param name="facts">What the user told, chose and decided; empty when they told nothing.</param>
+    /// <param name="asked">What else was asked, the oldest first.</param>
+    /// <param name="model">Model that wrote the facts; <c>null</c> exactly when there are none.</param>
+    /// <param name="now">Current time.</param>
+    public void SummariseFirst(int messageCount, string facts, IReadOnlyList<string> asked, string? model, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentNullException.ThrowIfNull(asked);
+        if (string.IsNullOrWhiteSpace(facts) != (model is null))
+        {
+            throw new ArgumentException("Facts have the model that wrote them, and without facts there is none.", nameof(model));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(messageCount, Summary?.MessageCount ?? 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(messageCount, _messages.Count);
+
+        if (Summary is null)
+        {
+            Summary = new HistorySummary(Id, messageCount, facts.Trim(), asked, model, now);
+        }
+        else
+        {
+            Summary.Rewrite(messageCount, facts.Trim(), asked, model, now);
+        }
+    }
 
     /// <summary>
     /// The answer source of the latest reply: a short follow-up such as "bikin pie" usually continues it.

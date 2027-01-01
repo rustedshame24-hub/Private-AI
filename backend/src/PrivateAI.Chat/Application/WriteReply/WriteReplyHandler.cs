@@ -141,6 +141,7 @@ public sealed class WriteReplyHandler(
 
         var prepared = (ModelReply)preparedReply;
         notes.Temperature = prepared.Request.Temperature;
+        notes.SummarisedMessages = prepared.SummarisedMessages;
         var looksNothingUp = prepared is { Sources: null, Tools: null };
         var missing = looksNothingUp && !string.IsNullOrEmpty(choice.Missing) ? $"{choice.Missing}\n\n" : "";
         if (missing.Length > 0)

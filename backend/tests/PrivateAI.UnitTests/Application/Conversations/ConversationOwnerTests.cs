@@ -1,6 +1,7 @@
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Domain;
+using PrivateAI.UnitTests.Application.Summaries;
 using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application.Conversations;
@@ -39,6 +40,11 @@ public sealed class ConversationOwnerTests
 
     private async Task SendAsync(SendChatMessageCommand command) =>
         await new SendChatMessageHandler(
-                _conversations, _conversations, _user, new ChatOptions { DefaultModel = "a", AllowedModels = ["a"] }, new FixedTimeProvider(T0))
+                _conversations,
+                _conversations,
+                new RecordingSummaryScheduler(),
+                _user,
+                new ChatOptions { DefaultModel = "a", AllowedModels = ["a"] },
+                new FixedTimeProvider(T0))
             .Handle(command, Ct);
 }

@@ -1,3 +1,4 @@
+using PrivateAI.Chat.Application.Summaries;
 using PrivateAI.Chat.Domain;
 
 namespace PrivateAI.Chat.Application;
@@ -12,6 +13,12 @@ public interface IConversationReadOnlyRepository
     /// <param name="limit">Maximum number of conversations to return.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     Task<IReadOnlyList<ConversationSummary>> ListAsync(int limit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Which conversations have messages no summary is about, the latest first? Of every user: the background worker asks, and
+    /// then summarises each as its owner.
+    /// </summary>
+    Task<IReadOnlyList<UnsummarisedConversation>> ListUnsummarisedAsync(CancellationToken cancellationToken);
 
     /// <summary>Reads a conversation with all its messages in order, or <c>null</c> when it does not exist.</summary>
     Task<Conversation?> GetAsync(Guid id, CancellationToken cancellationToken);

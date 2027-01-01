@@ -119,6 +119,20 @@ public sealed class OllamaChatModelTests
         Assert.Equal(4096, options.GetProperty("num_ctx").GetInt32());
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(350)]
+    public async Task A_limit_on_the_reply_is_only_sent_when_there_is_one(int? limit)
+    {
+        var handler = FakeHttpMessageHandler.Returning(HttpStatusCode.OK, NdJson(DoneLine));
+        var request = new ChatRequest(Model, [new ChatTurn(ChatRole.User, "Halo")], contextWindowTokens: 4096) { MaxReplyTokens = limit };
+
+        await CollectAsync(CreateModel(handler), request);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.Equal(limit, body.RootElement.GetProperty("options").TryGetProperty("num_predict", out var sent) ? sent.GetInt32() : null);
+    }
+
     [Fact]
     public async Task Without_a_temperature_the_model_keeps_its_own()
     {

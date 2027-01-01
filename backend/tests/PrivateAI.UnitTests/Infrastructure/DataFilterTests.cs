@@ -22,7 +22,7 @@ public sealed class DataFilterTests
         var filters = Model.GetEntityTypes().ToDictionary(
             entity => entity.ClrType, entity => entity.GetDeclaredQueryFilters().Select(filter => filter.Key).Order().ToArray());
 
-        Assert.Equal(8, filters.Count);
+        Assert.Equal(9, filters.Count);
         Assert.Equal(["Owner", "Tenant"], filters[typeof(Conversation)]);
         Assert.Equal(["Deleting", "Tenant"], filters[typeof(KnowledgeDocument)]);
         Assert.Equal(["Tenant"], filters[typeof(AnswerReview)]); // Only decided about by who can see the question.
@@ -31,25 +31,28 @@ public sealed class DataFilterTests
         Assert.Empty(filters[typeof(EvaluationResult)]); // Only read with its run.
         Assert.Empty(filters[typeof(Message)]); // Message has no DbSet: messages are only read with their conversation.
         Assert.Empty(filters[typeof(AnswerTrace)]); // The same for how a question was answered.
+        Assert.Empty(filters[typeof(HistorySummary)]); // And for what the conversation was about.
         Assert.DoesNotContain(
             typeof(ChatDbContext).GetProperties(),
             property => property.PropertyType == typeof(DbSet<Message>)
                 || property.PropertyType == typeof(DbSet<AnswerTrace>)
+                || property.PropertyType == typeof(DbSet<HistorySummary>)
                 || property.PropertyType == typeof(DbSet<EvaluationResult>));
     }
 
     /// <summary>
-    /// Every exception is the background worker's: it looks up what an earlier run left unfinished, it removes the documents
-    /// being deleted, and it builds the index again, which holds the documents of every tenant.
+    /// Every exception is a background worker's: it looks up what an earlier run left unfinished, it removes the documents
+    /// being deleted, and it builds the index again, which holds the documents of every tenant. Another looks up which conversations
+    /// to summarise: their ids and owners, and then it acts as the owner.
     /// </summary>
     [Fact]
-    public void Only_the_background_work_on_documents_skips_a_filter()
+    public void Only_background_work_skips_a_filter()
     {
         var uses = Repository.SourceFiles(Repository.BackendSource)
             .SelectMany(file => File.ReadLines(file).Where(line => line.Contains(".IgnoreQueryFilters(", StringComparison.Ordinal)).Select(_ => Path.GetFileName(file)));
 
         Assert.Equal(
-            ["KnowledgeDocumentReadOnlyRepository.cs", "KnowledgeDocumentRepository.cs", "KnowledgeDocumentRepository.cs"],
+            ["ConversationReadOnlyRepository.cs", "KnowledgeDocumentReadOnlyRepository.cs", "KnowledgeDocumentRepository.cs", "KnowledgeDocumentRepository.cs"],
             uses.Order());
     }
 

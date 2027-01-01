@@ -1,4 +1,5 @@
 using Mediator;
+using PrivateAI.Chat.Application.Summaries;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Identity;
@@ -8,12 +9,14 @@ namespace PrivateAI.Chat.Application.SendChatMessage;
 
 /// <summary>
 /// Use case "the user sends a chat message": save the question, so it survives even when the model fails. The answer is
-/// written by the next message, <c>WriteReplyCommand</c>. The input is already checked by
+/// written by the next message, <c>WriteReplyCommand</c>. A summary of the conversation is planned, for when nobody writes in it any
+/// more, or for right after the answer when it is about to outgrow what the model can see. The input is already checked by
 /// <see cref="SendChatMessageValidator"/>.
 /// </summary>
 public sealed class SendChatMessageHandler(
     IConversationRepository repository,
     IChatUnitOfWork unitOfWork,
+    ISummaryScheduler summaries,
     ICurrentUser user,
     ChatOptions options,
     TimeProvider timeProvider) : ICommandHandler<SendChatMessageCommand, Validated<StartReplyOutcome>>
@@ -49,6 +52,7 @@ public sealed class SendChatMessageHandler(
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        summaries.Schedule(UnsummarisedConversation.From(conversation), isSoon: HistoryOutgrows.Soon(conversation, options));
 
         var model = string.IsNullOrWhiteSpace(command.Model) ? options.DefaultModel : command.Model;
         return new ReplyStarted(new PendingReply(conversation, model, RequestedSource(command)));

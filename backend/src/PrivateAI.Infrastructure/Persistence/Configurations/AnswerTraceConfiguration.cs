@@ -49,6 +49,7 @@ internal sealed class AnswerTraceConfiguration : IEntityTypeConfiguration<Answer
         builder.Property(trace => trace.HintFailure).HasColumnName("hint_failure").HasMaxLength(CodeMaxLength);
         builder.Property(trace => trace.Model).HasColumnName("model").HasMaxLength(ModelMaxLength);
         builder.Property(trace => trace.Temperature).HasColumnName("temperature");
+        builder.Property(trace => trace.SummarisedMessages).HasColumnName("summarised_messages");
         builder.ComplexProperty(trace => trace.Versions, versions =>
         {
             versions.Property(value => value.Prompts).HasColumnName("prompt_version").HasMaxLength(VersionMaxLength);

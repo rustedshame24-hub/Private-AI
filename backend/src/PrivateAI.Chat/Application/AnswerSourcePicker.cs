@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
@@ -66,27 +65,10 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
             temperature: 0,
             new ChatReplyChoice(Field, [.. offered.Select(source => source.Guide.Name)]));
 
-        var reply = new StringBuilder();
-        GenerationStats? stats = null;
-        await foreach (var update in chatModel.StreamReplyAsync(request, cancellationToken))
-        {
-            if (update is ChatTextDelta delta)
-            {
-                reply.Append(delta.Text);
-            }
-            else if (update is ChatCompleted completed)
-            {
-                stats = completed.Stats;
-                break;
-            }
-        }
+        var reply = await chatModel.ReplyAsync(request, cancellationToken);
+        var stats = reply.Cost ?? throw new ChatModelException(ChatModelError.Failed, "The model ended the answer source round without finishing it.");
 
-        if (stats is null)
-        {
-            throw new ChatModelException(ChatModelError.Failed, "The model ended the answer source round without finishing it.");
-        }
-
-        return Read(reply.ToString(), offered) is { } chosen
+        return Read(reply.Text, offered) is { } chosen
             ? new AnswerSourcePick(chosen.Info.Id, AnswerSourceChosenBy.Picker, stats)
             : new AnswerSourcePick((sources.Find(question.Previous) ?? sources.PlainChat).Info.Id, AnswerSourceChosenBy.Fallback, stats);
     }

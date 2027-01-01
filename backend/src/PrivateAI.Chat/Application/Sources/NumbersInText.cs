@@ -98,6 +98,21 @@ internal static partial class NumbersInText
         return numbers;
     }
 
+    /// <summary>The numbers a model wrote that are in none of the texts it had, as it wrote them. Loose ones and those of a list are passed over.</summary>
+    public static IReadOnlyList<string> NotIn(string written, IEnumerable<string> texts)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+
+        var known = texts.SelectMany(Read).SelectMany(number => number.Values).ToHashSet();
+        return
+        [
+            .. Read(ListNumber().Replace(written, ""))
+                .Where(number => !number.IsLoose && !number.Values.Any(known.Contains))
+                .Select(number => number.Text)
+                .Distinct(StringComparer.OrdinalIgnoreCase),
+        ];
+    }
+
     /// <summary>"1.450" may be 1450 or 1.45; "01.12.2026" is three numbers. With a scale: "2,5 juta" is also 2500000.</summary>
     private static IEnumerable<WrittenNumber> InDigits(string digits, decimal scale)
     {
@@ -207,4 +222,8 @@ internal static partial class NumbersInText
 
     [GeneratedRegex(@"[0-9]+(?:[.,:][0-9]+)*|\p{L}+")]
     private static partial Regex Token();
+
+    /// <summary>"1. Matikan mesin": counts the lines, says nothing.</summary>
+    [GeneratedRegex(@"^[ \t*-]*[0-9]{1,2}[.)](?=\s)", RegexOptions.Multiline)]
+    private static partial Regex ListNumber();
 }
