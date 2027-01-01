@@ -29,7 +29,7 @@ const components: Components = {
   hr: () => <hr className="my-5 border-rule" />,
   pre: ({ children }) => (
     // Scrolls by itself when it is too wide, so it can have the focus to be scrolled with the keyboard.
-    <pre tabIndex={0} className="my-3 overflow-x-auto rounded-md border border-rule bg-shelf px-4 py-3 text-[0.875rem] leading-normal [&_code]:bg-transparent [&_code]:p-0">
+    <pre tabIndex={0} className="my-3 overflow-x-auto rounded-md border border-rule bg-shelf px-4 py-3 text-[0.875rem] leading-normal [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[1em]">
       {children}
     </pre>
   ),

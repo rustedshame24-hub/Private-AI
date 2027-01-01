@@ -329,6 +329,8 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-chat.ps1       # kriteri
 powershell -ExecutionPolicy Bypass -File scripts\verify-knowledge.ps1  # kriteria Phase 3 (API + HR API tiruan harus jalan)
 ```
 
+Setelah mengubah kontrak di `backend/src/PrivateAI.API`, jalankan `scripts\update-api-types.ps1`. Perintah itu memperbarui `openapi.json` dan tipe TypeScript-nya; tanpa itu, test gagal.
+
 Integration test memakai Docker (PostgreSQL dan Qdrant sementara lewat Testcontainers). Kalau Docker mati, test terkait di-*skip*, bukan gagal. Test kualitas dengan model asli ada di `PrivateAI.QualityTests`. Kebanyakan *explicit*, jadi tidak ikut `dotnet test`; contoh perintahnya ada di komentar atas kelas test, dan hasilnya di [hasil ukur](docs/arsitektur/03-hasil-ukur.md).
 
 > Kalau API sedang jalan, `dotnet test` gagal menimpa DLL API yang terkunci. Build ke folder lain dulu: `dotnet build --artifacts-path .cache/artifacts`, lalu jalankan `.cache/artifacts/bin/<project>/debug/<project>.exe`.
@@ -427,10 +429,10 @@ Private-AI/
 │           ├── app/                halaman: chat (/), pengetahuan (/pengetahuan), ingatan (/ingatan), dan tinjauan (/tinjauan)
 │           ├── components/         komponen React (chat, sidebar, pilihan sumber, unggah dokumen, tinjauan)
 │           ├── hooks/              React hooks (status layanan)
-│           └── lib/                logika tanpa UI + test-nya (API client, SSE, kutipan, format)
+│           └── lib/                logika tanpa UI + test-nya (API client, SSE, markdown, kutipan, format)
 ├── scripts/                        PowerShell: init-env, pull-models, verify-infra, set-api-secrets,
 │                                   set-connector-secrets, verify-chat, verify-knowledge, export-corporate-ca,
-│                                   coverage-summary
+│                                   coverage-summary, update-api-types
 ├── docs/                           semua dokumen; petanya di docs/README.md
 │   ├── rencana/                    rencana PoC, arah produk, rencana refactoring
 │   ├── arsitektur/                 cara kerja sistem, catatan keputusan (ADR), rancangan fitur dan hasil ukur

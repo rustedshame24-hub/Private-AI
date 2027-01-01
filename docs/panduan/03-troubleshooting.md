@@ -130,6 +130,8 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Banner "Model ini belum terpasang" | Jalankan perintah `ollama pull …` yang tertulis di bawah banner (lewat `docker compose exec ollama …`) |
 | Jawaban pertama lama sekali | Model sedang dimuat ke GPU, atau Ollama menukar 3B ↔ 8B. Ini normal untuk pesan pertama. Kalau semua jawaban lambat, lihat "Temuan penting" di step 13. |
 | `npm ci` gagal dengan error TLS/sertifikat | Proxy kantor (Cloudflare WARP). Jalankan `$env:NODE_EXTRA_CA_CERTS="D:\Development\Private-AI\infrastructure\certs\corporate-ca-3d7613e4.pem"` lalu ulangi. |
+| `OpenApiDocumentTests` atau `api-schema.test.ts` gagal | Kontrak API berubah, tetapi tipe frontend belum dibuat ulang. Jalankan `powershell -ExecutionPolicy Bypass -File scripts\update-api-types.ps1`, lalu baca perubahan di `openapi.json` (sejak R6a) |
+| Link atau gambar di jawaban tampil sebagai teks | Memang begitu, supaya isi jawaban tidak bisa membawa data keluar. Salin alamatnya kalau perlu (sejak R6a) |
 | `npm test` error "Unknown file extension .ts" | Node terlalu lama. Pasang Node ≥ 22.18. |
 | Port 3000 sudah dipakai | `npm run dev -- -p 3001`, lalu tambahkan `http://localhost:3001` ke `Cors:AllowedOrigins` |
 | Muncul file `AGENTS.md` | Normal, ditulis Next.js untuk pengingat security upgrade dan sudah diabaikan git |

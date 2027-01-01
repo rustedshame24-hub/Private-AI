@@ -4688,3 +4688,52 @@ Aturannya sama dengan R5: test dulu, hasilnya di-stage untuk dibaca, dan commit 
 | 2 | Markdown dengan sitasi | 15 contoh serangan lolos, dan jawaban lama tampil rapi |
 | 3 | Hanya jawaban yang mengalir yang digambar ulang | Jumlah penggambaran ulang dihitung test |
 | 4 | Dokumen, ADR, dan percobaan dengan kedua model | Syarat section 10 |
+
+### 12. Pelaksanaan
+
+**R6a langkah 1 (2027-01-01): tipe dari OpenAPI**
+
+- **Dokumennya menjadi lebih tepat:** isi sembilan event chat ikut di dalamnya, angka tidak lagi ditulis "angka atau teks", dan pilihan seperti `wrong` atau `right` disebut satu per satu. Tidak ada yang hilang, dan skemanya bertambah 7.
+- **Keterangan di kontrak C# ikut ke tipe TypeScript,** jadi artinya terbaca di editor.
+- **`api-types.ts` tinggal daftar nama.** Isinya dari `api-schema.ts`, yang dibuat perintah `scripts/update-api-types.ps1`.
+- **Permintaan ke model:** 135 dari 135 sama persis dengan R4c, dan 141 dari 141 event-nya juga.
+
+**R6a langkah 2 (2027-01-01): markdown**
+
+- **Sebelum diubah, 15 dari 25 test gagal.** Di antaranya gambar dan link, karena `react-markdown` menggambar keduanya secara bawaan.
+- **Dimatikan di pembacanya.** HTML, gambar, dan link tidak pernah dikenali, jadi yang tampil persis ketikan modelnya.
+- **Yang khas tulisan model dijaga:** satu baris baru tetap baris baru, "2*3*4" tetap hitungan, "~5 menit" tidak tercoret, dan baris yang menjorok bukan kode.
+- **Ukurannya** 50 KB (gzip).
+
+**R6a langkah 3 (2027-01-01): penggambaran ulang**
+
+Percakapan 100 pesan dengan jawaban 300 potongan, build produksi, di browser:
+
+| | Kerja skrip | Per potongan |
+|---|---|---|
+| Semua pesan digambar ulang | 8,8 detik | 31 ms |
+| **Hanya jawaban yang mengalir** | **0,6 detik** | **5 ms** |
+
+**R6a langkah 4 (2027-01-01): percobaan dengan kedua model**
+
+Dengan HR tiruan dan database sekali pakai:
+
+| Yang dicoba | Hasil |
+|---|---|
+| "buatkan tabel perbandingan perawatan …" | Tabel tiga baris, di kedua model |
+| "siapa saja karyawan di departemen Produksi? bikin tabel" | Tabel ketikan model dengan 9 kolom atau lebih. Tabelnya bergeser sendiri, halamannya tidak |
+| "jelaskan apa itu 5S …, pakai daftar bernomor dan tebalkan istilahnya" | Daftar bernomor dengan huruf tebal (qwen3) |
+| "tulis contoh script Python …, pakai blok kode" | Blok kode (qwen3). Hurufnya diperkecil dua kali, dan sudah diperbaiki |
+| "berapa tekanan injeksi maksimal mesin M-05?" | "1.450 bar. [1]", dan [1] menuju kutipannya (llama) |
+| Percakapan dibuka lagi, dan jawabannya di halaman Tinjauan | Sama seperti saat ditulis |
+| Dua belas serangan dalam satu jawaban, dengan API tiruan | Tidak ada yang jalan, dan tidak ada permintaan ke alamatnya. Sama saat masih mengalir (73 kali diperiksa) |
+| Mode gelap, dan layar 390 piksel | Rapi, tanpa geser ke samping |
+| Tabel dan blok kode yang baru datang setengah | Langsung tampil sebagai tabel dan blok kode |
+
+**Syarat section 10 untuk R6a terpenuhi.** Test frontend bertambah dari 259 menjadi 288.
+
+**Ditemukan di luar R6a, belum diubah:**
+
+- **Titik merah di kiri bawah menyalahkan yang keliru.** Kalau hanya sistem Maintenance yang mati, tulisannya "Ollama, database, atau indeks dokumen bermasalah". Diperbaiki di R6b, bersama tampilan lain yang datang dari backend.
+- **Pertanyaan M-05 itu** dijawab qwen3 dari Maintenance yang sedang mati, bukan dari dokumen. Ini pilihan sumbernya, bukan tampilannya.
+- **`npm audit`:** dua temuan sedang di paket development (ESLint), sudah ada sebelum R6. Paket yang dipakai pengguna: 0.
