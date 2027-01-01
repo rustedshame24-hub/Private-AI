@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Text;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Tools;
 
@@ -67,30 +66,8 @@ internal sealed class ModelRounds(IChatModel model, ReplyNotes notes)
     /// <summary>The model's whole reply to a request that completes a follow-up, which is not shown.</summary>
     public async Task<string> RewriteAsync(ChatRequest request, CancellationToken cancellationToken)
     {
-        var begun = notes.Begin();
-        var reply = new StringBuilder();
-        GenerationStats? cost = null;
-        try
-        {
-            await foreach (var update in model.StreamReplyAsync(request, cancellationToken))
-            {
-                if (update is ChatTextDelta delta)
-                {
-                    reply.Append(delta.Text);
-                }
-                else if (update is ChatCompleted completed)
-                {
-                    cost = completed.Stats;
-                    break;
-                }
-            }
-
-            return reply.ToString();
-        }
-        finally
-        {
-            Count(cost);
-            notes.Did(AnswerStepKind.Rewrite, begun, cost);
-        }
+        var reply = await notes.DoAsync(AnswerStepKind.Rewrite, () => model.ReplyAsync(request, cancellationToken), whole => whole.Cost);
+        Count(reply.Cost);
+        return reply.Text;
     }
 }

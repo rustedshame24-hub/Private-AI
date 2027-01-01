@@ -298,7 +298,10 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R4a | Prompt berversi, dan jejak untuk setiap pertanyaan | L3, L4 | ✅ Selesai 2026-12-31 | #22 |
 | R4b | Penilaian jawaban, dan halaman Tinjauan | L1, L6 | ✅ Selesai 2026-12-31 | #23 |
 | R4c | Soal uji dari pemakaian, dan evaluasi dengan satu perintah | L5 | ✅ Selesai 2027-01-01 | #24 |
-| R5 | Memori | L2 | ⬜ Belum | — |
+| R5a | Ringkasan percakapan, dan jumlah token yang lebih tepat | L2 | ✅ Selesai 2027-01-01 | #25 |
+| R5b | Pencarian percakapan lama | L2 | 📝 Rancangan | — |
+| R5c | Catatan ingatan, dan halaman Ingatan | L2 | 📝 Rancangan | — |
+| R5d | Usulan ingatan dari model | L2 | 📝 Rancangan | — |
 | R6 | Frontend dinamis | U1–U5 | ⬜ Belum | — |
 | R7 | Login dan fondasi enterprise | F1–F6 | ⬜ Belum | — |
 | R8 | Orkestrasi lanjutan | O3, O4, O6, O7 | ⬜ Belum | — |
@@ -431,7 +434,9 @@ Dikerjakan dalam tiga PR (R4a–R4c). Rancangan, keputusan, dan syaratnya ada di
 
 ### R5. Memori (L2)
 
-- Pencarian percakapan lama dan memori eksplisit ("ingat ini"), sesuai urutan di [02-arah-produk.md](02-arah-produk.md) section 11.11.
+Dikerjakan dalam empat PR (R5a–R5d). Rancangan, keputusan, dan syaratnya ada di [Rancangan R5](../arsitektur/03-hasil-ukur.md#rancangan-r5-memori).
+
+- Pencarian percakapan lama, catatan ingatan ("ingat ini"), dan usulan dari model yang disetujui pengguna, sesuai urutan di [02-arah-produk.md](02-arah-produk.md) section 11.11.
 - Riwayat yang terbuang diringkas; jumlah token dihitung dari angka model server, bukan perkiraan.
 - Pemisahan antar pengguna diuji dengan dua pengguna tiruan dari R1c.
 - **Selesai kalau:** kriteria terima section 11.11 lolos, dan quality test dokumen serta alat memenuhi aturan section 2 saat memori aktif.
@@ -491,6 +496,7 @@ Yang diputuskan di rancangan R7:
 - Beberapa putaran alat, dan gabungan dokumen dengan data API dalam satu jawaban.
 - Model per tugas; angka di jawaban dari alat dicek terhadap datanya sebelum dikirim, dengan pemeriksa yang sama seperti jawaban dokumen (R3).
 - Diukur dulu dengan model lain (qwen3:8b, lalu model yang lebih besar), karena ketepatan memilih alat bergantung pada model. Hasilnya menentukan model bawaan.
+- Panjang hasil alat dihitung dengan perkiraan token dari R5a, karena tabel besar masih dihitung 3 karakter per token.
 - **Syarat keamanan:** potongan dokumen dan hasil alat tidak boleh menentukan alat berikutnya tanpa pemeriksaan backend (section 3.5).
 - **Selesai kalau:** skenario gabungan lolos tanpa menurunkan skenario lama, dan dataset instruksi tersembunyi tetap lolos.
 
@@ -592,6 +598,13 @@ Yang diputuskan di rancangan R7:
 - **Soal uji dari pemakaian disimpan di database aplikasi,** bukan di repo, dan diuji dengan data di aplikasi.
 - **Menghapus percakapan menghapus jejak, penilaian, dan tinjauannya.** Soal uji tetap ada, karena sengaja dibuat.
 
+**2027-01-01**
+
+- **R5 dipecah menjadi empat PR:** ringkasan (R5a), percakapan lama (R5b), catatan ingatan (R5c), dan usulan dari model (R5d).
+- **Percakapan lama hanya dicari kalau pengguna merujuknya,** bukan di setiap pertanyaan.
+- **Model mengusulkan apa yang diingat, dan pengguna yang menyetujui.** Tidak ada yang tersimpan sendiri.
+- **Percakapan, ringkasan, dan catatan disimpan di PostgreSQL.** Qdrant hanya menyimpan vektor dan ID untuk mencarinya, terpisah dari index dokumen.
+
 ### 8.2 Masih terbuka
 
 Belum menghalangi R0–R6:
@@ -626,3 +639,4 @@ Keputusan produk (pelanggan pilot, model deploy, sistem bisnis sungguhan) dicata
 | 2026-12-31 | R4a | Setiap pertanyaan sekarang punya jejak: cara dibaca, sumber dan cara dipilihnya, waktu dan token per tahap, tulis ulang yang ditolak, dan hasil akhirnya, juga untuk yang gagal dan yang dihentikan. Data dari API tidak ada di dalamnya. Prompt bawaan pindah dari sebelas file kode ke enam file `.md`, dan versinya dihitung dari isinya. Menyimpan jejak menambah kurang dari 1 ms per jawaban. Unit test 2557, integration 221, semuanya lolos. OpenAPI tidak berubah, dan 135 permintaan ke model sama persis dengan R3c. `RagAnswerQualityTests` 0 cek gagal; uji ulang skenario karyawan dari R2e masih tertunda karena memori laptop. Rinciannya di [Rancangan R4](../arsitektur/03-hasil-ukur.md#rancangan-r4-lingkar-belajar) section 13 |
 | 2026-12-31 | R4b | Setiap jawaban bisa dinilai "Benar" atau "Salah", dengan alasan dan jawaban yang benar kalau mau. Jawaban yang dinilai salah dan yang bermasalah terkumpul di halaman Tinjauan, dengan jejaknya dalam kalimat biasa, sampai ditandai selesai atau diabaikan. Modul baru `PrivateAI.Learning`, tanpa salinan kedua dari percakapan. Unit test 2609, integration 236, frontend 208, semuanya lolos. OpenAPI hanya bertambah, dan 135 permintaan ke model sama persis dengan R4a. Uji ulang skenario karyawan dari R2e masih tertunda karena memori laptop. Rinciannya di [Rancangan R4](../arsitektur/03-hasil-ukur.md#rancangan-r4-lingkar-belajar) section 13 |
 | 2027-01-01 | R4c | Jawaban yang salah bisa dijadikan soal uji dari halaman Tinjauan. Perintah `evaluate` menanyakan semuanya lewat jalur chat yang sama, menilai jawabannya, dan menyimpan skornya; `evaluate compare` menyebut soal yang membaik dan yang memburuk di antara dua run. Quality test menulis hasilnya ke file dengan bentuk yang sama. Soal baru untuk API REST yang error, yang terlalu lama, dan yang datanya berisi instruksi: dua yang pertama selalu dijawab jujur, tetapi instruksi di data karyawan dituruti 2 dari 10 kali (dicatat, belum diperbaiki). Skenario karyawan yang tertunda sejak R2e terukur: 24 cek gagal, di dalam rentang R0. Unit test 2704, integration 252, frontend 235, semuanya lolos. OpenAPI hanya bertambah, dan 135 permintaan ke model sama persis dengan R4b. R4 selesai. Rinciannya di [Rancangan R4](../arsitektur/03-hasil-ukur.md#rancangan-r4-lingkar-belajar) section 13 |
+| 2027-01-01 | R5a | Awal percakapan yang tidak muat lagi diganti ringkasannya: fakta tentang penggunanya ditulis model, pertanyaan lainnya disimpan kode, dan jawaban dari sistem atau dokumen tidak pernah masuk. Dibuat di belakang saat tidak ada jawaban yang ditulis. Pertanyaan tentang awal percakapan dijawab benar 20 dari 20, sebelumnya 0 dari 10. Perkiraan token menghitung angka satu per satu, karena tabel angka sebelumnya hanya terhitung sepertiganya. Batas yang dikenal: percakapan dengan belasan fakta kehilangan rinciannya. Unit test 2795, integration 259, frontend 235, semuanya lolos. OpenAPI tidak berubah, dan 135 permintaan ke model sama persis dengan R4c. Rinciannya di [Rancangan R5](../arsitektur/03-hasil-ukur.md#rancangan-r5-memori) section 13 |

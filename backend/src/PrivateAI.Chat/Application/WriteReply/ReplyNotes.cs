@@ -24,6 +24,8 @@ internal sealed class ReplyNotes(string model, AnswerVersions versions, TimeProv
 
     public double? Temperature { get; set; }
 
+    public int? SummarisedMessages { get; set; }
+
     /// <summary>Whether the trace was made. It is made once: with the reply, or when there will be none.</summary>
     public bool HasEnded { get; private set; }
 
@@ -76,6 +78,7 @@ internal sealed class ReplyNotes(string model, AnswerVersions versions, TimeProv
             HintFailure = HintFailure,
             Model = model,
             Temperature = Temperature,
+            SummarisedMessages = SummarisedMessages,
             Versions = versions,
             Steps = [.. _steps],
             RefusedRewrites = [.. _refusedRewrites],

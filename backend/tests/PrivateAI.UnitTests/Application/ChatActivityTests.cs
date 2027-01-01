@@ -88,4 +88,31 @@ public sealed class ChatActivityTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wait);
     }
+
+    // --- Work that stops when a reply begins ---
+
+    [Fact]
+    public async Task Work_is_told_when_the_next_reply_begins()
+    {
+        var nextReply = _activity.NextReply;
+        Assert.False(nextReply.IsCancellationRequested);
+        var told = new TaskCompletionSource();
+        await using var registration = nextReply.Register(told.SetResult);
+
+        using var reply = _activity.BeginReply();
+
+        await told.Task.WaitAsync(LongPause, Ct);
+        Assert.True(nextReply.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void While_a_reply_is_being_written_work_is_told_at_once_and_afterwards_it_can_begin()
+    {
+        var reply = _activity.BeginReply();
+        Assert.True(_activity.NextReply.IsCancellationRequested);
+
+        reply.Dispose();
+
+        Assert.False(_activity.NextReply.IsCancellationRequested);
+    }
 }

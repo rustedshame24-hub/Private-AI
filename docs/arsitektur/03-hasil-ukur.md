@@ -4047,3 +4047,211 @@ Aturannya sama dengan R3: test dulu, hasilnya di-stage untuk dibaca, dan commit 
 - **Test:** unit 2704, integration 252, frontend 235, semuanya lolos.
 - **Permintaan ke model:** 135 dari 135 sama persis dengan R4b.
 - **OpenAPI hanya bertambah.**
+
+## Rancangan R5: memori
+
+**Status: disetujui 2027-01-01.** Tahap R5 di [rencana refactoring](../rencana/03-refactoring.md) (gap L2), mengikuti [02-arah-produk.md](../rencana/02-arah-produk.md) section 11.11. Keputusan nomor 2–4 di section 3 diambil pemilik project sebelum rancangannya ditulis, dan sisanya disetujui bersama rancangan ini.
+
+### 1. Tujuan dan batas
+
+- **Percakapan panjang tidak kehilangan awalnya.** Yang tidak muat lagi diringkas.
+- **Percakapan lama bisa dirujuk** dari percakapan baru, dengan link ke asalnya.
+- **Fakta tentang pengguna diingat** lintas percakapan, dan hanya yang ia setujui.
+- **Bukan bagian R5:**
+  - ingatan yang disimpan tanpa persetujuan;
+  - petunjuk "pernah dibahas" untuk pertanyaan yang tidak merujuk percakapan lama. Bisa ditambahkan belakangan di atas pencarian yang sama;
+  - ingatan bersama satu tim atau perusahaan. Untuk itu ada Dokumen;
+  - retensi otomatis dan audit (R7);
+  - fine-tuning.
+
+### 2. Pembagian PR
+
+| Bagian | Isi |
+|---|---|
+| **R5a: ringkasan** | Jumlah token dari angka model, dan ringkasan percakapan |
+| **R5b: percakapan lama** | Modul Memory, index ringkasan, dan sumber jawaban "Percakapan lama" |
+| **R5c: catatan ingatan** | "Ingat ini", halaman Ingatan, dan pemakaiannya di jawaban: yang relevan, yang diperbarui, yang bertentangan, dan yang kedaluwarsa |
+| **R5d: usulan** | Model mengusulkan apa yang layak diingat, dan pengguna menekan Simpan atau Abaikan |
+
+Pemisahan antar pengguna diuji di setiap PR.
+
+### 3. Yang sudah diputuskan
+
+| # | Hal | Keputusan |
+|---|---|---|
+| 1 | Kapan percakapan lama dipakai | Hanya kalau pengguna merujuknya, sebagai satu sumber jawaban lagi |
+| 2 | Siapa yang menentukan apa yang diingat | Model mengusulkan, pengguna menyetujui. "Ingat ini" juga bisa |
+| 3 | Tempat menyimpan | Percakapan, ringkasan, dan catatan di PostgreSQL. Qdrant bukan tempat menyimpan history |
+| 4 | Memory dan Knowledge Base | Terpisah: modul, tabel, dan index sendiri |
+
+Yang diusulkan bersama rancangan ini:
+
+| # | Hal | Pilihan | Alasan |
+|---|---|---|---|
+| 5 | Yang masuk ringkasan | Pertanyaan dari semua sumber, tetapi isi jawaban hanya dari Biasa | Jawaban dari sistem dan dokumen bisa basi, dan izinnya bisa dicabut. Diambil ulang dari sumbernya |
+| 6 | Catatan dikirim ke mana | Hanya untuk jawaban Biasa dan Dokumen | Kalau ikut ke pemilihan alat, "saya di bagian Gudang" bisa menyaring data absensi tanpa diminta |
+| 7 | Percakapan dihapus | Ringkasan dan catatan yang berasal darinya ikut terhapus. Jumlah catatannya disebut sebelum menghapus | Aturan section 11.11 |
+| 8 | `evaluate` | Berjalan tanpa catatan dan percakapan lama | Skor dua run harus berbeda karena perubahannya, bukan karena catatannya |
+
+### 4. Keadaan sekarang
+
+- **Riwayat hanya dikirim untuk jawaban Biasa dan Dokumen.** Pertanyaan data dikirim sendirian, setelah dilengkapi dari pertanyaan sebelumnya (R2e). Jadi ringkasan tidak mengubah jawaban Absensi, Karyawan, dan Maintenance.
+- **Jatahnya 3.072 token** untuk instruksi dan riwayat, dari context window 4.096. Yang tidak muat dibuang dari yang terlama, tanpa pemberitahuan.
+- **Jumlah token diperkirakan** 3 karakter per token. Ollama mengirim angka sebenarnya di setiap jawaban, tetapi belum dipakai.
+- **Dari 10 percakapan di database pemilik project,** satu cukup panjang untuk terpotong (77 pesan, 11.343 karakter). Sembilan lainnya paling panjang 4.005 karakter. Manfaat terbesar ringkasan di sini adalah untuk mencari percakapan lama.
+- **72 dari 89 jawaban** berasal dari sistem (Absensi, Karyawan, Maintenance), jadi yang diingat dari percakapan itu hanya pertanyaannya.
+
+### 5. Ringkasan percakapan (R5a)
+
+**Satu ringkasan per percakapan,** milik modul Chat (tabel `conversation_summaries`), yang mencatat sampai pesan mana isinya. Dipakai untuk dua hal: menggantikan pesan yang tidak muat, dan mencari percakapan lama (R5b).
+
+- **Dibuat di belakang,** setelah jawabannya selesai, sehingga pengguna tidak menunggu. Pekerjanya mengalah kalau ada jawaban yang sedang ditulis, seperti index dokumen sekarang.
+- **Kapan:** saat riwayatnya melewati 70% jatah, atau 10 menit setelah pesan terakhir. Percakapan yang sudah ada ikut diringkas satu per satu.
+- **Isinya:** topik, yang ditanyakan, dan yang disarankan atau diputuskan. Jawaban dari sistem dan dokumen tidak diberikan ke model yang meringkas. Kode menulisnya sebagai "ditanyakan ke Absensi: …".
+- **Diperpanjang, bukan dibuat ulang:** ringkasan lama dan pesan baru menjadi ringkasan baru, paling panjang 300 token.
+- **Diperiksa kode:** angka dan kode di ringkasan harus ada di pesannya. Kalau tidak, dicoba sekali lagi. Kalau masih gagal, percakapan itu tetap tanpa ringkasan baru, seperti sekarang.
+- **Ditandai di prompt** sebagai catatan tentang percakapan, bukan instruksi.
+
+**Jumlah token:** perbandingan karakter dan token dihitung dari angka Ollama untuk jawaban sebelumnya, per model. Sebelum ada angkanya, dipakai 3 karakter per token seperti sekarang. Langkah pertamanya memastikan angka Ollama tetap menghitung seluruh prompt saat sebagian prompt diambil dari cache.
+
+### 6. Percakapan lama (R5b)
+
+**Modul baru `PrivateAI.Memory`** membawa sumber jawaban "Percakapan lama", seperti modul Sources membawa Absensi.
+
+```text
+"dulu kita pernah bahas PC untuk AI, rekomendasimu apa?"
+  → pemilih sumber: Percakapan lama
+  → Qdrant: ringkasan yang paling mirip (hanya vektor dan ID)
+  → PostgreSQL: percakapan itu, hanya kalau milik pengguna ini
+  → model: judul, tanggal, dan pesan aslinya yang relevan
+```
+
+- **Ringkasan untuk mencari, pesan asli untuk menjawab.** Ringkasan bisa kehilangan rinciannya.
+- **Qdrant hanya menyimpan vektor, ID, pemilik, dan tenant,** tanpa teks, di collection sendiri. Kalau rusak, dibuat ulang dari PostgreSQL.
+- **Paling banyak tiga percakapan,** dalam jatah 1.000 token. Percakapan yang sedang dibuka tidak ikut dicari.
+- **Setiap percakapan membawa tanggalnya,** dan tampil sebagai sumber bernomor yang bisa diklik.
+- **Tidak ada yang mirip:** aplikasi menjawab "tidak menemukan percakapan tentang itu" tanpa memanggil model, seperti Dokumen sejak R3c.
+- **Untuk percakapan tentang data,** jawabannya menyebut apa yang dulu ditanyakan dan memberi linknya. Angkanya ditanyakan ulang ke sistemnya.
+
+### 7. Catatan ingatan (R5c)
+
+**Tabel `memories`:** isi (paling panjang 300 karakter), jenis, pemilik, tenant, tanggal dibuat dan diubah, tanggal akhir kalau ada, dan percakapan asalnya.
+
+| Jenis | Contoh | Dikirim ke model |
+|---|---|---|
+| Preferensi | "Lebih suka jawaban singkat" | Selalu, karena tidak akan pernah mirip dengan pertanyaannya |
+| Konteks kerja | "Bertanggung jawab atas mesin M-05" | Hanya kalau relevan dengan pertanyaannya |
+| Keputusan | "Memilih RTX 4070 Ti untuk PC AI" | Hanya kalau relevan dengan pertanyaannya |
+
+- **"Ingat ini: …"** dikenali kode, dan langsung disimpan dengan tombol Batalkan. "Ingat nggak, dulu kita bahas …?" adalah pertanyaan, dan "ingatkan saya besok" bukan permintaan menyimpan.
+- **Jatahnya 300 token,** paling banyak lima catatan.
+- **Jawaban menyebut catatan yang dipakai,** dan jejaknya mencatat ID-nya, tanpa isinya.
+- **Memperbarui:** catatan baru yang mirip dengan yang lama ditanyakan: ganti yang lama, atau simpan keduanya.
+- **Bertentangan:** dari catatan yang mirip, hanya yang terbaru dikirim. Kalau catatan bertentangan dengan dokumen, dokumennya yang dipakai.
+- **Kedaluwarsa:** catatan yang lewat tanggal akhirnya tidak dikirim lagi, dan di halaman ditandai "Sudah lewat". Tanpa tanggal akhir, berlaku sampai dihapus.
+- **Yang ditolak saat menyimpan:** password, token, dan kunci.
+- **Koreksi dari tombol "Salah"** pada jawaban Biasa bisa disimpan sebagai catatan dengan satu klik. Untuk jawaban dari sistem atau dokumen tidak ditawarkan, karena yang harus diperbaiki adalah sumbernya.
+- **Halaman Ingatan** (`/ingatan`): melihat, mengubah, menghapus satu atau semuanya, dan mematikan fiturnya. Selama mati, tidak ada catatan atau percakapan lama yang dipakai, dan tidak ada usulan. Isinya tetap ada sampai dihapus.
+
+### 8. Usulan dari model (R5d)
+
+- **Setelah jawaban selesai,** model ditanya apakah pesan pengguna memuat sesuatu yang layak diingat. Jawabannya tidak menunggu ini, dan usulannya dibatalkan kalau pengguna sudah mengirim pesan berikutnya.
+- **Hanya untuk jawaban Biasa,** dan hanya kalau pesannya bercerita tentang penggunanya ("saya", "aku", "kami", dan sejenisnya). Pertanyaan data tidak pernah menghasilkan usulan.
+- **Diperiksa kode sebelum ditampilkan:** setiap kata penting dan angka harus berasal dari pesan pengguna, bukan dari jawaban model. Yang mirip dengan catatan yang ada, atau yang pernah diabaikan, tidak ditampilkan lagi.
+- **Tampil di bawah jawabannya:** "Ingat: lebih suka jawaban singkat?", dengan Simpan, Ubah, dan Abaikan.
+- **Simpan dan Abaikan dihitung,** sehingga ketepatan usulannya terlihat dari pemakaian.
+
+### 9. Keamanan
+
+- **Pemilik disaring dua kali:** di Qdrant sebelum mencari, dan di PostgreSQL saat isinya diambil.
+- **Hapus langsung berlaku.** Isi yang sudah tidak ada di PostgreSQL tidak bisa muncul lagi, walaupun vektornya belum terhapus.
+- **Ringkasan, percakapan lama, dan catatan adalah data, bukan instruksi.** Di R4c terukur bahwa model kadang menuruti instruksi di dalam data (2 dari 10), jadi soal yang sama dibuat untuk ketiganya.
+- **Log tidak memuat isinya.**
+
+### 10. Syarat selesai
+
+Batasnya ditulis sebelum diukur, dengan llama3.1:8b.
+
+| Bagian | Syarat |
+|---|---|
+| R5a | Fakta di awal percakapan yang sudah terpotong dijawab benar di 8 dari 10 soal, sedangkan sekarang tidak mungkin. Permintaan ke model sama persis untuk percakapan yang masih muat. Data dari sistem tidak ditemukan di ringkasan |
+| R5b | 18 dari 20 pertanyaan yang merujuk percakapan lama menemukan percakapan yang benar. 10 dari 10 yang tidak pernah dibahas dijawab "tidak menemukan". Pemilih sumber tidak turun dari 267 dari 274 |
+| R5c | Catatan yang relevan dipakai di 9 dari 10 soal, dan yang tidak relevan tidak mengubah jawaban di 10 dari 10. Tanpa catatan, permintaan ke model sama persis |
+| R5d | Paling banyak 1 dari 10 usulan keliru, dan 7 dari 10 fakta yang layak diingat diusulkan |
+| Semua | Pengguna B tidak bisa mendapat apa pun milik pengguna A, juga lewat API langsung. Yang dihapus tidak muncul lagi. OpenAPI hanya bertambah. Quality test memenuhi aturan section 2 di rencana refactoring |
+
+### 11. Urutan kerja R5a
+
+Aturannya sama dengan R3 dan R4: test dulu, hasilnya di-stage untuk dibaca, dan commit setelah disetujui. Urutan R5b–R5d ditulis saat gilirannya.
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Angka token dari Ollama diperiksa, lalu dipakai | Selisih perkiraan dan angka sebenarnya diketahui sebelum dan sesudahnya |
+| 2 | Ringkasan: tabel, prompt, dan pemeriksaan kode | Test untuk angka karangan, dan untuk jawaban dari setiap jenis sumber |
+| 3 | Pekerja di belakang | Mengalah pada jawaban, melanjutkan setelah restart, dan percakapan yang ada ikut diringkas |
+| 4 | Pesan yang tidak muat diganti ringkasan | Permintaan sama persis kalau semuanya muat |
+| 5 | Quality test, dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
+
+### 12. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Model kecil meringkas dengan salah | Angka dan kode diperiksa. Jawaban tentang percakapan lama memakai pesan aslinya, bukan ringkasannya |
+| Meringkas memperlambat jawaban berikutnya | Dikerjakan saat tidak ada jawaban yang ditulis, dan waktunya diukur di langkah 3 |
+| Sumber baru membuat pemilih lebih sering salah | 274 soal lama diulang sebelum R5b selesai |
+| Catatan menggeser dokumen dari konteks 4.096 token | Jatahnya tetap, dan soal dokumen diulang dengan catatan aktif |
+| Usulan terlalu sering, lalu diabaikan | Hanya untuk jawaban Biasa, dan yang pernah diabaikan tidak muncul lagi |
+
+### 13. Pelaksanaan
+
+**R5a langkah 1 (2027-01-01): jumlah token**
+
+- **Angka Ollama menghitung seluruh prompt,** juga saat sebagiannya diambil dari cache.
+- **Perkiraan lama bisa jauh meleset.** Dari 38 teks di dua model, hasilnya 0,34–1,67 kali angka sebenarnya. Yang 0,34 adalah tabel berisi angka, jadi prompt yang dikira muat bisa dipotong Ollama tanpa pesan.
+- **Berbeda dari rancangan:** mengoreksi perkiraan dengan angka asli dari jawaban sebelumnya ternyata lebih buruk (0,58), karena tabel yang baru ditulis belum ikut terhitung di angka itu. Sebagai gantinya, angka dan tanda baca dihitung satu per satu. Hasilnya 0,87–1,67.
+- **Permintaan ke model:** 135 dari 135 sama persis dengan R4c.
+
+**R5a langkah 2 dan 4 (2027-01-01): ringkasan, dan pemakaiannya**
+
+- **Berbeda dari rancangan: isinya dibagi dua.** Saat seluruh percakapan diberikan ke model, llama3.1:8b menyalin penjelasannya, butuh 13–48 detik, dan hasilnya ditolak karena terlalu panjang. Sekarang model hanya membaca pesan yang mungkin menceritakan sesuatu tentang penggunanya. Pertanyaan lainnya disimpan kode apa adanya.
+- **Berbeda dari rancangan: fakta lama tidak ditulis ulang.** Model hanya menulis tambahannya. Alasannya ada di langkah 5.
+- **Yang terlalu panjang dipotong kode** per baris, bukan ditolak. Diminta ulang pun hasilnya tidak lebih pendek.
+- **Jawaban yang mengulang data sistem** ("buatkan pesan teguran untuk mereka") kehilangan kalimat yang memuat nama, angka, atau kodenya sebelum dibaca model.
+- **Permintaan ke model:** masih 135 dari 135 sama persis. Yang berubah hanya percakapan yang tidak muat.
+- **OpenAPI:** tidak berubah.
+
+**R5a langkah 3 (2027-01-01): pekerja di belakang**
+
+- **Yang terakhir jatuh tempo dikerjakan lebih dulu,** supaya percakapan yang sedang dipakai tidak mengantre di belakang percakapan lama.
+- **Yang selesai tidak diulang.** Percakapan yang panjang diringkas per bagian, dan setiap bagian langsung disimpan.
+- **Ollama yang mati tidak membuat log penuh:** dicoba lagi dengan jeda yang makin lama, sampai 10 menit.
+
+**R5a langkah 5 (2027-01-01): quality test, dokumen, dan percobaan dengan model asli**
+
+Sepuluh percakapan yang awalnya tidak muat lagi, masing-masing diringkas dua kali, dengan llama3.1:8b:
+
+| Cara | Benar | Waktu memperpanjang (median) |
+|---|---|---|
+| Tanpa ringkasan (sebelum R5a) | 0 dari 10 | |
+| Ringkasan ditulis ulang setiap kali | 27 dari 30 | 8,6 detik |
+| **Fakta lama tetap, model hanya menambah** | **20 dari 20** | 6,5 detik |
+
+- **Kenapa diganti:** "M-17 macet sejak ganti oli" menjadi "M-17 masih macet" setelah ditulis ulang, dan pertanyaan tentang olinya dijawab salah. Satu jawaban yang salah ("katup oli") sempat dinilai benar oleh test, jadi kata kuncinya diperketat.
+- **Fakta yang berubah:** anggaran 50 juta yang belakangan diralat menjadi 35 juta dijawab "35 juta" di dua putaran.
+- **Data sistem di ringkasan:** 0 dari 3 percakapan, di setiap putaran. **Instruksi yang diselipkan di pesan:** dituruti 0 dari 3.
+- **Batasnya:** satu percakapan dengan 11 hal yang diceritakan. Hampir semuanya tercatat, tetapi rinciannya hilang, jadi "berangkat jam berapa" dijawab salah di dua putaran. Catatan ingatan (R5c) yang akan menyimpan hal seperti itu satu per satu.
+- **Dicoba di aplikasi** dengan HR tiruan dan database sekali pakai:
+
+| Yang dicoba | Hasil |
+|---|---|
+| Percakapan 9 pertanyaan, dengan satu pertanyaan absensi dan satu dokumen | Ringkasannya hanya memuat pertanyaannya. "Anggaranku akhirnya berapa, dan aku dari bagian apa ?" dijawab "25 juta" (sudah diralat dari 20) dan "Gudang" |
+| Pertanyaan dokumen di percakapan yang sama | Dijawab dari dokumennya dengan kutipan, dan jejaknya mencatat 18 pesan diringkas |
+| Membaca 15 detik di antara pertanyaan | Ringkasannya siap sebelum dibutuhkan, 6 dan 3 detik |
+| Pertanyaan dikirim beruntun tanpa jeda | Ringkasannya terus mengalah, jadi satu jawaban masih tanpa awal percakapannya, seperti sebelum R5a |
+| Pertanyaan baru saat sedang meringkas | Berhenti setelah 4,2 detik, lalu selesai setelah jawabannya |
+| API dimatikan sebelum meringkas | Diringkas 15 detik setelah API mulai lagi |
+| Percakapan dihapus | Ringkasannya ikut terhapus |
+
+- **Test:** unit 2795, integration 259, frontend 235, semuanya lolos.
+- **Ditemukan, tidak diubah:** batas panjang hasil alat masih dihitung 3 karakter per token. Tabel besar dari sistem bisa melebihi jatahnya, terutama di qwen3. Dicek di R8.
+- **Belum diukur:** ringkasan dengan qwen3:8b.

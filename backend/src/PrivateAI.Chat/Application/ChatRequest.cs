@@ -48,7 +48,7 @@ public sealed record ChatRequest
 
     /// <summary>The same request with other messages (the answer round after tools ran), offering <paramref name="tools"/>.</summary>
     internal ChatRequest Continue(IReadOnlyList<ChatTurn> messages, IReadOnlyList<ChatTool>? tools) =>
-        new(Model, messages, ContextWindowTokens, tools, Think, Temperature);
+        new(Model, messages, ContextWindowTokens, tools, Think, Temperature) { MaxReplyTokens = MaxReplyTokens };
 
     /// <summary>Model name as known by the model server, for example "llama3.1:8b-instruct-q4_K_M".</summary>
     public string Model { get; }
@@ -70,6 +70,11 @@ public sealed record ChatRequest
 
     /// <summary>How freely the model picks its words (0 = always the likeliest); <c>null</c> keeps the model's own.</summary>
     public double? Temperature { get; }
+
+    /// <summary>
+    /// The model is cut off after this many tokens, for a reply nobody is waiting to read whole; <c>null</c> to let it finish.
+    /// </summary>
+    public int? MaxReplyTokens { get; init; }
 
     /// <summary>
     /// When set, the model replies with one of a fixed list instead of free text; <c>null</c> for a normal reply.

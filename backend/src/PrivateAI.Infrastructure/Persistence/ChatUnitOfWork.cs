@@ -14,6 +14,10 @@ internal sealed class ChatUnitOfWork(ChatDbContext db) : IChatUnitOfWork
         {
             await db.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateException exception) when (SummaryWithoutConversation(exception) is { } conversationId)
+        {
+            throw new ConversationDeletedException(conversationId, exception);
+        }
         catch (DbUpdateException exception)
             when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
@@ -25,4 +29,13 @@ internal sealed class ChatUnitOfWork(ChatDbContext db) : IChatUnitOfWork
             throw new ConversationConflictException(conversationId, exception);
         }
     }
+
+    /// <summary>
+    /// The conversation of a summary that has none any more: the first one of a conversation then breaks its foreign key, and a later
+    /// one finds no row to change.
+    /// </summary>
+    private static Guid? SummaryWithoutConversation(DbUpdateException exception) =>
+        exception is DbUpdateConcurrencyException or { InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } }
+            ? exception.Entries.Select(entry => entry.Entity).OfType<HistorySummary>().FirstOrDefault()?.ConversationId
+            : null;
 }

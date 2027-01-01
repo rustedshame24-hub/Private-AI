@@ -396,6 +396,21 @@ Untuk jawaban yang salah atau bermasalah, cara termudah adalah halaman **Tinjaua
 | Jawaban bermasalah tidak ada di Tinjauan | Dinilai "Benar", sudah diputuskan, atau ditanyakan sebelum R4a dan belum dinilai "Salah" |
 | "Tidak tercatat, karena ditanyakan sebelum jejak disimpan" | Jawaban dari sebelum R4a |
 
+Percakapan yang panjang diringkas di belakang (sejak R5a, [cara kerjanya](../arsitektur/01-cara-kerja.md#101-percakapan-yang-panjang-diringkas)). Ringkasannya dilihat dengan:
+
+```powershell
+"select c.title, s.message_count, s.model, s.written_at, s.facts, s.asked from conversation_summaries s join conversations c on c.id = s.conversation_id order by s.written_at desc limit 5" |
+  docker exec -i privateai-postgres-1 sh -c 'psql -U $POSTGRES_USER -d privateai -x'
+```
+
+| Yang terlihat | Artinya |
+|---|---|
+| Model lupa yang disebut di awal percakapan | Lihat `summarised_messages` di `answer_traces`. Kosong berarti ringkasannya belum ada saat ditanya, atau semua pesannya masih muat. Terisi berarti hal itu tidak tercatat di `facts` |
+| Percakapan tidak ada di `conversation_summaries` | Belum 10 menit sejak pesan terakhir, ada jawaban lain yang terus ditulis, atau ditolak |
+| `has no new summary … MadeUpNumber` di log | Model dua kali menulis angka yang tidak pernah disebut. Dicoba lagi setelah pesan berikutnya |
+| `could not be summarised and is tried again` di log | Ollama belum jalan. Dicoba lagi sendiri, dengan jeda yang makin lama sampai 10 menit |
+| GPU bekerja beberapa saat setelah API mulai | Percakapan yang belum diringkas sedang dikerjakan satu per satu. Berhenti sendiri kalau ada yang bertanya |
+
 Jawaban yang dijadikan soal uji ditanyakan lagi dengan perintah `evaluate` (sejak R4c, [caranya](../arsitektur/01-cara-kerja.md#141-mengukur-sebuah-perubahan-dengan-evaluate)):
 
 | Yang terlihat | Artinya |

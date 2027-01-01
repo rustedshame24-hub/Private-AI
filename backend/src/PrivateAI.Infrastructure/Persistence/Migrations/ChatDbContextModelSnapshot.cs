@@ -93,6 +93,10 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("steps");
 
+                    b.Property<int?>("SummarisedMessages")
+                        .HasColumnType("integer")
+                        .HasColumnName("summarised_messages");
+
                     b.Property<double?>("Temperature")
                         .HasColumnType("double precision")
                         .HasColumnName("temperature");
@@ -177,6 +181,40 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_conversations_tenant_owner_updated_at");
 
                     b.ToTable("conversations", (string)null);
+                });
+
+            modelBuilder.Entity("PrivateAI.Chat.Domain.HistorySummary", b =>
+                {
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<string>("Asked")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("asked");
+
+                    b.Property<string>("Facts")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("facts");
+
+                    b.Property<int>("MessageCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("message_count");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("model");
+
+                    b.Property<DateTimeOffset>("WrittenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("written_at");
+
+                    b.HasKey("ConversationId");
+
+                    b.ToTable("conversation_summaries", (string)null);
                 });
 
             modelBuilder.Entity("PrivateAI.Chat.Domain.Message", b =>
@@ -602,6 +640,15 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade);
                 });
 
+            modelBuilder.Entity("PrivateAI.Chat.Domain.HistorySummary", b =>
+                {
+                    b.HasOne("PrivateAI.Chat.Domain.Conversation", null)
+                        .WithOne("Summary")
+                        .HasForeignKey("PrivateAI.Chat.Domain.HistorySummary", "ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PrivateAI.Chat.Domain.Message", b =>
                 {
                     b.HasOne("PrivateAI.Chat.Domain.Conversation", null)
@@ -638,6 +685,8 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("PrivateAI.Chat.Domain.Conversation", b =>
                 {
                     b.Navigation("Messages");
+
+                    b.Navigation("Summary");
                 });
 
             modelBuilder.Entity("PrivateAI.Chat.Domain.Message", b =>

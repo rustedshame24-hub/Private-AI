@@ -11,6 +11,7 @@ using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Connectors.Rest;
+using PrivateAI.UnitTests.Application.Summaries;
 using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application;
@@ -38,6 +39,8 @@ internal sealed class ChatTurns(
 
     public RecordingAnswerTraceLog UnsavedTraces { get; } = new();
 
+    public RecordingSummaryScheduler Summaries { get; } = new();
+
     // One per turn, like the request scope of the API.
     private readonly AnswerSources _sources = new(
     [
@@ -48,7 +51,7 @@ internal sealed class ChatTurns(
 
     public async Task<ChatTurn> StartAsync(SendChatMessageCommand command, CancellationToken cancellationToken)
     {
-        var handler = new SendChatMessageHandler(conversations, conversations, TestUser.BuiltIn, options, timeProvider);
+        var handler = new SendChatMessageHandler(conversations, conversations, Summaries, TestUser.BuiltIn, options, timeProvider);
         var check = new ValidationBehavior<SendChatMessageCommand, Validated<StartReplyOutcome>>(
             new SendChatMessageValidator(options, _sources));
         return new ChatTurn(await check.Handle(command, handler.Handle, cancellationToken), StreamAsync);

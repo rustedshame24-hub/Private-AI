@@ -13,7 +13,9 @@ internal abstract record PreparedReply(IReadOnlyList<MessageSource>? Sources, st
 /// <summary>The model writes it.</summary>
 /// <param name="Request">System prompt, history and settings for the model's first round.</param>
 /// <param name="Tools">The answer source's tools; <c>null</c> when it has none.</param>
-internal sealed record ModelReply(ChatRequest Request, IReadOnlyList<MessageSource>? Sources, ToolUse? Tools, string? Question)
+/// <param name="SummarisedMessages">How many messages the request has a summary of; <c>null</c> when it has none.</param>
+internal sealed record ModelReply(
+    ChatRequest Request, IReadOnlyList<MessageSource>? Sources, ToolUse? Tools, string? Question, int? SummarisedMessages)
     : PreparedReply(Sources, Question);
 
 /// <summary>The application wrote it already.</summary>
@@ -21,7 +23,7 @@ internal sealed record WrittenReply(string Text, IReadOnlyList<MessageSource> So
 
 /// <summary>
 /// Builds the model's first request from what an answer source prepared: its tools, its passages or its instructions,
-/// each with the history that fits next to it.
+/// each with the history that fits next to it, and a summary of what does not.
 /// </summary>
 public sealed class ReplyRequests(AnswerSources sources, ChatOptions options, TimeProvider timeProvider)
 {
@@ -51,13 +53,16 @@ public sealed class ReplyRequests(AnswerSources sources, ChatOptions options, Ti
             _ => throw new UnreachableException($"Unhandled way of answering {answer.GetType().Name}."),
         };
         var historyBudget = options.HistoryTokenBudget - (tools?.Toolbox.ReservedTokens ?? 0);
+        // A question for tools is sent alone, without the history and so without what stands for it.
+        var history = ChatContext.Build(
+            systemPrompt, conversation.Messages, historyBudget, passageAnswer?.AskedAs, tools is null ? conversation.Summary : null);
         var request = new ChatRequest(
             model,
-            ChatContext.Build(systemPrompt, conversation.Messages, historyBudget, passageAnswer?.AskedAs),
+            history.Turns,
             options.ContextWindowTokens,
             tools?.Toolbox.Tools,
             options.ThinkFor(model),
             options.Temperature);
-        return new ModelReply(request, passages?.Sources, tools, passageAnswer?.Question);
+        return new ModelReply(request, passages?.Sources, tools, passageAnswer?.Question, history.SummarisedMessages);
     }
 }

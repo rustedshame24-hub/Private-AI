@@ -20,12 +20,14 @@ namespace PrivateAI.TestSupport;
 /// </param>
 /// <param name="embedder">Replaces Ollama for embeddings; a <see cref="KeywordEmbedder"/> when null.</param>
 /// <param name="configureServices">Last-minute service changes for one test.</param>
+/// <param name="summarises">Whether conversations are summarised in the background, as they are in the real application.</param>
 public sealed class ApiTestHost(
     string connectionString,
     IChatModel chatModel,
     IReadOnlyDictionary<string, string?>? settings = null,
     ITextEmbedder? embedder = null,
-    Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
+    Action<IServiceCollection>? configureServices = null,
+    bool summarises = false) : WebApplicationFactory<Program>
 {
     /// <summary>Nothing listens here, so tests that do not set up Qdrant can never reach the real one.</summary>
     public const string NoQdrantUrl = "http://127.0.0.1:1/";
@@ -63,6 +65,12 @@ public sealed class ApiTestHost(
             services.AddSingleton(chatModel);
             services.RemoveAll<ITextEmbedder>();
             services.AddSingleton(embedder ?? new KeywordEmbedder());
+            if (!summarises)
+            {
+                // It would ask the scripted model in between, also about the conversations of other tests.
+                services.Remove(services.Single(service => service.ImplementationType?.Name == "ConversationSummaryWorker"));
+            }
+
             configureServices?.Invoke(services);
         });
     }

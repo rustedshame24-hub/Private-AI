@@ -50,6 +50,11 @@ public sealed class AnswerTrace
     /// <summary>How freely the model wrote; <c>null</c> for the model's own setting.</summary>
     public double? Temperature { get; init; }
 
+    /// <summary>
+    /// How many of the first messages the model saw a summary of, as not all of them fitted; <c>null</c> when it saw none.
+    /// </summary>
+    public int? SummarisedMessages { get; init; }
+
     public required AnswerVersions Versions { get; init; }
 
     /// <summary>What was done, in order. One that failed is the last, without tokens.</summary>

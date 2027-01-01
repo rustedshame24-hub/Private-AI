@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.Summaries;
 using PrivateAI.Chat.Domain;
 
 namespace PrivateAI.Infrastructure.Persistence;
@@ -27,6 +28,17 @@ internal sealed class ConversationReadOnlyRepository(ChatDbContext db) : IConver
                 conversation.Messages.Count))
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<UnsummarisedConversation>> ListUnsummarisedAsync(CancellationToken cancellationToken) =>
+        await db.Conversations
+            .IgnoreQueryFilters([ChatDbContext.TenantFilter, ChatDbContext.OwnerFilter])
+            .AsNoTracking()
+            .Where(conversation => conversation.Summary == null || conversation.Summary.MessageCount < conversation.Messages.Count)
+            .OrderByDescending(conversation => conversation.UpdatedAt)
+            .ThenByDescending(conversation => conversation.Id)
+            .Select(conversation => new UnsummarisedConversation(
+                conversation.Id, conversation.OwnerId, conversation.TenantId, conversation.UpdatedAt))
+            .ToListAsync(cancellationToken);
 
     public Task<Conversation?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.Conversations

@@ -1,4 +1,5 @@
 using PrivateAI.Chat.Application;
+using PrivateAI.Chat.Application.Summaries;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.SharedKernel.Tools;
@@ -85,6 +86,15 @@ internal sealed class InMemoryConversationRepository : IConversationRepository, 
         LastListLimit = limit;
         return Task.FromResult<IReadOnlyList<ConversationSummary>>([]);
     }
+
+    /// <summary>Thrown by every look for unsummarised conversations when set.</summary>
+    public Exception? ListFailure { get; set; }
+
+    public Task<IReadOnlyList<UnsummarisedConversation>> ListUnsummarisedAsync(CancellationToken cancellationToken) =>
+        ListFailure is null
+            ? Task.FromResult<IReadOnlyList<UnsummarisedConversation>>(
+                [.. _saved.Values.Where(conversation => conversation.NotSummarised > 0).OrderByDescending(conversation => conversation.UpdatedAt).Select(UnsummarisedConversation.From)])
+            : Task.FromException<IReadOnlyList<UnsummarisedConversation>>(ListFailure);
 
     public void Add(Conversation conversation) => _added.Add(conversation);
 

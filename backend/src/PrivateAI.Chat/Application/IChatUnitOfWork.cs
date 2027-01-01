@@ -6,7 +6,8 @@ namespace PrivateAI.Chat.Application;
 /// </summary>
 public interface IChatUnitOfWork
 {
-    /// <summary>Writes added conversations and new messages of loaded conversations, all or nothing.</summary>
+    /// <summary>Writes added conversations, and new messages and summaries of loaded ones, all or nothing.</summary>
     /// <exception cref="ConversationConflictException">Another request added a message to the same conversation first.</exception>
+    /// <exception cref="ConversationDeletedException">The conversation a summary belongs to was deleted meanwhile.</exception>
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

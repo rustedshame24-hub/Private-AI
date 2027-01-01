@@ -12,5 +12,7 @@ public static class ChatPrompts
 
     internal static PromptFile Picker { get; } = Named("picker.md");
 
+    internal static PromptFile Summary { get; } = Named("summary.md");
+
     internal static PromptFile Named(string name) => All.Single(file => file.Name == name);
 }

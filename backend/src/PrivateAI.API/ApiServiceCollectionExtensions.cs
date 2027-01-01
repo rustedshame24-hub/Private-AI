@@ -10,6 +10,7 @@ using PrivateAI.Chat.Application.ListConversations;
 using PrivateAI.Chat.Application.RateReply;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.Sources;
+using PrivateAI.Chat.Application.Summaries;
 using PrivateAI.Infrastructure.Customers;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
@@ -37,6 +38,9 @@ internal static class ApiServiceCollectionExtensions
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(VersionsInUse.Of(customer)); // kept with every answer
         services.TryAddSingleton<ChatActivity>(); // shared with document indexing, which waits for replies
+        services.AddSingleton<SummarySchedule>();
+        services.AddSingleton<ISummaryScheduler>(provider => provider.GetRequiredService<SummarySchedule>());
+        services.AddHostedService<ConversationSummaryWorker>();
         services.AddScoped<IAnswerSource, ChatSource>();
         services.AddScoped<IAnswerSource, DocumentsSource>();
         services.AddSingleton(customer.Sources);

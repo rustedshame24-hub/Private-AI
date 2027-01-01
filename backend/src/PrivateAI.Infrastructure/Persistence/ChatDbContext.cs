@@ -42,7 +42,7 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options, ICurr
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
-        // Picks up every IEntityTypeConfiguration in this assembly (conversations, messages, knowledge documents, reviews, test questions, runs).
+        // Picks up every IEntityTypeConfiguration in this assembly (conversations, messages, summaries, knowledge documents, reviews, test questions, runs).
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ChatDbContext).Assembly);
 
         modelBuilder.Entity<Conversation>()
