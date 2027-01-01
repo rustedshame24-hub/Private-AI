@@ -28,7 +28,7 @@ interface MessageListProps {
 // Only follow new text when the reader is already near the bottom; never yank them back while they scroll up.
 const StickToBottomPx = 80;
 
-/** The conversation as a transcript. Message text is rendered as plain text, never as HTML (prevents XSS). */
+/** The conversation as a transcript. */
 export function MessageList({ messages, phase, model, sources, readyDocuments, onChoose, onRate, onOpenConversation, noteActions }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
