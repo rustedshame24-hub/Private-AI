@@ -4229,6 +4229,24 @@ Yang ditentukan saat menulis urutan ini:
 - **Catatan baru selalu langsung disimpan.** Kalau ada yang mirip, jawabannya menawarkan "Ganti yang lama".
 - **ID catatan disimpan di pesannya,** bukan di jejaknya, karena halaman chat juga menampilkannya.
 
+**Urutan kerja R5d** (ditulis 2027-01-01, setelah R5c di-merge):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Cara bertanya ke model diukur dulu, juga kemiripan usulan dengan catatan yang ada | Cara yang dipakai dipilih dari angkanya, dan soal yang tidak dipakai untuk memilih disimpan untuk langkah 6 |
+| 2 | Aturan usulan dan tabel `memory_proposals` | Kalimat yang bukan dari pengguna, pertanyaan, alamat web, perintah, password, dan gaji tidak bisa menjadi usulan |
+| 3 | Bertanya ke model setelah jawabannya selesai, dan API-nya | Berhenti saat ada pesan baru. Permintaan lain ke model sama persis |
+| 4 | Simpan, Ubah, dan Abaikan | Yang diabaikan tidak diusulkan lagi. Pengguna B tidak bisa melihat atau menjawab usulan pengguna A |
+| 5 | Usulan di bawah jawaban, dan jumlahnya di halaman Ingatan | Masih ada setelah halaman dimuat ulang, dan hilang setelah dijawab |
+| 6 | Quality test, dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
+
+Yang ditentukan saat menulis urutan ini:
+
+- **Halaman chat yang meminta usulannya,** setelah jawabannya selesai. Jadi tidak ada pekerja di belakang, dan halaman yang sudah ditutup tidak memakai model.
+- **Usulannya memakai kata-kata pengguna sendiri,** sepotong kalimat dari pesannya. Model hanya menunjuk bagian mana yang layak, jadi tidak ada yang bisa ia karang.
+- **Gaji dan nomor identitas tidak pernah diusulkan.** Yang mau tetap bisa menyimpannya dengan "ingat ini".
+- **Yang diabaikan disimpan tanpa teksnya,** hanya vektornya, supaya tidak ada tulisan tentang pengguna yang tidak terlihat di halaman Ingatan.
+
 ### 12. Risiko
 
 | Risiko | Penanganan |

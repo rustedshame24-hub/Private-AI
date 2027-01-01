@@ -28,6 +28,11 @@ public sealed class NoteVectors(ITextEmbedder embedder)
         return without.Count > 0;
     }
 
+    /// <summary>The vector of something that is not a note yet, and how it was made.</summary>
+    /// <exception cref="EmbeddingModelException">The embedding model failed.</exception>
+    internal async Task<(float[] Vector, string Recipe)> OfNoteAsync(string text, CancellationToken cancellationToken) =>
+        ((await embedder.EmbedDocumentsAsync([text], cancellationToken))[0].ToArray(), Key(embedder.Recipe));
+
     /// <exception cref="EmbeddingModelException">The embedding model failed.</exception>
     internal async Task<IReadOnlyList<float>> OfQuestionAsync(string question, CancellationToken cancellationToken) =>
         (await embedder.EmbedQueryAsync(question, embedder.Recipe, cancellationToken)).ToArray();

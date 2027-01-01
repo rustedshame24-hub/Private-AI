@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.SharedKernel.Search;
@@ -165,8 +166,73 @@ public sealed class MemoriesApiTests(PostgresFixture postgres) : IAsyncLifetime
         }
     }
 
-    private ApiTestHost CreateApi() =>
-        new(_database!, _model, configureServices: services => services.AddSingleton<IStartupFilter, UserFromHeader>().AddSingleton<ITextEmbedder>(new KeywordEmbedder()));
+    /// <summary>From a message in the chat to a note, and what the page needs for both.</summary>
+    [Fact]
+    public async Task What_was_told_is_proposed_and_saved_or_ignored_by_its_user_only()
+    {
+        postgres.SkipIfUnavailable();
+        var model = ScriptedChatModel.Rounds(Writes("Begini."), Writes("their work"), Writes("Begitu."), Writes("a decision made"), Writes("Baik."));
+        await using var api = CreateApi(model);
+        using var ani = UserFromHeader.ClientOf(api, Ani);
+
+        var first = await ProposeAsync(ani, await ChatAsync(ani, "aku sering lembur di gudang, cara bagi waktunya gimana?", source: "chat"));
+        var second = await ProposeAsync(ani, await ChatAsync(ani, "akhirnya aku ambil cuti tiap Juli. ide liburannya?", source: "chat"));
+        var question = await ChatAsync(ani, "apa itu kaizen?", source: "chat");
+
+        Assert.Equal(("aku sering lembur di gudang", "context"), (Text(first, "text"), Text(first, "kind")));
+        Assert.Equal(("akhirnya aku ambil cuti tiap Juli", "decision"), (Text(second, "text"), Text(second, "kind")));
+        using var nothing = await AskForProposalAsync(ani, question);
+        Assert.Equal(HttpStatusCode.NoContent, nothing.StatusCode);
+        Assert.Equal(5, model.Requests.Count);
+        Assert.Equal([IdIn(first), IdIn(second)], (await ProposalsAsync(ani)).GetProperty("open").EnumerateArray().Select(IdIn));
+        Assert.Empty(await ListAsync(ani));
+
+        foreach (var other in new[] { Beni, Citra })
+        {
+            using var client = UserFromHeader.ClientOf(api, other);
+            using var ignoredByOther = await client.DeleteAsync($"{Path}/proposals/{IdIn(first)}", Ct);
+            using var savedByOther = await client.PostAsJsonAsync(Path, new { text = "aku sering lembur", proposalId = IdIn(first) }, Ct);
+            using var askedByOther = await AskForProposalAsync(client, question);
+            using var deletedByOther = await client.DeleteAsync(Path, Ct);
+            Assert.Equal(
+                [HttpStatusCode.NotFound, HttpStatusCode.BadRequest, HttpStatusCode.NoContent],
+                [ignoredByOther.StatusCode, savedByOther.StatusCode, askedByOther.StatusCode]);
+            Assert.Empty((await ProposalsAsync(client)).GetProperty("open").EnumerateArray());
+        }
+
+        var note = (await SaveAsync(ani, new { text = "aku sering lembur di gudang B", proposalId = IdIn(first) })).GetProperty("note");
+        using var ignored = await ani.DeleteAsync($"{Path}/proposals/{IdIn(second)}", Ct);
+
+        Assert.Equal((first.GetProperty("conversationId").GetGuid(), HttpStatusCode.NoContent), (note.GetProperty("conversationId").GetGuid(), ignored.StatusCode));
+        var after = await ProposalsAsync(ani);
+        Assert.Equal((0, 1, 1), (after.GetProperty("open").GetArrayLength(), after.GetProperty("saved").GetInt32(), after.GetProperty("ignored").GetInt32()));
+
+        // What was ignored goes with its conversation as well, and so does the note.
+        using var deletedFirst = await ani.DeleteAsync($"/api/conversations/{first.GetProperty("conversationId").GetGuid()}", Ct);
+        using var deletedSecond = await ani.DeleteAsync($"/api/conversations/{second.GetProperty("conversationId").GetGuid()}", Ct);
+        after = await ProposalsAsync(ani);
+        Assert.Equal((0, 0), (after.GetProperty("saved").GetInt32(), after.GetProperty("ignored").GetInt32()));
+        Assert.Empty(await ListAsync(ani));
+    }
+
+    private static IReadOnlyList<ChatStreamUpdate> Writes(string text) => [new ChatTextDelta(text), new ChatCompleted(new GenerationStats(1, 1, TimeSpan.FromSeconds(1)))];
+
+    private static Guid IdIn(JsonElement json) => json.GetProperty("id").GetGuid();
+
+    private static async Task<JsonElement> ProposalsAsync(HttpClient client) => (await client.GetFromJsonAsync<JsonElement>(Path, Ct)).GetProperty("proposals");
+
+    private static Task<HttpResponseMessage> AskForProposalAsync(HttpClient client, IReadOnlyList<SseEvent> chat) =>
+        client.PostAsJsonAsync($"{Path}/proposals", new { conversationId = chat[0].Data.GetProperty("conversationId").GetGuid(), replyId = IdIn(chat[^1].Data) }, Ct);
+
+    private static async Task<JsonElement> ProposeAsync(HttpClient client, IReadOnlyList<SseEvent> chat)
+    {
+        using var response = await AskForProposalAsync(client, chat);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+    }
+
+    private ApiTestHost CreateApi(ScriptedChatModel? model = null) =>
+        new(_database!, model ?? _model, configureServices: services => services.AddSingleton<IStartupFilter, UserFromHeader>().AddSingleton<ITextEmbedder>(new KeywordEmbedder()));
 
     private static string? Text(JsonElement json, string property) => json.GetProperty(property).GetString();
 

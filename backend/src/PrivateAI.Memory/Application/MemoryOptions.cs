@@ -29,4 +29,11 @@ public sealed class MemoryOptions
     /// </summary>
     [Range(0.0, 1.0)]
     public double MinSameScore { get; set; } = 0.65;
+
+    /// <summary>
+    /// Similarity (0 to 1) from which the user said something before, so that it is not proposed again. Measured with bge-m3: the same
+    /// in other words scored 0.90 or more in 14 of 16 cases, what changed a note 0.61 to 0.88 (and once 0.96), and something else at most 0.77.
+    /// </summary>
+    [Range(0.0, 1.0)]
+    public double MinKnownScore { get; set; } = 0.89;
 }

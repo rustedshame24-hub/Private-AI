@@ -222,6 +222,7 @@ public sealed class NoteUseCaseTests : IDisposable
             .AddUseCasePipeline()
             .AddSingleton<IConversationReadOnlyRepository>(_conversations)
             .AddSingleton<INoteRepository>(_notes)
+            .AddSingleton<IProposalRepository>(_notes)
             .AddSingleton<IMemorySettingsRepository>(_notes)
             .AddSingleton<IMemoryReadOnlyRepository>(_notes)
             .AddSingleton<IMemoryUnitOfWork>(_notes)

@@ -1,3 +1,4 @@
+using PrivateAI.Memory.Application.ListNotes;
 using PrivateAI.Memory.Domain;
 
 namespace PrivateAI.Memory.Application;
@@ -10,6 +11,9 @@ public interface IMemoryReadOnlyRepository
 
     /// <summary>Every note, the one that changed last first.</summary>
     Task<IReadOnlyList<SavedNote>> ListNotesAsync(CancellationToken cancellationToken);
+
+    /// <summary>What was proposed, whether or not anything may be used.</summary>
+    Task<ProposalsSoFar> ReadProposalsAsync(CancellationToken cancellationToken);
 }
 
 /// <param name="ValidUntil">The last day it holds; <c>null</c> when it holds until it is deleted.</param>

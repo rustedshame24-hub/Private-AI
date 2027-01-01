@@ -61,6 +61,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IEvaluationRunReadOnlyRepository, EvaluationRunReadOnlyRepository>();
         services.AddScoped<ILearningUnitOfWork, LearningUnitOfWork>();
         services.AddScoped<INoteRepository, NoteRepository>();
+        services.AddScoped<IProposalRepository, ProposalRepository>();
         services.AddScoped<IMemorySettingsRepository, MemorySettingsRepository>();
         services.AddScoped<IMemoryReadOnlyRepository, MemoryReadOnlyRepository>();
         services.AddScoped<IMemoryUnitOfWork, MemoryUnitOfWork>();

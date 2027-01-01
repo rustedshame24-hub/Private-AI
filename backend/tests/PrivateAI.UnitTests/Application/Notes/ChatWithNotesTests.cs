@@ -277,6 +277,7 @@ public sealed class ChatWithNotesTests : IDisposable
             .AddUseCasePipeline()
             .AddSingleton<IMemoryReadOnlyRepository>(_notes)
             .AddSingleton<INoteRepository>(_notes)
+            .AddSingleton<IProposalRepository>(_notes)
             .AddSingleton<IMemoryUnitOfWork>(_notes)
             .AddSingleton(embedder ?? new KeywordEmbedder())
             .AddSingleton<TimeProvider>(_clock)

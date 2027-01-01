@@ -25,6 +25,8 @@ internal static class NoteWords
 
     private static readonly HashSet<string> Wanting = new(StringComparer.Ordinal) { "suka", "mau", "ingin", "pengen", "pingin", "prefer", "want", "like" };
 
+    private static readonly HashSet<string> Needing = new(StringComparer.Ordinal) { "butuh", "perlu", "nyaman", "senang", "seneng", "need" };
+
     private static readonly HashSet<string> Rules = new(StringComparer.Ordinal) { "selalu", "jangan", "always", "never" };
 
     private static readonly HashSet<string> Choosing = new(StringComparer.Ordinal)
@@ -42,9 +44,30 @@ internal static class NoteWords
             : NoteKind.Context;
     }
 
+    /// <summary>Whether it has a word about answers at all: "jangan parkir di depan" has none, though it is a rule.</summary>
+    public static bool AreAboutAnswers(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var words = new QuestionText(text).Words.ToList();
+        return NamesAnswers(words) || words.Any(Speaking.Contains);
+    }
+
+    /// <summary>Whether the user says what they like or need themselves: "aku lebih nyaman kalau ada contohnya".</summary>
+    public static bool SayAWish(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var words = new QuestionText(text).Words.ToList();
+        return words.Count > 0 && Self.Contains(words[0]) && words.Any(word => Wanting.Contains(word) || Needing.Contains(word));
+    }
+
+    private static bool NamesAnswers(List<string> words) =>
+        words.Where((word, index) => Answering.Contains(word) && (index == 0 || !Responsible.Contains(words[index - 1]))).Any();
+
     private static bool IsAboutAnswers(List<string> words) =>
         words.Count > 0
         && (Rules.Contains(words[0])
-            || words.Where((word, index) => Answering.Contains(word) && (index == 0 || !Responsible.Contains(words[index - 1]))).Any()
+            || NamesAnswers(words)
             || (words.Any(Speaking.Contains) && (!Self.Contains(words[0]) || words.Any(Wanting.Contains))));
 }

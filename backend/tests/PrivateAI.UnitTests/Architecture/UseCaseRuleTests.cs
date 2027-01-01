@@ -106,7 +106,7 @@ public sealed class UseCaseRuleTests
             .Where(method => method.Name.StartsWith("Save", StringComparison.Ordinal))
             .Select(method => $"{method.DeclaringType!.Name}.{method.Name}");
 
-        Assert.Equal(13, repositories.Count);
+        Assert.Equal(14, repositories.Count);
         Assert.Empty(saving);
     }
 
