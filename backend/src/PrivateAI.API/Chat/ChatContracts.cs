@@ -1,3 +1,4 @@
+using PrivateAI.API.Description;
 using PrivateAI.SharedKernel.Chat;
 
 namespace PrivateAI.API.Chat;
@@ -15,9 +16,9 @@ namespace PrivateAI.API.Chat;
 /// system registered by a connector file choose it. "useKnowledge" next to another source is refused.
 /// </param>
 internal sealed record SendMessageRequest(
-    Guid? ConversationId,
-    string? Message,
-    string? Model,
+    Guid? ConversationId = null,
+    string? Message = null,
+    string? Model = null,
     bool? UseKnowledge = null,
     string? Source = null);
 
@@ -26,9 +27,9 @@ internal sealed record ConversationStartedEvent(Guid ConversationId, string Titl
 
 /// <summary>Where the answer comes from ("source"), right after "conversation".</summary>
 /// <param name="Source">chat, documents, or the id of a system registered by a connector file.</param>
-/// <param name="ChosenBy">picker (the model chose), request (the request named it) or fallback (the model's choice was unusable).</param>
+/// <param name="ChosenBy">picker (the model chose), request (the request named it) fallback (the model's choice was unusable) or conversation (the words of the message say it).</param>
 /// <param name="Label">The name to show for a connector, such as "Gudang"; null for the built-in sources, which the UI names itself.</param>
-internal sealed record AnswerSourceEvent(string Source, string ChosenBy, string? Label);
+internal sealed record AnswerSourceEvent(string Source, [WordsOf<AnswerSourceChosenBy>] string ChosenBy, string? Label);
 
 /// <summary>
 /// Passages the reply may cite ("sources"), sent right after "source" when the answer comes from the documents.

@@ -23,7 +23,7 @@
 - **Use case tidak berubah.** Semua yang bisa dilakukan PoC sekarang harus tetap bisa, dengan kualitas yang tidak turun (section 2).
 - **Model tetap lokal, data tetap dummy.** Data asli (dokumen kantor, HR) butuh kabar ke tim AIX lebih dulu.
 - **Model tidak dilatih.** "Belajar" di dokumen ini berarti sistemnya yang membaik: feedback menjadi dataset uji, lalu prompt dan pencarian diperbaiki dan diukur ulang. Fine-tuning tetap di luar lingkup.
-- **Prinsip yang dipertahankan:** model menerjemahkan pertanyaan menjadi panggilan alat, dan data menjadi kalimat; backend yang memeriksa, menghitung, dan memutuskan. Model tidak pernah membuat HTML dan tidak pernah menghitung angka. Angka yang disalin model ke tabel atau chart diperiksa backend sebelum tampil (R6).
+- **Prinsip yang dipertahankan:** model menerjemahkan pertanyaan menjadi panggilan alat, dan data menjadi kalimat; backend yang memeriksa, menghitung, dan memutuskan. Model tidak pernah membuat HTML dan tidak pernah menghitung angka. Angka di tabel dan chart diisi kode, bukan model (R6).
 - **Dirancang untuk tim yang bertambah.** Sekarang developernya satu orang, tetapi struktur kode dipilih supaya beberapa tim bisa bekerja per modul (section 4).
 - **Satu codebase untuk semua pelanggan.** Yang berbeda per pelanggan hanya konfigurasi dan datanya. Pelanggan dengan bisnis lain harus bisa memasangnya dengan konfigurasi saja, terutama untuk menyambung ke sistem internal mereka (section 3.8).
 
@@ -167,7 +167,7 @@ Dua celah keamanan yang sudah diketahui:
 | U4 | Tipe API ditulis tangan | `api-types.ts` disalin dari kontrak C# |
 | U5 | Setiap potongan teks merender ulang seluruh daftar pesan | Baru terasa di percakapan panjang |
 
-**Soal chart** (diputuskan 2026-12-25): model boleh menyusun chart dan tabel di markdown (misalnya blok `mermaid` atau `vega-lite`) dari data yang diberikan backend, supaya tampilannya bisa beragam. Karena angkanya diketik model, backend menjadi penjaga gerbang: setiap blok diperiksa sebelum tampil, dan yang tidak cocok diganti chart yang disusun backend dari data yang sama (R6). Model tetap tidak menghitung angka.
+**Soal chart** (diputuskan 2026-12-25, diganti 2027-01-01: model hanya memilih bentuknya, dan kode mengisi datanya, lihat [Rancangan R6](../arsitektur/03-hasil-ukur.md#rancangan-r6-frontend-dinamis)): model boleh menyusun chart dan tabel di markdown (misalnya blok `mermaid` atau `vega-lite`) dari data yang diberikan backend, supaya tampilannya bisa beragam. Karena angkanya diketik model, backend menjadi penjaga gerbang: setiap blok diperiksa sebelum tampil, dan yang tidak cocok diganti chart yang disusun backend dari data yang sama (R6). Model tetap tidak menghitung angka.
 
 ### 3.7 Pemetaan ke gap analysis
 
@@ -302,7 +302,9 @@ Karena `main` hanya berubah lewat PR yang di-merge, di `main` sebuah tahap terli
 | R5b | Pencarian percakapan lama | L2 | ✅ Selesai 2027-01-01 | #26 |
 | R5c | Catatan ingatan, dan halaman Ingatan | L2 | ✅ Selesai 2027-01-01 | #27 |
 | R5d | Usulan ingatan dari model | L2 | ✅ Selesai 2027-01-01 | #28 |
-| R6 | Frontend dinamis | U1–U5 | ⬜ Belum | — |
+| R6a | Markdown yang aman, tipe dari OpenAPI, percakapan panjang | U1, U4, U5 | 📝 Rancangan | — |
+| R6b | Tampilan dari backend, dan jenis grafik baru | U2, U3 | 📝 Rancangan | — |
+| R6c | Tabel otomatis dari data sistem | U3 | 📝 Rancangan | — |
 | R7 | Login dan fondasi enterprise | F1–F6 | ⬜ Belum | — |
 | R8 | Orkestrasi lanjutan | O3, O4, O6, O7 | ⬜ Belum | — |
 | R9 | CI/CD ke VPS dan ringkasan | — | ⬜ Belum | — |
@@ -443,8 +445,10 @@ Dikerjakan dalam empat PR (R5a–R5d). Rancangan, keputusan, dan syaratnya ada d
 
 ### R6. Frontend dinamis (U1–U5)
 
+Dikerjakan dalam tiga PR (R6a–R6c). Rancangan, keputusan, dan syaratnya ada di [Rancangan R6](../arsitektur/03-hasil-ukur.md#rancangan-r6-frontend-dinamis). Yang berubah dari daftar di bawah: sejak 2027-01-01 model hanya memilih bentuknya, dan kode yang mengisi datanya, jadi tidak ada blok dari model yang harus diperiksa.
+
 - Markdown yang aman (tanpa raw HTML), dengan sitasi yang tetap bisa diklik.
-- **Chart dan tabel dari model, diperiksa backend** (keputusan 2026-12-25):
+- **Chart dan tabel dari model, diperiksa backend** (keputusan 2026-12-25, diganti 2027-01-01):
   - Backend memberi data hasil alat ke model, dan model menyusun teks, tabel, dan chart dalam markdown.
   - Backend menahan setiap blok tabel dan chart sampai lengkap, lalu memeriksa: sintaksnya valid, dan setiap angka dan label ada di data yang diberikan.
   - Lolos: dikirim ke frontend sebagai blok terverifikasi. Gagal: diganti chart atau tabel yang disusun backend dari data yang sama.
@@ -605,6 +609,10 @@ Yang diputuskan di rancangan R7:
 - **Percakapan lama hanya dicari kalau pengguna merujuknya,** bukan di setiap pertanyaan.
 - **Model mengusulkan apa yang diingat, dan pengguna yang menyetujui.** Tidak ada yang tersimpan sendiri.
 - **Percakapan, ringkasan, dan catatan disimpan di PostgreSQL.** Qdrant hanya menyimpan vektor dan ID untuk mencarinya, terpisah dari index dokumen.
+- **R6: model memilih bentuk tabel dan grafik, dan kode mengisi datanya.** Ini mengganti arah R6 dari 2026-12-25 (model mengetik semuanya, backend memeriksa). Tabel panjang tidak muat di jatah jawaban model, dan versi buatan kode tetap dibutuhkan sebagai pengganti.
+- **Grafik digambar kode sendiri dari data yang netral,** tanpa library grafik.
+- **Baris daftar dari sistem tidak disimpan bersama jawaban.** Pengguna bisa mengambilnya ulang, dengan izin yang berlaku saat itu.
+- **Library baru untuk frontend disetujui:** `react-markdown`, `remark-gfm`, dan `openapi-typescript` (hanya untuk development).
 
 ### 8.2 Masih terbuka
 

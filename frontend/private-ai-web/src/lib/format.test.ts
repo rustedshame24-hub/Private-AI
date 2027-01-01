@@ -97,7 +97,6 @@ describe("describeSourceVersion", () => {
   });
 
   it("says nothing for a reply saved before it was kept", () => {
-    assert.equal(describeSourceVersion({}), null);
     assert.equal(describeSourceVersion({ version: null, uploadedAt: null }), null);
   });
 });
@@ -129,7 +128,7 @@ describe("describeCheck", () => {
 });
 
 describe("hrLookups", () => {
-  const call = (name: string): ToolCallDto => ({ name, arguments: {}, succeeded: true, recordCount: 0 });
+  const call = (name: string): ToolCallDto => ({ name, arguments: {}, succeeded: true, recordCount: 0, chart: null });
 
   it("leaves out the help tool, which only lists what can be asked and never reads HR data", () => {
     assert.deepEqual(
@@ -157,6 +156,7 @@ describe("describeToolCall", () => {
     arguments: args,
     succeeded,
     recordCount,
+    chart: null,
   });
 
   it("describes a lookup of one employee on one day", () => {
@@ -310,6 +310,7 @@ describe("describeLookup", () => {
     arguments: args,
     succeeded: true,
     recordCount,
+    chart: null,
   });
 
   it("words the HR system's tools in Indonesian and shows a connector's as the model gave them", () => {
@@ -326,6 +327,7 @@ describe("describeRemoteToolCall", () => {
     arguments: args,
     succeeded,
     recordCount,
+    chart: null,
   });
 
   it("names the tool with the arguments the model gave, and how many rows came back", () => {

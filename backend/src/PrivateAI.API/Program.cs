@@ -3,6 +3,7 @@ using PrivateAI.API;
 using PrivateAI.API.Chat;
 using PrivateAI.API.Checking;
 using PrivateAI.API.Commands;
+using PrivateAI.API.Description;
 using PrivateAI.API.Diagnostics;
 using PrivateAI.API.Knowledge;
 using PrivateAI.API.Learning;
@@ -25,6 +26,10 @@ builder.Services.AddOpenApi(options =>
     // Swagger shows a working example and real field descriptions for POST /api/chat.
     options.AddSchemaTransformer<SendMessageRequestSchemaTransformer>();
     options.AddOperationTransformer<SendMessageExampleOperationTransformer>();
+
+    // The web app's types are made from this document (frontend/private-ai-web/openapi.json).
+    options.AddSchemaTransformer<ContractSchemaTransformer>();
+    options.AddDocumentTransformer<ChatEventsDocumentTransformer>();
 });
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();

@@ -4543,3 +4543,148 @@ Semua angka di atas dengan llama3.1:8b. Cara yang dipakai, dengan dua model:
 - **Test:** unit 3121, integration 278, frontend 259, semuanya lolos.
 - **OpenAPI:** hanya bertambah: `/api/memories/proposals`, `proposals` di `GET /api/memories`, dan `proposalId` saat menyimpan catatan.
 - **Batasnya:** satu usulan per jawaban; cerita tanpa "aku" atau "kami" tidak dikenali; dan catatan "aku alergi kacang" yang disimpan dari usulan punya batas yang sama dengan catatan lain: belum tentu ikut saat ditanya "menu sarapan yang aman buat aku apa?" (batas R5c).
+
+## Rancangan R6: frontend dinamis
+
+**Status: disetujui 2027-01-01.** Tahap R6 di [rencana refactoring](../rencana/03-refactoring.md) (gap U1–U5). Keputusan nomor 1–6 di section 3 diambil pemilik project 2027-01-01 sebelum rancangannya ditulis.
+
+### 1. Tujuan dan batas
+
+- **Jawaban tampil rapi.** Daftar, teks tebal, kode, dan tabel tidak lagi tampil sebagai tanda baca mentah.
+- **Daftar dari sistem tampil sebagai tabel yang lengkap,** tanpa bergantung pada model untuk menyalinnya.
+- **Sistem baru tampil benar tanpa mengubah frontend.** Yang khusus satu bidang, seperti nama argumen HR dan warna "Hadir", datang dari backend.
+- **Bukan bagian R6:**
+  - Vega-Lite, scatter, heatmap, dan boxplot;
+  - mengurutkan atau menyaring tabel di layar. Pengguna bisa memintanya lewat pertanyaan;
+  - memeriksa angka di kalimat jawaban dari sistem. Sekarang itu hanya ada untuk Dokumen dan percakapan lama;
+  - dashboard, dan laporan yang dikirim berkala;
+  - izin per sumber (R7).
+
+### 2. Pembagian PR
+
+| Bagian | Isi | Permintaan ke model |
+|---|---|---|
+| **R6a: markdown dan tipe** | Markdown yang aman, tipe TypeScript dari OpenAPI, dan percakapan panjang yang tetap ringan | Tidak berubah |
+| **R6b: tampilan dari backend** | Kalimat pencarian, warna, dan satuan dari backend. Grafik garis, batang berdampingan, dan angka utama | Hanya pilihan jenis grafiknya |
+| **R6c: tabel** | Tabel otomatis, ringkasan dari model, dan "Tampilkan data terbaru" | Berubah untuk jawaban dengan 4 baris atau lebih |
+
+### 3. Yang sudah diputuskan
+
+| # | Hal | Keputusan |
+|---|---|---|
+| 1 | Siapa yang mengisi angka di tabel dan grafik | Model memilih bentuknya, dan kode mengisi datanya. Ini mengganti keputusan 2026-12-25, yaitu model mengetik semuanya dan backend memeriksa |
+| 2 | Cara menggambar grafik | Backend mengirim data yang netral, dan kode gambar sendiri yang menggambarnya. Tanpa library grafik |
+| 3 | Yang disimpan bersama jawaban | Hitungan dan grafik. Baris daftar tidak disimpan, dan bisa diambil ulang dengan izin yang berlaku saat itu |
+| 4 | Kapan tabel muncul | Otomatis mulai 4 baris, dan model meringkasnya. Permintaan pengguna ("bikin tabel", "jangan pakai tabel") didahulukan |
+| 5 | Kapan grafik muncul | Hanya kalau diminta, seperti sekarang |
+| 6 | Library baru | `react-markdown` dan `remark-gfm` untuk pengguna, dan `openapi-typescript` untuk development |
+
+Yang diusulkan bersama rancangan ini:
+
+| # | Hal | Pilihan | Alasan |
+|---|---|---|---|
+| 7 | Cara model memilih bentuk | Lewat argumen alat yang sudah ada (`jenis` dan `chart`), bukan blok di dalam teks | Jalurnya sudah ada dan terukur. Tidak ada sintaks baru yang bisa salah tulis |
+| 8 | Permintaan tabel | Dibaca kode dari kata penggunanya, bukan argumen alat baru | Kata "tabel" bisa dikenali kode dengan pasti |
+| 9 | Tabel yang tetap diketik model | Di jawaban dari sistem dibuang sebelum tampil. Di Biasa dan Dokumen tetap tampil | Untuk data dari sistem, hanya tabel buatan kode yang boleh tampil |
+| 10 | Isi tabel | Paling banyak 200 baris. Layar menampilkan 10, dan sisanya dengan satu klik | Model hanya membaca 20 atau 40 baris, tetapi tabelnya tidak dibatasi jatah token |
+| 11 | Jenis yang tidak dikenal frontend | Tampil sebagai tabel | Backend yang lebih baru tidak membuat halaman kosong |
+
+### 4. Keadaan sekarang
+
+- **Dari 89 jawaban di database pemilik project,** 17 memakai daftar poin, 13 daftar bernomor, dan 3 tabel. Grafiknya 26, semuanya pie atau batang.
+- **Jawaban dibatasi 1.024 token,** dan llama3.1:8b menulis sekitar 21 token per detik. Tabel 20 baris yang diketik model diperkirakan butuh 25 detik.
+- **Satu pencarian menemukan 3 baris (median),** paling banyak 84. Dari 76 pencarian, 13 menemukan lebih dari 10 baris.
+- **Model melewatkan isi daftar.** Pernah terukur hanya menyebut 3 dari 6 orang yang ada di datanya.
+- **Yang dihafal frontend:** 9 nama alat HR, 15 nama argumen, dan warna Hadir, Sakit, dan Cuti.
+- **Tipe API ditulis tangan,** 442 baris. Event dari `POST /api/chat` tidak ada di dokumen OpenAPI.
+
+### 5. Markdown yang aman (R6a)
+
+- **Hanya jawaban yang dibaca sebagai markdown.** Pertanyaan pengguna tetap teks biasa.
+- **HTML dari model tidak dijalankan,** dan tampil sebagai teks.
+- **Gambar tidak pernah dimuat.** Alamat gambar bisa membawa data keluar, misalnya kalau sebuah dokumen menyuruh model menulis `![](https://…?data=…)`.
+- **Link dari model tidak bisa diklik.** Teks dan alamatnya tampil apa adanya.
+- **Sitasi [1] tetap bisa diklik,** kecuali di dalam kode.
+- **Selama jawabannya mengalir,** hanya jawaban itu yang digambar ulang, bukan seluruh percakapan (U5).
+
+**Tipe dari OpenAPI:**
+
+- Isi setiap event chat ditambahkan ke dokumen OpenAPI, supaya tipenya ikut dibuat.
+- Dokumennya disimpan di repo, dan satu perintah membuat tipenya.
+- Integration test gagal kalau dokumen itu tidak sama lagi dengan API-nya, dan test frontend gagal kalau tipenya belum dibuat ulang.
+
+### 6. Tampilan dari backend (R6b)
+
+| Yang tampil | Sekarang | Nanti |
+|---|---|---|
+| "Absensi harian dept. Produksi, 1–18 Des 2026: 42 catatan" | Disusun `format.ts` dari nama argumen HR | Disusun backend dari file connector |
+| Warna Hadir, Sakit, dan Cuti | Dihafal `chart.ts` | Nomor warna per kategori, menurut urutan nilainya di file connector |
+| Satuan, seperti menit atau orang | Ditulis di judul | Dikirim terpisah |
+
+- **Kalimatnya disusun saat percakapannya dibaca,** jadi jawaban lama ikut memakainya. Alat yang sudah tidak ada tampil dengan kalimat umum: nama alat, argumen, dan jumlah baris.
+- **Grafik garis** hanya untuk data per waktu (tanggal, minggu, bulan, tahun). Kalau dua hal dihitung sekaligus, setiap nilai mendapat garis sendiri. Selain itu kode menggambar batang dan menyebut sebabnya, seperti aturan pie sekarang.
+- **Batang berdampingan** kalau diminta. Tanpa itu tetap bertumpuk.
+- **Angka utama** tampil besar kalau jawabannya tepat satu angka dari sistem, misalnya "42 karyawan".
+- **Untuk sistem MCP,** file connector menyebut nilai pengelompokan mana yang berupa waktu (`month`).
+
+### 7. Tabel (R6c)
+
+```text
+"WO apa saja yang masih terbuka?"
+  → alat: 12 baris
+  → kode: tabel 12 baris, tampil lebih dulu
+  → model: datanya, dan pemberitahuan bahwa tabelnya sudah tampil
+  → "Ada 12 WO terbuka. Tiga di antaranya prioritas tinggi, semuanya di Lini A."
+```
+
+- **Kolomnya dari file connector:** nama, jenis (teks, angka, tanggal), dan kolom yang disembunyikan. Tanpa itu, nama kolom dari sistemnya yang tampil.
+- **Hitungan per kelompok juga menjadi tabel** mulai 4 kelompok, kecuali grafiknya sudah diminta. Isinya jumlah dan persen, tanpa nama orang, sehingga boleh disimpan.
+- **Lebih dari 200 baris:** tabelnya menyebut "200 dari 1.320", dan pengguna disarankan mempersempit pertanyaannya.
+- **Unduh CSV** seperti grafik, dengan pengaman rumus Excel yang sama.
+- **Tabel ketikan model** ditahan selagi mengalir, lalu dibuang. Kalau tidak ada teks lain yang tersisa, kode menulis satu kalimat dengan jumlah barisnya.
+
+**"Tampilkan data terbaru"** muncul di jawaban lama yang daftarnya tidak disimpan:
+
+- Backend menjalankan lagi pencarian yang tersimpan, dengan argumen dan tanggal bertanya yang sama. "Bulan ini" tetap berarti bulan saat ditanyakan.
+- Model tidak dipanggil, dan teks jawabannya tidak berubah.
+- Tabelnya menyebut kapan diambil, dan bahwa isinya bisa berbeda dari jawaban di atasnya.
+- Sistemnya mati, atau alatnya sudah tidak ada: pengguna mendapat penjelasan, bukan tabel kosong.
+
+### 8. Keamanan
+
+- **Baris daftar tidak masuk ke database atau log.** Test mencarinya di keduanya.
+- **Mengambil ulang hanya untuk pemilik percakapannya,** dan hanya lewat alat yang terdaftar sebagai pembaca data. Izin per sumber dari R7 diperiksa di tempat yang sama.
+- **Isi sel adalah teks.** Nilai dari sistem tidak dibaca sebagai markdown atau HTML.
+- **Library baru dikunci versinya,** dan `npm audit` dijalankan sebelum PR.
+
+### 9. Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| Ringkasan model menyebut angka yang tidak ada di tabelnya | Diukur di R6c dengan syarat di section 10. Angka di tabelnya sendiri selalu dari kode |
+| Quality test dan soal uji mencari nama di teks jawaban, padahal namanya sekarang di tabel | Keduanya membaca teks dan tabel bersama. Perubahan ini dicatat di angka R0 |
+| Pilihan "garis" membuat model lebih sering salah memilih jenis grafik | Kode mencocokkan dengan kata penggunanya. Diukur dengan soal grafik yang ada |
+| Percakapan lama tampil berbeda | Grafik lama tetap dibaca. Jawaban lama dengan tabel ketikan model tampil sebagai tabel markdown |
+| Markdown yang belum selesai mengalir tampil berantakan sesaat | Dicoba dengan kedua model, termasuk tabel dan blok kode |
+
+### 10. Syarat selesai
+
+Batasnya ditulis sebelum diukur, dengan llama3.1:8b dan qwen3:8b.
+
+| Bagian | Syarat |
+|---|---|
+| R6a | Permintaan ke model sama persis. Dari 15 contoh serangan (HTML, gambar, link, skrip), tidak ada yang dijalankan atau dimuat. Di percakapan 100 pesan, satu potongan teks hanya menggambar ulang satu jawaban |
+| R6b | Sistem rekaan dengan nama alat, argumen, dan status yang belum pernah ada tampil benar tanpa mengubah frontend. Tidak ada nama alat atau status di kode frontend. 18 dari 20 permintaan grafik mendapat jenis yang diminta |
+| R6c | Semua baris ada di tabel. Tabel ketikan model tidak pernah tampil di jawaban dari sistem. Di 18 dari 20 soal, semua angka di ringkasannya ada di datanya. Jawaban dengan 10 baris atau lebih selesai lebih cepat daripada sekarang |
+| Semua | Pengguna B tidak bisa mengambil tabel milik pengguna A. OpenAPI hanya bertambah. Quality test memenuhi aturan section 2 di rencana refactoring |
+
+### 11. Urutan kerja R6a
+
+Aturannya sama dengan R5: test dulu, hasilnya di-stage untuk dibaca, dan commit setelah disetujui. Urutan R6b dan R6c ditulis saat gilirannya.
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Event chat masuk ke dokumen OpenAPI, dan tipenya dibuat dari sana | `api-types.ts` yang ditulis tangan hilang, dan test gagal kalau tipenya ketinggalan |
+| 2 | Markdown dengan sitasi | 15 contoh serangan lolos, dan jawaban lama tampil rapi |
+| 3 | Hanya jawaban yang mengalir yang digambar ulang | Jumlah penggambaran ulang dihitung test |
+| 4 | Dokumen, ADR, dan percobaan dengan kedua model | Syarat section 10 |

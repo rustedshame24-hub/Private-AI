@@ -8,14 +8,13 @@ using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Messaging;
 
 namespace PrivateAI.API.Chat;
 
 /// <summary>POST /api/chat (streamed reply) and GET /api/models.</summary>
 internal static partial class ChatEndpoints
 {
-    private const string EventStreamContentType = "text/event-stream";
-
     public static IEndpointRouteBuilder MapChatEndpoints(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api").WithTags("Chat");
@@ -31,7 +30,7 @@ internal static partial class ChatEndpoints
                 "(only from a connector; a count asked as a chart adds a 'chart' with the counts to draw), " +
                 "then many 'delta' (reply text), then 'done' (the saved reply with its stats, sources, tool calls and answer " +
                 "source) or 'error'. Omit conversationId to start a new conversation.")
-            .Produces(StatusCodes.Status200OK, contentType: EventStreamContentType)
+            .Produces<ChatEvents>(StatusCodes.Status200OK, ChatEvents.ContentType)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
@@ -105,9 +104,7 @@ internal static partial class ChatEndpoints
     {
         await using (updates)
         {
-            yield return new SseItem<object>(
-                new ConversationStartedEvent(reply.ConversationId, reply.Title, reply.UserMessageId, reply.Model),
-                "conversation");
+            yield return ChatEvents.Of(new ConversationStartedEvent(reply.ConversationId, reply.Title, reply.UserMessageId, reply.Model));
 
             while (true)
             {
@@ -147,7 +144,7 @@ internal static partial class ChatEndpoints
 
                 if (error is not null)
                 {
-                    yield return new SseItem<object>(error, "error");
+                    yield return ChatEvents.Of(error);
                 }
 
                 if (!hasNext)
@@ -165,38 +162,23 @@ internal static partial class ChatEndpoints
     private static ChatErrorEvent? ToErrorEvent(Exception exception) =>
         ReplyFailure.ExpectedCodeOf(exception) is { } code ? new ChatErrorEvent(code, exception.Message) : null;
 
-    private static SseItem<object> ToEvent(ReplyUpdate update) => update switch
+    private static SseItem<object> ToEvent(ReplyUpdate update) => ChatEvents.Of(update switch
     {
-        ReplySourceChosen chosen => new SseItem<object>(
-            new AnswerSourceEvent(
-                chosen.Source.Value,
-                NameOf(chosen.ChosenBy),
-                chosen.Label),
-            "source"),
-        ReplySourcesFound found => new SseItem<object>(new SourcesEvent(MessageSourceResponse.FromAll(found.Sources)!), "sources"),
-        ReplyConversationsFound found => new SseItem<object>(
-            new ConversationsEvent(EarlierConversationResponse.FromAll(found.Conversations)!), "conversations"),
-        ReplyNotesUsed used => new SseItem<object>(NotesEvent.From(used.Notes)!, "notes"),
-        ReplyText text => new SseItem<object>(new TextDeltaEvent(text.Text), "delta"),
-        ReplyToolCalled called => new SseItem<object>(MessageToolCallResponse.From(called.ToolCall), "toolCall"),
-        ReplyFinished finished => new SseItem<object>(MessageResponse.From(finished.AssistantMessage, finished.Label), "done"),
+        ReplySourceChosen chosen => new AnswerSourceEvent(chosen.Source.Value, EnumCode.Of(chosen.ChosenBy), chosen.Label),
+        ReplySourcesFound found => new SourcesEvent(MessageSourceResponse.FromAll(found.Sources)!),
+        ReplyConversationsFound found => new ConversationsEvent(EarlierConversationResponse.FromAll(found.Conversations)!),
+        ReplyNotesUsed used => NotesEvent.From(used.Notes)!,
+        ReplyText text => new TextDeltaEvent(text.Text),
+        ReplyToolCalled called => MessageToolCallResponse.From(called.ToolCall),
+        ReplyFinished finished => (object)MessageResponse.From(finished.AssistantMessage, finished.Label),
         _ => throw new UnreachableException($"Unhandled reply update {update.GetType().Name}."),
-    };
+    });
 
     private static async Task<Ok<ModelsResponse>> GetModelsAsync(ISender sender, CancellationToken cancellationToken)
     {
         var models = await sender.Send(new ListModelsQuery(), cancellationToken);
         return TypedResults.Ok(new ModelsResponse(models.DefaultModel, models.AllowedModels));
     }
-
-    private static string NameOf(AnswerSourceChosenBy chosenBy) => chosenBy switch
-    {
-        AnswerSourceChosenBy.Picker => "picker",
-        AnswerSourceChosenBy.Request => "request",
-        AnswerSourceChosenBy.Fallback => "fallback",
-        AnswerSourceChosenBy.Conversation => "conversation",
-        _ => throw new ArgumentOutOfRangeException(nameof(chosenBy), chosenBy, "Unknown way of choosing."),
-    };
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Reply for conversation {ConversationId} failed while streaming")]
     private static partial void LogReplyFailed(ILogger logger, Guid conversationId, Exception exception);

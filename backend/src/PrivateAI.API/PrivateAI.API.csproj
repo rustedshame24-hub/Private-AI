@@ -6,6 +6,10 @@
     <!-- Folder name of this project's secrets under %APPDATA%\Microsoft\UserSecrets.
          Not a secret itself; the values are written by scripts/set-api-secrets.ps1. -->
     <UserSecretsId>3f44b751-d835-4f18-b382-bf38d9582dfd</UserSecretsId>
+    <!-- The comments on the contracts become descriptions in the OpenAPI document, and from there in the web app's types. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Only what is not clear from its name has a comment. -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

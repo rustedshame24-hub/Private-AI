@@ -26,6 +26,7 @@ const chartCall = (args: Record<string, string>): ToolCallDto => ({
   arguments: args,
   succeeded: true,
   recordCount: 84,
+  chart: null,
 });
 
 describe("chartCsv", () => {

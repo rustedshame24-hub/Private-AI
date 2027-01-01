@@ -6,7 +6,21 @@ import type { ConversationDto, MessageDto, MessageRatingDto } from "./api-types.
 
 const stats = { promptTokens: 86, completionTokens: 4, durationSeconds: 0.2, tokensPerSecond: 20 };
 
+/** What the API sends for a message with nothing to it. */
+const plain = {
+  sources: null,
+  toolCalls: null,
+  answerSource: null,
+  answerSourceLabel: null,
+  choices: null,
+  check: null,
+  rating: null,
+  earlierConversations: null,
+  notes: null,
+} as const;
+
 const savedReply: MessageDto = {
+  ...plain,
   id: "m2",
   role: "assistant",
   content: "Halo Budi!",
@@ -97,9 +111,9 @@ describe("chatReducer with a checked reply", () => {
 });
 
 describe("chatReducer with documents or attendance", () => {
-  const source = { number: 1, documentId: "d1", fileName: "cuti.pdf", pageNumber: 3, chunkIndex: 0, text: "12 hari cuti.", score: 0.71 };
-  const budi = { name: "cari_absensi", arguments: { karyawan: "K-001", dari: "2026-12-02" }, succeeded: true, recordCount: 1 };
-  const siti = { name: "ringkasan_absensi", arguments: { karyawan: "Siti", dari: "2026-12-01" }, succeeded: false, recordCount: 0 };
+  const source = { number: 1, documentId: "d1", fileName: "cuti.pdf", pageNumber: 3, chunkIndex: 0, text: "12 hari cuti.", score: 0.71, version: 1, uploadedAt: null };
+  const budi = { name: "cari_absensi", arguments: { karyawan: "K-001", dari: "2026-12-02" }, succeeded: true, recordCount: 1, chart: null };
+  const siti = { name: "ringkasan_absensi", arguments: { karyawan: "Siti", dari: "2026-12-01" }, succeeded: false, recordCount: 0, chart: null };
 
   it("waits without an answer source until the API says which one the model chose", () => {
     const state = run(submitted);
@@ -144,7 +158,7 @@ describe("chatReducer with documents or attendance", () => {
   });
 
   it("keeps what a reply has to do with notes, while it is written and when it is done", () => {
-    const notes = { read: ["n1"], saved: null, mayReplace: null };
+    const notes = { read: ["n1"], saved: null, mayReplace: null, listed: null };
     const writing = run(submitted, opened, { type: "streamEvent", event: { type: "notes", notes } });
     const done = run(submitted, opened, { type: "streamEvent", event: { type: "done", message: { ...savedReply, notes } } });
 
@@ -275,7 +289,7 @@ describe("chatReducer when opening a conversation", () => {
     createdAt: "2026-12-17T01:00:00Z",
     updatedAt: "2026-12-17T01:00:00Z",
     messages: [
-      { id: "m1", role: "user", content: "Halo", model: null, createdAt: "2026-12-17T01:00:00Z", stats: null },
+      { ...plain, id: "m1", role: "user", content: "Halo", model: null, createdAt: "2026-12-17T01:00:00Z", stats: null },
       savedReply,
     ],
   };

@@ -19,8 +19,8 @@ describe("canRate", () => {
 
   it("is for an answer that used notes, and not for a reply that only saved one", () => {
     const reply = { role: "assistant", state: "saved", choices: null } as const;
-    assert.equal(canRate({ ...reply, notes: { read: ["n1"], saved: null, mayReplace: null } }), true);
-    assert.equal(canRate({ ...reply, notes: { read: [], saved: "n1", mayReplace: null } }), false);
+    assert.equal(canRate({ ...reply, notes: { read: ["n1"], saved: null, mayReplace: null, listed: null } }), true);
+    assert.equal(canRate({ ...reply, notes: { read: [], saved: "n1", mayReplace: null, listed: null } }), false);
   });
 });
 

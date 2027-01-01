@@ -1,3 +1,4 @@
+using PrivateAI.API.Description;
 using PrivateAI.Chat.Application.GetConversation;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Charts;
@@ -56,7 +57,7 @@ internal sealed record ConversationResponse(
 /// <param name="Notes">What the reply has to do with the notes of the user; null when nothing.</param>
 internal sealed record MessageResponse(
     Guid Id,
-    string Role,
+    [WordsOf<MessageRole>] string Role,
     string Content,
     string? Model,
     DateTimeOffset CreatedAt,
@@ -100,14 +101,16 @@ internal sealed record MessageResponse(
 /// <param name="Verdict">"right" or "wrong".</param>
 /// <param name="Reason">What is wrong: wrongSource, wrongData, notAnswered or other. Only for a wrong reply, and it may be left out.</param>
 /// <param name="Correction">What the answer should have been. Only for a wrong reply, and it may be left out.</param>
-internal sealed record RateReplyRequest(string? Verdict, string? Reason = null, string? Correction = null);
+internal sealed record RateReplyRequest(
+    [WordsOf<RatingVerdict>] string? Verdict, [WordsOf<RatingReason>] string? Reason = null, string? Correction = null);
 
 /// <summary>What the user thinks of a reply.</summary>
 /// <param name="Verdict">"right" or "wrong".</param>
 /// <param name="Reason">What is wrong: wrongSource, wrongData, notAnswered or other; null when the user did not say.</param>
 /// <param name="Correction">What the answer should have been; null when the user did not say.</param>
 /// <param name="RatedAt">When the rating last changed.</param>
-internal sealed record MessageRatingResponse(string Verdict, string? Reason, string? Correction, DateTimeOffset RatedAt)
+internal sealed record MessageRatingResponse(
+    [WordsOf<RatingVerdict>] string Verdict, [WordsOf<RatingReason>] string? Reason, string? Correction, DateTimeOffset RatedAt)
 {
     public static MessageRatingResponse From(MessageRating rating) =>
         new(
@@ -153,16 +156,11 @@ internal sealed record MessageToolCallResponse(
 /// <param name="Kind">"pie" or "bar".</param>
 /// <param name="Categories">Slices or bars, in drawing order, for example "Hadir", "Sakit", "Cuti".</param>
 internal sealed record MessageChartResponse(
-    string Kind, string Title, IReadOnlyList<string> Categories, IReadOnlyList<ChartSeriesResponse> Series)
+    [WordsOf<ChartKind>] string Kind, string Title, IReadOnlyList<string> Categories, IReadOnlyList<ChartSeriesResponse> Series)
 {
     public static MessageChartResponse From(MessageChart chart) =>
         new(
-            chart.Kind switch
-            {
-                ChartKind.Pie => "pie",
-                ChartKind.Bar => "bar",
-                _ => throw new ArgumentOutOfRangeException(nameof(chart), chart.Kind, "Unknown chart kind."),
-            },
+            EnumCode.Of(chart.Kind),
             chart.Title,
             chart.Categories,
             [.. chart.Series.Select(series => new ChartSeriesResponse(series.Name, series.Values))]);

@@ -1,18 +1,15 @@
 import type {
   AnswerSourceDto,
+  ChatEventData,
+  ChatEventName,
   ChatStreamEvent,
   ConversationDto,
   ConversationSummary,
-  EarlierConversationDto,
   HealthStatus,
-  MessageDto,
   MessageRatingDto,
-  MessageSourceDto,
   ModelsDto,
-  NotesOfReplyDto,
   RateReplyRequest,
   SendMessageRequest,
-  ToolCallDto,
 } from "./api-types.ts";
 import { ApiError, UnreachableStatus, createHttp, failureText, isAbort } from "./http.ts";
 import { SseParser, type SseEvent } from "./sse.ts";
@@ -133,31 +130,25 @@ async function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>) {
 }
 
 function toStreamEvent({ event, data }: SseEvent): ChatStreamEvent | null {
-  switch (event) {
-    case "conversation": {
-      const parsed = JSON.parse(data) as Omit<Extract<ChatStreamEvent, { type: "conversation" }>, "type">;
-      return { type: "conversation", ...parsed };
-    }
-    case "source": {
-      const parsed = JSON.parse(data) as Omit<Extract<ChatStreamEvent, { type: "source" }>, "type">;
-      return { type: "source", source: parsed.source, chosenBy: parsed.chosenBy, label: parsed.label ?? null };
-    }
+  switch (event as ChatEventName) {
+    case "conversation":
+      return { type: "conversation", ...(JSON.parse(data) as ChatEventData<"conversation">) };
+    case "source":
+      return { type: "source", ...(JSON.parse(data) as ChatEventData<"source">) };
     case "sources":
-      return { type: "sources", sources: (JSON.parse(data) as { sources: MessageSourceDto[] }).sources };
+      return { type: "sources", ...(JSON.parse(data) as ChatEventData<"sources">) };
     case "conversations":
-      return { type: "conversations", conversations: (JSON.parse(data) as { conversations: EarlierConversationDto[] }).conversations };
+      return { type: "conversations", ...(JSON.parse(data) as ChatEventData<"conversations">) };
     case "notes":
-      return { type: "notes", notes: JSON.parse(data) as NotesOfReplyDto };
+      return { type: "notes", notes: JSON.parse(data) as ChatEventData<"notes"> };
     case "toolCall":
-      return { type: "toolCall", toolCall: JSON.parse(data) as ToolCallDto };
+      return { type: "toolCall", toolCall: JSON.parse(data) as ChatEventData<"toolCall"> };
     case "delta":
-      return { type: "delta", text: (JSON.parse(data) as { text: string }).text };
+      return { type: "delta", ...(JSON.parse(data) as ChatEventData<"delta">) };
     case "done":
-      return { type: "done", message: JSON.parse(data) as MessageDto };
-    case "error": {
-      const parsed = JSON.parse(data) as { code: string; message: string };
-      return { type: "error", code: parsed.code, message: parsed.message };
-    }
+      return { type: "done", message: JSON.parse(data) as ChatEventData<"done"> };
+    case "error":
+      return { type: "error", ...(JSON.parse(data) as ChatEventData<"error">) };
     default:
       return null; // newer API versions may add events; old UIs simply skip them
   }

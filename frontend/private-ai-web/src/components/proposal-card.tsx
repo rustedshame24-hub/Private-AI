@@ -15,7 +15,7 @@ interface ProposalCardProps {
 export function ProposalCard({ proposal, onSave, onIgnore }: ProposalCardProps) {
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
-  const asItIs: ChangeNoteRequest = { text: proposal.text, kind: proposal.kind, validUntil: null };
+  const asItIs = { text: proposal.text, kind: proposal.kind, validUntil: null };
 
   // The card is taken away once it is answered, so it only has to come to itself after a failure.
   const answer = async (send: () => Promise<boolean>) => {
