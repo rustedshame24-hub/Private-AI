@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Chat;
+
 namespace PrivateAI.API.Chat;
 
 // JSON shapes of the chat endpoints. Kept separate from domain classes so the API can stay
@@ -39,6 +41,15 @@ internal sealed record SourcesEvent(IReadOnlyList<MessageSourceResponse> Sources
 /// list means none was found.
 /// </summary>
 internal sealed record ConversationsEvent(IReadOnlyList<EarlierConversationResponse> Conversations);
+
+/// <summary>
+/// What the reply has to do with the notes of the user ("notes"), before any text. Only sent when it has: most replies have no such event.
+/// </summary>
+/// <param name="Read">Ids of the notes the model reads for it; GET /api/memories has what they say.</param>
+internal sealed record NotesEvent(IReadOnlyList<Guid> Read)
+{
+    public static NotesEvent? From(NotesOfReply? notes) => notes is null ? null : new(notes.Read);
+}
 
 /// <summary>One piece of reply text ("delta").</summary>
 internal sealed record TextDeltaEvent(string Text);

@@ -39,7 +39,7 @@ public sealed class AskQuestionHandler(ISender sender, ICurrentUser user, ChatOp
 
     private async Task AnswerAsync(Conversation conversation, CancellationToken cancellationToken)
     {
-        var reply = new PendingReply(conversation, options.DefaultModel, requestedSource: null);
+        var reply = new PendingReply(conversation, options.DefaultModel, requestedSource: null, isTried: true);
         await foreach (var _ in sender.CreateStream(new WriteReplyCommand(reply), cancellationToken))
         {
             // The whole answer is read from the conversation when it is complete.

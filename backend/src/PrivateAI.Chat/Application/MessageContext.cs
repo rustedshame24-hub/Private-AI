@@ -1,5 +1,6 @@
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Questions;
 
 namespace PrivateAI.Chat.Application;
 
@@ -39,6 +40,9 @@ internal sealed class MessageContext
     }
 
     public EarlierQuestion? Earlier { get; }
+
+    /// <summary>What the message is about, whoever answers it: with the question before it when it says too little by itself.</summary>
+    public string About => TextFollowUps.Relate(_message) == QuestionRelation.FollowUp && _previousQuestion is not null ? $"{_previousQuestion} {_message}" : _message;
 
     public static MessageContext Read(Conversation conversation, AnswerSources sources, DateOnly today)
     {

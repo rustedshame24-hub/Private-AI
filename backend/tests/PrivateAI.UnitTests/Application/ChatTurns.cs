@@ -41,6 +41,9 @@ internal sealed class ChatTurns(
 
     public RecordingSummaryScheduler Summaries { get; } = new();
 
+    /// <summary>What the user wants to be remembered; nothing unless a test says so.</summary>
+    public IRememberedNotes Notes { get; init; } = new NoNotes();
+
     // One per turn, like the request scope of the API.
     private readonly AnswerSources _sources = new(
     [
@@ -64,7 +67,7 @@ internal sealed class ChatTurns(
             chatModel,
             chatActivity,
             _sources,
-            new ReplyRequests(_sources, options, timeProvider),
+            new ReplyRequests(_sources, Notes, options, timeProvider),
             new AnswerSourcePicker(chatModel, options, _sources),
             new ToolRunner([ToolRuns], timeProvider),
             Rewrites,

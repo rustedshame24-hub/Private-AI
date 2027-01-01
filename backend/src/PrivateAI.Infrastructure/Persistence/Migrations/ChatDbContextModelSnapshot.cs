@@ -258,6 +258,10 @@ namespace PrivateAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("model");
 
+                    b.Property<string>("Notes")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("notes");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(16)

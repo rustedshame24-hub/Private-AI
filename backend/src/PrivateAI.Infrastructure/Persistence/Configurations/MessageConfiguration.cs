@@ -60,6 +60,10 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         conversations => conversations == null ? 0 : conversations.Count,
         conversations => conversations == null ? null : conversations.ToList());
 
+    private static readonly ValueConverter<NotesOfReply?, string?> NotesConverter = new(
+        notes => notes == null ? null : JsonSerializer.Serialize(notes, Json),
+        json => json == null ? null : JsonSerializer.Deserialize<NotesOfReply>(json, Json));
+
     private static readonly ValueConverter<MessageCheck?, string?> CheckConverter = new(
         check => check == null ? null : JsonSerializer.Serialize(check, Json),
         json => json == null ? null : JsonSerializer.Deserialize<MessageCheck>(json, Json));
@@ -145,6 +149,13 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasColumnName("earlier_conversations")
             .HasColumnType("jsonb")
             .HasConversion(EarlierConversationsConverter, EarlierConversationsComparer);
+
+        // The notes a reply has to do with, by their ids, as one JSON object. NULL for every message without one. No foreign key: the id
+        // of a note that is deleted stays, and says nothing.
+        builder.Property(message => message.Notes)
+            .HasColumnName("notes")
+            .HasColumnType("jsonb")
+            .HasConversion(NotesConverter);
 
         // What the user thinks of a reply: columns of the message row, all NULL until they say. The correction holds their own
         // words, so it is as private as the message, and deleted with it.

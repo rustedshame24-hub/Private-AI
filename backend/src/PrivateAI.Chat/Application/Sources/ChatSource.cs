@@ -14,6 +14,8 @@ public sealed class ChatSource : IAnswerSource
         Rules: SourcePrompts.Chat.PickerLines("picker rules"),
         Examples: SourcePrompts.Chat.PickerLines("picker examples"));
 
+    public NoteReading Notes => NoteReading.WithTheQuestion;
+
     public Task<SourceAnswer> PrepareAsync(SourceQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(question);

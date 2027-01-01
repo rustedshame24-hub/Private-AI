@@ -19,7 +19,7 @@ public sealed class TryQuestionHandler(ISender sender, ICurrentUser user, ChatOp
 
         // Never added to the repository, so the unit of work does not know it and saves nothing of it.
         var conversation = Conversation.Start(user.UserId, user.TenantId, query.Question, timeProvider.GetUtcNow());
-        var reply = new PendingReply(conversation, options.DefaultModel, requestedSource: null);
+        var reply = new PendingReply(conversation, options.DefaultModel, requestedSource: null, isTried: true);
 
         ReplySourceChosen? chosen = null;
         var toolCalls = new List<MessageToolCall>();

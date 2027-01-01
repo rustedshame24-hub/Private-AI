@@ -23,6 +23,7 @@ internal static class MemoryServiceCollectionExtensions
         services.AddScoped<ConversationSearch>();
         services.AddScoped<IAnswerSource, EarlierConversationsSource>();
         services.AddScoped<NoteVectors>();
+        services.AddScoped<IRememberedNotes, NotesForReplies>();
         services.AddSingleton<IInputValidator<SaveNoteCommand>, SaveNoteValidator>();
         services.AddSingleton<IInputValidator<ChangeNoteCommand>, ChangeNoteValidator>();
         return services;
