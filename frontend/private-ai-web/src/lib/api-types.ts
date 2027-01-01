@@ -127,6 +127,19 @@ export interface RateReplyRequest {
   correction?: string | null;
 }
 
+/**
+ * What a reply has to do with the notes of the user, by their ids: GET /api/memories has what they say. With nothing read, the reply
+ * only says what was done with a note, and is no answer.
+ */
+export interface NotesOfReplyDto {
+  /** The notes the model read for it. */
+  read: string[];
+  /** The note the message asked for. */
+  saved: string | null;
+  /** An earlier note about nearly the same as that one. */
+  mayReplace: string | null;
+}
+
 export interface MessageDto {
   id: string;
   role: MessageRole;
@@ -150,6 +163,8 @@ export interface MessageDto {
   rating?: MessageRatingDto | null;
   /** Conversations the reply refers to; [] when none was found; null or absent when it is about something else. */
   earlierConversations?: EarlierConversationDto[] | null;
+  /** Null or absent when the reply has nothing to do with notes. */
+  notes?: NotesOfReplyDto | null;
 }
 
 export interface ConversationDto {
@@ -183,13 +198,15 @@ export interface SendMessageRequest {
 
 /**
  * Events of the POST /api/chat stream, in order: conversation, source (where the answer comes from), sources
- * (documents only) or conversations (earlier conversations only), toolCall (one per lookup in a system), delta..., then done or error.
+ * (documents only) or conversations (earlier conversations only), notes (only when notes of the user have to do with it), toolCall
+ * (one per lookup in a system), delta..., then done or error.
  */
 export type ChatStreamEvent =
   | { type: "conversation"; conversationId: string; title: string; userMessageId: string; model: string }
   | { type: "source"; source: AnswerSource; chosenBy: AnswerSourceChosenBy; label: string | null }
   | { type: "sources"; sources: MessageSourceDto[] }
   | { type: "conversations"; conversations: EarlierConversationDto[] }
+  | { type: "notes"; notes: NotesOfReplyDto }
   | { type: "toolCall"; toolCall: ToolCallDto }
   | { type: "delta"; text: string }
   | { type: "done"; message: MessageDto }
@@ -309,6 +326,56 @@ export interface MistakeDto {
   kind: MistakeKind;
   /** The source, the words or the code it is about. */
   detail: string | null;
+}
+
+/** preference: read for every question. context and decision: read when it matters for the question. */
+export type NoteKind = "preference" | "context" | "decision";
+
+/** Something the user wants to be remembered in every conversation. */
+export interface MemoryNoteDto {
+  id: string;
+  text: string;
+  kind: NoteKind;
+  /** The last day it holds, e.g. "2027-07-31"; null when it holds until it is deleted. */
+  validUntil: string | null;
+  /** Where it was said, which deletes the note when it is deleted; null when it was written by itself. */
+  conversationId: string | null;
+  /** Null in the answer to a change. */
+  conversationTitle: string | null;
+  /** Its last day has passed, so it is no longer used. */
+  isOver: boolean;
+  createdAt: string;
+  changedAt: string;
+}
+
+/** GET /api/memories: the note that changed last first. */
+export interface MemoriesDto {
+  /** Whether notes and earlier conversations are used. */
+  isOn: boolean;
+  notes: MemoryNoteDto[];
+}
+
+/** Body of POST /api/memories. */
+export interface SaveNoteRequest {
+  text: string;
+  /** Left out, the API goes by the words. */
+  kind?: NoteKind;
+  validUntil?: string | null;
+  conversationId?: string | null;
+}
+
+/** Body of PUT /api/memories/{id}: the whole note. */
+export interface ChangeNoteRequest {
+  text: string;
+  kind: NoteKind;
+  validUntil: string | null;
+}
+
+export interface NoteSavedDto {
+  /** The note, or the one that said the same already. */
+  note: MemoryNoteDto;
+  /** An earlier note about nearly the same, to ask the user whether it should go. */
+  mayReplace: MemoryNoteDto | null;
 }
 
 /** Text body of GET /health. */

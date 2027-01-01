@@ -239,6 +239,18 @@ describe("createChatApi sendMessage with documents or attendance", () => {
     assert.deepEqual(events[0], { type: "conversations", conversations: [earlier] });
   });
 
+  it("hands out what a reply has to do with notes", async () => {
+    const notes = { read: [], saved: "n2", mayReplace: "n1" };
+    const { fetchImpl } = fakeFetch(() =>
+      eventStream(`event: notes\ndata: ${JSON.stringify(notes)}\n\n` + `event: done\ndata: ${JSON.stringify(doneMessage)}\n\n`),
+    );
+    const events: ChatStreamEvent[] = [];
+
+    await createChatApi(BaseUrl, fetchImpl).sendMessage({ message: "ingat ini: aku di Gudang" }, (event) => events.push(event));
+
+    assert.deepEqual(events[0], { type: "notes", notes });
+  });
+
   it("hands out the label the API sends for a connector's answer source", async () => {
     const stream =
       'event: conversation\ndata: {"conversationId":"c1","title":"Stok","userMessageId":"m1","model":"llama3.1:8b"}\n\n' +

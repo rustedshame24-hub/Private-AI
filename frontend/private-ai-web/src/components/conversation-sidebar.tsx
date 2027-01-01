@@ -1,7 +1,8 @@
 import { useState } from "react";
 import Link from "next/link";
-import type { ConversationSummary } from "@/lib/api-types";
+import type { ConversationSummary, MemoriesDto } from "@/lib/api-types";
 import { groupByDay } from "@/lib/format";
+import { describeMemory, describeNotesToGo } from "@/lib/memory";
 import type { ServiceHealth } from "@/hooks/use-service-health";
 import { ServiceStatus } from "./service-status";
 
@@ -17,6 +18,8 @@ interface ConversationSidebarProps {
   health: ServiceHealth;
   /** Documents ready to answer from; null while unknown. */
   readyDocuments: number | null;
+  /** What is remembered; null while unknown. */
+  memory: MemoriesDto | null;
   open: boolean;
   onClose: () => void;
   onNewChat: () => void;
@@ -30,6 +33,7 @@ export function ConversationSidebar({
   activeId,
   health,
   readyDocuments,
+  memory,
   open,
   onClose,
   onNewChat,
@@ -72,6 +76,13 @@ export function ConversationSidebar({
               <span className="text-[0.8125rem] text-muted tabular-nums">{readyDocuments} dokumen siap</span>
             )}
           </Link>
+          <Link
+            href="/ingatan"
+            className="mt-2 flex items-baseline justify-between gap-3 rounded-md border border-rule px-4 py-2 text-[0.9375rem] hover:bg-paper"
+          >
+            <span>Ingatan</span>
+            {memory !== null && <span className="text-[0.8125rem] text-muted tabular-nums">{describeMemory(memory)}</span>}
+          </Link>
           <Link href="/tinjauan" className="mt-2 block rounded-md border border-rule px-4 py-2 text-[0.9375rem] hover:bg-paper">
             Tinjauan
           </Link>
@@ -90,6 +101,7 @@ export function ConversationSidebar({
                     key={conversation.id}
                     conversation={conversation}
                     active={conversation.id === activeId}
+                    memory={memory}
                     onOpen={onOpen}
                     onDelete={onDelete}
                   />
@@ -110,17 +122,20 @@ export function ConversationSidebar({
 interface ConversationItemProps {
   conversation: ConversationSummary;
   active: boolean;
+  memory: MemoriesDto | null;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }
 
-function ConversationItem({ conversation, active, onOpen, onDelete }: ConversationItemProps) {
+function ConversationItem({ conversation, active, memory, onOpen, onDelete }: ConversationItemProps) {
   const [confirming, setConfirming] = useState(false);
 
   if (confirming) {
+    const notesToGo = describeNotesToGo(memory, conversation.id);
     return (
       <li className="rounded-md bg-alert-wash px-3 py-2 text-alert">
         <p className="truncate text-[0.875rem]">Hapus “{conversation.title}”?</p>
+        {notesToGo && <p className="mt-1 text-[0.8125rem]">{notesToGo}</p>}
         <div className="mt-1.5 flex gap-3 text-[0.8125rem] font-semibold">
           <button type="button" onClick={() => onDelete(conversation.id)} className="underline-offset-2 hover:underline">
             Hapus

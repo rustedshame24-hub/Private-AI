@@ -36,7 +36,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "waiting");
     assert.deepEqual(state.messages, [
-      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, check: null, rating: null, state: "sending" },
+      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, notes: null, check: null, rating: null, state: "sending" },
     ]);
   });
 
@@ -53,7 +53,7 @@ describe("chatReducer while sending", () => {
     assert.equal(state.conversationId, "c1");
     assert.equal(state.title, "Halo");
     assert.deepEqual(state.messages[0], {
-      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, check: null, rating: null, state: "saved",
+      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, notes: null, check: null, rating: null, state: "saved",
     });
     assert.equal(state.messages[1].role, "assistant");
     assert.equal(state.messages[1].content, "");
@@ -82,7 +82,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "idle");
     assert.deepEqual(state.messages[1], {
-      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, check: null, rating: null, state: "saved",
+      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, notes: null, check: null, rating: null, state: "saved",
     });
   });
 });
@@ -141,6 +141,15 @@ describe("chatReducer with documents or attendance", () => {
 
     assert.deepEqual(writing.messages[1].earlierConversations, [earlier]);
     assert.deepEqual(done.messages[1].earlierConversations, [earlier]);
+  });
+
+  it("keeps what a reply has to do with notes, while it is written and when it is done", () => {
+    const notes = { read: ["n1"], saved: null, mayReplace: null };
+    const writing = run(submitted, opened, { type: "streamEvent", event: { type: "notes", notes } });
+    const done = run(submitted, opened, { type: "streamEvent", event: { type: "done", message: { ...savedReply, notes } } });
+
+    assert.deepEqual(writing.messages[1].notes, notes);
+    assert.deepEqual(done.messages[1].notes, notes);
   });
 
   it("adds each HR lookup to the reply as it is reported", () => {
