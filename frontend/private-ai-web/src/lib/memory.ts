@@ -1,4 +1,5 @@
-import type { MemoriesDto, MemoryNoteDto, NoteKind, NotesOfReplyDto } from "./api-types.ts";
+import type { MemoriesDto, MemoryNoteDto, MemoryProposalDto, MemoryProposalsDto, NoteKind, NotesOfReplyDto } from "./api-types.ts";
+import { PlainChatSource } from "./answer-source.ts";
 import { describeDay } from "./format.ts";
 
 /** Longest note the API accepts (MemoryNote.MaxTextLength). */
@@ -46,6 +47,30 @@ export function notesLeft(memory: MemoriesDto, ids: string[]): { found: MemoryNo
 
 export function findNote(memory: MemoriesDto, id: string | null): MemoryNoteDto | null {
   return memory.notes.find((note) => note.id === id) ?? null;
+}
+
+/** Whether the API may have something to propose after a reply: only when the model answered by itself. Saves asking it otherwise. */
+export function mayPropose(
+  memory: MemoriesDto | null,
+  reply: { answerSource?: string | null; notes?: NotesOfReplyDto | null; choices?: unknown[] | null },
+): boolean {
+  return memory?.isOn !== false && reply.answerSource === PlainChatSource && !reply.choices && !isAside(reply.notes ?? null);
+}
+
+/** What is known, with a proposal that was just made. */
+export function withProposal(memory: MemoriesDto, proposal: MemoryProposalDto): MemoriesDto {
+  const others = memory.proposals.open.filter(({ id }) => id !== proposal.id);
+  return { ...memory, proposals: { ...memory.proposals, open: [...others, proposal] } };
+}
+
+export function proposalFor(memory: MemoriesDto | null, replyId: string): MemoryProposalDto | null {
+  return memory?.proposals.open.find((proposal) => proposal.replyId === replyId) ?? null;
+}
+
+/** How good the proposals were: "Dari 12 usulan yang Anda jawab, 9 disimpan dan 3 diabaikan."; null before the user decided on any. */
+export function describeProposals({ saved, ignored }: MemoryProposalsDto): string | null {
+  const decided = saved + ignored;
+  return decided === 0 ? null : `Dari ${decided} usulan yang Anda jawab, ${saved} disimpan dan ${ignored} diabaikan.`;
 }
 
 /** What else goes when a conversation is deleted; null when nothing. Without the list, only that there may be something. */

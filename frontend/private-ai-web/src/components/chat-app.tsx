@@ -1,11 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
-import type { AnswerSourceDto, KnowledgeDocumentDto, MemoriesDto, MessageChoiceDto, ModelsDto, RateReplyRequest } from "@/lib/api-types";
+import type {
+  AnswerSourceDto,
+  ChangeNoteRequest,
+  KnowledgeDocumentDto,
+  MemoriesDto,
+  MemoryProposalDto,
+  MessageChoiceDto,
+  ModelsDto,
+  RateReplyRequest,
+} from "@/lib/api-types";
 import { waitingAnnouncement } from "@/lib/answer-source";
 import { chatApi, knowledgeApi, memoryApi } from "@/lib/api-client";
 import { chatReducer, initialChatState, type ChatState } from "@/lib/chat-state";
 import { shortModelName } from "@/lib/format";
+import { mayPropose, proposalFor, withProposal } from "@/lib/memory";
 import { useServiceHealth } from "@/hooks/use-service-health";
 import { ConversationSidebar, type ConversationList } from "./conversation-sidebar";
 import { MessageList } from "./message-list";
@@ -26,6 +36,8 @@ export function ChatApp() {
   // The reply whose events the screen shows. Opening another conversation detaches it: the API
   // keeps generating and still saves the answer; only "Hentikan" really cancels it.
   const replyRef = useRef<AbortController | null>(null);
+  // Asks whether there is something to remember after a reply. The next question needs the same model, so it goes first.
+  const proposalRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const model = chosenModel ?? models?.defaultModel ?? null;
@@ -50,7 +62,23 @@ export function ChatApp() {
     void refreshMemory();
   }, [refreshList, refreshMemory]);
 
+  const lookForProposal = async (conversationId: string, replyId: string) => {
+    const asking = new AbortController();
+    proposalRef.current = asking;
+    try {
+      const proposal = await memoryApi.propose(conversationId, replyId, asking.signal);
+      if (proposal !== null) {
+        setMemory((known) => known && withProposal(known, proposal));
+      }
+    } catch {
+      // The user did not ask for this, so they are not told that it failed. The API logs why.
+    }
+  };
+
   const send = async (text: string) => {
+    proposalRef.current?.abort();
+    let conversationId = chat.conversationId;
+    let proposeFor: string | null = null;
     const reply = new AbortController();
     const isShown = () => replyRef.current === reply;
     replyRef.current = reply;
@@ -69,9 +97,18 @@ export function ChatApp() {
             setMemory(null);
             void refreshMemory();
           }
+          if (event.type === "conversation") {
+            conversationId = event.conversationId;
+          }
+          if (event.type === "done" && mayPropose(memory, event.message)) {
+            proposeFor = event.message.id;
+          }
         },
         reply.signal,
       );
+      if (conversationId !== null && proposeFor !== null) {
+        void lookForProposal(conversationId, proposeFor);
+      }
     } catch (error) {
       // A stopped reply was already marked by stop(); a detached one is no longer on screen.
       if (isShown() && !reply.signal.aborted) {
@@ -135,6 +172,29 @@ export function ChatApp() {
       return true;
     } catch (error) {
       dispatch({ type: "failed", error });
+      return false;
+    }
+  };
+
+  const saveProposal = async (proposal: MemoryProposalDto, note: ChangeNoteRequest) => {
+    try {
+      const saved = await memoryApi.save({ ...note, proposalId: proposal.id });
+      await refreshMemory();
+      return saved;
+    } catch (error) {
+      dispatch({ type: "failed", error });
+      return null;
+    }
+  };
+
+  const ignoreProposal = async (proposal: MemoryProposalDto) => {
+    try {
+      await memoryApi.ignore(proposal.id);
+      await refreshMemory();
+      return true;
+    } catch (error) {
+      dispatch({ type: "failed", error });
+      await refreshMemory();
       return false;
     }
   };
@@ -257,7 +317,13 @@ export function ChatApp() {
           onChoose={choose}
           onRate={rate}
           onOpenConversation={openReference}
-          noteActions={{ memory, onForget: forget, onRemember: remember }}
+          noteActions={{
+            memory,
+            onForget: forget,
+            onRemember: remember,
+            onSaveProposal: saveProposal,
+            onIgnoreProposal: ignoreProposal,
+          }}
         />
 
         <div className="mx-auto w-full max-w-[46rem] space-y-3 px-5 pt-2 pb-5 md:px-8">
@@ -266,7 +332,7 @@ export function ChatApp() {
         </div>
 
         <p className="sr-only" aria-live="polite">
-          {announce(chat, sources)}
+          {announce(chat, sources, memory)}
         </p>
       </main>
     </div>
@@ -274,7 +340,7 @@ export function ChatApp() {
 }
 
 /** Short status for screen readers; the reply text itself is not read out piece by piece. */
-function announce(chat: ChatState, sources: AnswerSourceDto[]): string {
+function announce(chat: ChatState, sources: AnswerSourceDto[], memory: MemoriesDto | null): string {
   if (chat.phase === "waiting") {
     return "Pesan terkirim. Memilih sumber jawaban.";
   }
@@ -288,5 +354,8 @@ function announce(chat: ChatState, sources: AnswerSourceDto[]): string {
   if (last?.role !== "assistant" || last.state !== "saved") {
     return "";
   }
-  return last.choices ? "Ada lebih dari satu maksud. Pilih pertanyaannya, atau ketik hurufnya." : "Jawaban selesai.";
+  if (last.choices) {
+    return "Ada lebih dari satu maksud. Pilih pertanyaannya, atau ketik hurufnya.";
+  }
+  return proposalFor(memory, last.key) ? "Jawaban selesai. Ada usulan untuk diingat di bawahnya." : "Jawaban selesai.";
 }

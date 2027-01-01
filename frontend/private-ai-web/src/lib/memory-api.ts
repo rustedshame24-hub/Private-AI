@@ -1,5 +1,7 @@
-import type { ChangeNoteRequest, MemoriesDto, MemoryNoteDto, NoteSavedDto, SaveNoteRequest } from "./api-types.ts";
+import type { ChangeNoteRequest, MemoriesDto, MemoryNoteDto, MemoryProposalDto, NoteSavedDto, SaveNoteRequest } from "./api-types.ts";
 import { createHttp } from "./http.ts";
+
+const NoContent = 204;
 
 /** Calls /api/memories: what the user wants to be remembered. */
 export interface MemoryApi {
@@ -12,11 +14,16 @@ export interface MemoryApi {
   removeAll(): Promise<void>;
   /** Uses what is remembered or not; nothing is deleted. */
   turn(isOn: boolean): Promise<void>;
+  /** Asks whether the user just said something worth remembering, for a reply that was just finished. Null is the usual answer. */
+  propose(conversationId: string, replyId: string, signal: AbortSignal): Promise<MemoryProposalDto | null>;
+  /** The user does not want this to be remembered, nor to be asked again. */
+  ignore(proposalId: string): Promise<void>;
 }
 
 export function createMemoryApi(baseUrl: string, fetchImpl: typeof fetch = fetch): MemoryApi {
   const { sendOk, getJson } = createHttp(baseUrl, fetchImpl);
   const memoriesPath = "/api/memories";
+  const proposalsPath = `${memoriesPath}/proposals`;
   const notePath = (id: string) => `${memoriesPath}/${encodeURIComponent(id)}`;
   const withBody = (method: "POST" | "PUT", body: unknown): RequestInit => ({
     method,
@@ -39,6 +46,15 @@ export function createMemoryApi(baseUrl: string, fetchImpl: typeof fetch = fetch
 
     async turn(isOn) {
       await sendOk(`${memoriesPath}/settings`, withBody("PUT", { isOn }));
+    },
+
+    async propose(conversationId, replyId, signal) {
+      const response = await sendOk(proposalsPath, { ...withBody("POST", { conversationId, replyId }), signal });
+      return response.status === NoContent ? null : ((await response.json()) as MemoryProposalDto);
+    },
+
+    async ignore(proposalId) {
+      await sendOk(`${proposalsPath}/${encodeURIComponent(proposalId)}`, { method: "DELETE" });
     },
   };
 }

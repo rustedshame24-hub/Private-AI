@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { memoryApi } from "@/lib/api-client";
-import type { ChangeNoteRequest, MemoriesDto, MemoryNoteDto } from "@/lib/api-types";
+import type { ChangeNoteRequest, MemoriesDto, MemoryNoteDto, MemoryProposalDto } from "@/lib/api-types";
 import { describeDay } from "@/lib/format";
+import { describeProposals } from "@/lib/memory";
 import { ErrorBanner } from "./error-banner";
 import { NoteForm } from "./note-form";
 import { NoteList } from "./note-list";
+import { ProposalCard } from "./proposal-card";
 
 /** /ingatan: what is remembered in every conversation, with everything that can be done about it. */
 export function MemoryPage() {
@@ -48,6 +50,12 @@ export function MemoryPage() {
       setAdding(false);
     }, "Tersimpan.");
 
+  const saveProposal = (proposal: MemoryProposalDto, note: ChangeNoteRequest) =>
+    act(async () => {
+      const saved = await memoryApi.save({ ...note, proposalId: proposal.id });
+      setEarlier(saved.mayReplace);
+    }, "Usulan tersimpan sebagai catatan.");
+
   const change = (id: string, note: ChangeNoteRequest) =>
     act(async () => {
       await memoryApi.change(id, note);
@@ -58,6 +66,7 @@ export function MemoryPage() {
     setEarlier((shown) => (shown?.id === note.id ? null : shown));
   };
 
+  const described = memory && describeProposals(memory.proposals);
   return (
     <main className="min-h-dvh">
       <div className="mx-auto w-full max-w-[60rem] px-5 py-8 md:px-8">
@@ -66,7 +75,7 @@ export function MemoryPage() {
         </Link>
         <h1 className="mt-6 font-display text-[2.25rem] leading-[1.1] font-semibold tracking-tight md:text-[2.75rem]">Ingatan</h1>
         <p className="mt-3 max-w-[62ch] text-[1.0625rem] leading-relaxed text-muted">
-          Yang Anda minta diingat, dan dipakai di semua percakapan. Tulis di sini, atau di chat: “Ingat ini: aku di bagian Gudang”. Hanya Anda
+          Yang Anda minta atau setujui untuk diingat, dan dipakai di semua percakapan. Tulis di sini, atau di chat: “Ingat ini: aku di bagian Gudang”. Hanya Anda
           yang bisa melihatnya.
         </p>
 
@@ -101,6 +110,25 @@ export function MemoryPage() {
             {adding && <NoteForm note={null} onSave={add} onCancel={() => setAdding(false)} />}
             {earlier && <MayReplace earlier={earlier} onReplace={() => remove(earlier)} onKeep={() => setEarlier(null)} />}
 
+            {memory.proposals.open.length > 0 && (
+              <section aria-labelledby="proposals-heading" className="mt-4 mb-8">
+                <h3 id="proposals-heading" className="text-[0.9375rem] font-semibold">
+                  Usulan yang belum dijawab ({memory.proposals.open.length})
+                </h3>
+                <ul className="mt-2 space-y-2">
+                  {memory.proposals.open.map((proposal) => (
+                    <li key={proposal.id}>
+                      <ProposalCard
+                        proposal={proposal}
+                        onSave={(note) => saveProposal(proposal, note)}
+                        onIgnore={() => act(() => memoryApi.ignore(proposal.id), "Usulan diabaikan, dan tidak akan ditanyakan lagi.")}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             {memory.notes.length === 0 ? (
               <p className="mt-4 max-w-[60ch] text-muted">Belum ada catatan.</p>
             ) : (
@@ -111,8 +139,15 @@ export function MemoryPage() {
                   terbaru. Kalau dua catatan bertentangan, yang terbaru yang berlaku. Kalau bertentangan dengan dokumen, dokumennya yang
                   dipakai. Pertanyaan ke sistem perusahaan tidak memakai catatan.
                 </p>
-                <DeleteAll count={memory.notes.length} onDelete={() => act(() => memoryApi.removeAll(), "Semua catatan dihapus.")} />
               </>
+            )}
+            {described && (
+              <p className="mt-4 max-w-[70ch] text-[0.875rem] leading-relaxed text-muted">
+                {described} Usulan dibuat dari cerita Anda di jawaban Biasa, dan tidak pernah tersimpan sendiri.
+              </p>
+            )}
+            {(memory.notes.length > 0 || memory.proposals.open.length > 0 || described) && (
+              <DeleteAll count={memory.notes.length} onDelete={() => act(() => memoryApi.removeAll(), "Semua catatan dan usulan dihapus.")} />
             )}
           </>
         )}
@@ -144,8 +179,8 @@ function MemorySwitch({ isOn, onTurn }: { isOn: boolean; onTurn: (isOn: boolean)
       </label>
       <p className="mt-1 max-w-[70ch] pl-7 text-[0.875rem] text-muted">
         {isOn
-          ? "Catatan dipakai di jawaban, dan percakapan lama bisa ditanyakan."
-          : "Catatan tidak dipakai, percakapan lama tidak dicari, dan “Ingat ini” tidak menyimpan apa pun. Yang sudah ada tetap tersimpan sampai Anda hapus."}
+          ? "Catatan dipakai di jawaban, percakapan lama bisa ditanyakan, dan yang layak diingat diusulkan."
+          : "Catatan tidak dipakai, percakapan lama tidak dicari, “Ingat ini” tidak menyimpan apa pun, dan tidak ada usulan. Yang sudah ada tetap tersimpan sampai Anda hapus."}
       </p>
     </div>
   );
@@ -175,13 +210,13 @@ function DeleteAll({ count, onDelete }: { count: number; onDelete: () => Promise
   if (!confirming) {
     return (
       <button type="button" onClick={() => setConfirming(true)} className="mt-8 text-[0.875rem] font-semibold text-alert underline-offset-2 hover:underline">
-        Hapus semua catatan
+        Hapus semua
       </button>
     );
   }
   return (
     <div className="mt-8 flex flex-wrap items-center gap-4 rounded-md bg-alert-wash px-4 py-3 text-[0.9375rem]">
-      <p>Hapus {count} catatan untuk selamanya?</p>
+      <p>Hapus {count} catatan dan semua usulan untuk selamanya?</p>
       <button type="button" onClick={onDelete} className="font-semibold text-alert underline-offset-2 hover:underline">
         Ya, hapus semua
       </button>

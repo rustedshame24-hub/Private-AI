@@ -49,6 +49,29 @@ describe("createMemoryApi", () => {
     ]);
   });
 
+  it("asks for a proposal, and gives back null when there is none", async () => {
+    const proposal = { id: "p1", conversationId: "c1", replyId: "m2", text: "aku alergi kacang", kind: "context" };
+    const some = fakeFetch(() => Response.json(proposal));
+    const none = fakeFetch(() => new Response(null, { status: 204 }));
+    const { signal } = new AbortController();
+
+    assert.deepEqual(await some.api.propose("c1", "m2", signal), proposal);
+    assert.equal(await none.api.propose("c1", "m2", signal), null);
+    assert.deepEqual(some.calls, [{ url: `${Path}/proposals`, method: "POST", body: { conversationId: "c1", replyId: "m2" } }]);
+  });
+
+  it("answers a proposal by saving a note, or ignores it", async () => {
+    const { calls, api } = fakeFetch(() => Response.json({ note: { id: "n1" }, mayReplace: null }, { status: 201 }));
+
+    await api.save({ text: "aku alergi kacang", kind: "context", proposalId: "p1" });
+    await api.ignore("p/2");
+
+    assert.deepEqual(calls, [
+      { url: Path, method: "POST", body: { text: "aku alergi kacang", kind: "context", proposalId: "p1" } },
+      { url: `${Path}/proposals/p%2F2`, method: "DELETE", body: null },
+    ]);
+  });
+
   it("passes on why a note is refused", async () => {
     const { api } = fakeFetch(() => Response.json({ title: "Invalid", errors: { text: ["No passwords."] } }, { status: 400 }));
 

@@ -3,8 +3,8 @@ import type { ChangeNoteRequest, MemoryNoteDto } from "@/lib/api-types";
 import { MaxNoteLength, noteKinds } from "@/lib/memory";
 
 interface NoteFormProps {
-  /** The note to change; null for a new one. */
-  note: MemoryNoteDto | null;
+  /** What to begin with: the note to change, or what was proposed; null for a new one. */
+  note: Pick<MemoryNoteDto, "text" | "kind" | "validUntil"> | null;
   /** Resolves with whether it was saved; then the form is closed by whoever shows it. */
   onSave: (note: ChangeNoteRequest) => Promise<boolean>;
   onCancel: () => void;
@@ -45,6 +45,8 @@ export function NoteForm({ note, onSave, onCancel }: NoteFormProps) {
         maxLength={MaxNoteLength}
         value={text}
         onChange={(event) => setText(event.target.value)}
+        // What is added mostly comes after what is there. A click still puts the cursor where it is clicked.
+        onFocus={({ target }) => target.setSelectionRange(target.value.length, target.value.length)}
         placeholder="Misalnya: aku di bagian Gudang, shift pagi"
         className="mt-1.5 w-full resize-y rounded-md border border-rule bg-paper px-3 py-2"
       />

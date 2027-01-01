@@ -18,6 +18,7 @@ import { noteOfCorrection } from "@/lib/memory";
 import { canRate } from "@/lib/rating";
 import { ChartView } from "./chart-view";
 import { ReplyNotes, type NoteActions } from "./reply-notes";
+import { ReplyProposal } from "./reply-proposal";
 import { ReplyRating } from "./reply-rating";
 
 // One turn of a conversation, as the chat and the review page show it. Message text is rendered as plain text, never as HTML
@@ -115,6 +116,7 @@ export function AssistantTurn({
       {onRate && canRate(message) && (
         <ReplyRating rating={message.rating} onRate={onRate} noteOf={noteOf} onRemember={noteActions?.onRemember ?? null} />
       )}
+      {noteActions && message.state === "saved" && <ReplyProposal replyId={message.key} actions={noteActions} />}
       <StateNote state={message.state} />
     </div>
   );
