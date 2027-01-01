@@ -54,6 +54,12 @@ internal sealed class ConversationReadOnlyRepository(ChatDbContext db) : IConver
                 conversation.Summary == null ? 0 : conversation.Summary.MessageCount))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, string>> GetTitlesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Conversations
+            .AsNoTracking()
+            .Where(conversation => ids.Contains(conversation.Id))
+            .ToDictionaryAsync(conversation => conversation.Id, conversation => conversation.Title, cancellationToken);
+
     public Task<Conversation?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.Conversations
             .AsNoTracking()

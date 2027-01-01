@@ -120,7 +120,8 @@ public sealed class Conversation
         string? traceId = null,
         IReadOnlyList<MessageChoice>? choices = null,
         MessageCheck? check = null,
-        IReadOnlyList<EarlierConversation>? earlierConversations = null)
+        IReadOnlyList<EarlierConversation>? earlierConversations = null,
+        NotesOfReply? notes = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -158,7 +159,8 @@ public sealed class Conversation
             traceId,
             choices is null ? null : [.. choices],
             check,
-            earlierConversations is null ? null : [.. earlierConversations]);
+            earlierConversations is null ? null : [.. earlierConversations],
+            notes);
     }
 
     /// <summary>Keeps how the latest question was answered, once: with its reply when there is one, or without when it failed.</summary>
@@ -218,10 +220,10 @@ public sealed class Conversation
 
     /// <summary>
     /// The answer source of the latest reply: a short follow-up such as "bikin pie" usually continues it.
-    /// <c>null</c> before the first reply, or when that reply was saved without one.
+    /// <c>null</c> before the first reply, or when that reply was saved without one. One that only saved a note does not count.
     /// </summary>
     public SourceId? PreviousAnswerSource =>
-        _messages.LastOrDefault(message => message.Role == MessageRole.Assistant)?.AnswerSource;
+        _messages.LastOrDefault(message => message.Role == MessageRole.Assistant && !message.IsAside)?.AnswerSource;
 
     private Message Find(Guid messageId) =>
         _messages.Find(message => message.Id == messageId)
@@ -239,10 +241,11 @@ public sealed class Conversation
         string? traceId = null,
         IReadOnlyList<MessageChoice>? choices = null,
         MessageCheck? check = null,
-        IReadOnlyList<EarlierConversation>? earlierConversations = null)
+        IReadOnlyList<EarlierConversation>? earlierConversations = null,
+        NotesOfReply? notes = null)
     {
         var message = new Message(
-            Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource, traceId, choices, check, earlierConversations);
+            Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource, traceId, choices, check, earlierConversations, notes);
         _messages.Add(message);
         UpdatedAt = now;
         return message;

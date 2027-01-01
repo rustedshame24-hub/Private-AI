@@ -1,5 +1,5 @@
 import type { AnswerSourceDto, EarlierConversationDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
-import { ChoosingSourceText, answeredFrom, lookupsHeading, waitingText } from "@/lib/answer-source";
+import { ChoosingSourceText, PlainChatSource, answeredFrom, lookupsHeading, waitingText } from "@/lib/answer-source";
 import type { ChatMessage, MessageState } from "@/lib/chat-state";
 import { textAroundChoices } from "@/lib/choices";
 import { splitCitations } from "@/lib/citations";
@@ -14,8 +14,10 @@ import {
   hrLookups,
   shortModelName,
 } from "@/lib/format";
+import { noteOfCorrection } from "@/lib/memory";
 import { canRate } from "@/lib/rating";
 import { ChartView } from "./chart-view";
+import { ReplyNotes, type NoteActions } from "./reply-notes";
 import { ReplyRating } from "./reply-rating";
 
 // One turn of a conversation, as the chat and the review page show it. Message text is rendered as plain text, never as HTML
@@ -45,6 +47,8 @@ export function AssistantTurn({
   onChoose,
   onRate,
   onOpenConversation,
+  question,
+  noteActions,
 }: {
   message: ChatMessage;
   sources: AnswerSourceDto[];
@@ -54,6 +58,10 @@ export function AssistantTurn({
   onRate: ((rating: RateReplyRequest | null) => Promise<boolean>) | null;
   /** Null where conversations cannot be opened. */
   onOpenConversation: ((id: string) => void) | null;
+  /** What the user asked; null when that is not known. */
+  question: string | null;
+  /** Null where notes are only counted. */
+  noteActions: NoteActions | null;
 }) {
   const streaming = message.state === "streaming";
   const lookups = hrLookups(message.toolCalls ?? []);
@@ -62,6 +70,11 @@ export function AssistantTurn({
   const check = describeCheck(message.check);
   // The application writes some replies itself, such as "tidak ditemukan": no model, so no speed.
   const byModel = (message.stats?.completionTokens ?? 0) > 0;
+  // What is wrong in a document or a system is put right there, not by a note.
+  const noteOf =
+    noteActions && question !== null && message.answerSource === PlainChatSource
+      ? (correction: string) => noteOfCorrection(question, correction)
+      : null;
 
   return (
     <div className="pl-[calc(3px+1rem)]">
@@ -92,13 +105,16 @@ export function AssistantTurn({
       {message.earlierConversations && message.earlierConversations.length > 0 && byModel && (
         <EarlierConversationList conversations={message.earlierConversations} onOpen={onOpenConversation} />
       )}
+      {message.notes && !streaming && <ReplyNotes notes={message.notes} actions={noteActions} />}
       {message.stats && byModel && (
         <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="font-display text-[0.9375rem] font-semibold text-accent tabular-nums">{formatSpeed(message.stats)}</span>
           <span className="text-[0.8125rem] text-muted tabular-nums">{describeStats(message.stats)}</span>
         </p>
       )}
-      {onRate && canRate(message) && <ReplyRating rating={message.rating} onRate={onRate} />}
+      {onRate && canRate(message) && (
+        <ReplyRating rating={message.rating} onRate={onRate} noteOf={noteOf} onRemember={noteActions?.onRemember ?? null} />
+      )}
       <StateNote state={message.state} />
     </div>
   );

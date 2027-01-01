@@ -11,6 +11,7 @@ import type {
   MessageRatingDto,
   MessageRole,
   MessageSourceDto,
+  NotesOfReplyDto,
   ToolCallDto,
 } from "./api-types.ts";
 
@@ -39,6 +40,8 @@ export interface ChatMessage {
   choices: MessageChoiceDto[] | null;
   /** Earlier conversations the reply refers to (null: it is about something else). */
   earlierConversations: EarlierConversationDto[] | null;
+  /** What the reply has to do with the notes of the user; null when nothing. */
+  notes: NotesOfReplyDto | null;
   /** What to look at in a reply from the documents or earlier conversations; null when it was not checked, also while it is being written. */
   check: MessageCheckDto | null;
   /** What the user thinks of the reply; null until they say. */
@@ -117,6 +120,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
             answerSourceLabel: null,
             choices: null,
             earlierConversations: null,
+            notes: null,
             check: null,
             rating: null,
             state: "sending",
@@ -161,6 +165,7 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
             answerSourceLabel: null,
             choices: null,
             earlierConversations: null,
+            notes: null,
             check: null,
             rating: null,
             state: "streaming",
@@ -177,6 +182,8 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
       return { ...state, messages: updateStreaming(state.messages, (m) => ({ ...m, sources: event.sources })) };
     case "conversations":
       return { ...state, messages: updateStreaming(state.messages, (m) => ({ ...m, earlierConversations: event.conversations })) };
+    case "notes":
+      return { ...state, messages: updateStreaming(state.messages, (m) => ({ ...m, notes: event.notes })) };
     case "toolCall":
       return {
         ...state,
@@ -223,6 +230,7 @@ export function fromSaved(message: MessageDto): ChatMessage {
     answerSourceLabel: message.answerSourceLabel ?? null,
     choices: message.choices ?? null,
     earlierConversations: message.earlierConversations ?? null,
+    notes: message.notes ?? null,
     check: message.check ?? null,
     rating: message.rating ?? null,
     state: "saved",

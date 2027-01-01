@@ -37,7 +37,8 @@ public sealed class WriteReplyHandler(
     /// <see cref="ReplySourceChosen"/>. Before the picker, each source may
     /// look at the question; what it found is told to the picker and given back to the source that is picked.
     /// The passages or the conversations the source found are then sent (<see cref="ReplySourcesFound"/>,
-    /// <see cref="ReplyConversationsFound"/>), or its tools offered.
+    /// <see cref="ReplyConversationsFound"/>), or its tools offered. What the user wants to be remembered goes along when it matters
+    /// (<see cref="ReplyNotesUsed"/>), except to a source of data.
     /// With tools the reply may take two rounds. In the first the model may call them; each call is run and
     /// reported as <see cref="ReplyToolCalled"/>. The second offers no tools: the same question with the
     /// results in the system prompt (see <see cref="IChatToolbox.AnswerInstructions"/>), and the model answers.
@@ -122,7 +123,8 @@ public sealed class WriteReplyHandler(
 
         var preparedReply = await notes.DoAsync(
             AnswerStepKind.Prepare,
-            () => requests.PrepareAsync(reply.Conversation, reply.Model, choice.Source, choice.Hint, context.GoesOnFrom(choice.Source), cancellationToken));
+            () => requests.PrepareAsync(
+                reply.Conversation, reply.Model, choice.Source, choice.Hint, context.GoesOnFrom(choice.Source), context.About, reply.IsTried, cancellationToken));
         if (preparedReply.Question is { } searched)
         {
             await SaveQuestionAsync(reply.Conversation, searched, cancellationToken);
@@ -136,6 +138,11 @@ public sealed class WriteReplyHandler(
         if (preparedReply.Conversations is { } conversations)
         {
             yield return new ReplyConversationsFound(conversations);
+        }
+
+        if (preparedReply is { Notes: not null } or { NotesFailure: not null })
+        {
+            yield return new ReplyNotesUsed(preparedReply.Notes ?? new NotesOfReply([]), preparedReply.NotesFailure);
         }
 
         if (preparedReply is WrittenReply written)
@@ -223,7 +230,7 @@ public sealed class WriteReplyHandler(
         // Only in front of an answer: without one the model failed.
         var modelText = answer.ToString();
         var check = prepared.Cited is { Count: > 0 } read
-            ? PassageCheck.Of(modelText, read, prepared.Question ?? reply.Conversation.Messages[^1].Content)
+            ? PassageCheck.Of(modelText, read, $"{prepared.Question ?? reply.Conversation.Messages[^1].Content}\n{prepared.Remembered}".TrimEnd())
             : null;
         if (check is { Numbers.Count: > 0 } or { Citations.Count: > 0 })
         {
@@ -439,7 +446,8 @@ public sealed class WriteReplyHandler(
             CurrentTrace.Id,
             choices,
             check,
-            prepared.Conversations);
+            prepared.Conversations,
+            prepared.Notes);
         reply.Conversation.TraceLastQuestion(notes.End(outcome));
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.

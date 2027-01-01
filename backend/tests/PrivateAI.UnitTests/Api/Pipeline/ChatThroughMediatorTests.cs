@@ -52,6 +52,7 @@ public sealed class ChatThroughMediatorTests : IDisposable
             .AddSingleton<IKnowledgeUnitOfWork>(documents)
             .AddSingleton<IKnowledgeDocumentReadOnlyRepository>(documents)
             .AddSingleton<ITextEmbedder>(new FakeTextEmbedder())
+            .AddSingleton<IRememberedNotes>(new NoNotes())
             .AddSingleton<IKnowledgeIndex>(new InMemoryKnowledgeIndex())
             .AddSingleton<IChatModel>(ScriptedChatModel.Rounds(
                 [new ChatTextDelta("""{"sumber": "biasa"}"""), new ChatCompleted(stats)],

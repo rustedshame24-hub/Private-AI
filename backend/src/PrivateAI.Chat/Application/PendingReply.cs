@@ -11,11 +11,12 @@ namespace PrivateAI.Chat.Application;
 /// </summary>
 public sealed class PendingReply
 {
-    internal PendingReply(Conversation conversation, string model, SourceId? requestedSource)
+    internal PendingReply(Conversation conversation, string model, SourceId? requestedSource, bool isTried = false)
     {
         Conversation = conversation;
         Model = model;
         RequestedSource = requestedSource;
+        IsTried = isTried;
         UserMessageId = conversation.Messages[^1].Id;
     }
 
@@ -32,4 +33,10 @@ public sealed class PendingReply
 
     /// <summary>The answer source the request named; <c>null</c> to let the model choose.</summary>
     internal SourceId? RequestedSource { get; }
+
+    /// <summary>
+    /// Whether nothing of it is saved. It is then answered without the notes of the user: two evaluations differ because of what was
+    /// changed between them, and not because of what somebody had remembered.
+    /// </summary>
+    internal bool IsTried { get; }
 }

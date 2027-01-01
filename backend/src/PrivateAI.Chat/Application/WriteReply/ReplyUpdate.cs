@@ -30,6 +30,10 @@ public sealed record ReplySourcesFound(IReadOnlyList<MessageSource> Sources) : R
 /// </summary>
 public sealed record ReplyConversationsFound(IReadOnlyList<EarlierConversation> Conversations) : ReplyUpdate;
 
+/// <summary>What the reply has to do with the notes of the user, before any text. Only when it has.</summary>
+/// <param name="Failure">Why not every note could be looked at, for the caller to log; <c>null</c> when they all could.</param>
+public sealed record ReplyNotesUsed(NotesOfReply Notes, Exception? Failure) : ReplyUpdate;
+
 /// <summary>The next piece of the reply text.</summary>
 public sealed record ReplyText(string Text) : ReplyUpdate;
 

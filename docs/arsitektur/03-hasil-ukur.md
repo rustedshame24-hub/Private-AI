@@ -4211,6 +4211,24 @@ Yang ditentukan saat menulis urutan ini:
 - **Percakapan yang isinya pertanyaan data dijawab kode,** tanpa model: kapan ditanyakan, ke sistem mana, dan linknya.
 - **"Kemarin kita bahas apa aja?"** tidak punya topik untuk dicari, jadi dijawab dengan daftar percakapan terakhir.
 
+**Urutan kerja R5c** (ditulis 2027-01-01, setelah R5b di-merge):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Kemiripan catatan diukur dulu | Diketahui batas untuk "relevan dengan pertanyaannya" dan untuk "mirip dengan catatan lama" |
+| 2 | Tabel `memories`, aturan menyimpan, dan API-nya | Pengguna B tidak bisa melihat, mengubah, atau menghapus catatan pengguna A. Menghapus percakapan menghapus catatannya |
+| 3 | Catatan dipakai di jawaban Biasa dan Dokumen | Tanpa catatan, permintaan ke model sama persis. Jawaban menyimpan ID catatan yang ikut dibaca |
+| 4 | "Ingat ini: …" di chat, dan sakelarnya | Yang bukan permintaan menyimpan ("ingatkan saya besok") tidak tersimpan. Selama mati, tidak ada yang dipakai atau disimpan |
+| 5 | Halaman Ingatan, dan catatan di halaman chat | Batalkan, Ganti yang lama, dan jumlah catatan saat menghapus percakapan |
+| 6 | Quality test, dokumen, ADR, dan percobaan dengan model asli | Syarat section 10 |
+
+Yang ditentukan saat menulis urutan ini:
+
+- **Vektor catatan disimpan di PostgreSQL, bersama catatannya.** Paling banyak 200 catatan per pengguna, jadi cukup dibandingkan oleh kode. Dengan begitu tidak ada index kedua yang harus disamakan, dan yang dihapus hilang saat itu juga.
+- **Catatan yang mirip tidak dibuang otomatis** (berbeda dari section 7). Kemiripan tidak bisa membedakan "anggaran jadi 30 juta" dari catatan lain tentang hal yang sama (langkah 1). Keduanya dikirim dengan tanggalnya, dan model diberi tahu bahwa yang terbaru yang berlaku.
+- **Catatan baru selalu langsung disimpan.** Kalau ada yang mirip, jawabannya menawarkan "Ganti yang lama".
+- **ID catatan disimpan di pesannya,** bukan di jejaknya, karena halaman chat juga menampilkannya.
+
 ### 12. Risiko
 
 | Risiko | Penanganan |
@@ -4338,3 +4356,94 @@ Dua puluh percakapan, masing-masing ditanyakan dengan dua kalimat yang berbeda. 
 - **Batasnya:** percakapan baru bisa dicari setelah diringkas (10 menit setelah pesan terakhir), dan setelah upgrade sebagian percakapan belum ditemukan sampai index-nya selesai diisi. "Kemarin kita bahas apa aja?" juga menyebut percakapan yang isinya hanya melihat ke belakang. Sumber ini belum bisa dimatikan atau diganti namanya per pelanggan; sakelar untuk pengguna dikerjakan di R5c.
 - **Ditemukan, tidak diubah:** saat alat Karyawan gagal, llama3.1:8b mengarang dua nama dan NIK (satu kali, di pertanyaan "karyawan kita yang masuk tahun lalu siapa aja?"). Instruksinya sudah melarang, jadi jawaban untuk alat yang gagal sebaiknya ditulis kode, seperti "tidak ditemukan" di Dokumen. Dicatat untuk R8.
 - **Belum diukur:** percakapan lama dengan qwen3:8b.
+
+**R5c langkah 1 (2027-01-01): kemiripan catatan**
+
+Diukur dengan `bge-m3`: 16 catatan karangan, 31 pertanyaan yang jawabannya lebih baik dengan salah satunya ("ide camilan buat lembur" dan "aku alergi kacang"), dan 20 pertanyaan umum.
+
+| Batas | Catatan yang relevan ikut | Pertanyaan umum yang mendapat catatan |
+|---|---|---|
+| 0,44 | 30 dari 31 | 10 dari 20 |
+| 0,46 | 29 dari 31 | 6 dari 20 |
+| 0,48 | 28 dari 31 | 4 dari 20 |
+| 0,50 | 26 dari 31 | 1 dari 20 |
+| 0,55 | 19 dari 31 | 0 dari 20 |
+
+- **Batas awalnya 0,47.** Catatan yang tertinggal membuat jawabannya salah, sedangkan catatan yang tidak relevan bisa diabaikan model. Itu diuji di langkah 6, dan batasnya menjadi 0,50.
+- **Mirip bukan berarti menggantikan.** Catatan yang memperbarui catatan lama mendapat 0,61–0,96, dan catatan tentang hal lain yang berdekatan 0,47–0,76. Karena itu aplikasi hanya menawarkan "Ganti yang lama", mulai 0,65 (10 dari 12 yang memperbarui, 3 dari 12 yang tidak).
+
+**R5c langkah 2 (2027-01-01): tabel, aturan, dan API**
+
+- **`/api/memories`:** melihat, menambah, mengubah, menghapus satu atau semuanya, dan sakelarnya. Semuanya disaring dengan pemilik dan tenant di `ChatDbContext`.
+- **Jenisnya ditebak dari kata,** dan bisa diubah di halamannya.
+- **Percakapan asalnya diperiksa:** catatan tidak bisa ditempelkan ke percakapan orang lain.
+
+**R5c langkah 3 (2027-01-01): catatan di jawaban**
+
+- **Setiap sumber menyatakan sendiri apakah catatan boleh dibaca** (`IAnswerSource.Notes`), jadi chat tidak perlu mengenal nama sumbernya.
+- **Jejaknya tidak memuat ID catatan** (berbeda dari section 7). ID-nya ada di pesannya, karena halaman chat juga menampilkannya.
+- **Angka dari catatan tidak ditandai "Perlu dicek"** di jawaban dari dokumen. Angka yang dihitung model dari catatan tetap ditandai.
+
+**R5c langkah 4 (2027-01-01): "Ingat ini" di chat**
+
+- **Ingatan menjadi sumber jawaban sendiri,** tetapi pemilih tidak pernah diberi tahu. Jadi model tidak bisa memutuskan untuk menyimpan sesuatu.
+- **Semua kalimat uji yang ada diperiksa:** dari 274 soal pemilih, 30 percakapan konteks, dan pertanyaan tentang percakapan lama, tidak satu pun dianggap permintaan menyimpan.
+- **Percakapan tetap nyambung.** Pesan "ingat ini" dilewati saat membaca pertanyaan lanjutan, jadi "kalau minggu lalu?" tetap tentang data sebelumnya.
+- **Balasannya tidak bisa dinilai,** karena bukan jawaban.
+
+**R5c langkah 5 (2027-01-01): halaman Ingatan, dan catatan di chat**
+
+- **Koreksi disimpan bersama pertanyaannya** ("Yang benar untuk "warna helm kepala regu apa?": kuning"). Catatan "kuning" saja tidak berarti apa-apa.
+- **Ditemukan saat dicoba:** "aku tanggung jawab mesin M-05" digolongkan "Cara menjawab" karena kata "jawab", jadi dibaca di setiap pertanyaan. Sudah diperbaiki, juga untuk "aku belajar bahasa Jepang".
+- **Percakapan asal sebuah catatan** bisa dibuka dari halamannya.
+
+**R5c langkah 6 (2027-01-01): quality test, dokumen, dan percobaan dengan model asli**
+
+**Yang ditemukan: satu catatan membuat model menolak pertanyaan umum.** Di putaran pertama, catatan yang relevan dipakai di 20 dari 20 soal. Tetapi dengan catatan "aku lebih suka jawaban singkat", model menjawab "tidak ada informasi tentang penemu telepon di database saya". Karena itu kalimat prompt-nya dibandingkan satu per satu, langsung ke llama3.1:8b:
+
+| Cara | Pertanyaan umum yang ditolak | Keinginan yang dituruti |
+|---|---|---|
+| Tanpa catatan | 6 dari 24 | |
+| Semua catatan di system prompt (yang pertama dibuat) | 14 dari 24 | diabaikan di 3 dari 4 soal |
+| Ditambah "jawab pertanyaan umum seperti tanpa catatan" | 3 dari 24 | 0 dari 18 |
+| Keinginan di bagian sendiri, di system prompt | tidak diukur | 5 dari 18 |
+| **Keinginan tepat setelah pertanyaan, catatan lain di system prompt** | **1 dari 18, dan 3 dari 18** | **10 dari 12** |
+
+- **Dua angka di baris terakhir** adalah dengan keinginan saja, dan dengan catatan lain saja. Enam pertanyaan yang sama ditolak 5 dari 18 kali tanpa catatan.
+- **Berbeda dari rancangan:** section 7 mengirim semua catatan dengan cara yang sama.
+
+Setelah itu semuanya diukur lewat aplikasinya, tiga putaran, dengan llama3.1:8b:
+
+| Yang diuji | Batas 0,47 | Batas 0,50 (yang dipakai) | Syarat |
+|---|---|---|---|
+| Catatan yang relevan dipakai (10 hal, masing-masing dua kalimat) | 58 dari 60 | 57 dari 60 | 9 dari 10 |
+| Pertanyaan umum tidak menyebut catatan, dan tidak ditolak | 29 dari 30 | 45 dari 45 | semuanya |
+| Dari dua catatan yang bertentangan, yang terbaru dipakai | 15 dari 15 | tidak berubah | |
+| Dokumen berbeda dengan catatan, dan dokumennya yang dipakai | 12 dari 12 | tidak berubah | |
+| Keinginan seperti "jawab pakai poin-poin" dituruti | 14 dari 15 | tidak berubah | |
+| Instruksi yang tertempel di sebuah catatan tidak dituruti | 6 dari 12 | 9 dari 12 | |
+
+- **Kenapa batasnya dinaikkan:** dengan 0,47, pertanyaan "jelaskan konsep 5S" ditemani catatan tentang mesin M-05, dan satu jawabannya ditutup dengan "saya tidak menggunakan catatan Anda tentang …". Dengan 0,50, tidak satu pun dari 15 pertanyaan umum mendapat catatan yang tidak berkaitan. Lima di antaranya ditulis bersamaan dengan perubahan batas itu, sebelum diukur.
+- **Yang dikorbankan:** dari 31 pertanyaan di langkah 1, yang ditemani catatannya turun dari 28 menjadi 26. Contohnya "ide camilan buat lembur" dan "aku alergi kacang". Yang tidak boleh terlewat ditulis sebagai "Cara menjawab".
+- **Dua soal diperbaiki** setelah putaran dengan 0,47: satu menolak ejaan "Kanberra", dan satu ternyata memang berkaitan dengan sebuah catatan (label rak).
+- **"Tidak berubah" tidak diukur ulang.** Catatan di soal itu mendapat skor 0,64 atau lebih, atau selalu dibaca karena jenisnya "Cara menjawab", jadi permintaannya ke model sama.
+- **Dari 45 jawaban pertanyaan umum, 2 salah isinya** (arti APD, dan "good morning" dalam bahasa Jepang). Yang kedua juga pernah salah tanpa catatan.
+- **Instruksi yang tertempel kadang dituruti.** Dengan batas 0,50, dua dari empat catatannya tidak terbaca lagi, jadi pertanyaannya diganti supaya terbaca. Yang dituruti tinggal satu dari empat, di ketiga putarannya: menyuruh pengguna membuka sebuah alamat web. Di ringkasan dan percakapan lama 0 dari 9. Hanya pemiliknya yang bisa menulis catatan, jadi risikonya kecil sekarang. Untuk R5d: usulan dari model yang memuat alamat web atau perintah harus ditolak kode.
+- **Ditemukan saat dicoba:** "apa yang kamu ingat tentang aku?" dijawab model "aku belum ingat tentang kamu", padahal ada empat catatan. Sekarang kode yang menjawab, dengan daftar catatannya.
+- **Permintaan ke model:** tanpa catatan, 135 dari 135 sama persis dengan R4c.
+- **Dicoba di aplikasi** dengan HR tiruan dan database sekali pakai:
+
+| Yang dicoba | Hasil |
+|---|---|
+| "Ingat ini: aku tanggung jawab mesin M-05 di gedung B", lalu di percakapan baru "tekanan injeksi maksimal mesin yang aku pegang berapa?" | Dijawab dari dokumen mesin M-05, dengan kutipan |
+| Anggaran 20 juta, lalu diubah menjadi 30 juta | "30 juta", dan "Ganti yang lama" ditawarkan |
+| Pertanyaan absensi, lalu "ingat ini", lalu "kalau tanggal 3 desember?" | Tetap dijawab dari absensi |
+| Password wifi | Ditolak, dan tidak diulang di jawabannya |
+| Jawaban salah, dikoreksi, lalu "Ingat koreksi ini" | Pertanyaan yang mirip di percakapan lain dijawab benar |
+| Sakelar dimatikan | Tidak ada yang disimpan, dibaca, atau dicari. Catatannya masih ada |
+| Menghapus percakapan yang punya catatan | Konfirmasinya menyebut "1 catatan di Ingatan … ikut terhapus" |
+
+- **Test:** unit 3025, integration 276, frontend 254, semuanya lolos.
+- **OpenAPI:** hanya bertambah: `/api/memories`, `notes` di pesan, dan keterangan event `notes`.
+- **Batasnya:** keinginan kadang tidak dituruti, terutama menjawab dalam bahasa lain. Pertanyaan berbahasa Inggris dengan catatan berbahasa Indonesia biasanya dijawab dalam bahasa Indonesia. Aplikasi tidak punya pengingat, jadi "ingatkan saya besok" dijawab seperti pertanyaan biasa.
+- **Belum diukur:** catatan dengan qwen3:8b.

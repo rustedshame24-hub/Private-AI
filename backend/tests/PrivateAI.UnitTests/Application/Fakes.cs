@@ -105,6 +105,9 @@ internal sealed class InMemoryConversationRepository : IConversationRepository, 
     public Task<IReadOnlyList<SavedConversationVersion>> ListVersionsAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<SavedConversationVersion>>([.. _saved.Values.Select(SavedConversationVersion.Of)]);
 
+    public Task<IReadOnlyDictionary<Guid, string>> GetTitlesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, string>>(_saved.Values.Where(conversation => ids.Contains(conversation.Id)).ToDictionary(conversation => conversation.Id, conversation => conversation.Title));
+
     public void Add(Conversation conversation) => _added.Add(conversation);
 
     public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) =>

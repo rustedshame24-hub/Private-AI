@@ -27,7 +27,7 @@ internal static partial class ChatEndpoints
                 "Server-Sent Events: 'conversation' (ids and title), then 'source' (where the answer comes from: the source " +
                 "the request named, or the one the model picked when source is auto or left out), then 'sources' (only from " +
                 "the documents: the passages the reply may cite as [1], [2]), or 'conversations' (only from earlier conversations: " +
-                "those the reply may cite as [1], [2]), then 'toolCall' for each lookup the model made " +
+                "those the reply may cite as [1], [2]), then 'notes' (only when the model reads notes of the user, or one was saved, or they are listed), then 'toolCall' for each lookup the model made " +
                 "(only from a connector; a count asked as a chart adds a 'chart' with the counts to draw), " +
                 "then many 'delta' (reply text), then 'done' (the saved reply with its stats, sources, tool calls and answer " +
                 "source) or 'error'. Omit conversationId to start a new conversation.")
@@ -122,7 +122,15 @@ internal static partial class ChatEndpoints
                     LogHintFailed(logger, reply.ConversationId, hintFailure);
                 }
 
-                yield return ToEvent(updates.Current);
+                if (updates.Current is ReplyNotesUsed { Failure: { } notesFailure })
+                {
+                    LogNotesFailed(logger, reply.ConversationId, notesFailure);
+                }
+
+                if (updates.Current is not ReplyNotesUsed { Failure: not null, Notes.Read.Count: 0 })
+                {
+                    yield return ToEvent(updates.Current);
+                }
 
                 // The 200 status is already sent, so failures from here on travel as an "error" event.
                 ChatErrorEvent? error = null;
@@ -168,6 +176,7 @@ internal static partial class ChatEndpoints
         ReplySourcesFound found => new SseItem<object>(new SourcesEvent(MessageSourceResponse.FromAll(found.Sources)!), "sources"),
         ReplyConversationsFound found => new SseItem<object>(
             new ConversationsEvent(EarlierConversationResponse.FromAll(found.Conversations)!), "conversations"),
+        ReplyNotesUsed used => new SseItem<object>(NotesEvent.From(used.Notes)!, "notes"),
         ReplyText text => new SseItem<object>(new TextDeltaEvent(text.Text), "delta"),
         ReplyToolCalled called => new SseItem<object>(MessageToolCallResponse.From(called.ToolCall), "toolCall"),
         ReplyFinished finished => new SseItem<object>(MessageResponse.From(finished.AssistantMessage, finished.Label), "done"),
@@ -201,4 +210,9 @@ internal static partial class ChatEndpoints
         Level = LogLevel.Warning,
         Message = "An answer source could not look at the question before the picker for conversation {ConversationId}; it chose without that hint")]
     private static partial void LogHintFailed(ILogger logger, Guid conversationId, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The notes that matter for the question could not be looked up for conversation {ConversationId}; it is answered without them")]
+    private static partial void LogNotesFailed(ILogger logger, Guid conversationId, Exception exception);
 }

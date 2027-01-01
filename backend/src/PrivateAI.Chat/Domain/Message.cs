@@ -26,7 +26,8 @@ public sealed class Message
         string? traceId,
         IReadOnlyList<MessageChoice>? choices,
         MessageCheck? check,
-        IReadOnlyList<EarlierConversation>? earlierConversations)
+        IReadOnlyList<EarlierConversation>? earlierConversations,
+        NotesOfReply? notes)
     {
         Id = Guid.CreateVersion7(createdAt);
         ConversationId = conversationId;
@@ -43,6 +44,7 @@ public sealed class Message
         Choices = choices;
         Check = check;
         EarlierConversations = earlierConversations;
+        Notes = notes;
     }
 
     public Guid Id { get; private set; }
@@ -86,6 +88,12 @@ public sealed class Message
     public IReadOnlyList<EarlierConversation>? EarlierConversations { get; private set; }
 
     /// <summary>
+    /// What a reply has to do with the notes of the user; <c>null</c> for user messages, and for replies that have nothing to do with
+    /// one. A note may have been changed or deleted since.
+    /// </summary>
+    public NotesOfReply? Notes { get; private set; }
+
+    /// <summary>
     /// Tools the model used for a reply, in the order it called them; empty when tools were offered but not
     /// used; <c>null</c> for user messages and replies written without tools.
     /// </summary>
@@ -125,8 +133,14 @@ public sealed class Message
     /// <summary>What the user thinks of a reply; <c>null</c> when they have not said, and for user messages.</summary>
     public MessageRating? Rating { get; private set; }
 
-    /// <summary>Whether it is an answer, which can be right or wrong. A question back to the user is not.</summary>
-    public bool CanBeRated => Role == MessageRole.Assistant && Choices is null;
+    /// <summary>Whether it is an answer, which can be right or wrong. A question back to the user is not, and neither is that a note was saved.</summary>
+    public bool CanBeRated => Role == MessageRole.Assistant && Choices is null && !IsAside;
+
+    /// <summary>
+    /// Whether a reply only says what was done with a note. The message after it goes on from what was talked about before: "kalau
+    /// minggu lalu?" after a question about data and "ingat ini: ..." is still about that data.
+    /// </summary>
+    public bool IsAside => Notes is { Read.Count: 0 };
 
     /// <summary>Keeps what the message is answered as; its own words are not kept twice.</summary>
     internal void AnswerAs(string question) => StandaloneQuestion = question == Content ? null : question;

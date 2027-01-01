@@ -4,6 +4,7 @@ import { canChoose, type ChatMessage, type ChatPhase } from "@/lib/chat-state";
 import type { AnswerSourceDto, MessageChoiceDto, RateReplyRequest } from "@/lib/api-types";
 import { ChoosingSourceText, DocumentsSource, listedSources } from "@/lib/answer-source";
 import { shortModelName } from "@/lib/format";
+import type { NoteActions } from "./reply-notes";
 import { AssistantTurn, UserTurn } from "./turns";
 
 interface MessageListProps {
@@ -21,13 +22,14 @@ interface MessageListProps {
   onRate: (messageId: string, rating: RateReplyRequest | null) => Promise<boolean>;
   /** The user wants to see a conversation a reply refers to. */
   onOpenConversation: (id: string) => void;
+  noteActions: NoteActions;
 }
 
 // Only follow new text when the reader is already near the bottom; never yank them back while they scroll up.
 const StickToBottomPx = 80;
 
 /** The conversation as a transcript. Message text is rendered as plain text, never as HTML (prevents XSS). */
-export function MessageList({ messages, phase, model, sources, readyDocuments, onChoose, onRate, onOpenConversation }: MessageListProps) {
+export function MessageList({ messages, phase, model, sources, readyDocuments, onChoose, onRate, onOpenConversation, noteActions }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
 
@@ -53,7 +55,7 @@ export function MessageList({ messages, phase, model, sources, readyDocuments, o
           <EmptyState model={model} sources={listedSources(sources)} readyDocuments={readyDocuments} />
         )}
         <ol className="space-y-8" aria-busy={phase === "waiting" || phase === "streaming"}>
-          {messages.map((message) => (
+          {messages.map((message, index) => (
             <li key={message.key}>
               {message.role === "user" ? (
                 <UserTurn message={message} />
@@ -64,6 +66,8 @@ export function MessageList({ messages, phase, model, sources, readyDocuments, o
                   onChoose={canChoose(messages, message, phase) ? onChoose : null}
                   onRate={(rating) => onRate(message.key, rating)}
                   onOpenConversation={onOpenConversation}
+                  question={messages[index - 1]?.role === "user" ? messages[index - 1].content : null}
+                  noteActions={noteActions}
                 />
               )}
             </li>

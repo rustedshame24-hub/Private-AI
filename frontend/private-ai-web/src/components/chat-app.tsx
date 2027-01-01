@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { AnswerSourceDto, KnowledgeDocumentDto, MessageChoiceDto, ModelsDto, RateReplyRequest } from "@/lib/api-types";
+import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import type { AnswerSourceDto, KnowledgeDocumentDto, MemoriesDto, MessageChoiceDto, ModelsDto, RateReplyRequest } from "@/lib/api-types";
 import { waitingAnnouncement } from "@/lib/answer-source";
-import { chatApi, knowledgeApi } from "@/lib/api-client";
+import { chatApi, knowledgeApi, memoryApi } from "@/lib/api-client";
 import { chatReducer, initialChatState, type ChatState } from "@/lib/chat-state";
 import { shortModelName } from "@/lib/format";
 import { useServiceHealth } from "@/hooks/use-service-health";
@@ -19,6 +19,7 @@ export function ChatApp() {
   const [sources, setSources] = useState<AnswerSourceDto[]>([]);
   const [chosenModel, setChosenModel] = useState<string | null>(null);
   const [documents, setDocuments] = useState<KnowledgeDocumentDto[] | null>(null);
+  const [memory, setMemory] = useState<MemoriesDto | null>(null);
   const [list, setList] = useState<ConversationList | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { health, recheck } = useServiceHealth(chatApi);
@@ -38,13 +39,16 @@ export function ChatApp() {
     );
   }, []);
 
+  const refreshMemory = useCallback(() => memoryApi.list().then(setMemory, (error: unknown) => dispatch({ type: "failed", error })), []);
+
   useEffect(() => {
     chatApi.getModels().then(setModels, (error: unknown) => dispatch({ type: "failed", error }));
     chatApi.getSources().then(setSources, (error: unknown) => dispatch({ type: "failed", error }));
     // Only counts the ready documents for the sidebar and the empty chat, so a failure (e.g. Qdrant down) shows none.
     knowledgeApi.listDocuments().then(setDocuments, () => setDocuments([]));
     refreshList();
-  }, [refreshList]);
+    void refreshMemory();
+  }, [refreshList, refreshMemory]);
 
   const send = async (text: string) => {
     const reply = new AbortController();
@@ -59,6 +63,11 @@ export function ChatApp() {
         (event) => {
           if (isShown()) {
             dispatch({ type: "streamEvent", event });
+          }
+          if (event.type === "notes" && event.notes.saved !== null) {
+            // Unknown until it is read again: the new note is not in the list yet, and would look deleted.
+            setMemory(null);
+            void refreshMemory();
           }
         },
         reply.signal,
@@ -107,6 +116,29 @@ export function ChatApp() {
     }
   };
 
+  const forget = async (noteId: string) => {
+    try {
+      await memoryApi.remove(noteId);
+      await refreshMemory();
+      return true;
+    } catch (error) {
+      dispatch({ type: "failed", error });
+      await refreshMemory();
+      return false;
+    }
+  };
+
+  const remember = async (text: string) => {
+    try {
+      await memoryApi.save({ text, kind: "context", conversationId: chat.conversationId });
+      await refreshMemory();
+      return true;
+    } catch (error) {
+      dispatch({ type: "failed", error });
+      return false;
+    }
+  };
+
   const startNewChat = () => {
     replyRef.current = null;
     setSidebarOpen(false);
@@ -137,6 +169,16 @@ export function ChatApp() {
     }
   };
 
+  // A link from another page names the conversation to open. Only once: going on from there is no longer about that link.
+  const openLinked = useEffectEvent(() => {
+    const id = new URLSearchParams(window.location.search).get("percakapan");
+    if (id !== null) {
+      window.history.replaceState(null, "", window.location.pathname);
+      void openReference(id);
+    }
+  });
+  useEffect(() => openLinked(), []);
+
   const deleteConversation = async (id: string) => {
     if (id === chat.conversationId) {
       // Its reply would otherwise try to save into a conversation that no longer exists.
@@ -150,6 +192,8 @@ export function ChatApp() {
       dispatch({ type: "failed", error });
     } finally {
       refreshList();
+      // Its notes went with it.
+      void refreshMemory();
     }
   };
 
@@ -167,6 +211,7 @@ export function ChatApp() {
         activeId={chat.conversationId}
         health={health}
         readyDocuments={readyDocuments}
+        memory={memory}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         onNewChat={startNewChat}
@@ -212,6 +257,7 @@ export function ChatApp() {
           onChoose={choose}
           onRate={rate}
           onOpenConversation={openReference}
+          noteActions={{ memory, onForget: forget, onRemember: remember }}
         />
 
         <div className="mx-auto w-full max-w-[46rem] space-y-3 px-5 pt-2 pb-5 md:px-8">

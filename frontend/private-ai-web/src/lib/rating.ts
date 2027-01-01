@@ -1,5 +1,6 @@
 import type { MessageRatingDto, RatingReason } from "./api-types.ts";
 import type { ChatMessage } from "./chat-state.ts";
+import { isAside } from "./memory.ts";
 
 /** Longest correction the API accepts (MessageRating.MaxCorrectionLength). */
 export const MaxCorrectionLength = 2_000;
@@ -12,9 +13,9 @@ export const ratingReasons: { code: RatingReason; label: string }[] = [
   { code: "other", label: "Lainnya" },
 ];
 
-/** Whether the user can say if a message is right: only a reply that is saved, and not one that asks which question was meant. */
-export function canRate(message: Pick<ChatMessage, "role" | "state" | "choices">): boolean {
-  return message.role === "assistant" && message.state === "saved" && message.choices === null;
+/** Whether the user can say if a message is right: only a saved answer, and not a question back or that a note was saved. */
+export function canRate(message: Pick<ChatMessage, "role" | "state" | "choices" | "notes">): boolean {
+  return message.role === "assistant" && message.state === "saved" && message.choices === null && !isAside(message.notes);
 }
 
 /** What the user added to "Salah", e.g. "Sumbernya salah. Yang benar: 14 hari."; null when nothing. */

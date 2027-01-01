@@ -49,6 +49,8 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
 
     public SourceCapability Capability { get; } = new(Order: 10, SourcePrompts.Documents["capability"]);
 
+    public NoteReading Notes => NoteReading.NextToPassages;
+
     public async Task<bool> IsOfferedAsync(CancellationToken cancellationToken) =>
         await sender.Send(new AnyDocumentReadyQuery(), cancellationToken);
 
@@ -95,7 +97,9 @@ public sealed class DocumentsSource(ISender sender, ChatOptions options) : IAnsw
 
         var asked = whole is null ? null : TextFollowUps.AskedAs(whole, question.Message, SourcePrompts.Documents);
         var prompt = KnowledgeContext.Build(
-            options.SystemPrompt, found.Passages, options.HistoryTokenBudget - ChatContext.EstimateTokens(asked ?? question.Message));
+            options.SystemPrompt,
+            found.Passages,
+            question.TokenBudget + ChatContext.EstimateTokens(options.SystemPrompt) - ChatContext.EstimateTokens(asked ?? question.Message));
         return found.Passages.Count > 0 && prompt.Sources.Count == 0
             ? throw new MessageTooLongForDocumentsException()
             : new PassageAnswer(prompt, whole, asked);

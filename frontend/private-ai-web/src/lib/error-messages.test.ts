@@ -56,6 +56,13 @@ describe("describeError", () => {
     assert.equal(text.detail, "Message must not be empty. Model 'x' is not allowed.");
   });
 
+  it("says why a note may be refused", () => {
+    const text = describeError(new ApiError(400, "Invalid", null, null, { text: ["This looks like a password."] }));
+
+    assert.match(text.title, /Catatan ini tidak disimpan\. Password/);
+    assert.equal(text.detail, "This looks like a password.");
+  });
+
   it("points to the embedding model when the documents cannot be searched", () => {
     const text = describeError(new ApiError(503, "The embedding model is not available", "EmbeddingUnavailable", "Connection refused"));
 

@@ -11,6 +11,7 @@ Yang sudah bisa dilakukan:
 - **Grafik absensi dan karyawan.** Minta misalnya "pie chart status absensi Desember 2026", "bar chart absensi per karyawan", atau "pie karyawan per kota". Grafiknya muncul di bawah pertanyaan, dengan angka yang dihitung oleh kode, bukan oleh AI, dan bisa diunduh sebagai PNG atau CSV.
 - **Tanya sistem vendor lewat MCP (connector).** Sistem yang punya server MCP didaftarkan dengan satu file JSON dan satu token, tanpa kode baru. Contohnya aplikasi maintenance tiruan: "work order mana yang masih terbuka?", "perawatan mana yang sudah terlambat?", "berapa downtime per mesin bulan ini? buatkan bar chart".
 - **Sumber jawaban dipilih otomatis.** Pengguna cukup bertanya; setiap jawaban menyebut "Dijawab dari: …".
+- **Mengingat yang Anda minta.** "Ingat ini: aku di bagian Gudang" dipakai di semua percakapan berikutnya, dan isinya bisa dilihat, diubah, atau dimatikan di halaman Ingatan. Yang pernah dibahas di percakapan lain juga bisa ditanyakan lagi, dengan link ke asalnya.
 - **Tanya sistem yang hanya punya REST API,** juga dengan satu file JSON dan satu token. Data karyawan di atas sudah berjalan dengan cara ini.
 - **Disesuaikan per pelanggan lewat satu folder,** contohnya `customers/demo`: nama sumber, prompt, connector, dan sumber mana yang dimatikan. Isinya diperiksa dengan perintah `check`.
 
@@ -61,10 +62,10 @@ flowchart LR
 | Komponen | Fungsi | Port (hanya localhost) |
 |---|---|---|
 | Ollama | Menjalankan model AI: LLM untuk menjawab (GPU) dan model embedding `bge-m3` (CPU) | 11434 |
-| PostgreSQL 18 | Riwayat chat dan ringkasannya, teks dan metadata dokumen | 5432 |
+| PostgreSQL 18 | Riwayat chat dan ringkasannya, catatan ingatan, teks dan metadata dokumen | 5432 |
 | Qdrant | Vector database untuk mencari potongan dokumen dan percakapan lama berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
 | API .NET 10 (`backend/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
-| UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …"), halaman Pengetahuan untuk unggah dokumen, dan halaman Tinjauan untuk jawaban yang salah | 3000 |
+| UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …"), halaman Pengetahuan untuk unggah dokumen, halaman Ingatan untuk catatan, dan halaman Tinjauan untuk jawaban yang salah | 3000 |
 | HR API tiruan (`simulators/HrSimulator/src/HrSimulator`) | Data absensi dan karyawan fiktif, meniru sistem HR internal | 5090 |
 | Maintenance tiruan (`simulators/MaintenanceSimulator/src/MaintenanceSimulator`) | Meniru sistem vendor: server MCP bertoken di `/mcp` (dipanggil API) dan REST baca tanpa token di `/api` (untuk memeriksa data) | 5095 |
 
@@ -82,12 +83,12 @@ flowchart TD
     Knowledge["PrivateAI.Knowledge<br/>dokumen perusahaan (Domain + Application)"]
     Sources["PrivateAI.Sources<br/>connector, mesin query"]
     Learning["PrivateAI.Learning<br/>tinjauan jawaban yang salah, soal uji, evaluasi (Domain + Application)"]
-    Memory["PrivateAI.Memory<br/>mencari dan merujuk percakapan lama (Application)"]
+    Memory["PrivateAI.Memory<br/>catatan ingatan, dan percakapan lama (Domain + Application)"]
     Contracts["PrivateAI.Chat.Contracts dan PrivateAI.Knowledge.Contracts<br/>query yang boleh dipakai modul lain"]
     Kernel["PrivateAI.SharedKernel<br/>tipe yang dipakai semua modul: alat, chart, kontrak sumber jawaban"]
 
     API --> Infra & AI & RAG & Chat
-    Infra --> Chat & Knowledge & Sources & Learning
+    Infra --> Chat & Knowledge & Sources & Learning & Memory
     AI --> Chat & Kernel
     RAG --> Knowledge & Memory
     Chat & Knowledge & Learning & Memory --> Contracts
@@ -97,15 +98,15 @@ flowchart TD
 - **Port dan adapter:** folder `Application` di tiap modul mendefinisikan interface (misalnya `IChatModel`, `IKnowledgeIndex`); project luar mengisinya dengan teknologi nyata. Untuk mengganti Ollama atau Qdrant, cukup tulis adapter baru.
 - **API** hanya merangkai semuanya (dependency injection) dan menerjemahkan HTTP ke use case.
 - **Satu use case = satu pesan + satu handler** ([ADR-0023](docs/arsitektur/02-keputusan.md#adr-0023--mediator-pipeline-dan-cqrs)). Endpoint mengirim *command* (mengubah data) atau *query* (hanya membaca) lewat mediator. Setiap pesan melewati pipeline yang sama: log, izin, pemeriksaan input, lalu handler. Pesan, aturan input, dan handler ada dalam satu folder, misalnya `PrivateAI.Knowledge/Application/UploadDocument/`.
-- **Repository dan unit of work:** query membaca lewat `...ReadOnlyRepository`, command mengubah lewat `...Repository`, dan hanya handler command yang menyimpan, lewat unit of work modulnya (`IChatUnitOfWork`, `IKnowledgeUnitOfWork`, `ILearningUnitOfWork`).
-- **Pemilik dan tenant** ([ADR-0024](docs/arsitektur/02-keputusan.md#adr-0024--pemilik-tenant-dan-izin-sebelum-login)): percakapan hanya terlihat oleh pemiliknya, dokumen oleh semua pengguna di tenant yang sama. Penyaringnya ada di `ChatDbContext`, jadi query baru otomatis ikut tersaring. Sampai ada login, semua orang adalah satu pengguna bawaan.
+- **Repository dan unit of work:** query membaca lewat `...ReadOnlyRepository`, command mengubah lewat `...Repository`, dan hanya handler command yang menyimpan, lewat unit of work modulnya (`IChatUnitOfWork`, `IKnowledgeUnitOfWork`, `ILearningUnitOfWork`, `IMemoryUnitOfWork`).
+- **Pemilik dan tenant** ([ADR-0024](docs/arsitektur/02-keputusan.md#adr-0024--pemilik-tenant-dan-izin-sebelum-login)): percakapan dan catatan hanya terlihat oleh pemiliknya, dokumen oleh semua pengguna di tenant yang sama. Penyaringnya ada di `ChatDbContext`, jadi query baru otomatis ikut tersaring. Sampai ada login, semua orang adalah satu pengguna bawaan.
 - **Sumber jawaban** ([ADR-0025](docs/arsitektur/02-keputusan.md#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat)): setiap sumber, bawaan maupun connector, memenuhi satu kontrak (`IAnswerSource`). Chat hanya mengenal daftarnya, jadi sumber baru tidak mengubah chat, database, atau UI. Semua alat dijalankan satu pelaksana.
 - **Folder pelanggan** ([ADR-0026](docs/arsitektur/02-keputusan.md#adr-0026--satu-folder-konfigurasi-per-pelanggan)): yang berbeda per pelanggan ada di satu folder, contohnya `customers/demo`, dan diperiksa saat start.
 
 ### Alur jawaban
 
 0. **Memilih sumber jawaban:** pengguna tidak memilih. Sebelum menjawab, model memilih sumbernya (biasa, dokumen, absensi, karyawan, atau sistem vendor) dalam satu ronde singkat yang tidak ditampilkan. Kalau ada dokumen siap, potongan dokumen yang paling mirip ikut dibaca. Sumber yang dipilih dikirim sebagai event SSE `source` dan tampil di bawah jawaban. Alasannya ada di [ADR-0020](docs/arsitektur/02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban).
-1. **Chat biasa:** UI → `POST /api/chat` → riwayat percakapan diambil dari PostgreSQL (awal percakapan yang tidak muat lagi diganti ringkasannya, [ADR-0041](docs/arsitektur/02-keputusan.md#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode)) → Llama menjawab → potongan jawaban dikirim ke browser lewat SSE → jawaban lengkap disimpan.
+1. **Chat biasa:** UI → `POST /api/chat` → riwayat percakapan diambil dari PostgreSQL (awal percakapan yang tidak muat lagi diganti ringkasannya, [ADR-0041](docs/arsitektur/02-keputusan.md#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode)), ditambah catatan yang berkaitan ([ADR-0043](docs/arsitektur/02-keputusan.md#adr-0043--catatan-disimpan-hanya-kalau-diminta-dan-dibaca-di-dua-tempat)) → Llama menjawab → potongan jawaban dikirim ke browser lewat SSE → jawaban lengkap disimpan.
 2. **Dari dokumen (RAG):**
    - *Saat unggah:* teks diekstrak dan disimpan di PostgreSQL, lalu background worker memotongnya kecil-kecil (150–400 karakter, mengikuti judul dan halaman), mengubah tiap potongan menjadi vector dengan `bge-m3`, dan menyimpannya di Qdrant. Versi baru sebuah dokumen menggantikan versi lamanya begitu siap ([ADR-0034](docs/arsitektur/02-keputusan.md#adr-0034--versi-dokumen-dan-penghapusan-lewat-worker)).
    - *Saat bertanya:* pertanyaan (bersama pertanyaan sebelumnya kalau itu lanjutan) diubah menjadi vector → Qdrant mencari potongan yang memuat kodenya, yang paling mirip (skor ≥ 0,5), dan yang memuat kata jarangnya → potongan dilengkapi teks di sekitarnya, diberi nomor, dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
@@ -113,7 +114,7 @@ flowchart TD
 
 4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `connectors/*.json` di folder pelanggan, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0042).
+Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0043).
 
 ---
 
@@ -299,6 +300,7 @@ Lalu buka:
 
 - UI chat: http://localhost:3000
 - Unggah dokumen: http://localhost:3000/pengetahuan
+- Catatan yang diingat: http://localhost:3000/ingatan
 - Tinjauan jawaban yang salah: http://localhost:3000/tinjauan
 - Swagger API: http://localhost:5080/swagger
 - Health check: http://localhost:5080/health (harus `Healthy`; `Degraded` kalau simulator maintenance belum jalan)
@@ -316,6 +318,7 @@ Sumber jawaban dipilih otomatis; cek label **"Dijawab dari"** di bawah setiap ja
 4. **Karyawan:** tanyakan misalnya "karyawan yang tinggal di Bekasi siapa saja?" (Dijawab dari: Karyawan). Datanya dari HR API tiruan yang sama.
 5. **Maintenance (connector MCP):** tanyakan "work order mana yang masih terbuka?" atau "pie work order per status" (Dijawab dari: Maintenance). Datanya bisa dicocokkan di http://localhost:5095/api/work-orders?status=open. Contoh lain dan jawaban yang diharapkan ada di [panduan connector MCP](docs/panduan/02-connector-mcp.md).
 6. **Percakapan lama:** bahas sesuatu di chat biasa, tunggu sekitar 10 menit sampai percakapannya diringkas, lalu buka percakapan baru dan tanyakan "waktu itu kita bahas apa soal …?" atau "yang pernah kamu sarankan soal … apa?" (Dijawab dari: Percakapan lama). Jawabannya memuat link ke percakapan asalnya.
+7. **Ingatan:** ketik "Ingat ini: aku bertanggung jawab atas mesin M-05". Lalu buka percakapan baru dan minta "buatkan judul laporan kerusakan untuk mesinku". Di bawah jawabannya ada "Catatan yang ikut dibaca". Semua catatan ada di `/ingatan`.
 
 ### 12. Jalankan test dan verifikasi otomatis
 
@@ -399,7 +402,7 @@ Private-AI/
 │   │   ├── PrivateAI.Knowledge/        modul dokumen: KnowledgeDocument (Domain); unggah, proses, cari, hapus (Application)
 │   │   ├── PrivateAI.Knowledge.Contracts/  query dan exception dokumen yang boleh dipakai modul lain
 │   │   ├── PrivateAI.Learning/         modul lingkar belajar: AnswerReview, TestQuestion, EvaluationRun (Domain); tinjauan, soal uji, dan evaluasi (Application)
-│   │   ├── PrivateAI.Memory/           modul memori: index percakapan, dan sumber jawaban "Percakapan lama" (Application); prompt bawaan (Prompts/)
+│   │   ├── PrivateAI.Memory/           modul memori: MemoryNote, MemorySettings (Domain); catatan, index percakapan, dan sumber jawaban "Ingatan" dan "Percakapan lama" (Application); prompt bawaan (Prompts/)
 │   │   ├── PrivateAI.Sources/          modul sumber data: Connectors (MCP dan REST), Querying, Snapshots, Prompts
 │   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work, tabel log), client MCP dan REST, salinan harian, pembaca folder pelanggan
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
@@ -421,7 +424,7 @@ Private-AI/
 ├── frontend/
 │   └── private-ai-web/             UI Next.js
 │       └── src/
-│           ├── app/                halaman: chat (/), pengetahuan (/pengetahuan), dan tinjauan (/tinjauan)
+│           ├── app/                halaman: chat (/), pengetahuan (/pengetahuan), ingatan (/ingatan), dan tinjauan (/tinjauan)
 │           ├── components/         komponen React (chat, sidebar, pilihan sumber, unggah dokumen, tinjauan)
 │           ├── hooks/              React hooks (status layanan)
 │           └── lib/                logika tanpa UI + test-nya (API client, SSE, kutipan, format)

@@ -11,6 +11,7 @@ using PrivateAI.Infrastructure.Persistence.Logs;
 using PrivateAI.Infrastructure.Snapshots;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.Learning.Application;
+using PrivateAI.Memory.Application;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Identity;
 using PrivateAI.Sources.Connectors;
@@ -59,6 +60,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IEvaluationRunRepository, EvaluationRunRepository>();
         services.AddScoped<IEvaluationRunReadOnlyRepository, EvaluationRunReadOnlyRepository>();
         services.AddScoped<ILearningUnitOfWork, LearningUnitOfWork>();
+        services.AddScoped<INoteRepository, NoteRepository>();
+        services.AddScoped<IMemorySettingsRepository, MemorySettingsRepository>();
+        services.AddScoped<IMemoryReadOnlyRepository, MemoryReadOnlyRepository>();
+        services.AddScoped<IMemoryUnitOfWork, MemoryUnitOfWork>();
         return services;
     }
 

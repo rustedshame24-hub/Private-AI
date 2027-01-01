@@ -6,19 +6,33 @@ interface ReplyRatingProps {
   rating: MessageRatingDto | null;
   /** Saves a rating, or takes it back with null. Resolves with whether that worked; a failure is shown elsewhere. */
   onRate: (rating: RateReplyRequest | null) => Promise<boolean>;
+  /** The note to offer for a correction, or null when it cannot be one; null where that is not offered. */
+  noteOf: ((correction: string) => string | null) | null;
+  /** Saves a note; resolves like onRate. */
+  onRemember: ((note: string) => Promise<boolean>) | null;
 }
 
 /**
  * "Benar" and "Salah" under a reply, saved at the first click; the same one again takes it back. After "Salah" the user may say
- * what is wrong, or skip that.
+ * what is wrong, or skip that, and have the correction remembered.
  */
-export function ReplyRating({ rating, onRate }: ReplyRatingProps) {
+export function ReplyRating({ rating, onRate, noteOf, onRemember }: ReplyRatingProps) {
   const [busy, setBusy] = useState(false);
   const [explaining, setExplaining] = useState(false);
   // Kept while the reply is on screen, so a click too many does not lose what was typed.
   const [reason, setReason] = useState<RatingReason | null>(rating?.reason ?? null);
   const [correction, setCorrection] = useState(rating?.correction ?? "");
+  const [remembered, setRemembered] = useState<string | null>(null);
   const said = describeWhatIsWrong(rating);
+  const note = rating?.correction ? (noteOf?.(rating.correction) ?? null) : null;
+
+  const remember = async (text: string) => {
+    setBusy(true);
+    if (await onRemember?.(text)) {
+      setRemembered(text);
+    }
+    setBusy(false);
+  };
 
   const save = async (request: RateReplyRequest | null, explainNext: boolean) => {
     setBusy(true);
@@ -68,6 +82,22 @@ export function ReplyRating({ rating, onRate }: ReplyRatingProps) {
         />
       )}
       {said && !explaining && <p className="mt-1.5 break-words whitespace-pre-wrap text-muted">{said}</p>}
+      {note && !explaining && (
+        <p className="mt-1.5">
+          {remembered === note ? (
+            <span role="status">Tersimpan di Ingatan. Dipakai lagi kalau pertanyaannya mirip.</span>
+          ) : (
+            <button
+              type="button"
+              aria-disabled={busy}
+              onClick={() => !busy && remember(note)}
+              className="font-semibold text-accent underline-offset-2 hover:underline"
+            >
+              Ingat koreksi ini
+            </button>
+          )}
+        </p>
+      )}
     </div>
   );
 }

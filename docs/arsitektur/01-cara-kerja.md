@@ -55,6 +55,8 @@ Model hanya boleh menjawab satu kata: *biasa*, *dokumen*, *absensi*, *karyawan*,
 
 Sejak R5b ada satu sumber lagi, **Percakapan lama**, yang hanya dipakai kalau pesannya merujuk percakapan lain: "dulu kita pernah bahas PC untuk AI, rekomendasimu apa?" Cara kerjanya ada di [Bagian B, 10.2](#102-merujuk-percakapan-lama).
 
+Sejak R5c, "ingat ini: aku di bagian Gudang" disimpan sebagai **catatan**, lalu dipakai di jawaban Biasa dan Dokumen di semua percakapan. Cara kerjanya ada di [Bagian B, 10.3](#103-catatan-ingatan).
+
 | | Biasa | Absensi | Karyawan | Dokumen | Maintenance (connector) |
 |---|---|---|---|---|---|
 | Isi jawaban | Pengetahuan model | Data absensi dari HR | Data karyawan dari HR | Dokumen yang diunggah | Data dari sistem vendor, sudah dihitung vendor |
@@ -258,6 +260,7 @@ Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dip
 | Aturan dan contoh pemilih sumber | `documents.md`, `chat.md`, dan `conversations.md` di folder `Prompts/` tadi, dan `source` di tiap file connector; disusun oleh `PickerInstructions.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` (untuk `conversations.md`: `EarlierConversationsQualityTests`) sebelum dan sesudah |
 | Batas kemiripan dokumen (untuk jawaban dan pemilih) | `backend/src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
 | Batas kemiripan percakapan lama | File yang sama, `Memory:MinScore` |
+| Batas kemiripan catatan: untuk ikut dibaca, dan untuk ditawarkan mengganti yang lama | File yang sama, `Memory:MinNoteScore` dan `Memory:MinSameScore` |
 | Pencarian kata di dokumen (BM25): menyala atau mati, dan batas kemiripannya | File yang sama, `Knowledge:WordSearch` dan `Knowledge:MinWordMatchScore` |
 | Data dummy HR | `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` |
 | Sistem yang disambung (connector MCP atau REST): alamat, label, penjelasan, contoh, petunjuk, alat, field, grafik, pertanyaan uji | `customers/demo/connectors/<id>.json`, satu file per sistem |
@@ -346,6 +349,7 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Permintaan ronde pertama | System prompt, riwayat yang muat, ringkasan untuk yang tidak muat, dan alat, dari apa yang disiapkan sumber terpilih | `backend/src/PrivateAI.Chat/Application/ReplyRequests.cs`, `ChatContext.cs` |
 | Ringkasan percakapan | Pekerja di belakang meringkas awal percakapan: fakta tentang penggunanya ditulis model, pertanyaan lainnya disimpan kode | `backend/src/PrivateAI.API/Chat/ConversationSummaryWorker.cs`, `Chat/Application/SummariseConversation/`, `Chat/Application/Summaries/` |
 | Percakapan lama | Mengenali pesan yang merujuk percakapan lain, mencarinya, dan menjawab dari pesan aslinya. Index-nya diisi pekerja ringkasan | `backend/src/PrivateAI.Memory/Application/` (`EarlierTalk.cs`, `ConversationSearch.cs`, `EarlierConversationsSource.cs`), `RAG/Qdrant/QdrantConversationIndex.cs` |
+| Catatan ingatan | Mengenali "ingat ini: …", menyimpannya, dan memilih catatan yang dibaca untuk sebuah pertanyaan | `backend/src/PrivateAI.Memory/` (`Domain/MemoryNote.cs`, `Domain/NoteRules.cs`, `Application/RememberRequest.cs`, `Application/NotesQuestion.cs`, `Application/NotesSource.cs`, `Application/RecallNotes/`, `Application/NotesForReplies.cs`), halaman `/ingatan` |
 | Chat biasa | Daftar singkat apa lagi yang bisa ditanyakan, disusun dari `Capability` tiap sumber | `backend/src/PrivateAI.Chat/Application/Sources/ChatSource.cs` |
 | Pelaksana alat | Satu tempat yang menjalankan semua alat, HR maupun connector: menolak alat yang mengubah data, dan mencatat satu baris log per panggilan tanpa isinya | `backend/src/PrivateAI.Chat/Application/ToolRunner.cs`, `API/Chat/ToolRunLog.cs` |
 | Alat connector REST | Menu, contoh, dapur, dan data untuk ronde 2, semuanya dari file connector (sumber Absensi dan Karyawan) | `backend/src/PrivateAI.Sources/Connectors/Rest/RestToolbox.cs`, `RestQueries.cs` |
@@ -1129,6 +1133,51 @@ Sejak R5b ([ADR-0042](02-keputusan.md#adr-0042--percakapan-lama-dicari-dengan-ve
 - **Setelan:** `Memory:MinScore` (0,58) adalah kemiripan paling rendah yang masih dianggap topik yang sama. Nilainya milik `bge-m3`. Nama collection-nya `Qdrant:ConversationsCollectionName`.
 - **Setelah mengubah kata atau prompt-nya,** jalankan `EarlierConversationsQualityTests`.
 
+#### 10.3 Catatan ingatan
+
+Sejak R5c ([ADR-0043](02-keputusan.md#adr-0043--catatan-disimpan-hanya-kalau-diminta-dan-dibaca-di-dua-tempat)). Yang diminta pengguna untuk diingat dipakai di semua percakapannya.
+
+```text
+"Ingat ini: aku bertanggung jawab atas mesin M-05"
+→ kode mengenali permintaannya, jadi model tidak ditanya
+→ disimpan di tabel memories, dan chat menampilkan tombol Batalkan
+
+lain hari, di percakapan baru: "buatkan checklist perawatan buat mesinku"
+→ catatan yang mirip dengan pertanyaannya dicari: "aku bertanggung jawab atas mesin M-05"
+→ ikut dikirim ke model, dan jawabannya menyebut "Catatan yang ikut dibaca (1)"
+```
+
+**Yang dianggap permintaan menyimpan** (`RememberRequest`). Dibuat ketat, karena hasilnya langsung tersimpan:
+
+| Pesan | Yang terjadi |
+|---|---|
+| "ingat ini: …", "catat: …", "ingat bahwa …", "…, tolong diingat ya" | Disimpan, dengan kalimat pengguna sendiri |
+| "ingat nggak, dulu kita bahas genset?" | Pertanyaan, dijawab seperti biasa |
+| "ingatkan saya besok" | Bukan catatan. Aplikasi tidak punya pengingat |
+| "apa yang kamu ingat tentang aku?" | Kode menampilkan daftar catatannya, tanpa model |
+| "ingat ini: aku di Gudang. Siapa yang telat?" | Kalimat pertama disimpan, dan jawabannya bilang bahwa pertanyaannya belum dijawab |
+
+**Jenis catatan,** ditebak dari katanya dan bisa diubah di halaman Ingatan:
+
+| Jenis | Contoh | Kapan dibaca | Letaknya di permintaan ke model |
+|---|---|---|---|
+| Cara menjawab | "jawab singkat saja" | Selalu, tiga yang terbaru | Tepat setelah pertanyaannya |
+| Tentang Anda, Keputusan | "aku alergi kacang", "kita pilih RTX 4070 Ti" | Kalau mirip dengan pertanyaannya | Di system prompt, dengan tanggalnya |
+
+- **Jatahnya** lima catatan dan 300 token untuk satu pertanyaan. Tanpa catatan yang cocok, permintaan ke model sama persis dengan sebelumnya.
+- **Tidak dipakai untuk sumber data** (Absensi, Karyawan, connector). "Aku di bagian Gudang" akan menyaring data yang tidak diminta disaring.
+- **Dokumen selalu menang.** Kalau catatan berbeda dengan potongan dokumen, dokumennya yang dipakai.
+- **Yang terbaru berlaku.** Catatan lama yang ikut dibaca selalu ditemani catatan yang lebih baru tentang hal yang sama. Saat menyimpan, catatan lama yang mirip ditawarkan untuk diganti.
+- **Yang ditolak:** password, token, dan kunci; lebih dari 300 huruf; dan lebih dari 200 catatan.
+- **Vektornya disimpan bersama catatannya** di PostgreSQL dan dibandingkan oleh kode, jadi tidak ada index kedua. Kalau model embedding sedang mati, catatan tetap tersimpan, dan jawaban tetap ditulis dengan catatan "Cara menjawab" saja.
+- **Event SSE `notes`** membawa ID catatan yang dibaca (`read`), yang baru disimpan (`saved`), yang mungkin digantikan (`mayReplace`), dan yang diminta untuk ditampilkan (`listed`). ID-nya disimpan di kolom `messages.notes`, tanpa teksnya: catatan yang dihapus tidak bisa muncul lagi dari jawaban lama.
+- **Setelah "ingat ini", percakapan tetap nyambung.** "Kalau minggu lalu?" melanjutkan pertanyaan sebelum catatan itu.
+- **Menghapus percakapan menghapus catatan yang berasal darinya.** Konfirmasinya menyebut berapa.
+- **Sakelarnya** di halaman Ingatan mematikan catatan dan Percakapan lama sekaligus. Isinya tetap ada sampai dihapus.
+- **Koreksi jadi catatan.** Setelah jawaban Biasa dinilai "Salah" dengan jawaban yang benar, tombol "Ingat koreksi ini" menyimpannya bersama pertanyaannya.
+- **`evaluate` tidak membaca catatan,** supaya dua hasilnya hanya berbeda karena yang diubah.
+- **Setelah mengubah kata, batas, atau prompt-nya,** jalankan `NotesQualityTests`.
+
 ---
 
 ### 11. Akurasi dan halusinasi: apa yang bisa disetel?
@@ -1181,7 +1230,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 
 | Lokasi | Isi | Dibaca oleh | Masuk git? |
 |---|---|---|---|
-| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`, `SummariseAfter`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Memory`: `MinScore`, batas kemiripan percakapan lama<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi dokumen dan percakapan, ukuran vektor<br>• `Snapshots`: `RetryAfter` (jeda sebelum sistemnya dicoba lagi setelah gagal; data connector REST diambil sekali sehari)<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
+| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`, `SummariseAfter`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Memory`: batas kemiripan percakapan lama (`MinScore`) dan catatan (`MinNoteScore`, `MinSameScore`)<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi dokumen dan percakapan, ukuran vektor<br>• `Snapshots`: `RetryAfter` (jeda sebelum sistemnya dicoba lagi setelah gagal; data connector REST diambil sekali sehari)<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
 | `backend/src/PrivateAI.API/appsettings.Development.json` | **Laptop**: `Chat:DefaultModel`, `Chat:AllowedModels`, `Chat:ModelsWithThinkingOff`, `Chat:Temperature` (bila diisi), logging lebih rinci | API dengan `ASPNETCORE_ENVIRONMENT=Development` (bawaan `dotnet run`) | Ya |
 | `backend/src/PrivateAI.API/appsettings.Production.json` | **Server**: qwen3:32b, thinking mati, `ContextWindowTokens` 8192, `Chat:Temperature` (bila diisi) | API dengan `ASPNETCORE_ENVIRONMENT=Production` | Ya |
 | **user-secrets** API (di `%APPDATA%\Microsoft\UserSecrets\`, bukan di repo) | `ConnectionStrings:ChatDb` (koneksi PostgreSQL) dan `Qdrant:ApiKey` | API, hanya di Development | **Tidak.** Diisi `scripts/set-api-secrets.ps1` dari `infrastructure/.env` |
@@ -1353,6 +1402,7 @@ dotnet run --project backend/src/PrivateAI.API -- evaluate compare 1 2
 | Pertanyaan baru atau lanjutan, dan bertanya balik | [ADR-0031](02-keputusan.md#adr-0031--kode-memutuskan-pertanyaan-baru-atau-lanjutan), `MessageContext.cs`, `ConnectorQuestions.cs`, `MessageWords.cs`, `AskedBack.cs`, `ConversationContextQualityTests.cs` |
 | Ringkasan percakapan yang panjang | [ADR-0041](02-keputusan.md#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode), [rancangan dan hasil](03-hasil-ukur.md#rancangan-r5-memori), `SummariseConversationHandler.cs`, `HistoryTranscript.cs`, `ConversationSummaryWorker.cs`, `HistorySummaryQualityTests.cs` |
 | Percakapan lama | [ADR-0042](02-keputusan.md#adr-0042--percakapan-lama-dicari-dengan-vektor-dan-dijawab-dari-pesan-aslinya), [rancangan dan hasil](03-hasil-ukur.md#rancangan-r5-memori), `EarlierTalk.cs`, `ConversationSearch.cs`, `EarlierConversationsSource.cs`, `QdrantConversationIndex.cs`, `EarlierConversationsQualityTests.cs` |
+| Catatan ingatan | [ADR-0043](02-keputusan.md#adr-0043--catatan-disimpan-hanya-kalau-diminta-dan-dibaca-di-dua-tempat), [rancangan dan hasil](03-hasil-ukur.md#rancangan-r5-memori), `RememberRequest.cs`, `NotesSource.cs`, `RecallNotesHandler.cs`, `NotesForReplies.cs`, `ReplyRequests.cs`, `NotesQualityTests.cs` |
 | Pertanyaan lanjutan ditulis ulang | [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), `FollowUpQuestion.cs` |
 | Pemilih sumber otomatis | [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [rancangan dan hasil ukur](03-hasil-ukur.md#pemilih-sumber-jawaban), `AnswerSourcePicker.cs`, `PickerInstructions.cs`, `ReplyRequests.cs`, `AnswerSourcePickerQualityTests.cs`, `AnswerSourceScenarioQualityTests.cs` |
 | Sumber sebagai modul, katalog dan pelaksana alat | [ADR-0025](02-keputusan.md#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat), `IAnswerSource.cs`, `AnswerSources.cs`, `CatalogTool.cs`, `ToolRunner.cs` |
@@ -1740,6 +1790,7 @@ Jawaban mengalir sebagai event `delta`:
 | `tool_calls` (jsonb) | `[{"name":"downtime_summary","arguments":{…},"succeeded":true,"recordCount":3,"chart":{"kind":"bar",…}}]` |
 | `sources` | kosong (hanya untuk dokumen) |
 | `earlier_conversations` (jsonb) | kosong; untuk jawaban dari Percakapan lama berisi percakapan yang dirujuk (sejak R5b) |
+| `notes` (jsonb) | kosong; ID catatan yang dibaca model untuk jawaban ini, yang baru disimpan, atau yang ditampilkan (sejak R5c) |
 | `choices` (jsonb) | kosong; terisi kalau jawabannya bertanya balik (sejak R2e) |
 | `answer_check` (jsonb) | kosong; untuk jawaban dari dokumen berisi angka dan nomor kutipan yang tidak ada di sumbernya (sejak R3c) |
 | `trace_id` | ID yang sama dengan di log dan di header `X-Trace-Id` (sejak R2d); kosong di pesan pengguna dan jawaban lama |

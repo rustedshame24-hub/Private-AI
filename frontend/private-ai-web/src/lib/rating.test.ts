@@ -7,14 +7,20 @@ const wrong: MessageRatingDto = { verdict: "wrong", reason: null, correction: nu
 
 describe("canRate", () => {
   it("is for saved answers only", () => {
-    assert.equal(canRate({ role: "assistant", state: "saved", choices: null }), true);
-    assert.equal(canRate({ role: "user", state: "saved", choices: null }), false);
-    assert.equal(canRate({ role: "assistant", state: "streaming", choices: null }), false);
-    assert.equal(canRate({ role: "assistant", state: "stopped", choices: null }), false);
+    assert.equal(canRate({ role: "assistant", state: "saved", choices: null, notes: null }), true);
+    assert.equal(canRate({ role: "user", state: "saved", choices: null, notes: null }), false);
+    assert.equal(canRate({ role: "assistant", state: "streaming", choices: null, notes: null }), false);
+    assert.equal(canRate({ role: "assistant", state: "stopped", choices: null, notes: null }), false);
   });
 
   it("is not for a reply that asks which question was meant", () => {
-    assert.equal(canRate({ role: "assistant", state: "saved", choices: [{ letter: "A", question: "Cuti tahunan?" }] }), false);
+    assert.equal(canRate({ role: "assistant", state: "saved", choices: [{ letter: "A", question: "Cuti tahunan?" }], notes: null }), false);
+  });
+
+  it("is for an answer that used notes, and not for a reply that only saved one", () => {
+    const reply = { role: "assistant", state: "saved", choices: null } as const;
+    assert.equal(canRate({ ...reply, notes: { read: ["n1"], saved: null, mayReplace: null } }), true);
+    assert.equal(canRate({ ...reply, notes: { read: [], saved: "n1", mayReplace: null } }), false);
   });
 });
 

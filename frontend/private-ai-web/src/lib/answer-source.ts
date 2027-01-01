@@ -1,10 +1,13 @@
 import type { AnswerSource, AnswerSourceDto } from "./api-types.ts";
 
 /**
- * The answer sources come from the API (GET /api/sources), so the UI names none of them. The exception is documents,
- * which have a page of their own here.
+ * The answer sources come from the API (GET /api/sources), so the UI names none of them. The exceptions are documents,
+ * which have a page of their own here, and plain chat below.
  */
 export const DocumentsSource: AnswerSource = "documents";
+
+/** The model by itself: the only source whose mistakes a note can put right. */
+export const PlainChatSource: AnswerSource = "chat";
 
 /** Shown while the model chooses the answer source, before the API has said which. */
 export const ChoosingSourceText =

@@ -53,6 +53,7 @@ internal sealed record ConversationResponse(
 /// <param name="EarlierConversations">
 /// Earlier conversations the reply refers to, numbered as cited; empty when none was found; null for every other message.
 /// </param>
+/// <param name="Notes">What the reply has to do with the notes of the user; null when nothing.</param>
 internal sealed record MessageResponse(
     Guid Id,
     string Role,
@@ -67,7 +68,8 @@ internal sealed record MessageResponse(
     IReadOnlyList<MessageChoiceResponse>? Choices,
     MessageCheckResponse? Check,
     MessageRatingResponse? Rating,
-    IReadOnlyList<EarlierConversationResponse>? EarlierConversations)
+    IReadOnlyList<EarlierConversationResponse>? EarlierConversations,
+    NotesEvent? Notes)
 {
     /// <param name="answerSourceLabel">The label of the connector a reply came from; <c>null</c> for any other message.</param>
     public static MessageResponse From(Message message, string? answerSourceLabel) =>
@@ -90,7 +92,8 @@ internal sealed record MessageResponse(
             message.Choices is null ? null : [.. message.Choices.Select(choice => new MessageChoiceResponse(choice.Letter, choice.Question))],
             message.Check is null ? null : new MessageCheckResponse(message.Check.Numbers, message.Check.Citations),
             message.Rating is null ? null : MessageRatingResponse.From(message.Rating),
-            EarlierConversationResponse.FromAll(message.EarlierConversations));
+            EarlierConversationResponse.FromAll(message.EarlierConversations),
+            NotesEvent.From(message.Notes));
 }
 
 /// <summary>Body of PUT /api/conversations/{id}/messages/{messageId}/rating.</summary>
