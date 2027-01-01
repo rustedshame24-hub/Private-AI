@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { canChoose, type ChatMessage, type ChatPhase } from "@/lib/chat-state";
+import type { ChatMessage, ChatPhase } from "@/lib/chat-state";
 import type { AnswerSourceDto, MessageChoiceDto, RateReplyRequest } from "@/lib/api-types";
 import { ChoosingSourceText, DocumentsSource, listedSources } from "@/lib/answer-source";
 import { shortModelName } from "@/lib/format";
+import { turnsOf } from "@/lib/turn";
 import type { NoteActions } from "./reply-notes";
 import { AssistantTurn, UserTurn } from "./turns";
 
+/** Every piece of a reply draws this list again. What its turns are given has to stay the same thing meanwhile (lib/turn.ts). */
 interface MessageListProps {
   messages: ChatMessage[];
   phase: ChatPhase;
@@ -56,7 +58,7 @@ export function MessageList({ messages, phase, model, sources, readyDocuments, o
           <EmptyState model={model} sources={listedSources(sources)} readyDocuments={readyDocuments} />
         )}
         <ol className="space-y-8" aria-busy={phase === "waiting" || phase === "streaming"}>
-          {messages.map((message, index) => (
+          {turnsOf(messages, phase).map(({ message, question, canChoose }) => (
             <li key={message.key}>
               {message.role === "user" ? (
                 <UserTurn message={message} />
@@ -64,10 +66,10 @@ export function MessageList({ messages, phase, model, sources, readyDocuments, o
                 <AssistantTurn
                   message={message}
                   sources={sources}
-                  onChoose={canChoose(messages, message, phase) ? onChoose : null}
-                  onRate={(rating) => onRate(message.key, rating)}
+                  onChoose={canChoose ? onChoose : null}
+                  onRate={onRate}
                   onOpenConversation={onOpenConversation}
-                  question={messages[index - 1]?.role === "user" ? messages[index - 1].content : null}
+                  question={question}
                   noteActions={noteActions}
                 />
               )}

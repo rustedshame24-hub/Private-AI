@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { AnswerSourceDto, EarlierConversationDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
 import { ChoosingSourceText, PlainChatSource, answeredFrom, lookupsHeading, waitingText } from "@/lib/answer-source";
 import type { ChatMessage, MessageState } from "@/lib/chat-state";
@@ -33,7 +33,7 @@ const notes: Partial<Record<MessageState, string>> = {
   stopped: "Dihentikan. Jawaban ini tidak disimpan.",
 };
 
-export function UserTurn({ message }: { message: ChatMessage }) {
+export const UserTurn = memo(function UserTurn({ message }: { message: ChatMessage }) {
   return (
     <div className="border-l-[3px] border-accent pl-4">
       <p className="text-[0.8125rem] font-semibold text-muted">Anda</p>
@@ -41,9 +41,9 @@ export function UserTurn({ message }: { message: ChatMessage }) {
       <StateNote state={message.state} />
     </div>
   );
-}
+});
 
-export function AssistantTurn({
+export const AssistantTurn = memo(function AssistantTurn({
   message,
   sources,
   onChoose,
@@ -57,7 +57,7 @@ export function AssistantTurn({
   /** Null when the choices of this reply can no longer be chosen. */
   onChoose: ((choice: MessageChoiceDto) => void) | null;
   /** Null where replies are only shown. */
-  onRate: ((rating: RateReplyRequest | null) => Promise<boolean>) | null;
+  onRate: ((messageId: string, rating: RateReplyRequest | null) => Promise<boolean>) | null;
   /** Null where conversations cannot be opened. */
   onOpenConversation: ((id: string) => void) | null;
   /** What the user asked; null when that is not known. */
@@ -115,13 +115,18 @@ export function AssistantTurn({
         </p>
       )}
       {onRate && canRate(message) && (
-        <ReplyRating rating={message.rating} onRate={onRate} noteOf={noteOf} onRemember={noteActions?.onRemember ?? null} />
+        <ReplyRating
+          rating={message.rating}
+          onRate={(rating) => onRate(message.key, rating)}
+          noteOf={noteOf}
+          onRemember={noteActions?.onRemember ?? null}
+        />
       )}
       {noteActions && message.state === "saved" && <ReplyProposal replyId={message.key} actions={noteActions} />}
       <StateNote state={message.state} />
     </div>
   );
-}
+});
 
 const citationStyle = "font-display font-semibold text-accent underline-offset-2 hover:underline";
 
