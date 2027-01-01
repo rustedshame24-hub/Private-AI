@@ -41,6 +41,8 @@ public sealed class UserToldTests
     [Theory]
     [InlineData("besok aku ada rapat jam 9, bikinin agendanya dong")]
     [InlineData("tadi pagi aku telat gara-gara macet")]
+    [InlineData("aku kurang tidur semalam, biar segar gimana?")]
+    [InlineData("I slept badly last night, how do I stay awake?")]
     [InlineData("hari ini aku masuk siang")]
     public void What_is_over_in_days_is_not(string message) => Assert.Empty(UserTold.In(message));
 
@@ -49,6 +51,25 @@ public sealed class UserToldTests
     [InlineData("seandainya kami punya 100 karyawan, butuh berapa toilet?")]
     [InlineData("menurut buku yang aku baca, rapat itu buang waktu. setuju?")]
     public void What_is_imagined_or_only_heard_is_not(string message) => Assert.Empty(UserTold.In(message));
+
+    [Theory]
+    [InlineData("aku mau yang lebih singkat")]
+    [InlineData("aku maunya versi bahasa Inggris")]
+    [InlineData("aku pilih opsi C")]
+    [InlineData("aku ambil yang nomor dua")]
+    public void What_is_only_about_the_answer_before_it_is_not(string message) => Assert.Empty(UserTold.In(message));
+
+    [Theory]
+    [InlineData("aku mau kirim ini ke atasan, sudah sopan belum?")]
+    [InlineData("I want to write a letter, where do I start?")]
+    [InlineData("kayaknya aku kena flu, minum apa ya?")]
+    [InlineData("I think my machine is too old, should I replace it?")]
+    public void What_they_want_or_are_not_sure_of_is_not(string message) => Assert.Empty(UserTold.In(message));
+
+    [Theory]
+    [InlineData("aku selalu mau jawaban dalam bentuk tabel")]
+    [InlineData("timku kira-kira 12 orang")]
+    public void What_they_always_want_is(string message) => Assert.Equal([message], UserTold.In(message));
 
     /// <summary>"Saya" is then somebody else.</summary>
     [Theory]

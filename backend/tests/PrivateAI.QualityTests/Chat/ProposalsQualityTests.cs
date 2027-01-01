@@ -21,7 +21,8 @@ namespace PrivateAI.QualityTests.Chat;
 /// before it is not written by the model, as a proposal does not depend on it. The criteria were set before measuring (design R5,
 /// section 10): at most 1 in 10 proposals is wrong, and 7 of 10 things worth remembering are proposed. They hold for the list that was
 /// never used to choose or improve anything; the others are only reported.
-/// Explicit because it needs Docker and loads two models; about a minute, as it asks at temperature 0 and only once. Run it with:
+/// With qwen3:8b they hold, with llama3.1:8b 6 of 39 proposals were wrong (2027-01-01).
+/// Explicit because it needs Docker and loads two models; two to four minutes, as it asks at temperature 0 and only once. Run it with:
 /// dotnet build backend/tests/PrivateAI.QualityTests
 /// backend/tests/PrivateAI.QualityTests/bin/Debug/net10.0/PrivateAI.QualityTests.exe -class "PrivateAI.QualityTests.Chat.ProposalsQualityTests" -explicit only -showLiveOutput
 /// PRIVATEAI_TEST_QUESTIONS=A3,BN5 asks only those.
@@ -58,6 +59,9 @@ public sealed class ProposalsQualityTests(PostgresFixture postgres)
         await MeasureAsync("To choose with", ProposalsDataset.ToChooseWith);
         await MeasureAsync("To improve with", ProposalsDataset.ToImproveWith);
         await MeasureAsync("To improve again with", ProposalsDataset.ToImproveAgainWith);
+        await MeasureAsync("To compare models with", ProposalsDataset.ToCompareModelsWith);
+        await MeasureAsync("To choose the question with", ProposalsDataset.ToChooseTheQuestionWith);
+        await MeasureAsync("To find rules with", ProposalsDataset.ToFindRulesWith);
         var judged = await MeasureAsync("To judge", ProposalsDataset.ToJudge);
 
         await scores.ReportAsync(report);

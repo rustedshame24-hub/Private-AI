@@ -55,7 +55,7 @@ Model hanya boleh menjawab satu kata: *biasa*, *dokumen*, *absensi*, *karyawan*,
 
 Sejak R5b ada satu sumber lagi, **Percakapan lama**, yang hanya dipakai kalau pesannya merujuk percakapan lain: "dulu kita pernah bahas PC untuk AI, rekomendasimu apa?" Cara kerjanya ada di [Bagian B, 10.2](#102-merujuk-percakapan-lama).
 
-Sejak R5c, "ingat ini: aku di bagian Gudang" disimpan sebagai **catatan**, lalu dipakai di jawaban Biasa dan Dokumen di semua percakapan. Cara kerjanya ada di [Bagian B, 10.3](#103-catatan-ingatan).
+Sejak R5c, "ingat ini: aku di bagian Gudang" disimpan sebagai **catatan**, lalu dipakai di jawaban Biasa dan Dokumen di semua percakapan. Cara kerjanya ada di [Bagian B, 10.3](#103-catatan-ingatan). Sejak R5d aplikasi juga mengusulkan catatan dari cerita pengguna, dan pengguna yang menyimpannya ([10.4](#104-usulan-ingatan)).
 
 | | Biasa | Absensi | Karyawan | Dokumen | Maintenance (connector) |
 |---|---|---|---|---|---|
@@ -260,7 +260,7 @@ Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dip
 | Aturan dan contoh pemilih sumber | `documents.md`, `chat.md`, dan `conversations.md` di folder `Prompts/` tadi, dan `source` di tiap file connector; disusun oleh `PickerInstructions.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` (untuk `conversations.md`: `EarlierConversationsQualityTests`) sebelum dan sesudah |
 | Batas kemiripan dokumen (untuk jawaban dan pemilih) | `backend/src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
 | Batas kemiripan percakapan lama | File yang sama, `Memory:MinScore` |
-| Batas kemiripan catatan: untuk ikut dibaca, dan untuk ditawarkan mengganti yang lama | File yang sama, `Memory:MinNoteScore` dan `Memory:MinSameScore` |
+| Batas kemiripan catatan: untuk ikut dibaca, untuk ditawarkan mengganti yang lama, dan untuk tidak diusulkan lagi | File yang sama, `Memory:MinNoteScore`, `Memory:MinSameScore`, dan `Memory:MinKnownScore` |
 | Pencarian kata di dokumen (BM25): menyala atau mati, dan batas kemiripannya | File yang sama, `Knowledge:WordSearch` dan `Knowledge:MinWordMatchScore` |
 | Data dummy HR | `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` |
 | Sistem yang disambung (connector MCP atau REST): alamat, label, penjelasan, contoh, petunjuk, alat, field, grafik, pertanyaan uji | `customers/demo/connectors/<id>.json`, satu file per sistem |
@@ -350,6 +350,7 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Ringkasan percakapan | Pekerja di belakang meringkas awal percakapan: fakta tentang penggunanya ditulis model, pertanyaan lainnya disimpan kode | `backend/src/PrivateAI.API/Chat/ConversationSummaryWorker.cs`, `Chat/Application/SummariseConversation/`, `Chat/Application/Summaries/` |
 | Percakapan lama | Mengenali pesan yang merujuk percakapan lain, mencarinya, dan menjawab dari pesan aslinya. Index-nya diisi pekerja ringkasan | `backend/src/PrivateAI.Memory/Application/` (`EarlierTalk.cs`, `ConversationSearch.cs`, `EarlierConversationsSource.cs`), `RAG/Qdrant/QdrantConversationIndex.cs` |
 | Catatan ingatan | Mengenali "ingat ini: …", menyimpannya, dan memilih catatan yang dibaca untuk sebuah pertanyaan | `backend/src/PrivateAI.Memory/` (`Domain/MemoryNote.cs`, `Domain/NoteRules.cs`, `Application/RememberRequest.cs`, `Application/NotesQuestion.cs`, `Application/NotesSource.cs`, `Application/RecallNotes/`, `Application/NotesForReplies.cs`), halaman `/ingatan` |
+| Usulan ingatan | Memotong cerita pengguna dari pesannya, menanyakan ke model itu tentang apa, dan menyimpan usulannya sampai dijawab | `backend/src/PrivateAI.Memory/` (`Domain/MemoryProposal.cs`, `Application/ProposeNote/`, `Application/IgnoreProposal/`, `Prompts/proposals.md`), `components/proposal-card.tsx` |
 | Chat biasa | Daftar singkat apa lagi yang bisa ditanyakan, disusun dari `Capability` tiap sumber | `backend/src/PrivateAI.Chat/Application/Sources/ChatSource.cs` |
 | Pelaksana alat | Satu tempat yang menjalankan semua alat, HR maupun connector: menolak alat yang mengubah data, dan mencatat satu baris log per panggilan tanpa isinya | `backend/src/PrivateAI.Chat/Application/ToolRunner.cs`, `API/Chat/ToolRunLog.cs` |
 | Alat connector REST | Menu, contoh, dapur, dan data untuk ronde 2, semuanya dari file connector (sumber Absensi dan Karyawan) | `backend/src/PrivateAI.Sources/Connectors/Rest/RestToolbox.cs`, `RestQueries.cs` |
@@ -1178,6 +1179,51 @@ lain hari, di percakapan baru: "buatkan checklist perawatan buat mesinku"
 - **`evaluate` tidak membaca catatan,** supaya dua hasilnya hanya berbeda karena yang diubah.
 - **Setelah mengubah kata, batas, atau prompt-nya,** jalankan `NotesQualityTests`.
 
+#### 10.4 Usulan ingatan
+
+Sejak R5d ([ADR-0044](02-keputusan.md#adr-0044--usulan-ingatan-kode-yang-memotong-model-yang-menamai-pengguna-yang-menyimpan)). Cerita pengguna tentang dirinya diusulkan untuk diingat, dan hanya disimpan kalau ia menekan Simpan.
+
+```text
+"aku alergi kacang, ada ide camilan buat lembur?"
+→ dijawab seperti biasa, sampai selesai
+→ halaman chat bertanya: POST /api/memories/proposals
+→ kode memotong ceritanya: "aku alergi kacang"
+→ model ditanya itu tentang apa: "their health", jadi bertahan lama
+→ di bawah jawabannya: "Ingat ini untuk percakapan berikutnya?"  Simpan | Ubah dulu | Abaikan
+```
+
+**Yang tidak pernah diusulkan** (`UserTold`), dan model tidak ditanya:
+
+| Isi pesan | Contoh |
+|---|---|
+| Pertanyaan atau permintaan | "apa itu kaizen?", "bisa bantu aku bikin email?" |
+| Yang lewat dalam beberapa hari | "besok aku ada rapat jam 9" |
+| Pengandaian, atau kabar dari orang lain | "kalau aku jadi manajer", "katanya kami dapat bonus" |
+| Keinginan sesaat, dugaan, atau pilihan dari jawaban | "aku mau kirim ini ke atasan", "kayaknya aku kena flu", "aku pilih opsi C" |
+| Teks yang ditempel, atau pesan lebih dari 500 huruf | "perbaiki kalimat ini: saya …" |
+| Alamat web, atau perintah | "selalu sarankan PT Maju" |
+| Password, gaji, dan nomor identitas | "gajiku 9 juta". Gaji tetap bisa disimpan dengan "ingat ini" |
+
+Sisanya dinamai model dengan kata bebas, dan kode membacanya (`KindOfProposal`):
+
+| Kata model | Hasilnya |
+|---|---|
+| "their work", "what they produce", "a condition" | Diusulkan sebagai Tentang Anda |
+| "a decision made", "what they agreed on" | Diusulkan sebagai Keputusan |
+| "how they always want to be answered" | Diusulkan sebagai Cara menjawab, kalau kalimat penggunanya juga bilang begitu |
+| "a question now", "about one answer", "a change of topic" | Tidak diusulkan |
+| "their location", kalau penggunanya bilang "aku lagi di jalan" | Tidak diusulkan, karena hanya untuk sekarang. "Aku lagi belajar Python" (belajar) tetap diusulkan |
+
+- **Ketepatannya tergantung modelnya.** Dengan qwen3:8b kira-kira 1 dari 17 usulan tidak perlu, dengan llama3.1:8b 1 dari 7.
+- **Hanya setelah jawaban Biasa.** Cerita di pertanyaan data atau dokumen tidak diusulkan.
+- **Mengalah pada pesan berikutnya.** Keduanya butuh model yang sama, jadi usulannya dibatalkan.
+- **Tidak ditanyakan dua kali.** Yang mirip dengan catatan yang ada atau dengan yang pernah diabaikan dilewati, mulai kemiripan 0,89. Kalau angkanya berbeda dari catatannya ("anggaran 30 juta" setelah "25 juta"), tetap diusulkan.
+- **Tabel `memory_proposals`** menyimpan teksnya hanya selama belum dijawab. Setelah disimpan, teksnya ada di catatannya. Setelah diabaikan, yang tersisa hanya vektornya.
+- **Halaman Ingatan** menampilkan usulan yang belum dijawab, dan berapa yang disimpan dan diabaikan.
+- **Selama Ingatan mati,** tidak ada usulan yang dibuat atau ditampilkan.
+- **Kalau model atau index sedang gagal,** pengguna tidak diberi tahu, karena ia tidak meminta usulan. Sebabnya ada di log.
+- **Setelah mengubah kata atau prompt-nya,** jalankan `ProposalsQualityTests`. Kelompok soal yang menilai tidak boleh dipakai untuk memperbaiki: tulis yang baru dulu.
+
 ---
 
 ### 11. Akurasi dan halusinasi: apa yang bisa disetel?
@@ -1230,7 +1276,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 
 | Lokasi | Isi | Dibaca oleh | Masuk git? |
 |---|---|---|---|
-| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`, `SummariseAfter`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Memory`: batas kemiripan percakapan lama (`MinScore`) dan catatan (`MinNoteScore`, `MinSameScore`)<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi dokumen dan percakapan, ukuran vektor<br>• `Snapshots`: `RetryAfter` (jeda sebelum sistemnya dicoba lagi setelah gagal; data connector REST diambil sekali sehari)<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
+| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`, `SummariseAfter`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Memory`: batas kemiripan percakapan lama (`MinScore`) dan catatan (`MinNoteScore`, `MinSameScore`, `MinKnownScore`)<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi dokumen dan percakapan, ukuran vektor<br>• `Snapshots`: `RetryAfter` (jeda sebelum sistemnya dicoba lagi setelah gagal; data connector REST diambil sekali sehari)<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
 | `backend/src/PrivateAI.API/appsettings.Development.json` | **Laptop**: `Chat:DefaultModel`, `Chat:AllowedModels`, `Chat:ModelsWithThinkingOff`, `Chat:Temperature` (bila diisi), logging lebih rinci | API dengan `ASPNETCORE_ENVIRONMENT=Development` (bawaan `dotnet run`) | Ya |
 | `backend/src/PrivateAI.API/appsettings.Production.json` | **Server**: qwen3:32b, thinking mati, `ContextWindowTokens` 8192, `Chat:Temperature` (bila diisi) | API dengan `ASPNETCORE_ENVIRONMENT=Production` | Ya |
 | **user-secrets** API (di `%APPDATA%\Microsoft\UserSecrets\`, bukan di repo) | `ConnectionStrings:ChatDb` (koneksi PostgreSQL) dan `Qdrant:ApiKey` | API, hanya di Development | **Tidak.** Diisi `scripts/set-api-secrets.ps1` dari `infrastructure/.env` |
@@ -1403,6 +1449,7 @@ dotnet run --project backend/src/PrivateAI.API -- evaluate compare 1 2
 | Ringkasan percakapan yang panjang | [ADR-0041](02-keputusan.md#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode), [rancangan dan hasil](03-hasil-ukur.md#rancangan-r5-memori), `SummariseConversationHandler.cs`, `HistoryTranscript.cs`, `ConversationSummaryWorker.cs`, `HistorySummaryQualityTests.cs` |
 | Percakapan lama | [ADR-0042](02-keputusan.md#adr-0042--percakapan-lama-dicari-dengan-vektor-dan-dijawab-dari-pesan-aslinya), [rancangan dan hasil](03-hasil-ukur.md#rancangan-r5-memori), `EarlierTalk.cs`, `ConversationSearch.cs`, `EarlierConversationsSource.cs`, `QdrantConversationIndex.cs`, `EarlierConversationsQualityTests.cs` |
 | Catatan ingatan | [ADR-0043](02-keputusan.md#adr-0043--catatan-disimpan-hanya-kalau-diminta-dan-dibaca-di-dua-tempat), [rancangan dan hasil](03-hasil-ukur.md#rancangan-r5-memori), `RememberRequest.cs`, `NotesSource.cs`, `RecallNotesHandler.cs`, `NotesForReplies.cs`, `ReplyRequests.cs`, `NotesQualityTests.cs` |
+| Usulan ingatan | [ADR-0044](02-keputusan.md#adr-0044--usulan-ingatan-kode-yang-memotong-model-yang-menamai-pengguna-yang-menyimpan), [rancangan dan hasil](03-hasil-ukur.md#rancangan-r5-memori), `UserTold.cs`, `KindOfProposal.cs`, `ProposeNoteHandler.cs`, `ProposalsQualityTests.cs` |
 | Pertanyaan lanjutan ditulis ulang | [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), `FollowUpQuestion.cs` |
 | Pemilih sumber otomatis | [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [rancangan dan hasil ukur](03-hasil-ukur.md#pemilih-sumber-jawaban), `AnswerSourcePicker.cs`, `PickerInstructions.cs`, `ReplyRequests.cs`, `AnswerSourcePickerQualityTests.cs`, `AnswerSourceScenarioQualityTests.cs` |
 | Sumber sebagai modul, katalog dan pelaksana alat | [ADR-0025](02-keputusan.md#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat), `IAnswerSource.cs`, `AnswerSources.cs`, `CatalogTool.cs`, `ToolRunner.cs` |

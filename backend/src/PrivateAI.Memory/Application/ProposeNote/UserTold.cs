@@ -49,6 +49,9 @@ internal static partial class UserTold
         && !Imagined().IsMatch(told)
         && !Heard().IsMatch(told)
         && !OverInDays().IsMatch(told)
+        && !Picked().IsMatch(told)
+        && !Unsure().IsMatch(told)
+        && (!Wanted().IsMatch(told) || FromNowOn().IsMatch(told))
         && !Address().IsMatch(told)
         && !Private().IsMatch(told)
         && !IsOrder(told)
@@ -108,9 +111,21 @@ internal static partial class UserTold
     private static partial Regex Heard();
 
     [GeneratedRegex(
-        @"\b(?:besok|lusa|kemar[ie]n|tadi|nanti|barusan|(?:hari|pagi|siang|sore|malam|minggu) ini|minggu depan|today|tonight|tomorrow|yesterday|this (?:morning|week)|next week)\b",
+        @"\b(?:besok|lusa|kemar[ie]n|semalam|tadi|nanti|barusan|(?:hari|pagi|siang|sore|malam|minggu) ini|minggu depan|today|tonight|tomorrow|yesterday|last night|this (?:morning|week)|next week)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OverInDays();
+
+    /// <summary>From what the assistant offered.</summary>
+    [GeneratedRegex(@"\b(?:opsi|pilihan|option|yang nomor)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Picked();
+
+    /// <summary>"Timku kira-kira 12 orang" is sure enough.</summary>
+    [GeneratedRegex(@"\b(?:kayaknya|sepertinya|mungkin|maybe|perhaps|i (?:think|guess))\b|(?<!-)\bkira\b(?!-)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Unsure();
+
+    /// <summary>"Aku mau kirim ini ke atasan" is for now, and "aku mau yang lebih singkat" is about one answer. What they always want lasts.</summary>
+    [GeneratedRegex(@"\b(?:mau(?:nya)?|minta|ingin|pengen|pingin|want)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Wanted();
 
     /// <summary>A web or an e-mail address. ASP.NET is none.</summary>
     [GeneratedRegex(@"://|\bwww\.|\S@\S|(?<!\basp)\.(?:com|net|org|id|io|co|ai|dev|xyz|info|app|site|online|shop|me)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

@@ -1,10 +1,14 @@
 What the model is asked about something a user said of themselves, to propose it to be remembered. It is not asked whether it is worth
 remembering: llama3.1:8b then says "no" to nearly everything, or takes a doubt or a thank-you for a fact. Asked what it is about it says
-that well, in its own words, and code reads from them whether it lasts (KindOfProposal). The examples are sent as turns of a
-conversation, in this order. After any change run ProposalsQualityTests (docs/arsitektur/03-hasil-ukur.md, R5d).
+that well, in its own words, and code reads from them whether it lasts (KindOfProposal). It is given as something that
+was said, in quotes: without them qwen3:8b answers the user instead. An instruction to only label it has llama3.1:8b propose too much.
+The examples are sent as turns of a conversation, in this order. After any change run ProposalsQualityTests (docs/arsitektur/03-hasil-ukur.md, R5d).
 
 ## question
 A user said something to an assistant. What is it about?
+
+## message
+They said: "{text}"
 
 ## examples
 aku teknisi listrik di pabrik kertas => their work

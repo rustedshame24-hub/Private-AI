@@ -64,8 +64,8 @@ public sealed class ProposalTests : IDisposable
         await ProposeAsync(conversation, reply);
 
         var request = Assert.Single(_model.Requests);
-        Assert.Equal(new ChatTurn(ChatRole.User, Told), request.Messages[^1]);
-        Assert.Equal(new ChatTurn(ChatRole.User, "aku teknisi listrik di pabrik kertas"), request.Messages[1]);
+        Assert.Equal(new ChatTurn(ChatRole.User, $"They said: \"{Told}\""), request.Messages[^1]);
+        Assert.Equal(new ChatTurn(ChatRole.User, "They said: \"aku teknisi listrik di pabrik kertas\""), request.Messages[1]);
         Assert.Equal(new ChatTurn(ChatRole.Assistant, "their work"), request.Messages[2]);
         Assert.DoesNotContain(request.Messages, turn => turn.Content.Contains("waktunya", StringComparison.Ordinal));
         Assert.Equal((0, "llama", 16), (request.Temperature, request.Model, request.MaxReplyTokens));
@@ -77,6 +77,10 @@ public sealed class ProposalTests : IDisposable
     [InlineData("kami produksi botol plastik", "what they produce", NoteKind.Context)]
     [InlineData("aku buta warna merah hijau", "a condition", NoteKind.Context)]
     [InlineData("kami sepakat pakai PT Maju", "what they agreed on", NoteKind.Decision)]
+    [InlineData("kami libur tiap Minggu", "an agreement", NoteKind.Decision)]
+    [InlineData("di tempat kami lembur dibatasi 3 jam", "a rule at work", NoteKind.Context)]
+    [InlineData("aku lagi belajar Python", "their study", NoteKind.Context)]
+    [InlineData("pabrik kami di Cikarang", "their location", NoteKind.Context)]
     [InlineData("anggaran PC-nya sudah disetujui 30 juta", "a budget", NoteKind.Decision)]
     [InlineData("panggil aku Ardi aja", "their work", NoteKind.Preference)]
     [InlineData("mulai sekarang jawab pakai bahasa Inggris", "I'll respond in English from now on", NoteKind.Preference)]
@@ -109,6 +113,12 @@ public sealed class ProposalTests : IDisposable
     }
 
     /// <summary>The rule reads the words of the examples the way they were meant.</summary>
+    [Theory]
+    [InlineData("aku lagi di jalan", "their location")]
+    [InlineData("kami sedang makan siang", "their activity")]
+    [InlineData("aku setuju banget", "agreement")]
+    public void What_they_are_doing_just_now_does_not_last(string told, string about) => Assert.Null(KindOfProposal.KindOf(told, about));
+
     [Fact]
     public void Every_example_lasts_or_passes()
     {

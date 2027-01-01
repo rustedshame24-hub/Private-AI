@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
 using PrivateAI.IntegrationTests.Persistence;
 using PrivateAI.Memory.Application;
@@ -48,6 +49,7 @@ public sealed class EarlierConversationsApiTests(PostgresFixture postgres, Qdran
 
         Assert.Equal(["conversation", "source", "conversations", "delta", "done"], events.Select(sse => sse.Name));
         Assert.Equal(("conversations", "Percakapan lama"), (Text(events[1].Data, "source"), Text(events[1].Data, "label")));
+        Assert.Contains(_model.Requests, request => TellsWhatAniSaid(request, Question));
         Assert.Contains(_model.Requests, request => request.Messages[0].Content.Contains($"<excerpts>\n[1] ", StringComparison.Ordinal) && request.Messages[0].Content.Contains($"User: {Said}", StringComparison.Ordinal));
         var saved = (await ani.GetFromJsonAsync<JsonElement>($"/api/conversations/{ConversationOf(events)}", Ct)).GetProperty("messages");
         foreach (var references in new[]
@@ -70,12 +72,12 @@ public sealed class EarlierConversationsApiTests(PostgresFixture postgres, Qdran
         await using var api = CreateApi();
         using var ani = UserFromHeader.ClientOf(api, Ani);
         await WaitUntilFindableAsync(api, ConversationOf(await AskAsync(ani, Said, "chat")));
-        var asked = _model.Requests.Count;
+        string[] questions = [Question, "kemarin kita bahas apa aja?"];
 
         foreach (var other in new[] { Beni, Citra })
         {
             using var client = UserFromHeader.ClientOf(api, other);
-            foreach (var question in new[] { Question, "kemarin kita bahas apa aja?" })
+            foreach (var question in questions)
             {
                 var done = (await AskAsync(client, question, "conversations"))[^1].Data;
                 Assert.DoesNotContain(done.GetProperty("earlierConversations").EnumerateArray(), reference => Text(reference, "title") == Said);
@@ -83,8 +85,7 @@ public sealed class EarlierConversationsApiTests(PostgresFixture postgres, Qdran
             }
         }
 
-        Assert.DoesNotContain(
-            _model.Requests.Skip(asked).SelectMany(request => request.Messages), message => message.Content.Contains("Bali", StringComparison.Ordinal));
+        Assert.DoesNotContain(_model.Requests, request => questions.Any(question => TellsWhatAniSaid(request, question)));
     }
 
     [Fact]
@@ -134,6 +135,10 @@ public sealed class EarlierConversationsApiTests(PostgresFixture postgres, Qdran
         Assert.Equal("done", events[^1].Name);
         return events;
     }
+
+    /// <summary>Not "Bali" alone: the model of these tests writes that in every answer, also in the notes of somebody else's conversation.</summary>
+    private static bool TellsWhatAniSaid(ChatRequest request, string question) =>
+        new[] { Said, question }.All(text => request.Messages.Any(message => message.Content.Contains(text, StringComparison.Ordinal)));
 
     private static async Task WaitUntilFindableAsync(ApiTestHost api, Guid conversationId)
     {

@@ -7,7 +7,7 @@ namespace PrivateAI.SharedKernel.Chat;
 /// Document indexing runs the embedding model on the CPU, and the chat model also needs the CPU for the
 /// layers that do not fit in GPU memory: measured, a reply drops from about 18 to 1 token per second while
 /// a document is indexed. Indexing therefore waits between batches while any reply is being written. Summarising a conversation
-/// uses the chat model itself, and stops as soon as a reply begins.
+/// and proposing a note use the chat model itself, and stop as soon as a reply begins.
 /// </summary>
 /// <remarks>One instance for the whole API (singleton); safe to use from many requests at once.</remarks>
 [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "It lives as long as the API, and a source without a timer holds nothing to free.")]
