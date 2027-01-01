@@ -55,14 +55,16 @@ public sealed class ReplyRequests(AnswerSources sources, IRememberedNotes rememb
         var notes = !isTried && source.Notes != NoteReading.Never
             ? await remembered.FindAsync(about, source.Notes, cancellationToken)
             : null;
-        var added = notes is { Ids.Count: > 0 } ? $"\n\n{notes.Instructions}" : "";
+        var aboutUser = notes is { Instructions.Length: > 0 } ? $"\n\n{notes.Instructions}" : "";
+        var howToAnswer = notes is { AfterQuestion.Length: > 0 } ? $"\n\n{notes.AfterQuestion}" : "";
+        var message = conversation.Messages[^1].Content;
         var question = new SourceQuestion(
-            conversation.Messages[^1].Content,
+            message,
             hint,
             await sources.OfferedAsync(cancellationToken),
             goesOnFrom,
             conversation.Id,
-            options.HistoryTokenBudget - ChatContext.EstimateTokens(options.SystemPrompt) - ChatContext.EstimateTokens(added),
+            options.HistoryTokenBudget - ChatContext.EstimateTokens(options.SystemPrompt) - ChatContext.EstimateTokens(aboutUser + howToAnswer),
             isTried);
         var answer = await source.PrepareAsync(question, cancellationToken);
         if (answer is WrittenAnswer written)
@@ -88,11 +90,16 @@ public sealed class ReplyRequests(AnswerSources sources, IRememberedNotes rememb
             PromptAnswer prompt => $"{options.SystemPrompt}\n\n{prompt.Instructions}",
             _ => throw new UnreachableException($"Unhandled way of answering {answer.GetType().Name}."),
         };
-        systemPrompt += added;
+        systemPrompt += aboutUser;
+        var asked = passages?.AskedAs ?? earlier?.AskedAs;
         var historyBudget = options.HistoryTokenBudget - (tools?.Toolbox.ReservedTokens ?? 0);
         // A question for tools is sent alone, without the history and so without what stands for it.
         var history = ChatContext.Build(
-            systemPrompt, conversation.Messages, historyBudget, passages?.AskedAs ?? earlier?.AskedAs, tools is null ? conversation.Summary : null);
+            systemPrompt,
+            conversation.Messages,
+            historyBudget,
+            howToAnswer.Length == 0 ? asked : $"{asked ?? message}{howToAnswer}",
+            tools is null ? conversation.Summary : null);
         var request = new ChatRequest(
             model,
             history.Turns,
@@ -103,7 +110,7 @@ public sealed class ReplyRequests(AnswerSources sources, IRememberedNotes rememb
         return new ModelReply(request, passages?.Prompt.Sources, tools, passages?.Question ?? earlier?.Question, history.SummarisedMessages)
         {
             Conversations = earlier?.Excerpts.Select(excerpt => excerpt.Conversation).ToList(),
-            Notes = added.Length == 0 ? null : new NotesOfReply(notes!.Ids),
+            Notes = notes is { Ids.Count: > 0 } ? new NotesOfReply(notes.Ids) : null,
             NotesFailure = notes?.Failure,
             Remembered = notes?.Said ?? "",
             Cited = passages?.Prompt.Sources.Select(CitedText.Of).ToList() ?? earlier?.Excerpts.Select(CitedText.Of).ToList(),

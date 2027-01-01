@@ -38,10 +38,10 @@ export function isAside(notes: NotesOfReplyDto | null): boolean {
   return notes !== null && notes.read.length === 0;
 }
 
-/** The notes a reply was given that still exist, and how many do not. */
-export function notesRead(memory: MemoriesDto, notes: NotesOfReplyDto): { found: MemoryNoteDto[]; deleted: number } {
-  const found = notes.read.map((id) => findNote(memory, id)).filter((note) => note !== null);
-  return { found, deleted: notes.read.length - found.length };
+/** Those of the notes that still exist, and how many do not. */
+export function notesLeft(memory: MemoriesDto, ids: string[]): { found: MemoryNoteDto[]; deleted: number } {
+  const found = ids.map((id) => findNote(memory, id)).filter((note) => note !== null);
+  return { found, deleted: ids.length - found.length };
 }
 
 export function findNote(memory: MemoriesDto, id: string | null): MemoryNoteDto | null {

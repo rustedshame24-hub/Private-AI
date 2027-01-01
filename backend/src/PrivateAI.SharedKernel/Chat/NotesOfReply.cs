@@ -7,10 +7,12 @@ namespace PrivateAI.SharedKernel.Chat;
 /// <param name="Read">The notes the model read for it.</param>
 /// <param name="Saved">The note the message asked for, which the user can take back.</param>
 /// <param name="MayReplace">An earlier note about nearly the same as that one, which the user may want to delete.</param>
-public sealed record NotesOfReply(IReadOnlyList<Guid> Read, Guid? Saved = null, Guid? MayReplace = null)
+/// <param name="Listed">The notes the user asked to see, latest first; <c>null</c> when they did not.</param>
+public sealed record NotesOfReply(IReadOnlyList<Guid> Read, Guid? Saved = null, Guid? MayReplace = null, IReadOnlyList<Guid>? Listed = null)
 {
     public bool Equals(NotesOfReply? other) =>
-        other is not null && Read.SequenceEqual(other.Read) && Saved == other.Saved && MayReplace == other.MayReplace;
+        other is not null && Read.SequenceEqual(other.Read) && Saved == other.Saved && MayReplace == other.MayReplace
+        && (Listed ?? []).SequenceEqual(other.Listed ?? []);
 
-    public override int GetHashCode() => HashCode.Combine(Read.Count, Saved, MayReplace);
+    public override int GetHashCode() => HashCode.Combine(Read.Count, Saved, MayReplace, Listed?.Count ?? 0);
 }

@@ -53,13 +53,15 @@ public sealed class ChatWithNotesTests : IDisposable
 
         var updates = await AskAsync("ide liburan buat cuti dong");
 
-        var system = Assert.Single(_model.Requests).Messages[0].Content;
+        var request = Assert.Single(_model.Requests);
+        var system = request.Messages[0].Content;
+        Assert.Equal("ide liburan buat cuti dong\n\n(Untuk setiap jawaban: jawab singkat saja)", request.Messages[^1].Content);
+        Assert.Equal("ide liburan buat cuti dong", Conversation.Messages[0].Content);
         Assert.StartsWith($"{SystemPrompt}\n\n", system, StringComparison.Ordinal);
         Assert.EndsWith(
             """
             <notes>
             - 15 Januari 2027: "cuti tahunanku sisa 3 hari"
-            - 19 Januari 2027: "jawab singkat saja"
             </notes>
             """.ReplaceLineEndings("\n"),
             system,
@@ -98,7 +100,7 @@ public sealed class ChatWithNotesTests : IDisposable
         await _notes.DeleteAsync(note.Id, Ct);
         await AskAsync("ide liburan buat cuti dong");
 
-        Assert.Equal([false, false, true, false], _model.Requests.Select(request => request.Messages[0].Content.Contains(text, StringComparison.Ordinal)));
+        Assert.Equal([false, false, true, false], _model.Requests.Select(request => Sent(request).Contains(text, StringComparison.Ordinal)));
     }
 
     /// <summary>The older one is closer to the question, and wrong by now.</summary>
@@ -124,12 +126,9 @@ public sealed class ChatWithNotesTests : IDisposable
         }
 
         await AskAsync("ide liburan buat cuti dong");
-        var system = _model.Requests[0].Messages[0].Content;
 
-        Assert.Equal(3, Count(system, "jawab dengan cara"));
-        Assert.Equal(2, Count(system, "cuti nomor"));
-        Assert.Contains("cara 1\"", system, StringComparison.Ordinal);
-        Assert.DoesNotContain("cara 4\"", system, StringComparison.Ordinal);
+        Assert.EndsWith("(Untuk setiap jawaban: jawab dengan cara 3; jawab dengan cara 2; jawab dengan cara 1)", _model.Requests[0].Messages[^1].Content, StringComparison.Ordinal);
+        Assert.Equal(2, Count(_model.Requests[0].Messages[0].Content, "cuti nomor"));
     }
 
     [Fact]
@@ -152,9 +151,8 @@ public sealed class ChatWithNotesTests : IDisposable
 
         await AskAsync("halo", options: new MemoryOptions { MinNoteScore = 0 });
 
-        var system = _model.Requests[0].Messages[0].Content;
-        Assert.Contains("panggil aku Ardi", system, StringComparison.Ordinal);
-        Assert.DoesNotContain("cuti", system, StringComparison.Ordinal);
+        Assert.Equal("halo\n\n(Untuk setiap jawaban: panggil aku Ardi)", _model.Requests[0].Messages[^1].Content);
+        Assert.DoesNotContain("<notes>", _model.Requests[0].Messages[0].Content, StringComparison.Ordinal);
     }
 
     /// <summary>"Aku di bagian Gudang" would filter data that nobody asked to filter.</summary>
@@ -166,7 +164,7 @@ public sealed class ChatWithNotesTests : IDisposable
 
         var updates = await AskAsync("siapa yang cuti kemarin?", source: "attendance");
 
-        Assert.All(_model.Requests, request => Assert.DoesNotContain("<notes>", request.Messages[0].Content, StringComparison.Ordinal));
+        Assert.All(_model.Requests, AssertHasNoNotes);
         Assert.Empty(updates.OfType<ReplyNotesUsed>());
     }
 
@@ -180,7 +178,7 @@ public sealed class ChatWithNotesTests : IDisposable
         await AskAsync("jatah cuti tahunan berapa, dan sisaku?", source: "documents", model: model);
 
         var system = Assert.Single(model.Requests).Messages[0].Content;
-        Assert.Contains("When a note and an excerpt disagree, the excerpt is right.", system, StringComparison.Ordinal);
+        Assert.Contains("When a note and an excerpt disagree, the excerpt is right", system, StringComparison.Ordinal);
         Assert.True(system.IndexOf("</excerpts>", StringComparison.Ordinal) < system.IndexOf("<notes>", StringComparison.Ordinal));
         Assert.Equal(["9"], Saved().Check!.Numbers);
         Assert.Single(Saved().Notes!.Read);
@@ -212,7 +210,7 @@ public sealed class ChatWithNotesTests : IDisposable
         Assert.Equal(new ReplyNotesUsed(new NotesOfReply([]), failure), Assert.Single(updates.OfType<ReplyNotesUsed>()));
         Assert.Equal(new ReplyNotesUsed(new NotesOfReply([singkat.Id]), failure), Assert.Single(again.OfType<ReplyNotesUsed>()));
         Assert.DoesNotContain("<notes>", _model.Requests[0].Messages[0].Content, StringComparison.Ordinal);
-        Assert.Contains("jawab singkat saja", _model.Requests[1].Messages[0].Content, StringComparison.Ordinal);
+        Assert.Contains("jawab singkat saja", _model.Requests[1].Messages[^1].Content, StringComparison.Ordinal);
     }
 
     /// <summary>Two evaluations must differ because of what was changed between them.</summary>
@@ -226,10 +224,35 @@ public sealed class ChatWithNotesTests : IDisposable
 
         await handler.Handle(new AskQuestionQuery("apa itu 5S?", null), Ct);
 
-        Assert.All(_model.Requests, request => Assert.DoesNotContain("<notes>", request.Messages[0].Content, StringComparison.Ordinal));
+        Assert.All(_model.Requests, AssertHasNoNotes);
+    }
+
+    /// <summary>It is the last thing the model reads, also when the message is sent together with the question before it.</summary>
+    [Fact]
+    public async Task How_to_answer_comes_after_what_a_follow_up_is_searched_and_asked_as()
+    {
+        Remembered("jawab singkat saja", NoteKind.Preference);
+        PassageSaying("Karyawan mendapat 12 hari cuti tahunan.");
+        await AskAsync("jatah cuti tahunan berapa?", source: "documents");
+
+        await AskAsync("kalau karyawan kontrak?", source: "documents", conversation: Conversation.Id);
+
+        var asked = _model.Requests[1].Messages[^1].Content;
+        Assert.Contains("jatah cuti tahunan berapa?", asked, StringComparison.Ordinal);
+        Assert.EndsWith("kalau karyawan kontrak?\n\n(Untuk setiap jawaban: jawab singkat saja)", asked, StringComparison.Ordinal);
+    }
+
+    private static string Sent(ChatRequest request) => string.Join('\n', request.Messages.Select(message => message.Content));
+
+    private static void AssertHasNoNotes(ChatRequest request)
+    {
+        Assert.DoesNotContain("<notes>", Sent(request), StringComparison.Ordinal);
+        Assert.DoesNotContain("Untuk setiap jawaban", Sent(request), StringComparison.Ordinal);
     }
 
     private static int Count(string text, string part) => text.Split(part).Length - 1;
+
+    private Conversation Conversation => _conversations.Conversations.Single();
 
     private Message Saved() => _conversations.Conversations.SelectMany(conversation => conversation.Messages).Last(message => message.Role == MessageRole.Assistant);
 

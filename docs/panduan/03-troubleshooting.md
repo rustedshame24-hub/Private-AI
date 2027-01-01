@@ -420,6 +420,17 @@ Percakapan lama dicari kalau pesannya merujuknya (sejak R5b, [cara kerjanya](../
 | Dijawab dari sumber lain | Pesannya tidak menyebut siapa atau kapan. Tulis "yang kamu sarankan minggu lalu soal …" atau "dulu kita bahas …" |
 | `could not be indexed and is tried again` di log | Qdrant atau model embedding belum jalan. Dicoba lagi sendiri, dan ringkasannya tetap dibuat |
 | `messages.earlier_conversations` berisi `[]` | Sumbernya benar Percakapan lama, tetapi tidak ada yang ditemukan |
+| "Ingatan sedang dimatikan, jadi percakapan lama tidak dicari" | Sakelar di halaman Ingatan mati. Sakelar itu untuk catatan dan percakapan lama sekaligus |
+
+Catatan dibaca untuk jawaban Biasa dan Dokumen (sejak R5c, [cara kerjanya](../arsitektur/01-cara-kerja.md#103-catatan-ingatan)). Di bawah setiap jawaban terlihat catatan mana yang ikut dibaca:
+
+| Yang terlihat | Artinya |
+|---|---|
+| Catatan tidak ikut dibaca, padahal berkaitan | Kata-katanya terlalu jauh dari pertanyaannya, sudah lewat tanggal akhirnya, atau jawabannya dari sistem (Absensi, Karyawan, connector). Tulis ulang catatannya dengan kata yang biasa Anda pakai saat bertanya. Yang tidak boleh terlewat, tulis sebagai "Cara menjawab": "jangan sarankan makanan berkacang" |
+| Catatan yang tidak berkaitan ikut dibaca di setiap pertanyaan | Jenisnya "Cara menjawab". Ubah jenisnya di halaman Ingatan |
+| "Jawab singkat saja" tidak dituruti | Model kecil kadang mengabaikannya. Pastikan jenisnya "Cara menjawab", dan hanya tiga yang terbaru yang dipakai |
+| "Ingat …" dijawab seperti pertanyaan biasa | Kalimatnya tidak jelas meminta disimpan. Tulis "Ingat ini: …" |
+| `The notes that matter for the question could not be looked up` di log | Model embedding belum jalan. Jawabannya tetap ditulis, dengan catatan "Cara menjawab" saja |
 
 Jawaban yang dijadikan soal uji ditanyakan lagi dengan perintah `evaluate` (sejak R4c, [caranya](../arsitektur/01-cara-kerja.md#141-mengukur-sebuah-perubahan-dengan-evaluate)):
 

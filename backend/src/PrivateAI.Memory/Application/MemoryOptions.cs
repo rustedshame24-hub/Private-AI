@@ -16,11 +16,12 @@ public sealed class MemoryOptions
     public double MinScore { get; set; } = 0.58;
 
     /// <summary>
-    /// Similarity (0 to 1) from which a note is read for a question. Measured with bge-m3 on 16 notes: 28 of 31 questions got the note
-    /// that matters for them, and 4 to 6 of 20 others got one that does not, which the model is told to leave alone.
+    /// Similarity (0 to 1) from which a note is read for a question. Measured with bge-m3 on 16 notes: 26 of 31 questions got the note
+    /// that matters for them, and 1 of 20 general questions got one that does not. From 0.47 it was 28 and 4 to 6, and then the model
+    /// brought up a note in an answer about 5S. What may never be missed is a note on how to answer, which is always read.
     /// </summary>
     [Range(0.0, 1.0)]
-    public double MinNoteScore { get; set; } = 0.47;
+    public double MinNoteScore { get; set; } = 0.50;
 
     /// <summary>
     /// Similarity (0 to 1) from which a new note may replace an earlier one, which the user is then asked. It cannot tell for sure:

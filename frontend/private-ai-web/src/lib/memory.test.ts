@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { MemoriesDto, MemoryNoteDto } from "./api-types.ts";
-import { MaxNoteLength, describeMemory, describeNotesToGo, describeValidity, isAside, kindLabel, noteOfCorrection, notesRead } from "./memory.ts";
+import { MaxNoteLength, describeMemory, describeNotesToGo, describeValidity, isAside, kindLabel, noteOfCorrection, notesLeft } from "./memory.ts";
 
 function note(id: string, conversationId: string | null = null): MemoryNoteDto {
   const at = "2027-01-03T02:00:00Z";
@@ -27,7 +27,7 @@ describe("a note", () => {
 
 describe("the notes of a reply", () => {
   it("are those that still exist, in the order they were read, and how many do not", () => {
-    const { found, deleted } = notesRead(memory, read("n3", "gone", "n1"));
+    const { found, deleted } = notesLeft(memory, ["n3", "gone", "n1"]);
 
     assert.deepEqual(found.map(({ id }) => id), ["n3", "n1"]);
     assert.equal(deleted, 1);

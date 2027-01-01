@@ -138,6 +138,8 @@ export interface NotesOfReplyDto {
   saved: string | null;
   /** An earlier note about nearly the same as that one. */
   mayReplace: string | null;
+  /** The notes the user asked to see, latest first; null or absent when they did not. */
+  listed?: string[] | null;
 }
 
 export interface MessageDto {

@@ -173,7 +173,7 @@ public sealed class RememberInChatTests : IDisposable
     }
 
     [Theory]
-    [InlineData("apa yang kamu ingat tentang aku")]
+    [InlineData("kapan rapat produksi")]
     [InlineData("aku di bagian mana?")]
     public async Task With_the_source_chosen_a_question_is_still_no_note(string message)
     {
@@ -181,6 +181,27 @@ public sealed class RememberInChatTests : IDisposable
 
         Assert.Empty(_notes.Saved);
         Assert.StartsWith("Sumber Ingatan hanya untuk menyimpan catatan", Reply.Content, StringComparison.Ordinal);
+    }
+
+    /// <summary>The model says that it cannot remember anything, whatever it was given.</summary>
+    [Fact]
+    public async Task What_is_remembered_is_listed_without_the_model_and_without_repeating_it()
+    {
+        await AskAsync("apa yang kamu ingat tentang aku?");
+        Assert.Equal("Belum ada yang diingat. Tulis \"Ingat ini: …\" untuk menyimpan sesuatu.", Reply.Content);
+
+        var notes = Enumerable.Range(1, 12).Select(number => Remembered($"hal {number}", daysAgo: number)).ToList();
+        _notes.Seed(MemoryNote.Of("sudah lewat", NoteKind.Context, new DateOnly(2027, 1, 19), null, TestUser.BuiltIn, Now));
+        await AskAsync("apa aja yang kamu ingat soal saya?", conversation: Conversation.Id);
+
+        Assert.Empty(_model.Requests);
+        Assert.Equal("Ada 12 catatan yang diingat tentang Anda. Ini 10 yang terbaru, dan sisanya ada di halaman Ingatan:", Reply.Content);
+        Assert.Equal(new NotesOfReply([], Listed: [.. notes.Take(10).Select(note => note.Id)]), Reply.Notes);
+        Assert.False(Reply.CanBeRated);
+
+        _notes.Add(MemorySettings.Of(TestUser.BuiltIn, isOn: false, Now));
+        await AskAsync("apa yang kamu ingat tentang aku?", conversation: Conversation.Id);
+        Assert.StartsWith("Ingatan sedang dimatikan, jadi catatannya tidak dipakai.", Reply.Content, StringComparison.Ordinal);
     }
 
     /// <summary>So the model cannot decide to save something, and chooses as it was measured.</summary>
@@ -227,9 +248,9 @@ public sealed class RememberInChatTests : IDisposable
         Assert.Null(Assert.Single(Exchange.Of(Conversation.Messages)).AnsweredFrom(turns.Sources));
     }
 
-    private MemoryNote Remembered(string text)
+    private MemoryNote Remembered(string text, int daysAgo = 3)
     {
-        var note = MemoryNote.Of(text, NoteKind.Context, null, null, TestUser.BuiltIn, Now.AddDays(-3));
+        var note = MemoryNote.Of(text, NoteKind.Context, null, null, TestUser.BuiltIn, Now.AddDays(-daysAgo));
         _notes.Seed(note);
         return note;
     }
@@ -243,7 +264,7 @@ public sealed class RememberInChatTests : IDisposable
         EmployeesFile.Toolbox(hr: null, _clock),
         Options,
         _clock,
-        new NotesSource(_services.GetRequiredService<ISender>(), _notes));
+        new NotesSource(_services.GetRequiredService<ISender>(), _notes, _clock));
 
     private async Task<List<ReplyUpdate>> AskAsync(string message, string? source = null, Guid? conversation = null, ScriptedChatModel? model = null)
     {

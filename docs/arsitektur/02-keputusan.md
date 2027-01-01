@@ -43,6 +43,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0040 – Soal uji dari pemakaian, dinilai dengan kata, dan dibandingkan per soal](#adr-0040--soal-uji-dari-pemakaian-dinilai-dengan-kata-dan-dibandingkan-per-soal)
 - [ADR-0041 – Awal percakapan diringkas: fakta oleh model, pertanyaan oleh kode](#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode)
 - [ADR-0042 – Percakapan lama dicari dengan vektor, dan dijawab dari pesan aslinya](#adr-0042--percakapan-lama-dicari-dengan-vektor-dan-dijawab-dari-pesan-aslinya)
+- [ADR-0043 – Catatan disimpan hanya kalau diminta, dan dibaca di dua tempat](#adr-0043--catatan-disimpan-hanya-kalau-diminta-dan-dibaca-di-dua-tempat)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -1910,4 +1911,47 @@ Model hanya tahu percakapan yang sedang dibuka. "Dulu kita pernah bahas PC untuk
 - (−) Percakapan baru bisa dicari setelah diringkas, 10 menit setelah pesan terakhir. Setelah upgrade atau collection hilang, sebagian percakapan belum ditemukan sampai semuanya terisi.
 - (−) Rujukan dengan kalimat yang tidak menyebut siapa atau kapan tidak dikenali, dan dijawab seperti pertanyaan biasa.
 - (−) Batas kemiripannya (0,58) milik `bge-m3`. Kalau model embedding diganti, batasnya harus diukur ulang.
-- (−) Belum bisa dimatikan atau diganti namanya per pelanggan. Sakelar untuk pengguna dikerjakan bersama halaman Ingatan (R5c).
+- (−) Belum bisa dimatikan atau diganti namanya per pelanggan. Pengguna bisa mematikannya untuk dirinya sendiri di halaman Ingatan (sejak R5c, [ADR-0043](#adr-0043--catatan-disimpan-hanya-kalau-diminta-dan-dibaca-di-dua-tempat)).
+
+---
+
+## ADR-0043 – Catatan disimpan hanya kalau diminta, dan dibaca di dua tempat
+
+- **Status:** Diterima
+- **Tanggal:** 2027-01-01
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R5: memori")](03-hasil-ukur.md#rancangan-r5-memori)
+- **Terkait:** ADR-0024 (pemilik data), ADR-0039 (penilaian), ADR-0041 (ringkasan), ADR-0042 (percakapan lama)
+
+### Konteks
+
+Pengguna harus mengulang hal yang sama di setiap percakapan: bagiannya, mesin yang dipegangnya, atau bahwa ia ingin jawaban singkat. Ringkasan hanya menolong di percakapan yang sama, dan percakapan lama hanya dicari kalau pesannya merujuknya.
+
+### Keputusan
+
+1. **Yang menyimpan adalah pengguna.** Kode mengenali "ingat ini: …" dan menyimpannya saat itu juga, dengan tombol Batalkan. Model tidak diberi tahu bahwa menyimpan itu mungkin.
+2. **Catatan disimpan di PostgreSQL** (tabel `memories`) dengan kalimat pengguna sendiri, pemilik, tenant, jenis, tanggal, tanggal akhir kalau ada, dan percakapan asalnya. Vektornya disimpan di baris yang sama.
+3. **Dua jenis, dua tempat.** "Cara menjawab" ditulis tepat setelah pertanyaannya, di setiap pertanyaan. Catatan lain ditulis di system prompt, dan hanya kalau mirip dengan pertanyaannya.
+4. **Hanya untuk jawaban Biasa dan Dokumen.** Setiap sumber menyatakannya sendiri (`IAnswerSource.Notes`), dan sumber baru tidak membacanya kecuali diminta.
+5. **Kode tidak menghapus catatan yang mirip.** Yang baru selalu disimpan, dan pengguna yang memutuskan apakah yang lama diganti. Selama keduanya ada, keduanya dikirim, dan model diberi tahu bahwa yang terbaru berlaku.
+6. **Pesannya menyimpan ID catatan, bukan teksnya,** baik yang dibaca maupun yang baru disimpan.
+7. **Pertanyaan tentang catatannya sendiri dijawab kode.** "Apa yang kamu ingat tentang aku?" menampilkan daftarnya. Model yang ditanya begitu menjawab bahwa ia tidak bisa mengingat apa pun.
+8. **Satu sakelar** untuk catatan dan percakapan lama, milik setiap pengguna. Mematikannya tidak menghapus apa pun.
+
+### Alternatif yang ditolak
+
+- **Semua catatan di system prompt.** Ini yang pertama dibuat. Satu catatan "jawab singkat" membuat llama3.1:8b menolak pertanyaan umum ("tidak ada informasi tentang kopi V60 di database saya") 14 dari 24 kali, dibanding 6 dari 24 tanpa catatan. Keinginan seperti "jawab pakai poin-poin" juga sering diabaikan.
+- **Index kedua di Qdrant.** Dengan paling banyak 200 catatan per pengguna, kode cukup membandingkannya sendiri. Tanpa index kedua tidak ada yang harus disamakan, dan yang dihapus langsung hilang.
+- **Catatan yang mirip diganti otomatis.** Skor catatan yang menggantikan (0,61–0,96) dan yang hanya berdekatan (0,47–0,76) tumpang tindih, jadi kode akan menghapus catatan yang masih berlaku.
+- **Model yang memutuskan apa yang disimpan.** Itu usulan di R5d, dan pengguna tetap yang menekan Simpan.
+- **Catatan ikut menyaring data dari sistem.** Hasilnya benar untuk pertanyaan yang tidak ditanyakan, dan pengguna tidak bisa melihatnya.
+
+### Konsekuensi
+
+- (+) Yang sudah pernah diceritakan tidak perlu diulang, dan pengguna bisa melihat, mengubah, dan menghapus semuanya.
+- (+) Pengguna tanpa catatan tidak merasakan perubahan apa pun: permintaan ke model sama persis.
+- (+) Setiap jawaban menunjukkan catatan mana yang ikut dibaca.
+- (−) "Cara menjawab" adalah permintaan, bukan jaminan. Model kecil kadang tidak menurutinya, terutama untuk menjawab dalam bahasa lain.
+- (−) Catatan berbahasa Indonesia membuat pertanyaan berbahasa Inggris biasanya dijawab dalam bahasa Indonesia.
+- (−) Catatan hanya ikut kalau katanya cukup dekat dengan pertanyaannya. "Aku alergi kacang" bisa tidak ikut saat ditanya "ide camilan buat lembur". Yang tidak boleh terlewat ditulis sebagai "Cara menjawab" ("jangan sarankan makanan berkacang"), yang selalu dibaca.
+- (−) Instruksi yang ikut tertempel di sebuah catatan kadang dituruti (3 dari 12 kali, semuanya menyuruh membuka sebuah alamat web). Hanya pemiliknya yang bisa menulis dan membaca catatan itu, tetapi usulan dari model (R5d) harus menolaknya.
+- (−) Batas kemiripannya (0,50 dan 0,65) milik `bge-m3`. Kalau model embedding diganti, batasnya harus diukur ulang.

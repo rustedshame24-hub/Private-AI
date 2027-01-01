@@ -15,6 +15,10 @@ internal static class NoteTexts
 
     public const string NotAQuestion = "Sumber Ingatan hanya untuk menyimpan catatan, jadi pertanyaan ini tidak disimpan dan belum dijawab. Kirim lagi dengan sumber lain. Yang sudah diingat ada di halaman Ingatan.";
 
+    public const string ListTurnedOff = "Ingatan sedang dimatikan, jadi catatannya tidak dipakai. Lihat isinya, atau nyalakan lagi, di halaman Ingatan.";
+
+    public const string NothingRemembered = "Belum ada yang diingat. Tulis \"Ingat ini: …\" untuk menyimpan sesuatu.";
+
     public static string Full => $"Sudah ada {MemoryNote.MaxPerUser} catatan, jadi ini tidak disimpan. Hapus yang tidak dipakai lagi di halaman Ingatan.";
 
     public static string Refused(NoteProblem problem) => problem switch
@@ -24,6 +28,10 @@ internal static class NoteTexts
         NoteProblem.Secret => "Ini terlihat seperti password, token, atau kunci, jadi tidak disimpan. Ingatan bukan tempat untuk itu.",
         _ => throw new UnreachableException($"Unhandled problem {problem}."),
     };
+
+    /// <summary>The notes themselves are shown by the page, by their ids: one that is deleted cannot come back from an old reply.</summary>
+    public static string Listed(int shown, int all) =>
+        shown == all ? $"Ada {all} catatan yang diingat tentang Anda:" : $"Ada {all} catatan yang diingat tentang Anda. Ini {shown} yang terbaru, dan sisanya ada di halaman Ingatan:";
 
     /// <param name="alsoAsks">Whether the message had a question too.</param>
     public static string Saved(NoteSaved saved, bool alsoAsks)

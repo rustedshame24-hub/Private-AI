@@ -63,6 +63,25 @@ public sealed class RememberRequestTests
     [InlineData("ingat")]
     public void Anything_else_is_not(string message) => Assert.Null(RememberRequest.Read(message));
 
+    [Theory]
+    [InlineData("apa yang kamu ingat tentang aku?")]
+    [InlineData("Apa aja yang kamu tahu soal saya")]
+    [InlineData("kamu ingat apa aja tentang aku?")]
+    [InlineData("apa aja catatanku?")]
+    [InlineData("tampilkan ingatanmu tentang aku")]
+    [InlineData("isi ingatanmu apa aja?")]
+    [InlineData("what do you remember about me?")]
+    public void What_is_remembered_about_the_user_can_be_asked(string message) => Assert.True(NotesQuestion.Is(message));
+
+    [Theory]
+    [InlineData("kamu ingat namaku?")]
+    [InlineData("apa yang kamu ingat soal genset kemarin?")]
+    [InlineData("apa yang kamu tahu tentang mesin M-05?")]
+    [InlineData("apa aja catatan rapat kemarin?")]
+    [InlineData("apa yang HR tahu tentang aku?")]
+    [InlineData("ingat ini: aku di bagian Gudang")]
+    public void One_thing_or_something_else_is_not_that(string message) => Assert.False(NotesQuestion.Is(message));
+
     /// <summary>No question of the tests for the picker, and none about an earlier conversation, is ever saved.</summary>
     [Fact]
     public void None_of_the_questions_that_are_measured_is()
@@ -75,6 +94,6 @@ public sealed class RememberRequestTests
             .ToList();
 
         Assert.True(questions.Count > 300, $"Only {questions.Count} questions.");
-        Assert.DoesNotContain(questions, question => RememberRequest.Read(question) is not null);
+        Assert.DoesNotContain(questions, question => RememberRequest.Read(question) is not null || NotesQuestion.Is(question));
     }
 }

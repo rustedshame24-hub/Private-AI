@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import type { MemoriesDto, MemoryNoteDto, NotesOfReplyDto } from "@/lib/api-types";
 import { describeDay } from "@/lib/format";
-import { findNote, notesRead } from "@/lib/memory";
+import { findNote, notesLeft } from "@/lib/memory";
 
 /** What can be done with notes under a reply. */
 export interface NoteActions {
@@ -14,11 +14,18 @@ export interface NoteActions {
   onRemember: (text: string) => Promise<boolean>;
 }
 
-/** What a reply has to do with the notes of the user: those the model read, or the one that was saved. */
+/** What a reply has to do with the notes of the user: those the model read, those asked for, or the one that was saved. */
 export function ReplyNotes({ notes, actions }: { notes: NotesOfReplyDto; actions: NoteActions | null }) {
   const memory = actions?.memory ?? null;
   if (notes.read.length > 0) {
     return <NotesRead notes={notes} memory={memory} />;
+  }
+  if (notes.listed && notes.listed.length > 0) {
+    return (
+      <div className="mt-2 text-[0.9375rem]">
+        <NoteTexts ids={notes.listed} memory={memory} />
+      </div>
+    );
   }
   return notes.saved !== null && actions !== null && memory !== null ? (
     <NoteSaved notes={{ ...notes, saved: notes.saved }} memory={memory} onForget={actions.onForget} />
@@ -29,10 +36,18 @@ const linkStyle = "font-semibold text-accent underline-offset-2 hover:underline"
 
 /** The notes the model was given. That it read them does not mean that it used them. */
 function NotesRead({ notes, memory }: { notes: NotesOfReplyDto; memory: MemoriesDto | null }) {
-  const { found, deleted } = memory === null ? { found: [], deleted: 0 } : notesRead(memory, notes);
   return (
     <details className="mt-3 text-[0.875rem]">
       <summary className="cursor-pointer text-[0.8125rem] text-muted">Catatan yang ikut dibaca ({notes.read.length})</summary>
+      <NoteTexts ids={notes.read} memory={memory} />
+    </details>
+  );
+}
+
+function NoteTexts({ ids, memory }: { ids: string[]; memory: MemoriesDto | null }) {
+  const { found, deleted } = memory === null ? { found: [], deleted: 0 } : notesLeft(memory, ids);
+  return (
+    <>
       <ul className="mt-1 space-y-0.5 border-l-2 border-rule pl-3">
         {found.map((note) => (
           <li key={note.id} className="break-words">
@@ -46,7 +61,7 @@ function NotesRead({ notes, memory }: { notes: NotesOfReplyDto; memory: Memories
           Lihat semua di Ingatan
         </Link>
       </p>
-    </details>
+    </>
   );
 }
 
@@ -87,7 +102,7 @@ function NoteSaved({
           </NoteButton>
         </div>
       )}
-      <p ref={statusRef} tabIndex={-1} role="status" className="text-muted outline-none empty:hidden">
+      <p ref={statusRef} tabIndex={-1} role="status" className="text-muted outline-none">
         {status}
       </p>
       {saved && (
