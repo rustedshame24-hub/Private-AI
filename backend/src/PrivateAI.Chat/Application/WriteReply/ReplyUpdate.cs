@@ -24,6 +24,12 @@ public sealed record ReplySourceChosen(
 /// </summary>
 public sealed record ReplySourcesFound(IReadOnlyList<MessageSource> Sources) : ReplyUpdate;
 
+/// <summary>
+/// The earlier conversations the reply may cite as [1], [2], in that order; empty when none was found. Only when the answer comes
+/// from those, before any text.
+/// </summary>
+public sealed record ReplyConversationsFound(IReadOnlyList<EarlierConversation> Conversations) : ReplyUpdate;
+
 /// <summary>The next piece of the reply text.</summary>
 public sealed record ReplyText(string Text) : ReplyUpdate;
 

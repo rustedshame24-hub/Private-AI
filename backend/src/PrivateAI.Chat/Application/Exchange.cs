@@ -10,6 +10,9 @@ internal sealed record Exchange(Message Question, Message? Reply)
     /// <summary>Whether there is nothing in it to go back to: a greeting, or a question back, which the next message answers.</summary>
     public bool SaysNothing => Reply?.Choices is not null || SmallTalk.Is(Question.Content);
 
+    /// <summary>Whether it only looked back at other conversations. Those are what to go back to, not this.</summary>
+    public bool LooksBack => Reply?.EarlierConversations is not null;
+
     public static IEnumerable<Exchange> Of(IReadOnlyList<Message> messages)
     {
         ArgumentNullException.ThrowIfNull(messages);

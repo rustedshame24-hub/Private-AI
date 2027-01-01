@@ -22,7 +22,7 @@ public sealed class GetConversationTopicsHandler(IConversationReadOnlyRepository
                 conversation.Summary?.FactLines ?? [],
                 [
                     .. Exchange.Of(conversation.Messages)
-                        .Where(exchange => !exchange.SaysNothing)
+                        .Where(exchange => !exchange.SaysNothing && !exchange.LooksBack)
                         .Select(Topic)
                         .GroupBy(topic => topic.Text, StringComparer.OrdinalIgnoreCase)
                         .Select(same => same.Last())

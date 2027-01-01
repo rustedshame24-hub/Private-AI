@@ -119,7 +119,8 @@ public sealed class Conversation
         SourceId? answerSource = null,
         string? traceId = null,
         IReadOnlyList<MessageChoice>? choices = null,
-        MessageCheck? check = null)
+        MessageCheck? check = null,
+        IReadOnlyList<EarlierConversation>? earlierConversations = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
@@ -128,6 +129,11 @@ public sealed class Conversation
         if (sources is not null && sources.Where((source, index) => source.Number != index + 1).Any())
         {
             throw new ArgumentException("Sources must be numbered 1, 2, 3, ... in order, like the citations.", nameof(sources));
+        }
+
+        if (earlierConversations is not null && earlierConversations.Where((conversation, index) => conversation.Number != index + 1).Any())
+        {
+            throw new ArgumentException("Conversations must be numbered 1, 2, 3, ... in order, like the citations.", nameof(earlierConversations));
         }
 
         if (choices is { Count: < 2 or > MessageChoice.Max })
@@ -151,7 +157,8 @@ public sealed class Conversation
             answerSource,
             traceId,
             choices is null ? null : [.. choices],
-            check);
+            check,
+            earlierConversations is null ? null : [.. earlierConversations]);
     }
 
     /// <summary>Keeps how the latest question was answered, once: with its reply when there is one, or without when it failed.</summary>
@@ -231,9 +238,11 @@ public sealed class Conversation
         SourceId? answerSource = null,
         string? traceId = null,
         IReadOnlyList<MessageChoice>? choices = null,
-        MessageCheck? check = null)
+        MessageCheck? check = null,
+        IReadOnlyList<EarlierConversation>? earlierConversations = null)
     {
-        var message = new Message(Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource, traceId, choices, check);
+        var message = new Message(
+            Id, _messages.Count, role, content, model, stats, now, sources, toolCalls, answerSource, traceId, choices, check, earlierConversations);
         _messages.Add(message);
         UpdatedAt = now;
         return message;

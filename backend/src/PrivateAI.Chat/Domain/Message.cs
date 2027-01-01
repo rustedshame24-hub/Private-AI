@@ -25,7 +25,8 @@ public sealed class Message
         SourceId? answerSource,
         string? traceId,
         IReadOnlyList<MessageChoice>? choices,
-        MessageCheck? check)
+        MessageCheck? check,
+        IReadOnlyList<EarlierConversation>? earlierConversations)
     {
         Id = Guid.CreateVersion7(createdAt);
         ConversationId = conversationId;
@@ -41,6 +42,7 @@ public sealed class Message
         TraceId = traceId;
         Choices = choices;
         Check = check;
+        EarlierConversations = earlierConversations;
     }
 
     public Guid Id { get; private set; }
@@ -78,6 +80,12 @@ public sealed class Message
     public IReadOnlyList<MessageSource>? Sources { get; private set; }
 
     /// <summary>
+    /// Earlier conversations a reply refers to, numbered like its citations; empty when they were searched and none was found;
+    /// <c>null</c> for user messages and replies about anything else.
+    /// </summary>
+    public IReadOnlyList<EarlierConversation>? EarlierConversations { get; private set; }
+
+    /// <summary>
     /// Tools the model used for a reply, in the order it called them; empty when tools were offered but not
     /// used; <c>null</c> for user messages and replies written without tools.
     /// </summary>
@@ -103,8 +111,8 @@ public sealed class Message
     public IReadOnlyList<MessageChoice>? Choices { get; private set; }
 
     /// <summary>
-    /// What code found when it held a reply against its passages; <c>null</c> for a reply that was not written from passages, for
-    /// user messages, and for replies saved before it was checked.
+    /// What code found when it held a reply against the passages or conversations it was written from; <c>null</c> for a reply that
+    /// was not written from any, for user messages, and for replies saved before it was checked.
     /// </summary>
     public MessageCheck? Check { get; private set; }
 

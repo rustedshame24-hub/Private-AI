@@ -32,11 +32,12 @@ public sealed class WriteReplyHandler(
     /// streams, <see cref="ChatActivity"/> counts the chat as busy, so document indexing waits.
     /// </summary>
     /// <remarks>
-    /// First the answer source: the one the request named, the one the message goes on with (<see cref="MessageContext"/>), or
-    /// the one the model picks in a round that is not shown (<see cref="AnswerSourcePicker"/>), reported as
+    /// First the answer source: the one the request named, the one the words of the message point at
+    /// (<see cref="IAnswerSource.IsMeantBy"/>) or go on with (<see cref="MessageContext"/>), or the one the model picks in a round that is not shown (<see cref="AnswerSourcePicker"/>), reported as
     /// <see cref="ReplySourceChosen"/>. Before the picker, each source may
     /// look at the question; what it found is told to the picker and given back to the source that is picked.
-    /// The passages the source found are then sent (<see cref="ReplySourcesFound"/>), or its tools offered.
+    /// The passages or the conversations the source found are then sent (<see cref="ReplySourcesFound"/>,
+    /// <see cref="ReplyConversationsFound"/>), or its tools offered.
     /// With tools the reply may take two rounds. In the first the model may call them; each call is run and
     /// reported as <see cref="ReplyToolCalled"/>. The second offers no tools: the same question with the
     /// results in the system prompt (see <see cref="IChatToolbox.AnswerInstructions"/>), and the model answers.
@@ -47,7 +48,8 @@ public sealed class WriteReplyHandler(
     /// up; the letter the user answers with needs no picker and no rewrite. A source that searches text gets a follow-up together
     /// with the question before it instead (<see cref="IAnswerSource.RelateToLast"/>), and so does the model. A message that only
     /// asks what can be asked needs neither the rewrite nor the first round: the toolbox names the call itself
-    /// (<see cref="IChatToolbox.HelpCall"/>). A question no document answers takes no round at all: the application says so.
+    /// (<see cref="IChatToolbox.HelpCall"/>). When the source knows what to say, such as that no document answers the question, no
+    /// round is needed at all (<see cref="WrittenAnswer"/>).
     /// How it went is saved with the reply, or without one when it failed or was stopped (<see cref="AnswerTrace"/>).
     /// </remarks>
     /// <exception cref="ChatModelException">The model failed; the question stays saved without an answer.</exception>
@@ -131,18 +133,28 @@ public sealed class WriteReplyHandler(
             yield return new ReplySourcesFound(passages);
         }
 
+        if (preparedReply.Conversations is { } conversations)
+        {
+            yield return new ReplyConversationsFound(conversations);
+        }
+
         if (preparedReply is WrittenReply written)
         {
-            notes.Found(AnswerProblem.NotFound);
+            if (!written.IsFound)
+            {
+                notes.Found(AnswerProblem.NotFound);
+            }
+
             yield return new ReplyText(written.Text);
-            yield return new ReplyFinished(await SaveAnswerAsync(reply, written.Text, rounds, notes, AnswerOutcome.NotFound, written.Sources, toolCalls: null), label);
+            var outcome = written.IsFound ? AnswerOutcome.Answered : AnswerOutcome.NotFound;
+            yield return new ReplyFinished(await SaveAnswerAsync(reply, written.Text, rounds, notes, outcome, written, toolCalls: null), label);
             yield break;
         }
 
         var prepared = (ModelReply)preparedReply;
         notes.Temperature = prepared.Request.Temperature;
         notes.SummarisedMessages = prepared.SummarisedMessages;
-        var looksNothingUp = prepared is { Sources: null, Tools: null };
+        var looksNothingUp = prepared is { Sources: null, Conversations: null, Tools: null };
         var missing = looksNothingUp && !string.IsNullOrEmpty(choice.Missing) ? $"{choice.Missing}\n\n" : "";
         if (missing.Length > 0)
         {
@@ -165,7 +177,7 @@ public sealed class WriteReplyHandler(
             {
                 var text = AskedBack.Text(choices);
                 yield return new ReplyText(text);
-                yield return new ReplyFinished(await SaveAnswerAsync(reply, text, rounds, notes, AnswerOutcome.AskedBack, prepared.Sources, used, choices), label);
+                yield return new ReplyFinished(await SaveAnswerAsync(reply, text, rounds, notes, AnswerOutcome.AskedBack, prepared, used, choices), label);
                 yield break;
             }
 
@@ -210,7 +222,7 @@ public sealed class WriteReplyHandler(
 
         // Only in front of an answer: without one the model failed.
         var modelText = answer.ToString();
-        var check = prepared.Sources is { Count: > 0 } read
+        var check = prepared.Cited is { Count: > 0 } read
             ? PassageCheck.Of(modelText, read, prepared.Question ?? reply.Conversation.Messages[^1].Content)
             : null;
         if (check is { Numbers.Count: > 0 } or { Citations.Count: > 0 })
@@ -224,7 +236,7 @@ public sealed class WriteReplyHandler(
             rounds,
             notes,
             AnswerOutcome.Answered,
-            prepared.Sources,
+            prepared,
             used,
             check: check);
         yield return new ReplyFinished(saved, label);
@@ -234,7 +246,7 @@ public sealed class WriteReplyHandler(
     private DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
 
     /// <summary>
-    /// The source the request named, the one the message goes on with, or the one the model picks from the question, the
+    /// The source the request named, the one the words of the message point at or go on with, or the one the model picks from the question, the
     /// previous reply's source and what the offered sources found for the question.
     /// </summary>
     private async Task<SourceChoice> ChooseSourceAsync(
@@ -247,13 +259,13 @@ public sealed class WriteReplyHandler(
             return new SourceChoice(named, AnswerSourceChosenBy.Request, Stats: null, Hint: null, HintFailure: null);
         }
 
+        var message = reply.Conversation.Messages[^1].Content;
         var offered = await sources.OfferedAsync(cancellationToken);
-        if (context.StaysWith(offered) is { } same)
+        if ((offered.FirstOrDefault(source => source.IsMeantBy(message) == true) ?? context.StaysWith(offered)) is { } clear)
         {
-            return new SourceChoice(same, AnswerSourceChosenBy.Conversation, Stats: null, Hint: null, HintFailure: null);
+            return new SourceChoice(clear, AnswerSourceChosenBy.Conversation, Stats: null, Hint: null, HintFailure: null);
         }
 
-        var message = reply.Conversation.Messages[^1].Content;
         var hints = new Dictionary<SourceId, SourceHint>();
         var begun = notes.Begin();
         foreach (var source in offered)
@@ -406,7 +418,7 @@ public sealed class WriteReplyHandler(
         ModelRounds rounds,
         ReplyNotes notes,
         AnswerOutcome outcome,
-        IReadOnlyList<MessageSource>? sources,
+        PreparedReply prepared,
         IReadOnlyList<MessageToolCall>? toolCalls,
         IReadOnlyList<MessageChoice>? choices = null,
         MessageCheck? check = null)
@@ -417,7 +429,17 @@ public sealed class WriteReplyHandler(
         }
 
         var message = reply.Conversation.AddAssistantMessage(
-            answer, reply.Model, rounds.Total, timeProvider.GetUtcNow(), sources, toolCalls, notes.Source, CurrentTrace.Id, choices, check);
+            answer,
+            reply.Model,
+            rounds.Total,
+            timeProvider.GetUtcNow(),
+            prepared.Sources,
+            toolCalls,
+            notes.Source,
+            CurrentTrace.Id,
+            choices,
+            check,
+            prepared.Conversations);
         reply.Conversation.TraceLastQuestion(notes.End(outcome));
 
         // The answer is complete: store it even if the user closed the page in the last millisecond.

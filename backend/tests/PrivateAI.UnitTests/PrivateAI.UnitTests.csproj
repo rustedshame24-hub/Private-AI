@@ -14,6 +14,9 @@
     <!-- Only the thirty conversations: the project they are in brings containers and a web server along. -->
     <Compile Include="..\PrivateAI.TestSupport\ContextConversations.cs" Link="Application\ContextConversations.cs" />
     <Compile Include="..\PrivateAI.TestSupport\KeywordEmbedder.cs" Link="Application\KeywordEmbedder.cs" />
+    <!-- And the questions the picker and the earlier conversations are measured with. -->
+    <Compile Include="..\PrivateAI.QualityTests\Chat\AnswerSourcePickerDataset.cs" Link="Application\AnswerSourcePickerDataset.cs" />
+    <Compile Include="..\PrivateAI.QualityTests\Chat\EarlierConversationsDataset.cs" Link="Application\EarlierConversationsDataset.cs" />
   </ItemGroup>
 
   <ItemGroup>

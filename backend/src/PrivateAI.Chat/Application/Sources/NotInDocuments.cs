@@ -1,14 +1,10 @@
-using PrivateAI.SharedKernel.Chat;
-
 namespace PrivateAI.Chat.Application.Sources;
 
 /// <summary>
-/// No document answers the question, so the application says so itself. The model was only told to say it, and could still answer
+/// What the application says itself when no document answers the question. The model was only told to say it, and could still answer
 /// from its own knowledge or from an earlier reply.
 /// </summary>
-/// <param name="Text">What the user reads.</param>
-/// <param name="Question">What was searched for, when the message goes on from the question before it; otherwise <c>null</c>.</param>
-internal sealed record NotInDocuments(string Text, string? Question) : SourceAnswer
+internal static class NotInDocuments
 {
     private const string TryAgain = "atau unggah dokumennya di halaman Pengetahuan.";
 

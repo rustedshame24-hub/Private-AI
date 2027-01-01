@@ -74,7 +74,7 @@ internal static class HistoryTranscript
 
     private static List<string> Lines(Message question, Message? reply, DataSaid data, int maxTokens)
     {
-        var lines = new List<string> { Cut(ChatPrompts.Summary.Write("user", ("text", OneLine(question.Question))), maxTokens) };
+        var lines = new List<string> { TokenEstimate.Cut(ChatPrompts.Summary.Write("user", ("text", OneLine(question.Question))), maxTokens) };
         if (reply is not null && data.Without(reply.Content) is { Length: > 0 } answer)
         {
             lines.Add(ChatPrompts.Summary.Write("assistant", ("text", Beginning(OneLine(answer)))));
@@ -103,11 +103,5 @@ internal static class HistoryTranscript
         var beginning = answer[..MaxAnswerCharacters];
         var end = beginning.LastIndexOf(". ", StringComparison.Ordinal) + 1;
         return end > MaxAnswerCharacters / 2 ? beginning[..end] : $"{beginning}…";
-    }
-
-    private static string Cut(string line, int maxTokens)
-    {
-        var tokens = TokenEstimate.Of(line);
-        return tokens <= maxTokens ? line : $"{line[..(int)((long)line.Length * Math.Max(maxTokens - 10, 1) / tokens)]}…";
     }
 }

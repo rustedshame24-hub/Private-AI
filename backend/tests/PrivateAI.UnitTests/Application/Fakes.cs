@@ -78,13 +78,19 @@ internal sealed class InMemoryConversationRepository : IConversationRepository, 
     public Task<Conversation?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(_saved.GetValueOrDefault(id));
 
-    /// <summary>The limit the list was last read with; the list itself is tested on PostgreSQL.</summary>
+    /// <summary>The limit the list was last read with; whose conversations are in it is tested on PostgreSQL.</summary>
     public int? LastListLimit { get; private set; }
 
     public Task<IReadOnlyList<ConversationSummary>> ListAsync(int limit, CancellationToken cancellationToken)
     {
         LastListLimit = limit;
-        return Task.FromResult<IReadOnlyList<ConversationSummary>>([]);
+        return Task.FromResult<IReadOnlyList<ConversationSummary>>(
+        [
+            .. _saved.Values
+                .OrderByDescending(conversation => conversation.UpdatedAt)
+                .Take(limit)
+                .Select(conversation => new ConversationSummary(conversation.Id, conversation.Title, conversation.CreatedAt, conversation.UpdatedAt, conversation.Messages.Count)),
+        ]);
     }
 
     /// <summary>Thrown by every look for unsummarised conversations when set.</summary>

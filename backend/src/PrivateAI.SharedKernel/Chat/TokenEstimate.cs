@@ -20,11 +20,21 @@ public static class TokenEstimate
     // Chat-template markers the model server adds around every message.
     private const int TokensPerMessage = 4;
 
+    // The text is not equally dense everywhere.
+    private const int RoomForTheCut = 10;
+
     public static int Of(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
         return (int)Math.Ceiling(Math.Max(text.Length / CharactersPerToken, InPieces(text))) + TokensPerMessage;
+    }
+
+    /// <summary>The beginning of a text, of about this many tokens at most.</summary>
+    public static string Cut(string text, int maxTokens)
+    {
+        var tokens = Of(text);
+        return tokens <= maxTokens ? text : $"{text[..(int)((long)text.Length * Math.Max(maxTokens - RoomForTheCut, 1) / tokens)]}…";
     }
 
     /// <summary>Every digit, every sign, and a space before a digit as a token of its own, next to the letters.</summary>

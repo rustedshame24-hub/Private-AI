@@ -58,8 +58,8 @@ internal sealed class MessageContext
 
     /// <summary>
     /// The source the message stays with, so nobody has to choose one: it is the letter of a question of that source, or it clearly
-    /// goes on from the answer right before it and does not name the data of another source. <c>null</c> when the picker must choose. Measured: "siapa saja ?" after a
-    /// question to one source was answered from another, as the picker only sees the message and the name of the last source.
+    /// goes on from the answer right before it and does not name the data of another source. <c>null</c> when the picker must choose. Measured: "siapa saja ?" after a question to one source was answered from another, as the picker only sees the
+    /// message and the name of the last source.
     /// </summary>
     public IAnswerSource? StaysWith(IReadOnlyList<IAnswerSource> offered)
     {

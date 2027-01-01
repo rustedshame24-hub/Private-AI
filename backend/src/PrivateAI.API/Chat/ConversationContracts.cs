@@ -46,10 +46,13 @@ internal sealed record ConversationResponse(
 /// the next message. They are in the content as well. Null for every other message.
 /// </param>
 /// <param name="Check">
-/// What a reply from the documents says that its passages do not; empty lists when nothing was found. Null for every other
-/// message, and for replies saved before they were checked.
+/// What a reply from the documents or from earlier conversations says that those do not; empty lists when nothing was found. Null
+/// for every other message, and for replies saved before they were checked.
 /// </param>
 /// <param name="Rating">What the user thinks of a reply; null until they say.</param>
+/// <param name="EarlierConversations">
+/// Earlier conversations the reply refers to, numbered as cited; empty when none was found; null for every other message.
+/// </param>
 internal sealed record MessageResponse(
     Guid Id,
     string Role,
@@ -63,7 +66,8 @@ internal sealed record MessageResponse(
     string? AnswerSourceLabel,
     IReadOnlyList<MessageChoiceResponse>? Choices,
     MessageCheckResponse? Check,
-    MessageRatingResponse? Rating)
+    MessageRatingResponse? Rating,
+    IReadOnlyList<EarlierConversationResponse>? EarlierConversations)
 {
     /// <param name="answerSourceLabel">The label of the connector a reply came from; <c>null</c> for any other message.</param>
     public static MessageResponse From(Message message, string? answerSourceLabel) =>
@@ -85,7 +89,8 @@ internal sealed record MessageResponse(
             answerSourceLabel,
             message.Choices is null ? null : [.. message.Choices.Select(choice => new MessageChoiceResponse(choice.Letter, choice.Question))],
             message.Check is null ? null : new MessageCheckResponse(message.Check.Numbers, message.Check.Citations),
-            message.Rating is null ? null : MessageRatingResponse.From(message.Rating));
+            message.Rating is null ? null : MessageRatingResponse.From(message.Rating),
+            EarlierConversationResponse.FromAll(message.EarlierConversations));
 }
 
 /// <summary>Body of PUT /api/conversations/{id}/messages/{messageId}/rating.</summary>
@@ -110,7 +115,7 @@ internal sealed record MessageRatingResponse(string Verdict, string? Reason, str
 }
 
 /// <summary>What the user should look at in a reply: code cannot tell whether it is wrong.</summary>
-/// <param name="Numbers">Numbers, as the reply writes them, that are in no cited passage and not in the question.</param>
+/// <param name="Numbers">Numbers, as the reply writes them, that are in nothing it cites and not in the question.</param>
 /// <param name="Citations">Citation numbers that match none of the sources.</param>
 internal sealed record MessageCheckResponse(IReadOnlyList<string> Numbers, IReadOnlyList<int> Citations);
 
@@ -192,6 +197,19 @@ internal sealed record MessageSourceResponse(
             source.Score,
             source.Version,
             source.UploadedAt);
+}
+
+/// <summary>A conversation a reply can cite as [Number].</summary>
+/// <param name="ConversationId">To open it; it may have been deleted since.</param>
+/// <param name="Title">Its title when the reply was written.</param>
+/// <param name="At">When that what the reply is about was said.</param>
+internal sealed record EarlierConversationResponse(int Number, Guid ConversationId, string Title, DateTimeOffset At)
+{
+    public static IReadOnlyList<EarlierConversationResponse>? FromAll(IReadOnlyList<EarlierConversation>? conversations) =>
+        conversations is null
+            ? null
+            : [.. conversations.Select(conversation => new EarlierConversationResponse(
+                conversation.Number, conversation.ConversationId, conversation.Title, conversation.At))];
 }
 
 internal sealed record GenerationStatsResponse(

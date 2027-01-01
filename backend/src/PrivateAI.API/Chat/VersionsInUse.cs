@@ -2,6 +2,7 @@ using System.Reflection;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Infrastructure.Customers;
+using PrivateAI.Memory.Application;
 using PrivateAI.SharedKernel.Prompts;
 using PrivateAI.Sources.Connectors;
 
@@ -16,7 +17,7 @@ internal static class VersionsInUse
     private const string Unknown = "unknown";
 
     public static AnswerVersions Of(CustomerSettings customer) => new(
-        PromptVersion.Of([.. ChatPrompts.All, .. ConnectorPrompts.All]).Value,
+        PromptVersion.Of([.. ChatPrompts.All, .. ConnectorPrompts.All, .. MemoryPrompts.All]).Value,
         customer.Version,
         customer.Fingerprint,
         CommitIn(typeof(VersionsInUse).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion));

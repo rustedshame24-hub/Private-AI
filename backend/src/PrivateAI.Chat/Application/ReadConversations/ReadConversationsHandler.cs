@@ -29,7 +29,7 @@ public sealed class ReadConversationsHandler(IConversationReadOnlyRepository rep
     {
         var data = DataSaid.In(conversation);
         var exchanges = new List<ExchangeRead>();
-        foreach (var exchange in Exchange.Of(conversation.Messages))
+        foreach (var exchange in Exchange.Of(conversation.Messages).Where(exchange => !exchange.LooksBack))
         {
             var source = exchange.AnsweredFrom(sources);
             if (source is not null)

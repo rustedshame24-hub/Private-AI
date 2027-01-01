@@ -10,6 +10,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- What the model is told about earlier conversations (PromptFile). -->
+    <EmbeddedResource Include="Prompts\*.md" LogicalName="Prompts/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Command, query and handler interfaces only; the one package a module may install (ModuleSourceTests). -->
     <PackageReference Include="Mediator.Abstractions" />
   </ItemGroup>

@@ -8,7 +8,11 @@ namespace PrivateAI.Chat.Application;
 /// <summary>A reply from one answer source, as far as it is known before the model writes.</summary>
 /// <param name="Sources">The document passages it may cite; <c>null</c> unless the answer comes from passages.</param>
 /// <param name="Question">What the source looked for instead of the message as typed; <c>null</c> when it is the same.</param>
-internal abstract record PreparedReply(IReadOnlyList<MessageSource>? Sources, string? Question);
+internal abstract record PreparedReply(IReadOnlyList<MessageSource>? Sources, string? Question)
+{
+    /// <summary>The earlier conversations it may refer to; <c>null</c> unless the answer comes from those.</summary>
+    public IReadOnlyList<EarlierConversation>? Conversations { get; init; }
+}
 
 /// <summary>The model writes it.</summary>
 /// <param name="Request">System prompt, history and settings for the model's first round.</param>
@@ -16,13 +20,18 @@ internal abstract record PreparedReply(IReadOnlyList<MessageSource>? Sources, st
 /// <param name="SummarisedMessages">How many messages the request has a summary of; <c>null</c> when it has none.</param>
 internal sealed record ModelReply(
     ChatRequest Request, IReadOnlyList<MessageSource>? Sources, ToolUse? Tools, string? Question, int? SummarisedMessages)
-    : PreparedReply(Sources, Question);
+    : PreparedReply(Sources, Question)
+{
+    /// <summary>The numbered texts the answer is held against; <c>null</c> when it is not written from any.</summary>
+    public IReadOnlyList<CitedText>? Cited { get; init; }
+}
 
 /// <summary>The application wrote it already.</summary>
-internal sealed record WrittenReply(string Text, IReadOnlyList<MessageSource> Sources, string? Question) : PreparedReply(Sources, Question);
+/// <param name="IsFound">Whether it answers the question, and does not say that there is nothing to answer it with.</param>
+internal sealed record WrittenReply(string Text, bool IsFound, IReadOnlyList<MessageSource>? Sources, string? Question) : PreparedReply(Sources, Question);
 
 /// <summary>
-/// Builds the model's first request from what an answer source prepared: its tools, its passages or its instructions,
+/// Builds the model's first request from what an answer source prepared: its tools, its passages, its excerpts or its instructions,
 /// each with the history that fits next to it, and a summary of what does not.
 /// </summary>
 public sealed class ReplyRequests(AnswerSources sources, ChatOptions options, TimeProvider timeProvider)
@@ -32,22 +41,29 @@ public sealed class ReplyRequests(AnswerSources sources, ChatOptions options, Ti
     internal async Task<PreparedReply> PrepareAsync(
         Conversation conversation, string model, IAnswerSource source, SourceHint? hint, string? goesOnFrom, CancellationToken cancellationToken)
     {
-        var question = new SourceQuestion(conversation.Messages[^1].Content, hint, await sources.OfferedAsync(cancellationToken), goesOnFrom);
+        var question = new SourceQuestion(
+            conversation.Messages[^1].Content,
+            hint,
+            await sources.OfferedAsync(cancellationToken),
+            goesOnFrom,
+            conversation.Id,
+            options.HistoryTokenBudget - ChatContext.EstimateTokens(options.SystemPrompt));
         var answer = await source.PrepareAsync(question, cancellationToken);
-        if (answer is NotInDocuments nothing)
+        if (answer is WrittenAnswer written)
         {
-            return new WrittenReply(nothing.Text, [], nothing.Question);
+            return new WrittenReply(written.Text, written.IsFound, written.Conversations is null ? [] : null, written.Question) { Conversations = written.Conversations };
         }
 
         var tools = answer is ToolAnswer { Toolbox: var toolbox }
             ? new ToolUse(toolbox, options.SystemPrompt, DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime))
             : null;
-        var passageAnswer = answer as PassageAnswer;
-        var passages = passageAnswer?.Prompt;
+        var passages = answer as PassageAnswer;
+        var earlier = answer as ConversationAnswer;
         var systemPrompt = answer switch
         {
             ToolAnswer => tools!.ChoosingPrompt,
-            PassageAnswer => passages!.SystemPrompt,
+            PassageAnswer => passages!.Prompt.SystemPrompt,
+            ConversationAnswer => $"{options.SystemPrompt}\n\n{earlier!.Instructions}",
             PromptAnswer { Instructions: null } => options.SystemPrompt,
             PromptAnswer prompt => $"{options.SystemPrompt}\n\n{prompt.Instructions}",
             _ => throw new UnreachableException($"Unhandled way of answering {answer.GetType().Name}."),
@@ -55,7 +71,7 @@ public sealed class ReplyRequests(AnswerSources sources, ChatOptions options, Ti
         var historyBudget = options.HistoryTokenBudget - (tools?.Toolbox.ReservedTokens ?? 0);
         // A question for tools is sent alone, without the history and so without what stands for it.
         var history = ChatContext.Build(
-            systemPrompt, conversation.Messages, historyBudget, passageAnswer?.AskedAs, tools is null ? conversation.Summary : null);
+            systemPrompt, conversation.Messages, historyBudget, passages?.AskedAs ?? earlier?.AskedAs, tools is null ? conversation.Summary : null);
         var request = new ChatRequest(
             model,
             history.Turns,
@@ -63,6 +79,10 @@ public sealed class ReplyRequests(AnswerSources sources, ChatOptions options, Ti
             tools?.Toolbox.Tools,
             options.ThinkFor(model),
             options.Temperature);
-        return new ModelReply(request, passages?.Sources, tools, passageAnswer?.Question, history.SummarisedMessages);
+        return new ModelReply(request, passages?.Prompt.Sources, tools, passages?.Question ?? earlier?.Question, history.SummarisedMessages)
+        {
+            Conversations = earlier?.Excerpts.Select(excerpt => excerpt.Conversation).ToList(),
+            Cited = passages?.Prompt.Sources.Select(CitedText.Of).ToList() ?? earlier?.Excerpts.Select(CitedText.Of).ToList(),
+        };
     }
 }

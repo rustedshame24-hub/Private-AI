@@ -1,5 +1,6 @@
 using PrivateAI.Chat.Application.Sources;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Questions;
 
 namespace PrivateAI.UnitTests.Application.Sources;
 
@@ -7,7 +8,7 @@ namespace PrivateAI.UnitTests.Application.Sources;
 /// What a message after an answer from the documents is taken for. The second half of each list was written after the rule: 25 of
 /// the 27 were right at once, the other two ("terus kalau", "what about") needed one more kind of word.
 /// </summary>
-public sealed class DocumentFollowUpsTests
+public sealed class TextFollowUpsTests
 {
     [Theory]
     [InlineData("kalau karyawan kontrak ?")]
@@ -34,7 +35,7 @@ public sealed class DocumentFollowUpsTests
     [InlineData("ringkas jawabannya")]
     [InlineData("what about contract staff?")]
     public void It_goes_on_when_it_does_not_say_what_it_is_about(string message) =>
-        Assert.Equal(QuestionRelation.FollowUp, DocumentFollowUps.Relate(message));
+        Assert.Equal(QuestionRelation.FollowUp, TextFollowUps.Relate(message));
 
     [Theory]
     [InlineData("siapa yang memperbaiki ?")]
@@ -46,7 +47,7 @@ public sealed class DocumentFollowUpsTests
     [InlineData("di halaman berapa ?")]
     [InlineData("kapan gajian ?")]
     public void One_word_about_something_is_too_little_to_tell(string message) =>
-        Assert.Equal(QuestionRelation.Unclear, DocumentFollowUps.Relate(message));
+        Assert.Equal(QuestionRelation.Unclear, TextFollowUps.Relate(message));
 
     [Theory]
     [InlineData("ganti tiap berapa jam?")]
@@ -56,7 +57,7 @@ public sealed class DocumentFollowUpsTests
     public void The_model_is_asked_everything_and_answers_the_last_question_only(string message) =>
         Assert.Equal(
             $"oli M-08 apa? {message}\n\n(Answer only the last question: \"{message}\")",
-            DocumentFollowUps.AskedAs($"oli M-08 apa? {message}", $" {message}"));
+            TextFollowUps.AskedAs($"oli M-08 apa? {message}", $" {message}", SourcePrompts.Documents));
 
     [Theory]
     [InlineData("kalau M-08?")]
@@ -65,7 +66,7 @@ public sealed class DocumentFollowUpsTests
     [InlineData("yang shift malam gimana ?")]
     [InlineData("what about M-08?")]
     public void A_message_that_puts_something_else_in_the_place_of_what_was_asked_is_asked_as_it_is(string message) =>
-        Assert.Equal($"oli M-05 apa? {message}", DocumentFollowUps.AskedAs($"oli M-05 apa? {message}", message));
+        Assert.Equal($"oli M-05 apa? {message}", TextFollowUps.AskedAs($"oli M-05 apa? {message}", message, SourcePrompts.Documents));
 
     [Theory]
     [InlineData("alarm kebakaran bunyi harus ngapain ?")]
@@ -90,5 +91,5 @@ public sealed class DocumentFollowUpsTests
     [InlineData("kamu bisa apa ?")]
     [InlineData("ada pilihan chart apa aja ?")]
     public void A_topic_a_code_or_a_chart_of_its_own_makes_it_a_new_question(string message) =>
-        Assert.Equal(QuestionRelation.New, DocumentFollowUps.Relate(message));
+        Assert.Equal(QuestionRelation.New, TextFollowUps.Relate(message));
 }

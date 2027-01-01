@@ -51,6 +51,15 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         choices => choices == null ? 0 : choices.Count,
         choices => choices == null ? null : choices.ToList());
 
+    private static readonly ValueConverter<IReadOnlyList<EarlierConversation>?, string?> EarlierConversationsConverter = new(
+        conversations => conversations == null ? null : JsonSerializer.Serialize(conversations, Json),
+        json => json == null ? null : JsonSerializer.Deserialize<List<EarlierConversation>>(json, Json));
+
+    private static readonly ValueComparer<IReadOnlyList<EarlierConversation>?> EarlierConversationsComparer = new(
+        (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
+        conversations => conversations == null ? 0 : conversations.Count,
+        conversations => conversations == null ? null : conversations.ToList());
+
     private static readonly ValueConverter<MessageCheck?, string?> CheckConverter = new(
         check => check == null ? null : JsonSerializer.Serialize(check, Json),
         json => json == null ? null : JsonSerializer.Deserialize<MessageCheck>(json, Json));
@@ -129,6 +138,13 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasColumnName("answer_check")
             .HasColumnType("jsonb")
             .HasConversion(CheckConverter, CheckComparer);
+
+        // Earlier conversations a reply refers to (number, id, title, day), as one JSON array. NULL for every other message; []
+        // means searched, none found. No foreign key: the reference stays when that conversation is deleted.
+        builder.Property(message => message.EarlierConversations)
+            .HasColumnName("earlier_conversations")
+            .HasColumnType("jsonb")
+            .HasConversion(EarlierConversationsConverter, EarlierConversationsComparer);
 
         // What the user thinks of a reply: columns of the message row, all NULL until they say. The correction holds their own
         // words, so it is as private as the message, and deleted with it.

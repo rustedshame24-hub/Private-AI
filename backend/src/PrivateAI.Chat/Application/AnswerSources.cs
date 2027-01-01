@@ -62,6 +62,11 @@ public sealed class AnswerSources
         return _offered;
     }
 
+    /// <summary>Those of them that the picker may choose for this message (<see cref="IAnswerSource.IsMeantBy"/>).</summary>
+    /// <param name="previous">The source of the previous reply, which a message may always go on with.</param>
+    public async Task<IReadOnlyList<IAnswerSource>> OfferedForAsync(string message, SourceId? previous, CancellationToken cancellationToken) =>
+        [.. (await OfferedAsync(cancellationToken)).Where(source => source.Info.Id == previous || source.IsMeantBy(message) != false)];
+
     private static void RefuseDuplicates(List<IAnswerSource> sources, string what, Func<IAnswerSource, string> value)
     {
         if (sources.GroupBy(value, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } same)

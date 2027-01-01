@@ -54,6 +54,22 @@ public sealed class RecallTests
         Assert.Equal(new QuestionTopic(2, "siapa yang terlambat kemarin?"), (await TopicsAsync(conversation.Id))!.Questions[1]);
     }
 
+    /// <summary>Otherwise asking about a conversation once more finds the last time it was asked, and not the conversation.</summary>
+    [Fact]
+    public async Task What_only_looks_back_is_no_topic_and_is_not_read()
+    {
+        var conversation = Said(("PC apa untuk AI?", "RTX 4070 Ti.", BuiltInSources.Chat));
+        conversation.AddUserMessage("dulu kita bahas genset apa?", T0);
+        conversation.AddAssistantMessage(
+            "Genset 20 kVA [1].", "llama", Stats, T0, answerSource: new SourceId("earlier"),
+            earlierConversations: [new EarlierConversation(1, Guid.CreateVersion7(), "Genset", T0)]);
+        conversation.AddUserMessage("dulu kita bahas forklift apa?", T0);
+        conversation.AddAssistantMessage("Tidak ditemukan.", "llama", Stats, T0, answerSource: new SourceId("earlier"), earlierConversations: []);
+
+        Assert.Equal([new QuestionTopic(0, "PC apa untuk AI?")], (await TopicsAsync(conversation.Id))!.Questions);
+        Assert.Equal(["PC apa untuk AI?"], Assert.Single(await ReadAsync(conversation.Id)).Exchanges.Select(exchange => exchange.Question));
+    }
+
     /// <summary>A pasted text is about what its beginning says, and the embedding model reads only so much.</summary>
     [Fact]
     public async Task A_long_message_is_cut()

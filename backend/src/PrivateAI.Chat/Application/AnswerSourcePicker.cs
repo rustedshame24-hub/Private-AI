@@ -52,7 +52,7 @@ public sealed class AnswerSourcePicker(IChatModel chatModel, ChatOptions options
         ArgumentNullException.ThrowIfNull(question.Message);
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
 
-        var offered = await sources.OfferedAsync(cancellationToken);
+        var offered = await sources.OfferedForAsync(question.Message, question.Previous, cancellationToken);
         var request = new ChatRequest(
             model,
             [
