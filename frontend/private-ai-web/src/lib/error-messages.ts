@@ -10,7 +10,7 @@ const HttpNotFound = 404;
 const HttpBadRequest = 400;
 
 const embeddingDown =
-  "Model embedding (bge-m3) di Ollama tidak bisa dipakai, jadi dokumen tidak bisa dicari. Cek container-nya dengan: docker compose ps";
+  "Model embedding (bge-m3) di Ollama tidak bisa dipakai, jadi dokumen dan percakapan lama tidak bisa dicari. Cek container-nya dengan: docker compose ps";
 
 // Keyed by the "code" the API puts in its problem details and "error" events.
 const titleByCode: Record<string, string> = {
@@ -25,7 +25,7 @@ const titleByCode: Record<string, string> = {
   KnowledgeIndexPreparing: "Indeks dokumen sedang disiapkan, jadi dokumen belum bisa dicari. Coba lagi sebentar lagi.",
   NothingToReview: "Jawaban ini tidak perlu ditinjau lagi. Mungkin percakapannya sudah dihapus, atau jawabannya sudah dinilai benar.",
   TestQuestionNotFound: "Soal uji ini sudah tidak ada. Mungkin sudah dihapus dari tempat lain.",
-  KnowledgeIndexUnavailable: "Indeks dokumen (Qdrant) tidak menjawab. Cek container-nya dengan: docker compose ps",
+  KnowledgeIndexUnavailable: "Indeks pencarian (Qdrant) tidak menjawab. Cek container-nya dengan: docker compose ps",
 };
 
 export function describeError(error: unknown): ErrorText {

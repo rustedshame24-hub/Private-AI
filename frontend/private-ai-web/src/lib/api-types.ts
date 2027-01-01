@@ -25,7 +25,20 @@ export interface MessageSourceDto {
   uploadedAt?: string | null;
 }
 
-/** What a reply from the documents says and its passages do not. Code cannot tell whether it is wrong, so the user should look. */
+/** An earlier conversation a reply can cite as [number]. */
+export interface EarlierConversationDto {
+  number: number;
+  /** To open it; it may have been deleted since. */
+  conversationId: string;
+  title: string;
+  /** When that what the reply is about was said. */
+  at: string;
+}
+
+/**
+ * What a reply from the documents or from earlier conversations says and those do not. Code cannot tell whether it is wrong, so the
+ * user should look.
+ */
 export interface MessageCheckDto {
   /** Numbers as the reply writes them, e.g. "1.450". */
   numbers: string[];
@@ -79,8 +92,8 @@ export interface AnswerSourceDto {
 }
 
 /**
- * How the reply's answer source was decided: by the model, by the request, a fallback when the model's choice was unusable, or
- * by the conversation when the message goes on from the previous answer.
+ * How the reply's answer source was decided: by the model, by the request, a fallback when the model's choice was unusable, or by
+ * the words of the message ("conversation"), when it goes on from the previous answer or refers to an earlier conversation.
  */
 export type AnswerSourceChosenBy = "picker" | "request" | "fallback" | "conversation";
 
@@ -131,10 +144,12 @@ export interface MessageDto {
   answerSourceLabel?: string | null;
   /** What the reply asks to choose from; the content has them too. Null or absent for every other message. */
   choices?: MessageChoiceDto[] | null;
-  /** Empty lists when nothing was found; null or absent when the reply was not written from documents. */
+  /** Empty lists when nothing was found; null or absent when the reply was not written from documents or earlier conversations. */
   check?: MessageCheckDto | null;
   /** Null or absent until the user says what they think of the reply. */
   rating?: MessageRatingDto | null;
+  /** Conversations the reply refers to; [] when none was found; null or absent when it is about something else. */
+  earlierConversations?: EarlierConversationDto[] | null;
 }
 
 export interface ConversationDto {
@@ -168,12 +183,13 @@ export interface SendMessageRequest {
 
 /**
  * Events of the POST /api/chat stream, in order: conversation, source (where the answer comes from), sources
- * (documents only), toolCall (one per lookup in a system), delta..., then done or error.
+ * (documents only) or conversations (earlier conversations only), toolCall (one per lookup in a system), delta..., then done or error.
  */
 export type ChatStreamEvent =
   | { type: "conversation"; conversationId: string; title: string; userMessageId: string; model: string }
   | { type: "source"; source: AnswerSource; chosenBy: AnswerSourceChosenBy; label: string | null }
   | { type: "sources"; sources: MessageSourceDto[] }
+  | { type: "conversations"; conversations: EarlierConversationDto[] }
   | { type: "toolCall"; toolCall: ToolCallDto }
   | { type: "delta"; text: string }
   | { type: "done"; message: MessageDto }

@@ -3,6 +3,7 @@ import type {
   AnswerSource,
   ChatStreamEvent,
   ConversationDto,
+  EarlierConversationDto,
   GenerationStats,
   MessageCheckDto,
   MessageChoiceDto,
@@ -36,7 +37,9 @@ export interface ChatMessage {
   answerSourceLabel: string | null;
   /** The questions this reply asks to choose from; null when it is an answer. */
   choices: MessageChoiceDto[] | null;
-  /** What to look at in a reply from the documents; null when it was not checked, also while it is being written. */
+  /** Earlier conversations the reply refers to (null: it is about something else). */
+  earlierConversations: EarlierConversationDto[] | null;
+  /** What to look at in a reply from the documents or earlier conversations; null when it was not checked, also while it is being written. */
   check: MessageCheckDto | null;
   /** What the user thinks of the reply; null until they say. */
   rating: MessageRatingDto | null;
@@ -113,6 +116,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
             answerSource: null,
             answerSourceLabel: null,
             choices: null,
+            earlierConversations: null,
             check: null,
             rating: null,
             state: "sending",
@@ -156,6 +160,7 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
             answerSource: state.answerSource,
             answerSourceLabel: null,
             choices: null,
+            earlierConversations: null,
             check: null,
             rating: null,
             state: "streaming",
@@ -170,6 +175,8 @@ function applyStreamEvent(state: ChatState, event: ChatStreamEvent): ChatState {
       };
     case "sources":
       return { ...state, messages: updateStreaming(state.messages, (m) => ({ ...m, sources: event.sources })) };
+    case "conversations":
+      return { ...state, messages: updateStreaming(state.messages, (m) => ({ ...m, earlierConversations: event.conversations })) };
     case "toolCall":
       return {
         ...state,
@@ -215,6 +222,7 @@ export function fromSaved(message: MessageDto): ChatMessage {
     answerSource: message.answerSource ?? null,
     answerSourceLabel: message.answerSourceLabel ?? null,
     choices: message.choices ?? null,
+    earlierConversations: message.earlierConversations ?? null,
     check: message.check ?? null,
     rating: message.rating ?? null,
     state: "saved",

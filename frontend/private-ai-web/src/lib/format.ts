@@ -98,6 +98,11 @@ export function describeCheck(check: MessageCheckDto | null): string | null {
   return found.length === 0 ? null : `Perlu dicek: ${found.join(", dan ")}.`;
 }
 
+/** The day a cited conversation was about it, e.g. "3 Jan 2027". */
+export function describeDay(at: string): string {
+  return fullDate.format(new Date(at));
+}
+
 // cari_absensi, ringkasan_absensi and grafik_absensi are earlier tools, still shown for replies saved with them.
 const toolLabels: Record<string, string> = {
   data_absensi: "Absensi harian",

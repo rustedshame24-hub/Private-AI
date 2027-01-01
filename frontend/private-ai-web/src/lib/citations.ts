@@ -1,4 +1,4 @@
-/** A piece of reply text; citation is set for a marker such as "[2]" that matches one of the reply's sources. */
+/** A piece of reply text; citation is set for a marker such as "[2]" that matches one of the reply's sources or conversations. */
 export interface TextPart {
   text: string;
   citation?: number;

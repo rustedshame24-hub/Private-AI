@@ -154,7 +154,7 @@ public sealed class ChatWithEarlierConversationsTests : IDisposable
             """
             Itu pernah ditanyakan:
 
-            - 3 Januari 2027, dijawab dari Absensi: "siapa yang cuti minggu ini?" [1]
+            - 3 Januari 2027, ke Absensi: "siapa yang cuti minggu ini?" [1]
 
             Jawabannya tidak diambil dari percakapan lama, karena datanya bisa sudah berubah. Tanyakan lagi untuk data terbaru.
             """.ReplaceLineEndings("\n"),
@@ -186,7 +186,7 @@ public sealed class ChatWithEarlierConversationsTests : IDisposable
 
         var updates = await AskAsync(ScriptedChatModel.Rounds(Says("Tidak terpakai.")), "kemarin kita bahas apa aja?");
 
-        Assert.Equal("Ini percakapan terakhirmu:\n\n- 3 Januari 2027: apa itu lembur? [1]", Saved(updates).Content);
+        Assert.Equal("Ini percakapan terakhir Anda:\n\n- 3 Januari 2027: apa itu lembur? [1]", Saved(updates).Content);
         Assert.Equal([older.Id], Saved(updates).EarlierConversations!.Select(conversation => conversation.ConversationId));
     }
 
@@ -239,19 +239,21 @@ public sealed class ChatWithEarlierConversationsTests : IDisposable
         Assert.Equal([earlier.Id], Saved(updates).EarlierConversations!.Select(conversation => conversation.ConversationId));
     }
 
-    /// <summary>"Yang mana?" says nothing by itself: it is looked for, and asked, together with the question before it.</summary>
-    [Fact]
-    public async Task A_follow_up_stays_with_the_earlier_conversations()
+    /// <summary>It says nothing by itself: it is looked for, and asked, together with the question before it.</summary>
+    [Theory]
+    [InlineData("tujuannya ke mana?")]
+    [InlineData("waktu itu tujuannya ke mana?")]
+    public async Task A_follow_up_stays_with_the_earlier_conversations(string message)
     {
         await SaidAsync(("Rencanaku cuti ke Bali", "Ambil minggu kedua.", BuiltInSources.Chat));
         var first = await AskAsync(ScriptedChatModel.Rounds(Says("Minggu kedua [1].")), "dulu kita bahas cuti, saranmu apa?");
         var model = ScriptedChatModel.Rounds(Says("Bali [1]."));
 
-        var updates = await AskAsync(model, "tujuannya ke mana?", ConversationOf(first));
+        var updates = await AskAsync(model, message, ConversationOf(first));
 
         Assert.Equal(new ReplySourceChosen(Earlier, AnswerSourceChosenBy.Conversation, "Percakapan lama"), updates[0]);
         Assert.Equal(
-            "dulu kita bahas cuti, saranmu apa? tujuannya ke mana?\n\n(Answer only the last question: \"tujuannya ke mana?\")",
+            $"dulu kita bahas cuti, saranmu apa? {message}\n\n(Answer only the last question: \"{message}\")",
             Assert.Single(model.Requests).Messages[^1].Content);
         Assert.Single(Saved(updates).EarlierConversations!);
     }

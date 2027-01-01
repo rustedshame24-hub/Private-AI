@@ -125,6 +125,18 @@ export function ChatApp() {
     }
   };
 
+  // A reference may be to a conversation that was deleted since. Then the one on screen stays.
+  const openReference = async (id: string) => {
+    try {
+      const conversation = await chatApi.getConversation(id);
+      replyRef.current = null;
+      dispatch({ type: "loadStarted", conversationId: id });
+      dispatch({ type: "loaded", conversation });
+    } catch (error) {
+      dispatch({ type: "failed", error });
+    }
+  };
+
   const deleteConversation = async (id: string) => {
     if (id === chat.conversationId) {
       // Its reply would otherwise try to save into a conversation that no longer exists.
@@ -199,6 +211,7 @@ export function ChatApp() {
           readyDocuments={readyDocuments}
           onChoose={choose}
           onRate={rate}
+          onOpenConversation={openReference}
         />
 
         <div className="mx-auto w-full max-w-[46rem] space-y-3 px-5 pt-2 pb-5 md:px-8">

@@ -19,13 +19,15 @@ interface MessageListProps {
   onChoose: (choice: MessageChoiceDto) => void;
   /** The user said whether a reply is right, or took that back (null). Resolves with whether it was saved. */
   onRate: (messageId: string, rating: RateReplyRequest | null) => Promise<boolean>;
+  /** The user wants to see a conversation a reply refers to. */
+  onOpenConversation: (id: string) => void;
 }
 
 // Only follow new text when the reader is already near the bottom; never yank them back while they scroll up.
 const StickToBottomPx = 80;
 
 /** The conversation as a transcript. Message text is rendered as plain text, never as HTML (prevents XSS). */
-export function MessageList({ messages, phase, model, sources, readyDocuments, onChoose, onRate }: MessageListProps) {
+export function MessageList({ messages, phase, model, sources, readyDocuments, onChoose, onRate, onOpenConversation }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
 
@@ -61,6 +63,7 @@ export function MessageList({ messages, phase, model, sources, readyDocuments, o
                   sources={sources}
                   onChoose={canChoose(messages, message, phase) ? onChoose : null}
                   onRate={(rating) => onRate(message.key, rating)}
+                  onOpenConversation={onOpenConversation}
                 />
               )}
             </li>

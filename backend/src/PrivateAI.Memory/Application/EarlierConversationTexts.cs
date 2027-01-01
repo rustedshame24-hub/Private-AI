@@ -37,7 +37,7 @@ internal static class EarlierConversationTexts
         var lines = asked
             .DistinctBy(question => question.Match)
             .Select((question, index) =>
-                $"- {ConversationExcerpts.Day(question.Exchange.AskedAt, clock)}, dijawab dari {question.Exchange.AnsweredFrom}: " +
+                $"- {ConversationExcerpts.Day(question.Exchange.AskedAt, clock)}, ke {question.Exchange.AnsweredFrom}: " +
                 $"\"{ConversationExcerpts.Short(question.Exchange.Question)}\" [{index + 1}]");
         return new WrittenAnswer(
             $"Itu pernah ditanyakan:\n\n{string.Join('\n', lines)}\n\n" +
@@ -55,7 +55,7 @@ internal static class EarlierConversationTexts
         return latest.Count == 0
             ? new WrittenAnswer("Belum ada percakapan lain.", IsFound: false) { Conversations = [] }
             : new WrittenAnswer(
-                "Ini percakapan terakhirmu:\n\n" +
+                "Ini percakapan terakhir Anda:\n\n" +
                 string.Join('\n', latest.Select((conversation, index) => $"- {ConversationExcerpts.Day(conversation.LastMessageAt, clock)}: {conversation.Title} [{index + 1}]")),
                 IsFound: true)
             {

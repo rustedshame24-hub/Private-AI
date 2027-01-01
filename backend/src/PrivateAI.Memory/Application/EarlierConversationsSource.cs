@@ -21,7 +21,7 @@ public sealed class EarlierConversationsSource(ISender sender, ConversationSearc
     private const int MaxMessageCharacters = 500;
 
     public AnswerSourceInfo Info { get; } = new(
-        new SourceId("conversations"), "Percakapan lama", About: "Yang pernah kamu bahas di percakapan lain, dengan link ke percakapannya.");
+        new SourceId("conversations"), "Percakapan lama", About: "Yang pernah Anda bahas di percakapan lain, dengan link ke percakapannya.");
 
     public PickerGuide Guide { get; } = new(
         Order: 90,
@@ -37,9 +37,12 @@ public sealed class EarlierConversationsSource(ISender sender, ConversationSearc
         return message.Length <= MaxMessageCharacters ? EarlierTalk.IsMeantBy(message) : false;
     }
 
-    /// <summary>"Waktu itu kita bahas soal genset" points back, but at something else than the question before it.</summary>
+    /// <summary>
+    /// "Waktu itu kita bahas soal genset" points back, but at something else than the question before it. "Waktu itu harganya berapa?"
+    /// does go on from that.
+    /// </summary>
     public QuestionRelation RelateToLast(string message) =>
-        EarlierTalk.IsMeantBy(message) != false && EarlierTalk.TopicOf(message).Length > 0 ? QuestionRelation.New : TextFollowUps.Relate(message);
+        EarlierTalk.IsMeantBy(message) == true && EarlierTalk.TopicOf(message).Length > 0 ? QuestionRelation.New : TextFollowUps.Relate(message);
 
     /// <exception cref="EmbeddingModelException">The question could not be turned into a search vector.</exception>
     /// <exception cref="SearchIndexException">The index could not be searched.</exception>

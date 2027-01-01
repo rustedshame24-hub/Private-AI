@@ -3,6 +3,7 @@ import type {
   ChatStreamEvent,
   ConversationDto,
   ConversationSummary,
+  EarlierConversationDto,
   HealthStatus,
   MessageDto,
   MessageRatingDto,
@@ -142,6 +143,8 @@ function toStreamEvent({ event, data }: SseEvent): ChatStreamEvent | null {
     }
     case "sources":
       return { type: "sources", sources: (JSON.parse(data) as { sources: MessageSourceDto[] }).sources };
+    case "conversations":
+      return { type: "conversations", conversations: (JSON.parse(data) as { conversations: EarlierConversationDto[] }).conversations };
     case "toolCall":
       return { type: "toolCall", toolCall: JSON.parse(data) as ToolCallDto };
     case "delta":
