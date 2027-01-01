@@ -31,7 +31,7 @@ public sealed class SaveNoteHandler(
         var today = clock.Today();
         if (saved.FirstOrDefault(note => string.Equals(note.Text, text, StringComparison.OrdinalIgnoreCase) && note.HoldsOn(today)) is { } same)
         {
-            return Validated.Accept(new NoteSaved(SavedNote.Of(same), MayReplace: null));
+            return Validated.Accept(new NoteSaved(SavedNote.Of(same), MayReplace: null, IsNew: false));
         }
 
         if (saved.Count >= MemoryNote.MaxPerUser)
@@ -44,7 +44,7 @@ public sealed class SaveNoteHandler(
         var alike = await FindAlikeAsync(added, [.. saved.Where(note => note.HoldsOn(today))], cancellationToken);
         notes.Add(added);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return Validated.Accept(new NoteSaved(SavedNote.Of(added), alike is null ? null : SavedNote.Of(alike)));
+        return Validated.Accept(new NoteSaved(SavedNote.Of(added), alike is null ? null : SavedNote.Of(alike), IsNew: true));
     }
 
     /// <summary>The earlier note that is closest to the new one, when it is close enough to be about the same.</summary>

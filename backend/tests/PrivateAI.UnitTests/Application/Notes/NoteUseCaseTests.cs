@@ -108,7 +108,7 @@ public sealed class NoteUseCaseTests : IDisposable
         var first = await SaveAsync("Aku alergi kacang");
         var again = await SaveAsync("aku alergi  kacang");
 
-        Assert.Equal(new NoteSaved(first.Note, null), again);
+        Assert.Equal(new NoteSaved(first.Note, null, IsNew: false), again);
         Assert.Single(_notes.Saved);
     }
 

@@ -125,6 +125,46 @@ public sealed class MemoriesApiTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Empty(await ListAsync(ani));
     }
 
+    /// <summary>From "ingat ini" in one conversation to a reply in another, and what the page needs for both.</summary>
+    [Fact]
+    public async Task What_is_said_in_one_conversation_is_read_in_another_of_the_same_user()
+    {
+        postgres.SkipIfUnavailable();
+        await using var api = CreateApi();
+        using var ani = UserFromHeader.ClientOf(api, Ani);
+
+        var told = await ChatAsync(ani, "Ingat ini: cuti tahunan aku ambil Juli", source: "auto");
+        var note = Assert.Single(await ListAsync(ani)).GetProperty("id").GetGuid();
+
+        Assert.Empty(_model.Requests);
+        Assert.Equal(["conversation", "source", "notes", "delta", "done"], told.Select(sse => sse.Name));
+        Assert.Equal(("notes", "Ingatan"), (Text(told[1].Data, "source"), Text(told[1].Data, "label")));
+        Assert.Equal((0, note), (told[2].Data.GetProperty("read").GetArrayLength(), told[2].Data.GetProperty("saved").GetGuid()));
+        var rating = $"/api/conversations/{told[0].Data.GetProperty("conversationId").GetGuid()}/messages/{Text(told[^1].Data, "id")}/rating";
+        using var rated = await ani.PutAsJsonAsync(rating, new { verdict = "right" }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, rated.StatusCode);
+
+        var asked = await ChatAsync(ani, "ide liburan buat cuti dong", source: "chat");
+
+        Assert.Equal(["conversation", "source", "notes", "delta", "done"], asked.Select(sse => sse.Name));
+        Assert.Contains("cuti tahunan aku ambil Juli", Assert.Single(_model.Requests).Messages[0].Content, StringComparison.Ordinal);
+        var conversation = asked[0].Data.GetProperty("conversationId").GetGuid();
+        var readBack = (await ani.GetFromJsonAsync<JsonElement>($"/api/conversations/{conversation}", Ct)).GetProperty("messages");
+        Assert.Equal(JsonValueKind.Null, readBack[0].GetProperty("notes").ValueKind);
+        foreach (var notes in new[] { asked[2].Data, asked[^1].Data.GetProperty("notes"), readBack[1].GetProperty("notes") })
+        {
+            Assert.Equal(note, Assert.Single(notes.GetProperty("read").EnumerateArray()).GetGuid());
+            Assert.Equal(JsonValueKind.Null, notes.GetProperty("saved").ValueKind);
+        }
+
+        foreach (var other in new[] { Beni, Citra })
+        {
+            using var client = UserFromHeader.ClientOf(api, other);
+            Assert.DoesNotContain(await ChatAsync(client, "ide liburan buat cuti dong", source: "chat"), sse => sse.Name == "notes");
+            Assert.DoesNotContain("Juli", _model.Requests[^1].Messages[0].Content, StringComparison.Ordinal);
+        }
+    }
+
     private ApiTestHost CreateApi() =>
         new(_database!, _model, configureServices: services => services.AddSingleton<IStartupFilter, UserFromHeader>().AddSingleton<ITextEmbedder>(new KeywordEmbedder()));
 
@@ -142,9 +182,12 @@ public sealed class MemoriesApiTests(PostgresFixture postgres) : IAsyncLifetime
     private static async Task<List<JsonElement>> ListAsync(HttpClient client) =>
         [.. (await client.GetFromJsonAsync<JsonElement>(Path, Ct)).GetProperty("notes").EnumerateArray()];
 
-    private static async Task<Guid> AskAsync(HttpClient client)
+    private static async Task<Guid> AskAsync(HttpClient client) =>
+        (await ChatAsync(client, "Halo", source: "chat"))[0].Data.GetProperty("conversationId").GetGuid();
+
+    private static async Task<IReadOnlyList<SseEvent>> ChatAsync(HttpClient client, string message, string source)
     {
-        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Halo", source = "chat" }, Ct);
-        return Sse.Parse(await response.Content.ReadAsStringAsync(Ct))[0].Data.GetProperty("conversationId").GetGuid();
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message, source }, Ct);
+        return Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
     }
 }

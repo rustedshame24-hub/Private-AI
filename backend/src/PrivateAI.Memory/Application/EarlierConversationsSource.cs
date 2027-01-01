@@ -11,7 +11,7 @@ namespace PrivateAI.Memory.Application;
 /// offered to the picker for one that may (<see cref="EarlierTalk"/>). The model answers from what was said then, cited as [1], [2]. What a system or a document answered
 /// is not said again: the application names the question, and the user asks it again.
 /// </summary>
-public sealed class EarlierConversationsSource(ISender sender, ConversationSearch search, TimeProvider clock) : IAnswerSource
+public sealed class EarlierConversationsSource(ISender sender, ConversationSearch search, IMemoryReadOnlyRepository memory, TimeProvider clock) : IAnswerSource
 {
     private const int MaxExcerptTokens = 1000;
 
@@ -49,6 +49,11 @@ public sealed class EarlierConversationsSource(ISender sender, ConversationSearc
     public async Task<SourceAnswer> PrepareAsync(SourceQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(question);
+
+        if (!await memory.IsOnAsync(cancellationToken))
+        {
+            return new WrittenAnswer(NoteTexts.ConversationsTurnedOff, IsFound: true) { Conversations = [] };
+        }
 
         var message = question.Message.Trim();
         var whole = question.GoesOnFrom is { } earlier ? $"{earlier.Trim()} {message}" : null;

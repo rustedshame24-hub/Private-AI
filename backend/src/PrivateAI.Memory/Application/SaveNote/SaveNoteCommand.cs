@@ -14,4 +14,5 @@ public sealed record SaveNoteCommand(string? Text, string? Kind = null, DateOnly
 
 /// <param name="Note">The note, or the one that said the same already.</param>
 /// <param name="MayReplace">An earlier note about nearly the same, which the user may want to delete now.</param>
-public sealed record NoteSaved(SavedNote Note, SavedNote? MayReplace);
+/// <param name="IsNew">Whether it was not there before.</param>
+public sealed record NoteSaved(SavedNote Note, SavedNote? MayReplace, bool IsNew);

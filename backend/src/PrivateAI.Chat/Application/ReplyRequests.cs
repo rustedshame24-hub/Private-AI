@@ -47,11 +47,12 @@ public sealed class ReplyRequests(AnswerSources sources, IRememberedNotes rememb
 {
     /// <param name="hint">What the source already found for the last message, before it was chosen; <c>null</c> when it was not asked.</param>
     /// <param name="goesOnFrom">The question the last message may go on from, for a source that looks for the two together.</param>
-    /// <param name="about">What the last message is about (<see cref="MessageContext.About"/>), to find the notes that matter for it; <c>null</c> to leave the notes out.</param>
+    /// <param name="about">What the last message is about (<see cref="MessageContext.About"/>), to find the notes that matter for it.</param>
+    /// <param name="isTried">Whether nothing of it is saved (<see cref="PendingReply.IsTried"/>).</param>
     internal async Task<PreparedReply> PrepareAsync(
-        Conversation conversation, string model, IAnswerSource source, SourceHint? hint, string? goesOnFrom, string? about, CancellationToken cancellationToken)
+        Conversation conversation, string model, IAnswerSource source, SourceHint? hint, string? goesOnFrom, string about, bool isTried, CancellationToken cancellationToken)
     {
-        var notes = about is not null && source.Notes != NoteReading.Never
+        var notes = !isTried && source.Notes != NoteReading.Never
             ? await remembered.FindAsync(about, source.Notes, cancellationToken)
             : null;
         var added = notes is { Ids.Count: > 0 } ? $"\n\n{notes.Instructions}" : "";
@@ -61,11 +62,16 @@ public sealed class ReplyRequests(AnswerSources sources, IRememberedNotes rememb
             await sources.OfferedAsync(cancellationToken),
             goesOnFrom,
             conversation.Id,
-            options.HistoryTokenBudget - ChatContext.EstimateTokens(options.SystemPrompt) - ChatContext.EstimateTokens(added));
+            options.HistoryTokenBudget - ChatContext.EstimateTokens(options.SystemPrompt) - ChatContext.EstimateTokens(added),
+            isTried);
         var answer = await source.PrepareAsync(question, cancellationToken);
         if (answer is WrittenAnswer written)
         {
-            return new WrittenReply(written.Text, written.IsFound, written.Conversations is null ? [] : null, written.Question) { Conversations = written.Conversations };
+            return new WrittenReply(written.Text, written.IsFound, written is { Conversations: null, Notes: null } ? [] : null, written.Question)
+            {
+                Conversations = written.Conversations,
+                Notes = written.Notes,
+            };
         }
 
         var tools = answer is ToolAnswer { Toolbox: var toolbox }

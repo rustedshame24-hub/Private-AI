@@ -27,7 +27,7 @@ internal static partial class ChatEndpoints
                 "Server-Sent Events: 'conversation' (ids and title), then 'source' (where the answer comes from: the source " +
                 "the request named, or the one the model picked when source is auto or left out), then 'sources' (only from " +
                 "the documents: the passages the reply may cite as [1], [2]), or 'conversations' (only from earlier conversations: " +
-                "those the reply may cite as [1], [2]), then 'notes' (only when the model reads notes of the user), then 'toolCall' for each lookup the model made " +
+                "those the reply may cite as [1], [2]), then 'notes' (only when the model reads notes of the user, or one was saved), then 'toolCall' for each lookup the model made " +
                 "(only from a connector; a count asked as a chart adds a 'chart' with the counts to draw), " +
                 "then many 'delta' (reply text), then 'done' (the saved reply with its stats, sources, tool calls and answer " +
                 "source) or 'error'. Omit conversationId to start a new conversation.")
@@ -127,7 +127,10 @@ internal static partial class ChatEndpoints
                     LogNotesFailed(logger, reply.ConversationId, notesFailure);
                 }
 
-                yield return ToEvent(updates.Current);
+                if (updates.Current is not ReplyNotesUsed { Failure: not null, Notes.Read.Count: 0 })
+                {
+                    yield return ToEvent(updates.Current);
+                }
 
                 // The 200 status is already sent, so failures from here on travel as an "error" event.
                 ChatErrorEvent? error = null;

@@ -124,7 +124,7 @@ public sealed class WriteReplyHandler(
         var preparedReply = await notes.DoAsync(
             AnswerStepKind.Prepare,
             () => requests.PrepareAsync(
-                reply.Conversation, reply.Model, choice.Source, choice.Hint, context.GoesOnFrom(choice.Source), reply.IsTried ? null : context.About, cancellationToken));
+                reply.Conversation, reply.Model, choice.Source, choice.Hint, context.GoesOnFrom(choice.Source), context.About, reply.IsTried, cancellationToken));
         if (preparedReply.Question is { } searched)
         {
             await SaveQuestionAsync(reply.Conversation, searched, cancellationToken);

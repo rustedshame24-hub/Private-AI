@@ -45,7 +45,7 @@ internal sealed class ChatTurns(
     public IRememberedNotes Notes { get; init; } = new NoNotes();
 
     // One per turn, like the request scope of the API.
-    private readonly AnswerSources _sources = new(
+    public AnswerSources Sources { get; } = new(
     [
         new ChatSource(), new DocumentsSource(knowledge, options), AttendanceFile.Source(attendanceTools), EmployeesFile.Source(employeeTools),
         .. connectors,
@@ -56,7 +56,7 @@ internal sealed class ChatTurns(
     {
         var handler = new SendChatMessageHandler(conversations, conversations, Summaries, TestUser.BuiltIn, options, timeProvider);
         var check = new ValidationBehavior<SendChatMessageCommand, Validated<StartReplyOutcome>>(
-            new SendChatMessageValidator(options, _sources));
+            new SendChatMessageValidator(options, Sources));
         return new ChatTurn(await check.Handle(command, handler.Handle, cancellationToken), StreamAsync);
     }
 
@@ -66,9 +66,9 @@ internal sealed class ChatTurns(
             conversations,
             chatModel,
             chatActivity,
-            _sources,
-            new ReplyRequests(_sources, Notes, options, timeProvider),
-            new AnswerSourcePicker(chatModel, options, _sources),
+            Sources,
+            new ReplyRequests(Sources, Notes, options, timeProvider),
+            new AnswerSourcePicker(chatModel, options, Sources),
             new ToolRunner([ToolRuns], timeProvider),
             Rewrites,
             UnsavedTraces,

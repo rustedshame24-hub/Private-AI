@@ -37,4 +37,7 @@ public sealed record WrittenAnswer(string Text, bool IsFound) : SourceAnswer
 
     /// <summary>The conversations the text refers to as [1], [2]; empty when none was found, <c>null</c> when it is not about conversations.</summary>
     public IReadOnlyList<EarlierConversation>? Conversations { get; init; }
+
+    /// <summary>What was done with a note, by a source that does that; <c>null</c> for any other.</summary>
+    public NotesOfReply? Notes { get; init; }
 }

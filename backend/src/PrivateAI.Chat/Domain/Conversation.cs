@@ -220,10 +220,10 @@ public sealed class Conversation
 
     /// <summary>
     /// The answer source of the latest reply: a short follow-up such as "bikin pie" usually continues it.
-    /// <c>null</c> before the first reply, or when that reply was saved without one.
+    /// <c>null</c> before the first reply, or when that reply was saved without one. One that only saved a note does not count.
     /// </summary>
     public SourceId? PreviousAnswerSource =>
-        _messages.LastOrDefault(message => message.Role == MessageRole.Assistant)?.AnswerSource;
+        _messages.LastOrDefault(message => message.Role == MessageRole.Assistant && !message.IsAside)?.AnswerSource;
 
     private Message Find(Guid messageId) =>
         _messages.Find(message => message.Id == messageId)

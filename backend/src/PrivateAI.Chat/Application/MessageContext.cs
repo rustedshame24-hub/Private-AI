@@ -49,13 +49,14 @@ internal sealed class MessageContext
         ArgumentNullException.ThrowIfNull(conversation);
         ArgumentNullException.ThrowIfNull(sources);
 
-        var message = conversation.Messages[^1].Content;
-        var asked = conversation.Messages.Count > 1 ? conversation.Messages[^2].Choices : null;
+        var messages = WithoutAsides(conversation.Messages);
+        var message = messages[^1].Content;
+        var asked = messages.Count > 1 ? messages[^2].Choices : null;
         return new MessageContext(
             message,
             conversation.PreviousAnswerSource,
-            conversation.Messages.SkipLast(1).LastOrDefault(earlier => earlier.Role == MessageRole.User) is { } previous ? Cut(previous.Question) : null,
-            Find(conversation.Messages, sources),
+            messages.SkipLast(1).LastOrDefault(earlier => earlier.Role == MessageRole.User) is { } previous ? Cut(previous.Question) : null,
+            Find(messages, sources),
             asked is null ? null : AskedBack.Chosen(asked, message),
             today);
     }
@@ -176,7 +177,7 @@ internal sealed class MessageContext
     /// from it. Not a question about what can be asked: "bikin pie" after "ada pilihan chart apa aja?" is about the data before.
     /// When the user was asked to choose and writes something else, that goes on from the first choice, which has everything.
     /// </summary>
-    private static EarlierQuestion? Find(IReadOnlyList<Message> messages, AnswerSources sources)
+    private static EarlierQuestion? Find(List<Message> messages, AnswerSources sources)
     {
         for (var index = messages.Count - 2; index >= 0; index--)
         {
@@ -195,6 +196,10 @@ internal sealed class MessageContext
 
         return null;
     }
+
+    /// <summary>What was talked about: without the messages that only had a note saved, and the replies that say so.</summary>
+    private static List<Message> WithoutAsides(IReadOnlyList<Message> messages) =>
+        [.. messages.Where((message, index) => !message.IsAside && !(index + 1 < messages.Count && messages[index + 1].IsAside))];
 
     private static string Cut(string question) => question.Length > MaxCharacters ? $"{question[..MaxCharacters]}…" : question;
 }

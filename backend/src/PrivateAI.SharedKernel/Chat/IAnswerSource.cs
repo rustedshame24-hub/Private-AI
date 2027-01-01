@@ -86,6 +86,7 @@ public record SourceHint(string? PickerLine, Exception? Failure = null, string? 
 /// <param name="Offered">Every source that can be asked now, this one included.</param>
 /// <param name="GoesOnFrom">The question it may go on from (<see cref="IAnswerSource.RelateToLast"/>); <c>null</c> when it is one of its own.</param>
 /// <param name="ConversationId">The conversation it is asked in.</param>
+/// <param name="IsTried">Whether nothing of it is saved, so that the source may not save anything either.</param>
 /// <param name="TokenBudget">Tokens for what the source adds to the system prompt, together with the question as it has it asked. The notes of the user are off it.</param>
 public sealed record SourceQuestion(
-    string Message, SourceHint? Hint, IReadOnlyList<IAnswerSource> Offered, string? GoesOnFrom, Guid ConversationId, int TokenBudget);
+    string Message, SourceHint? Hint, IReadOnlyList<IAnswerSource> Offered, string? GoesOnFrom, Guid ConversationId, int TokenBudget, bool IsTried = false);

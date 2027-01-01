@@ -133,8 +133,14 @@ public sealed class Message
     /// <summary>What the user thinks of a reply; <c>null</c> when they have not said, and for user messages.</summary>
     public MessageRating? Rating { get; private set; }
 
-    /// <summary>Whether it is an answer, which can be right or wrong. A question back to the user is not.</summary>
-    public bool CanBeRated => Role == MessageRole.Assistant && Choices is null;
+    /// <summary>Whether it is an answer, which can be right or wrong. A question back to the user is not, and neither is that a note was saved.</summary>
+    public bool CanBeRated => Role == MessageRole.Assistant && Choices is null && !IsAside;
+
+    /// <summary>
+    /// Whether a reply only says what was done with a note. The message after it goes on from what was talked about before: "kalau
+    /// minggu lalu?" after a question about data and "ingat ini: ..." is still about that data.
+    /// </summary>
+    public bool IsAside => Notes is { Read.Count: 0 };
 
     /// <summary>Keeps what the message is answered as; its own words are not kept twice.</summary>
     internal void AnswerAs(string question) => StandaloneQuestion = question == Content ? null : question;

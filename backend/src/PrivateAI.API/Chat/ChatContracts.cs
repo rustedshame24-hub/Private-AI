@@ -45,10 +45,12 @@ internal sealed record ConversationsEvent(IReadOnlyList<EarlierConversationRespo
 /// <summary>
 /// What the reply has to do with the notes of the user ("notes"), before any text. Only sent when it has: most replies have no such event.
 /// </summary>
-/// <param name="Read">Ids of the notes the model reads for it; GET /api/memories has what they say.</param>
-internal sealed record NotesEvent(IReadOnlyList<Guid> Read)
+/// <param name="Read">Ids of the notes the model reads for it; GET /api/memories has what they say. Empty when the reply is about a note itself.</param>
+/// <param name="Saved">The note the message asked for: delete it when the user takes it back.</param>
+/// <param name="MayReplace">An earlier note about nearly the same: delete it when the user says it is replaced.</param>
+internal sealed record NotesEvent(IReadOnlyList<Guid> Read, Guid? Saved, Guid? MayReplace)
 {
-    public static NotesEvent? From(NotesOfReply? notes) => notes is null ? null : new(notes.Read);
+    public static NotesEvent? From(NotesOfReply? notes) => notes is null ? null : new(notes.Read, notes.Saved, notes.MayReplace);
 }
 
 /// <summary>One piece of reply text ("delta").</summary>

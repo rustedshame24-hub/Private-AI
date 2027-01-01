@@ -62,7 +62,7 @@ public sealed class SourcesTurnedOffApiTests(PostgresFixture postgres) : IDispos
 
         var sources = await client.GetFromJsonAsync<JsonElement>("/api/sources", Ct);
 
-        Assert.Equal(["chat", "documents", "conversations"], sources.EnumerateArray().Select(source => source.GetProperty("id").GetString()));
+        Assert.Equal(["chat", "documents", "notes", "conversations"], sources.EnumerateArray().Select(source => source.GetProperty("id").GetString()));
     }
 
     [Theory]
@@ -79,7 +79,7 @@ public sealed class SourcesTurnedOffApiTests(PostgresFixture postgres) : IDispos
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        Assert.Equal("Source must be one of: auto, documents, conversations, chat.", problem.GetProperty("errors").GetProperty("source")[0].GetString());
+        Assert.Equal("Source must be one of: auto, documents, notes, conversations, chat.", problem.GetProperty("errors").GetProperty("source")[0].GetString());
     }
 
     /// <summary>Not at the start either, and it is no system that is missing.</summary>

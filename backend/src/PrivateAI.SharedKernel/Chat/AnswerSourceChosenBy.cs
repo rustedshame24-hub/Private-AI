@@ -13,8 +13,8 @@ public enum AnswerSourceChosenBy
     Fallback = 2,
 
     /// <summary>
-    /// The words of the message said so, and no picker round ran: it goes on from the previous answer, or refers to an earlier
-    /// conversation (<see cref="IAnswerSource.IsMeantBy"/>).
+    /// The words of the message said so, and no picker round ran: it goes on from the previous answer, refers to an earlier
+    /// conversation, or has something to remember (<see cref="IAnswerSource.IsMeantBy"/>).
     /// </summary>
     Conversation = 3,
 }

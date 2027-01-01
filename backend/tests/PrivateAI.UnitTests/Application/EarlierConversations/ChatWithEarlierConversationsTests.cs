@@ -8,6 +8,7 @@ using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Memory.Application;
 using PrivateAI.Memory.Application.IndexConversation;
+using PrivateAI.Memory.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Identity;
 using PrivateAI.SharedKernel.Search;
@@ -15,6 +16,8 @@ using PrivateAI.TestSupport;
 using PrivateAI.UnitTests.Application.Attendance;
 using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Knowledge;
+using PrivateAI.UnitTests.Application.Notes;
+using PrivateAI.UnitTests.Identity;
 
 namespace PrivateAI.UnitTests.Application.EarlierConversations;
 
@@ -35,6 +38,7 @@ public sealed class ChatWithEarlierConversationsTests : IDisposable
 
     private readonly InMemoryConversationRepository _conversations = new();
     private readonly InMemoryConversationIndex _index = new();
+    private readonly InMemoryNotes _notes = new();
     private readonly FixedTimeProvider _clock = new(Now);
     private readonly ServiceProvider _services;
     private readonly IServiceScope _scope;
@@ -47,6 +51,7 @@ public sealed class ChatWithEarlierConversationsTests : IDisposable
             .AddUseCasePipeline()
             .AddSingleton<IConversationReadOnlyRepository>(_conversations)
             .AddSingleton<IConversationIndex>(_index)
+            .AddSingleton<IMemoryReadOnlyRepository>(_notes)
             .AddSingleton<ITextEmbedder>(new KeywordEmbedder())
             .AddSingleton<TimeProvider>(_clock)
             .AddSingleton(new MemoryOptions())
@@ -65,6 +70,21 @@ public sealed class ChatWithEarlierConversationsTests : IDisposable
     {
         _scope.Dispose();
         _services.Dispose();
+    }
+
+    /// <summary>One switch for everything that is remembered (design R5, section 7).</summary>
+    [Fact]
+    public async Task With_the_memory_turned_off_nothing_is_looked_for()
+    {
+        await SaidAsync(("Rencanaku cuti ke Bali", "Ambil cuti minggu kedua, karena tiketnya 900 ribu.", BuiltInSources.Chat));
+        _notes.Add(MemorySettings.Of(TestUser.BuiltIn, isOn: false, Now));
+        var model = ScriptedChatModel.Rounds(Says("Kusarankan minggu kedua [1]."));
+
+        var updates = await AskAsync(model, "kemarin kita bahas cuti, saranmu apa?", source: Earlier.Value);
+
+        Assert.Empty(model.Requests);
+        Assert.Empty(Assert.Single(updates.OfType<ReplyConversationsFound>()).Conversations);
+        Assert.Equal("Ingatan sedang dimatikan, jadi percakapan lama tidak dicari. Nyalakan di halaman Ingatan.", updates.OfType<ReplyFinished>().Single().AssistantMessage.Content);
     }
 
     [Fact]

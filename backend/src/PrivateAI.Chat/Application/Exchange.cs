@@ -26,7 +26,10 @@ internal sealed record Exchange(Message Question, Message? Reply)
         }
     }
 
-    /// <summary>The name of the system or the documents that answered; <c>null</c> when the model did by itself, or nothing did.</summary>
+    /// <summary>
+    /// The name of the system or the documents that answered; <c>null</c> when the model did by itself, or nothing did. Also when a note
+    /// was saved: what the user wanted to be remembered is something they told.
+    /// </summary>
     public string? AnsweredFrom(AnswerSources sources)
     {
         ArgumentNullException.ThrowIfNull(sources);
@@ -36,5 +39,5 @@ internal sealed record Exchange(Message Question, Message? Reply)
 
     /// <summary>Whether the model answered by itself. Of a reply saved before its source was, what it used tells.</summary>
     private static bool IsPlain(Message reply, AnswerSources sources) =>
-        reply.AnswerSource is { } source ? source == sources.PlainChat.Info.Id : reply is { Sources: null, ToolCalls: null };
+        reply.IsAside || (reply.AnswerSource is { } source ? source == sources.PlainChat.Info.Id : reply is { Sources: null, ToolCalls: null });
 }
