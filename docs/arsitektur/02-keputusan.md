@@ -41,6 +41,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0038 – Setiap pertanyaan punya jejak, dan prompt punya versi](#adr-0038--setiap-pertanyaan-punya-jejak-dan-prompt-punya-versi)
 - [ADR-0039 – Penilaian ada di pesannya, dan tinjauan dibaca langsung dari percakapan](#adr-0039--penilaian-ada-di-pesannya-dan-tinjauan-dibaca-langsung-dari-percakapan)
 - [ADR-0040 – Soal uji dari pemakaian, dinilai dengan kata, dan dibandingkan per soal](#adr-0040--soal-uji-dari-pemakaian-dinilai-dengan-kata-dan-dibandingkan-per-soal)
+- [ADR-0041 – Awal percakapan diringkas: fakta oleh model, pertanyaan oleh kode](#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -1824,3 +1825,42 @@ Sejak ADR-0039 jawaban yang salah terkumpul di satu halaman. Setelah prompt atau
 - (−) Soal tentang data yang berubah bisa basi. Formulirnya mengingatkan kalau pertanyaannya memuat "kemarin" atau "bulan ini".
 - (−) Soal uji tidak bisa diubah, hanya dihapus dan dibuat lagi. Jawabannya kembali ke daftar tinjauan kalau dinilai "Salah" lagi.
 - (−) Commit yang tercatat tidak menyebut perubahan yang belum di-commit. Commit dulu sebelum mengukur, atau catat sendiri perubahannya.
+
+## ADR-0041 – Awal percakapan diringkas: fakta oleh model, pertanyaan oleh kode
+
+- **Status:** Diterima
+- **Tanggal:** 2027-01-01
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R5: memori")](03-hasil-ukur.md#rancangan-r5-memori)
+- **Terkait:** ADR-0006 (riwayat di PostgreSQL), ADR-0016 (tulis ulang lanjutan), ADR-0024 (pemilik data), ADR-0038 (jejak)
+
+### Konteks
+
+Model hanya melihat 4.096 token sekaligus. Riwayat yang tidak muat dibuang dari yang terlama, tanpa pemberitahuan, sehingga anggaran atau pilihan yang disebut di awal percakapan hilang. Selain itu, jumlah token diperkirakan dengan 3 karakter per token. Untuk tabel berisi angka, perkiraan itu hanya sepertiga sampai separuh dari jumlah sebenarnya, jadi prompt bisa melebihi batas dan dipotong Ollama tanpa pesan.
+
+### Keputusan
+
+1. **Satu ringkasan per percakapan,** di tabel `conversation_summaries`, yang mencatat sampai pesan mana isinya. Pesannya sendiri tidak diubah.
+2. **Isinya dua bagian.** Fakta tentang penggunanya (yang diceritakan, dipilih, dan disarankan) ditulis model. Pertanyaan lain disimpan kode, dengan kata pengguna sendiri.
+   Fakta yang sudah tercatat tidak ditulis ulang: model hanya menulis tambahannya, dan kalau dua catatan berbeda, yang terakhir yang berlaku. Semuanya ditulis ulang hanya kalau catatannya sudah memakai dua pertiga dari 300 token.
+3. **Jawaban dari sistem dan dokumen tidak pernah masuk.** Yang disimpan hanya pertanyaannya. Jawaban Biasa yang mengulang angka, kode, atau nama dari jawaban sistem kehilangan kalimat itu sebelum dibaca model.
+4. **Diperiksa kode:** angka dan kode di dalam fakta harus ada di pesannya; kalau tidak, dicoba sekali lagi, lalu tidak disimpan. Yang lebih dari 300 token dipotong di baris terakhir yang masih muat.
+5. **Dibuat di belakang,** 10 menit setelah pesan terakhir, atau setelah jawaban berikutnya selesai kalau percakapannya hampir tidak muat. Pekerjaannya berhenti begitu ada jawaban yang mulai ditulis, lalu diulang.
+6. **Dikirim hanya kalau ada pesan yang tidak muat,** di akhir system prompt, dan ditandai sebagai catatan, bukan instruksi. Selama semuanya muat, permintaan ke model sama persis dengan sebelumnya. Jejaknya mencatat kalau ringkasan dipakai.
+7. **Perkiraan token menghitung angka dan tanda baca satu per satu,** karena begitulah tokenizer kedua model bekerja.
+
+### Alternatif yang ditolak
+
+- **Seluruh percakapan diringkas model.** Dicoba lebih dulu: llama3.1:8b menyalin penjelasannya, butuh 13–48 detik, dan hasilnya ditolak karena terlalu panjang.
+- **Model menulis ulang ringkasannya setiap kali,** seperti di rancangan awal. Setiap penulisan menghilangkan rincian: "M-17 macet sejak ganti oli" menjadi "M-17 masih macet", sehingga pertanyaan tentang olinya salah dijawab di dua dari tiga putaran. Juga sedikit lebih lambat: median 8,6 detik, dibanding 6,5 detik untuk tambahannya saja.
+- **Meringkas saat pengguna mengirim pesan.** Tidak perlu pekerja di belakang, tetapi jawabannya menunggu beberapa detik lebih lama.
+- **Context window yang lebih besar.** VRAM laptop sudah penuh di 4.096, dan percakapan yang lebih panjang tetap akan terpotong.
+- **Perkiraan token dikoreksi dengan angka asli dari jawaban sebelumnya,** seperti di rancangan awal. Terukur lebih buruk (0,58 dari angka asli), karena tabel yang baru ditulis belum ikut terhitung di angka itu.
+- **Ringkasan di Qdrant.** Yang disimpan di Qdrant hanya vektor untuk mencari (R5b). Isinya tetap di PostgreSQL, bersama pemilik dan percakapannya.
+
+### Konsekuensi
+
+- (+) Fakta di awal percakapan tetap bisa ditanyakan, dan percakapan yang isinya hanya pertanyaan data tidak memanggil model sama sekali.
+- (+) Ringkasan ikut terhapus bersama percakapannya, dan hanya terbaca lewat percakapan itu.
+- (−) Ringkasan bisa kehilangan rincian, terutama kalau belasan hal diceritakan dalam satu percakapan. Yang dijamin kode hanya bahwa angkanya pernah disebut, bukan bahwa artinya benar.
+- (−) Dari jawaban Biasa yang panjang, hanya sekitar 400 karakter pertama yang dibaca model untuk meringkas.
+- (−) Kalau server terus sibuk, ringkasannya tertunda sampai sepi. Selama itu, awal percakapan hilang seperti sebelumnya.

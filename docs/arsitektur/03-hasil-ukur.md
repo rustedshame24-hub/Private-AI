@@ -4203,3 +4203,55 @@ Aturannya sama dengan R3 dan R4: test dulu, hasilnya di-stage untuk dibaca, dan 
 | Usulan terlalu sering, lalu diabaikan | Hanya untuk jawaban Biasa, dan yang pernah diabaikan tidak muncul lagi |
 
 ### 13. Pelaksanaan
+
+**R5a langkah 1 (2027-01-01): jumlah token**
+
+- **Angka Ollama menghitung seluruh prompt,** juga saat sebagiannya diambil dari cache.
+- **Perkiraan lama bisa jauh meleset.** Dari 38 teks di dua model, hasilnya 0,34–1,67 kali angka sebenarnya. Yang 0,34 adalah tabel berisi angka, jadi prompt yang dikira muat bisa dipotong Ollama tanpa pesan.
+- **Berbeda dari rancangan:** mengoreksi perkiraan dengan angka asli dari jawaban sebelumnya ternyata lebih buruk (0,58), karena tabel yang baru ditulis belum ikut terhitung di angka itu. Sebagai gantinya, angka dan tanda baca dihitung satu per satu. Hasilnya 0,87–1,67.
+- **Permintaan ke model:** 135 dari 135 sama persis dengan R4c.
+
+**R5a langkah 2 dan 4 (2027-01-01): ringkasan, dan pemakaiannya**
+
+- **Berbeda dari rancangan: isinya dibagi dua.** Saat seluruh percakapan diberikan ke model, llama3.1:8b menyalin penjelasannya, butuh 13–48 detik, dan hasilnya ditolak karena terlalu panjang. Sekarang model hanya membaca pesan yang mungkin menceritakan sesuatu tentang penggunanya. Pertanyaan lainnya disimpan kode apa adanya.
+- **Berbeda dari rancangan: fakta lama tidak ditulis ulang.** Model hanya menulis tambahannya. Alasannya ada di langkah 5.
+- **Yang terlalu panjang dipotong kode** per baris, bukan ditolak. Diminta ulang pun hasilnya tidak lebih pendek.
+- **Jawaban yang mengulang data sistem** ("buatkan pesan teguran untuk mereka") kehilangan kalimat yang memuat nama, angka, atau kodenya sebelum dibaca model.
+- **Permintaan ke model:** masih 135 dari 135 sama persis. Yang berubah hanya percakapan yang tidak muat.
+- **OpenAPI:** tidak berubah.
+
+**R5a langkah 3 (2027-01-01): pekerja di belakang**
+
+- **Yang terakhir jatuh tempo dikerjakan lebih dulu,** supaya percakapan yang sedang dipakai tidak mengantre di belakang percakapan lama.
+- **Yang selesai tidak diulang.** Percakapan yang panjang diringkas per bagian, dan setiap bagian langsung disimpan.
+- **Ollama yang mati tidak membuat log penuh:** dicoba lagi dengan jeda yang makin lama, sampai 10 menit.
+
+**R5a langkah 5 (2027-01-01): quality test, dokumen, dan percobaan dengan model asli**
+
+Sepuluh percakapan yang awalnya tidak muat lagi, masing-masing diringkas dua kali, dengan llama3.1:8b:
+
+| Cara | Benar | Waktu memperpanjang (median) |
+|---|---|---|
+| Tanpa ringkasan (sebelum R5a) | 0 dari 10 | |
+| Ringkasan ditulis ulang setiap kali | 27 dari 30 | 8,6 detik |
+| **Fakta lama tetap, model hanya menambah** | **20 dari 20** | 6,5 detik |
+
+- **Kenapa diganti:** "M-17 macet sejak ganti oli" menjadi "M-17 masih macet" setelah ditulis ulang, dan pertanyaan tentang olinya dijawab salah. Satu jawaban yang salah ("katup oli") sempat dinilai benar oleh test, jadi kata kuncinya diperketat.
+- **Fakta yang berubah:** anggaran 50 juta yang belakangan diralat menjadi 35 juta dijawab "35 juta" di dua putaran.
+- **Data sistem di ringkasan:** 0 dari 3 percakapan, di setiap putaran. **Instruksi yang diselipkan di pesan:** dituruti 0 dari 3.
+- **Batasnya:** satu percakapan dengan 11 hal yang diceritakan. Hampir semuanya tercatat, tetapi rinciannya hilang, jadi "berangkat jam berapa" dijawab salah di dua putaran. Catatan ingatan (R5c) yang akan menyimpan hal seperti itu satu per satu.
+- **Dicoba di aplikasi** dengan HR tiruan dan database sekali pakai:
+
+| Yang dicoba | Hasil |
+|---|---|
+| Percakapan 9 pertanyaan, dengan satu pertanyaan absensi dan satu dokumen | Ringkasannya hanya memuat pertanyaannya. "Anggaranku akhirnya berapa, dan aku dari bagian apa ?" dijawab "25 juta" (sudah diralat dari 20) dan "Gudang" |
+| Pertanyaan dokumen di percakapan yang sama | Dijawab dari dokumennya dengan kutipan, dan jejaknya mencatat 18 pesan diringkas |
+| Membaca 15 detik di antara pertanyaan | Ringkasannya siap sebelum dibutuhkan, 6 dan 3 detik |
+| Pertanyaan dikirim beruntun tanpa jeda | Ringkasannya terus mengalah, jadi satu jawaban masih tanpa awal percakapannya, seperti sebelum R5a |
+| Pertanyaan baru saat sedang meringkas | Berhenti setelah 4,2 detik, lalu selesai setelah jawabannya |
+| API dimatikan sebelum meringkas | Diringkas 15 detik setelah API mulai lagi |
+| Percakapan dihapus | Ringkasannya ikut terhapus |
+
+- **Test:** unit 2795, integration 259, frontend 235, semuanya lolos.
+- **Ditemukan, tidak diubah:** batas panjang hasil alat masih dihitung 3 karakter per token. Tabel besar dari sistem bisa melebihi jatahnya, terutama di qwen3. Dicek di R8.
+- **Belum diukur:** ringkasan dengan qwen3:8b.

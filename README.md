@@ -61,7 +61,7 @@ flowchart LR
 | Komponen | Fungsi | Port (hanya localhost) |
 |---|---|---|
 | Ollama | Menjalankan model AI: LLM untuk menjawab (GPU) dan model embedding `bge-m3` (CPU) | 11434 |
-| PostgreSQL 18 | Riwayat chat, teks dan metadata dokumen | 5432 |
+| PostgreSQL 18 | Riwayat chat dan ringkasannya, teks dan metadata dokumen | 5432 |
 | Qdrant | Vector database untuk mencari potongan dokumen berdasarkan makna | 6333 (HTTP), 6334 (gRPC) |
 | API .NET 10 (`backend/`) | Endpoint chat (streaming), riwayat percakapan, knowledge base, Swagger di `/swagger`, health di `/health` | 5080 |
 | UI Next.js (`frontend/private-ai-web`) | Chat di browser (sumber jawaban dipilih otomatis dan ditampilkan sebagai "Dijawab dari: …"), halaman Pengetahuan untuk unggah dokumen, dan halaman Tinjauan untuk jawaban yang salah | 3000 |
@@ -104,7 +104,7 @@ flowchart TD
 ### Alur jawaban
 
 0. **Memilih sumber jawaban:** pengguna tidak memilih. Sebelum menjawab, model memilih sumbernya (biasa, dokumen, absensi, karyawan, atau sistem vendor) dalam satu ronde singkat yang tidak ditampilkan. Kalau ada dokumen siap, potongan dokumen yang paling mirip ikut dibaca. Sumber yang dipilih dikirim sebagai event SSE `source` dan tampil di bawah jawaban. Alasannya ada di [ADR-0020](docs/arsitektur/02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban).
-1. **Chat biasa:** UI → `POST /api/chat` → riwayat percakapan diambil dari PostgreSQL → Llama menjawab → potongan jawaban dikirim ke browser lewat SSE → jawaban lengkap disimpan.
+1. **Chat biasa:** UI → `POST /api/chat` → riwayat percakapan diambil dari PostgreSQL (awal percakapan yang tidak muat lagi diganti ringkasannya, [ADR-0041](docs/arsitektur/02-keputusan.md#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode)) → Llama menjawab → potongan jawaban dikirim ke browser lewat SSE → jawaban lengkap disimpan.
 2. **Dari dokumen (RAG):**
    - *Saat unggah:* teks diekstrak dan disimpan di PostgreSQL, lalu background worker memotongnya kecil-kecil (150–400 karakter, mengikuti judul dan halaman), mengubah tiap potongan menjadi vector dengan `bge-m3`, dan menyimpannya di Qdrant. Versi baru sebuah dokumen menggantikan versi lamanya begitu siap ([ADR-0034](docs/arsitektur/02-keputusan.md#adr-0034--versi-dokumen-dan-penghapusan-lewat-worker)).
    - *Saat bertanya:* pertanyaan (bersama pertanyaan sebelumnya kalau itu lanjutan) diubah menjadi vector → Qdrant mencari potongan yang memuat kodenya, yang paling mirip (skor ≥ 0,5), dan yang memuat kata jarangnya → potongan dilengkapi teks di sekitarnya, diberi nomor, dan dimasukkan ke prompt → Llama menjawab dengan kutipan `[n]`, dan daftar sumber dikirim sebagai event `sources`.
@@ -112,7 +112,7 @@ flowchart TD
 
 4. **Dari sistem vendor (connector MCP):** sama dengan nomor 3, tetapi alatnya milik vendor. Saat start, API membaca `connectors/*.json` di folder pelanggan, mengambil daftar alat lewat MCP (`tools/list`), dan hanya menawarkan alat yang hash definisinya sama dengan yang dikunci di file. Saat ditanya, model memilih alat → API memeriksa argumennya lalu memanggil `tools/call` dengan token → vendor yang menghitung, API menggambar grafik dari baris hasilnya → model menjawab dari data itu. Alasannya ada di [ADR-0021](docs/arsitektur/02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik); alur lengkapnya di [docs/arsitektur/01-cara-kerja.md ("Bagian C")](docs/arsitektur/01-cara-kerja.md#bagian-c--alur-satu-pertanyaan-maintenance-dari-chat-sampai-layar).
 
-Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0040).
+Alasan di balik setiap pilihan teknologi ada di [docs/arsitektur/02-keputusan.md](docs/arsitektur/02-keputusan.md) (ADR 0001–0041).
 
 ---
 
@@ -401,7 +401,7 @@ Private-AI/
 │   │   ├── PrivateAI.Infrastructure/   EF Core + PostgreSQL (migration, repository, unit of work, tabel log), client MCP dan REST, salinan harian, pembaca folder pelanggan
 │   │   ├── PrivateAI.AI/               adapter Ollama: chat streaming, tool calling, embedding, health check
 │   │   ├── PrivateAI.RAG/              ekstraksi teks PDF/DOCX/TXT/MD, chunking, adapter Qdrant
-│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Learning/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen; Pipeline/ untuk semua use case; Identity/ untuk pengguna aktif; Diagnostics/ untuk penulis log; Commands/, Checking/, dan Evaluating/ untuk perintah check dan evaluate
+│   │   └── PrivateAI.API/              minimal API per modul (Chat/, Knowledge/, Learning/, Sources/): endpoint, SSE, Swagger, CORS/CSRF, worker dokumen dan ringkasan; Pipeline/ untuk semua use case; Identity/ untuk pengguna aktif; Diagnostics/ untuk penulis log; Commands/, Checking/, dan Evaluating/ untuk perintah check dan evaluate
 │   └── tests/
 │       ├── PrivateAI.UnitTests/        unit test + aturan arsitektur (referensi antar modul, folder Domain, paket)
 │       ├── PrivateAI.IntegrationTests/ PostgreSQL dan Qdrant sementara (Testcontainers), tanpa model; aman untuk CI

@@ -97,7 +97,7 @@ Contoh: *"buatkan contoh email izin sakit yang sopan"*
 
 1. Pesan dikirim ke backend, lalu disimpan di PostgreSQL.
 2. Pemilih sumber memilih *biasa*.
-3. Backend mengirim pesan beserta riwayat percakapan ke model. Model juga diberi tahu apa lagi yang bisa ditanyakan (dokumen, absensi, karyawan) dan bahwa grafik hanya pie atau batang. Daftar itu hanya disebut kalau pengguna menanyakannya, misalnya *"kamu bisa bantu apa saja?"*.
+3. Backend mengirim pesan beserta riwayat percakapan ke model. Di percakapan yang panjang, awalnya diganti [ringkasan](#101-percakapan-yang-panjang-diringkas). Model juga diberi tahu apa lagi yang bisa ditanyakan (dokumen, absensi, karyawan) dan bahwa grafik hanya pie atau batang. Daftar itu hanya disebut kalau pengguna menanyakannya, misalnya *"kamu bisa bantu apa saja?"*.
 4. Model menjawab dari pengetahuannya sendiri. Jawaban mengalir ke layar.
 5. Jawaban disimpan di PostgreSQL.
 
@@ -340,7 +340,8 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Use case "tulis jawaban" (alur ronde) | Baca pesan → pencarian dokumen → pemilih sumber → lengkapi lanjutan, atau tanya balik → ronde 1 → jalankan alat → ronde 2 → simpan | `backend/src/PrivateAI.Chat/Application/WriteReply/WriteReplyHandler.cs` |
 | Sumber jawaban | Setiap sumber membawa sendiri namanya, penjelasan dan contoh untuk pemilih, dan cara menjawabnya (`IAnswerSource`). `AnswerSources` mengumpulkan semuanya; yang dimatikan pelanggan tidak ikut | `backend/src/PrivateAI.SharedKernel/Chat/IAnswerSource.cs`, `Chat/Application/AnswerSources.cs`, `Chat/Application/Sources/`, `Sources/Connectors/ConnectorAnswerSource.cs` (Absensi, Karyawan, Maintenance, dan setiap file connector) |
 | Pemilih sumber | Ronde yang tidak ditampilkan: memilih satu dari sumber yang ditawarkan. Instruksinya disusun dari bagian tiap sumber | `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs`, `PickerInstructions.cs` |
-| Permintaan ronde pertama | System prompt, riwayat yang muat, dan alat, dari apa yang disiapkan sumber terpilih | `backend/src/PrivateAI.Chat/Application/ReplyRequests.cs` |
+| Permintaan ronde pertama | System prompt, riwayat yang muat, ringkasan untuk yang tidak muat, dan alat, dari apa yang disiapkan sumber terpilih | `backend/src/PrivateAI.Chat/Application/ReplyRequests.cs`, `ChatContext.cs` |
+| Ringkasan percakapan | Pekerja di belakang meringkas awal percakapan: fakta tentang penggunanya ditulis model, pertanyaan lainnya disimpan kode | `backend/src/PrivateAI.API/Chat/ConversationSummaryWorker.cs`, `Chat/Application/SummariseConversation/`, `Chat/Application/Summaries/` |
 | Chat biasa | Daftar singkat apa lagi yang bisa ditanyakan, disusun dari `Capability` tiap sumber | `backend/src/PrivateAI.Chat/Application/Sources/ChatSource.cs` |
 | Pelaksana alat | Satu tempat yang menjalankan semua alat, HR maupun connector: menolak alat yang mengubah data, dan mencatat satu baris log per panggilan tanpa isinya | `backend/src/PrivateAI.Chat/Application/ToolRunner.cs`, `API/Chat/ToolRunLog.cs` |
 | Alat connector REST | Menu, contoh, dapur, dan data untuk ronde 2, semuanya dari file connector (sumber Absensi dan Karyawan) | `backend/src/PrivateAI.Sources/Connectors/Rest/RestToolbox.cs`, `RestQueries.cs` |
@@ -547,7 +548,7 @@ Setelah lolos:
 2. Permintaan ke model disiapkan:
    - **Sumber jawaban** dipilih dulu (bagian 3.1), di dalam aliran jawaban.
    - **System prompt ronde 1** = `prompts/system.md` dari folder pelanggan + `Instructions(hari ini)` dari menu sumber terpilih (`RestToolbox`, disiapkan `ConnectorAnswerSource`).
-   - **Anggaran token**: `ContextWindowTokens − ReplyTokenReserve − ReservedTokens alat`. Contoh di laptop: 4096 − 1024 − (definisi alat + ruang hasil). Token diperkirakan dari jumlah karakter ÷ 3 (`ChatContext`).
+   - **Anggaran token**: `ContextWindowTokens − ReplyTokenReserve − ReservedTokens alat`. Contoh di laptop: 4096 − 1024 − (definisi alat + ruang hasil). Token diperkirakan dari isinya ([bagian 10](#10-model-thinking-dan-context-window)).
    - **`think`**: `false` untuk model di `Chat:ModelsWithThinkingOff` (Qwen3). Lihat [bagian 10](#10-model-thinking-dan-context-window).
 
 #### 4.3 Langkah 1: Membaca pesan, dan melengkapi lanjutan
@@ -815,7 +816,7 @@ Contoh: *"buatkan contoh email izin sakit yang sopan"*
 1. **Frontend → Backend:** `POST /api/chat` dengan pesan dan model, tanpa sumber (`auto`).
 2. **Backend → PostgreSQL:** pertanyaan disimpan.
 3. **Pemilih sumber** memilih `biasa` (bagian 3.1).
-4. **Backend → Model:** dikirim instruksi dasar ditambah daftar singkat apa lagi yang bisa ditanyakan (`ChatSource`), **riwayat percakapan** (selama muat di context window), dan pertanyaan.
+4. **Backend → Model:** dikirim instruksi dasar ditambah daftar singkat apa lagi yang bisa ditanyakan (`ChatSource`), **riwayat percakapan** (yang tidak muat diganti [ringkasan](#101-percakapan-yang-panjang-diringkas)), dan pertanyaan.
 5. **Model** menulis jawaban dari pengetahuannya sendiri. Teksnya mengalir ke frontend.
 6. **Backend → PostgreSQL:** jawaban disimpan beserta sumbernya, jumlah token, dan waktunya (termasuk ronde pemilih).
 
@@ -1056,7 +1057,31 @@ Yang tetap butuh kode: protokol selain MCP dan REST, parameter bersarang, nilai 
 - **Daftar model hanya ada di file per environment.** .NET menggabungkan array per indeks antar-file, jadi daftar di `appsettings.json` akan tercampur. Ada unit test yang menjaga file dasar tetap tanpa daftar model.
 - **Thinking.** Qwen3 secara default "berpikir" dulu sebelum menjawab. Untuk model di `Chat:ModelsWithThinkingOff`, API mengirim `think:false` di **setiap ronde**. Terukur untuk pertanyaan pendek: 3 token dengan thinking mati, 95 token dengan thinking hidup. Teks "thinking" tidak pernah dibaca atau ditampilkan.
 - **Anggaran token**: `ContextWindowTokens` − `ReplyTokenReserve` (1024) = ruang untuk prompt. Mode absensi menyisihkan lagi `ReservedTokens` untuk definisi alat dan hasil terbesar yang mungkin (maks. 40 baris atau 40 kelompok × 40 token, atau 20 karyawan × 50 token).
+- **Perkiraan token** (`TokenEstimate`): 1 token per 3 karakter, atau lebih kalau isinya banyak angka dan tanda baca, karena tokenizer menghitungnya satu per satu. Terukur 2027-01-01 di 38 teks untuk llama3.1:8b dan qwen3:8b: 0,87 sampai 1,67 kali angka Ollama. Sebelumnya, tabel berisi angka hanya terhitung sepertiganya.
 - **Kecepatan di laptop** (GPU 6 GB, terukur 2026-12-19, pertanyaan absensi): llama3.1:8b sekitar 9 detik, qwen3:8b sekitar 15 detik per jawaban. qwen3:8b berjalan sekitar 18.9 token/detik, dengan beban 30% CPU dan 70% GPU. qwen3:32b tidak muat di laptop.
+
+#### 10.1 Percakapan yang panjang diringkas
+
+Sejak R5a ([ADR-0041](02-keputusan.md#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode)). Pesan yang tidak muat lagi diganti ringkasannya, supaya anggaran atau pilihan yang disebut di awal tidak hilang.
+
+```text
+Pesan pengguna disimpan → dijadwalkan diringkas
+  10 menit tanpa pesan baru, atau setelah jawabannya selesai kalau percakapannya hampir tidak muat
+→ kode memilah pesannya:
+    "anggaranku 20 juta"          → dibaca model → "- Anggaran 20 juta"
+    "jelaskan konsep 5S"          → disimpan apa adanya
+    "siapa yang terlambat ?"      → disimpan sebagai "Absensi: siapa yang terlambat ?", tanpa jawabannya
+→ kode memeriksa angka dan kode di tulisan model
+→ tersimpan di conversation_summaries
+```
+
+- **Hanya dipakai kalau ada pesan yang tidak muat.** Selama semuanya muat, permintaan ke model sama persis dengan sebelum ada ringkasan. Untuk pertanyaan data (Absensi, Karyawan, sistem vendor) ringkasan tidak pernah dikirim, karena riwayatnya juga tidak.
+- **Yang sudah tercatat tidak ditulis ulang.** Pesan berikutnya hanya menambah baris, jadi "Anggaran 50 juta" bisa diikuti "Anggaran dipotong jadi 35 juta". Model diberi tahu bahwa yang terakhir yang berlaku.
+- **Jawaban dari sistem dan dokumen tidak pernah masuk.** Kalau jawaban Biasa mengulang nama atau angka darinya ("buatkan pesan untuk mereka"), kalimat itu dibuang sebelum dibaca model.
+- **Mengalah pada jawaban.** Pekerjaannya berhenti begitu ada jawaban yang mulai ditulis, dan diulang setelahnya.
+- **Paling panjang 300 token.** Kalau faktanya banyak sekali, rinciannya mulai hilang: dari 11 hal yang diceritakan di satu percakapan, semuanya masih disebut, tetapi jam berangkatnya tidak.
+- **Melihat ringkasannya:** tabel `conversation_summaries`. Jawaban yang dibuat dengan ringkasan punya isi di kolom `answer_traces.summarised_messages`.
+- **Setelan:** `Chat:SummariseAfter` (bawaannya 10 menit).
 
 ---
 
@@ -1110,7 +1135,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 
 | Lokasi | Isi | Dibaca oleh | Masuk git? |
 |---|---|---|---|
-| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi, ukuran vektor<br>• `Snapshots`: `RetryAfter` (jeda sebelum sistemnya dicoba lagi setelah gagal; data connector REST diambil sekali sehari)<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
+| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`, `SummariseAfter`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi, ukuran vektor<br>• `Snapshots`: `RetryAfter` (jeda sebelum sistemnya dicoba lagi setelah gagal; data connector REST diambil sekali sehari)<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
 | `backend/src/PrivateAI.API/appsettings.Development.json` | **Laptop**: `Chat:DefaultModel`, `Chat:AllowedModels`, `Chat:ModelsWithThinkingOff`, `Chat:Temperature` (bila diisi), logging lebih rinci | API dengan `ASPNETCORE_ENVIRONMENT=Development` (bawaan `dotnet run`) | Ya |
 | `backend/src/PrivateAI.API/appsettings.Production.json` | **Server**: qwen3:32b, thinking mati, `ContextWindowTokens` 8192, `Chat:Temperature` (bila diisi) | API dengan `ASPNETCORE_ENVIRONMENT=Production` | Ya |
 | **user-secrets** API (di `%APPDATA%\Microsoft\UserSecrets\`, bukan di repo) | `ConnectionStrings:ChatDb` (koneksi PostgreSQL) dan `Qdrant:ApiKey` | API, hanya di Development | **Tidak.** Diisi `scripts/set-api-secrets.ps1` dari `infrastructure/.env` |
@@ -1264,9 +1289,9 @@ dotnet run --project backend/src/PrivateAI.API -- evaluate compare 1 2
 
 - **Lokal sepenuhnya.** Model berjalan di Ollama milik sendiri, tanpa internet (ADR-0001). API hanya menerima koneksi dari localhost (ADR-0008).
 - **Siapa melihat apa.** Percakapan hanya terlihat oleh pemiliknya, dokumen oleh semua pengguna di tenant yang sama (ADR-0024). Data milik orang lain dijawab 404, seperti data yang tidak ada. **Belum ada login**, jadi sampai R7 semua orang adalah satu pengguna bawaan, dan data HR serta connector belum dibatasi per pengguna.
-- **Data HR tidak disalin ke database Private AI.** Data diambil sekali sehari (karyawan: semuanya; absensi: per bulan yang ditanya) dan disimpan **hanya di memori API** sampai besok. API di-restart, salinannya hilang. Yang tersimpan di PostgreSQL adalah percakapan: pertanyaan, jawaban (yang bisa memuat nama, jam, atau status dari data HR), argumen alat, dan isi grafik. Ditambah jejaknya, yaitu cara jawabannya dibuat, tanpa data dari HR. Menghapus percakapan menghapus semuanya.
+- **Data HR tidak disalin ke database Private AI.** Data diambil sekali sehari (karyawan: semuanya; absensi: per bulan yang ditanya) dan disimpan **hanya di memori API** sampai besok. API di-restart, salinannya hilang. Yang tersimpan di PostgreSQL adalah percakapan: pertanyaan, jawaban (yang bisa memuat nama, jam, atau status dari data HR), argumen alat, dan isi grafik. Ditambah jejaknya, yaitu cara jawabannya dibuat, dan ringkasan percakapannya, keduanya tanpa data dari HR. Menghapus percakapan menghapus semuanya.
 - **Model tidak menulis query.** Model hanya mengisi argumen teks. Kode membersihkannya, membatasi periode (maks. 24 bulan), dan meng-*escape* nilai di URL. Ke HR hanya periode yang dikirim.
-- **Prompt injection.** Data HR dan isi dokumen ditandai sebagai informasi, bukan instruksi.
+- **Prompt injection.** Data HR, isi dokumen, dan ringkasan percakapan ditandai sebagai informasi, bukan instruksi.
 - **Log.** Setiap panggilan alat mencatat sumber, nama alat, versi definisinya, hasil, dan lamanya: `Tool maintenance/list_assets (version 1ceb1a5067a2): Succeeded in … ms`. Selain itu yang dicatat hanya jumlah (record, karyawan). Teks pertanyaan, hasil rewrite, dan data pribadi tidak dicatat.
 - **Connector MCP.** Token hanya di backend: tidak di file connector, log, `GET /api/connectors`, atau prompt. Hanya alat di allowlist dengan hash yang cocok yang ditawarkan; deskripsi alat vendor yang berubah tidak sampai ke model sebelum direview. Hasil vendor ada di blok `<external_data>` yang tidak bisa ditutup dari dalam. Log hanya mencatat nama alat dan lamanya, bukan argumen.
 - **Data sensitif.** Status *Sakit* adalah data kesehatan, dan alamat adalah data pribadi. HR API tiruan hanya berisi **data dummy**. Sebelum menyambungkan sistem HR asli dengan data karyawan sungguhan, beri tahu tim AIX (aix@bizcover.com.au).
@@ -1280,6 +1305,7 @@ dotnet run --project backend/src/PrivateAI.API -- evaluate compare 1 2
 | Alat absensi dan dua ronde | [ADR-0012](02-keputusan.md#adr-0012--data-absensi-lewat-tool-calling-model-memilih-alat-jawaban-dari-data-di-instruksi), `RestToolbox.cs`, `WriteReplyHandler.cs`, `ToolRunner.cs` |
 | Grafik dihitung kode | [ADR-0015](02-keputusan.md#adr-0015--grafik-absensi-angka-dihitung-kode-model-hanya-memilih-dan-menjelaskan), `Querying/QueryResultChart.cs`, `Connectors/Rest/RestFieldCatalog.cs` |
 | Pertanyaan baru atau lanjutan, dan bertanya balik | [ADR-0031](02-keputusan.md#adr-0031--kode-memutuskan-pertanyaan-baru-atau-lanjutan), `MessageContext.cs`, `ConnectorQuestions.cs`, `MessageWords.cs`, `AskedBack.cs`, `ConversationContextQualityTests.cs` |
+| Ringkasan percakapan yang panjang | [ADR-0041](02-keputusan.md#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode), [rancangan dan hasil](03-hasil-ukur.md#rancangan-r5-memori), `SummariseConversationHandler.cs`, `HistoryTranscript.cs`, `ConversationSummaryWorker.cs`, `HistorySummaryQualityTests.cs` |
 | Pertanyaan lanjutan ditulis ulang | [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), `FollowUpQuestion.cs` |
 | Pemilih sumber otomatis | [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [rancangan dan hasil ukur](03-hasil-ukur.md#pemilih-sumber-jawaban), `AnswerSourcePicker.cs`, `PickerInstructions.cs`, `ReplyRequests.cs`, `AnswerSourcePickerQualityTests.cs`, `AnswerSourceScenarioQualityTests.cs` |
 | Sumber sebagai modul, katalog dan pelaksana alat | [ADR-0025](02-keputusan.md#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat), `IAnswerSource.cs`, `AnswerSources.cs`, `CatalogTool.cs`, `ToolRunner.cs` |
