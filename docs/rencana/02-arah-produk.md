@@ -279,16 +279,16 @@ Sudah diputuskan:
 
 **Tujuan:** pengguna bisa merujuk percakapan lama dari percakapan baru. Contoh: minggu lalu pengguna membahas perakitan PC untuk AI dan mendapat rekomendasi. Tujuh hari kemudian, di percakapan baru, ia bertanya "dulu kita pernah bahas perakitan PC untuk AI, rekomendasimu apa?" dan mendapat rekomendasi yang sama, dengan rujukan ke percakapan asalnya.
 
-**Kenapa harus dibangun:** model (Qwen3, Llama 3.1) tidak menyimpan apa pun di antara request. Model hanya tahu teks yang dikirim aplikasi saat itu. Sekarang yang dikirim hanya pesan dari percakapan yang sedang dibuka, sebanyak yang muat di context window (`ChatContext`); pesan terlama dibuang lebih dulu. Jadi contoh di atas hanya berhasil kalau pengguna melanjutkan di percakapan yang sama dan rekomendasinya masih muat. Di percakapan baru, model tidak tahu apa-apa dan bisa mengarang jawaban. "Mengingat" adalah kerja aplikasi: simpan, cari, lalu masukkan ke prompt. Bobot model tidak berubah.
+**Kenapa harus dibangun:** model (Qwen3, Llama 3.1) tidak menyimpan apa pun di antara request. Model hanya tahu teks yang dikirim aplikasi saat itu. Sebelum R5, yang dikirim hanya pesan dari percakapan yang sedang dibuka, sebanyak yang muat di context window (`ChatContext`); pesan terlama dibuang lebih dulu. Jadi contoh di atas hanya berhasil kalau pengguna melanjutkan di percakapan yang sama dan rekomendasinya masih muat. Di percakapan baru, model tidak tahu apa-apa dan bisa mengarang jawaban. "Mengingat" adalah kerja aplikasi: simpan, cari, lalu masukkan ke prompt. Bobot model tidak berubah.
 
 **Lima komponen:**
 
 | # | Komponen | Fungsi | Sekarang | Tahap |
 |---|---|---|---|---|
 | 1 | Conversation History | Menyimpan semua percakapan | Ada: PostgreSQL ([ADR-0006](../arsitektur/02-keputusan.md#adr-0006--riwayat-chat-disimpan-di-postgresql-lewat-ef-core-10)). Pertanyaan lanjutan **dalam satu percakapan** ("bikin pie", lalu "bar") ditulis ulang dari riwayat ([ADR-0016](../arsitektur/02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat)) | R1c (pemilik dan tenant) |
-| 2 | Long-term Memory | Menyimpan informasi penting dari percakapan sebagai catatan tersendiri (preferensi, keputusan, konteks kerja) | Belum ada | R5 |
-| 3 | Semantic Retrieval | Mencari percakapan dan memori lama berdasarkan makna, bukan kata yang sama persis | Ada untuk dokumen saja (bge-m3 + Qdrant) | R5, memakai ulang pipeline pencarian R3 |
-| 4 | Context Injection | Memasukkan hasil pencarian ke prompt | Ada untuk potongan dokumen dan hasil alat | R5 |
+| 2 | Long-term Memory | Menyimpan informasi penting dari percakapan sebagai catatan tersendiri (preferensi, keputusan, konteks kerja) | Belum ada | R5c |
+| 3 | Semantic Retrieval | Mencari percakapan dan memori lama berdasarkan makna, bukan kata yang sama persis | Ada untuk dokumen dan percakapan (bge-m3 + Qdrant, sejak R5b); belum untuk catatan | R5b, R5c |
+| 4 | Context Injection | Memasukkan hasil pencarian ke prompt | Ada untuk potongan dokumen, hasil alat, dan percakapan lama; belum untuk catatan | R5b, R5c |
 | 5 | Feedback Loop | Menyimpan koreksi dan penilaian pengguna, lalu memakainya | Penilaian dan koreksi tersimpan (R4b); belum dipakai di jawaban berikutnya | R4, R5c |
 
 **Aturan:**
@@ -305,7 +305,7 @@ Sudah diputuskan:
 **Urutan pengerjaan:**
 
 1. **Riwayat** (R1c): percakapan disimpan dengan pemilik dan tenant.
-2. **Pencarian percakapan lama:** setiap percakapan diringkas di PostgreSQL, dan Qdrant hanya menyimpan vektor dan ID ringkasannya, dengan pemilik dan tenant. Dicari kalau pengguna merujuk percakapan lama. Tahap ini sudah menjawab contoh di atas.
+2. **Pencarian percakapan lama:** setiap percakapan diringkas di PostgreSQL, dan Qdrant hanya menyimpan vektor dan ID ringkasannya, dengan pemilik dan tenant. Dicari kalau pengguna merujuk percakapan lama. Tahap ini sudah menjawab contoh di atas (selesai di R5b).
 3. **Memori eksplisit:** pengguna menyuruh "ingat ini"; ada halaman untuk mengelola memori.
 4. **Usulan dari model:** model mengusulkan apa yang layak diingat, kode memeriksanya, dan pengguna menekan Simpan atau Abaikan (R5d). Tombol penilaian dan koreksi sudah ada sejak R4.
 

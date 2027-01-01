@@ -42,6 +42,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0039 – Penilaian ada di pesannya, dan tinjauan dibaca langsung dari percakapan](#adr-0039--penilaian-ada-di-pesannya-dan-tinjauan-dibaca-langsung-dari-percakapan)
 - [ADR-0040 – Soal uji dari pemakaian, dinilai dengan kata, dan dibandingkan per soal](#adr-0040--soal-uji-dari-pemakaian-dinilai-dengan-kata-dan-dibandingkan-per-soal)
 - [ADR-0041 – Awal percakapan diringkas: fakta oleh model, pertanyaan oleh kode](#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode)
+- [ADR-0042 – Percakapan lama dicari dengan vektor, dan dijawab dari pesan aslinya](#adr-0042--percakapan-lama-dicari-dengan-vektor-dan-dijawab-dari-pesan-aslinya)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -1864,3 +1865,49 @@ Model hanya melihat 4.096 token sekaligus. Riwayat yang tidak muat dibuang dari 
 - (−) Ringkasan bisa kehilangan rincian, terutama kalau belasan hal diceritakan dalam satu percakapan. Yang dijamin kode hanya bahwa angkanya pernah disebut, bukan bahwa artinya benar.
 - (−) Dari jawaban Biasa yang panjang, hanya sekitar 400 karakter pertama yang dibaca model untuk meringkas.
 - (−) Kalau server terus sibuk, ringkasannya tertunda sampai sepi. Selama itu, awal percakapan hilang seperti sebelumnya.
+
+---
+
+## ADR-0042 – Percakapan lama dicari dengan vektor, dan dijawab dari pesan aslinya
+
+- **Status:** Diterima
+- **Tanggal:** 2027-01-01
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R5: memori")](03-hasil-ukur.md#rancangan-r5-memori)
+- **Terkait:** ADR-0020 (pemilih sumber), ADR-0024 (pemilik data), ADR-0025 (sumber sebagai modul), ADR-0041 (ringkasan)
+
+### Konteks
+
+Model hanya tahu percakapan yang sedang dibuka. "Dulu kita pernah bahas PC untuk AI, rekomendasimu apa?" di percakapan baru bisa dijawab dengan karangan, karena yang dibahas dulu tidak ikut dikirim.
+
+### Keputusan
+
+1. **Satu sumber jawaban lagi, "Percakapan lama",** di modul baru `PrivateAI.Memory`. Modul itu membaca percakapan hanya lewat `PrivateAI.Chat.Contracts`.
+2. **Hanya dipakai kalau pesannya merujuk percakapan.** Kode membaca siapa dan kapan ("yang kamu sarankan minggu lalu"), bukan kata kerjanya, dan hasilnya satu dari tiga:
+   - **jelas merujuk:** langsung dipakai, tanpa bertanya ke model;
+   - **mungkin merujuk** ("kemarin kita kirim berapa truk?"): ditawarkan ke pemilih sumber, dan model yang memilih;
+   - **tidak merujuk:** pemilih tidak diberi tahu sumber ini ada, jadi permintaannya sama persis dengan sebelumnya.
+3. **Qdrant hanya menyimpan vektor, ID, pemilik, dan tenant,** di collection sendiri (`conversation_topics`). Setiap baris fakta di ringkasan dan setiap pertanyaan punya vektornya sendiri. Isinya selalu dibaca dari PostgreSQL.
+4. **Ringkasan untuk mencari, pesan asli untuk menjawab.** Model mendapat paling banyak tiga percakapan dalam 1.000 token, lengkap dengan tanggal dan judulnya, dan mengutipnya dengan [1], [2].
+5. **Jawaban dari sistem dan dokumen tidak diulang.** Aplikasi menyebut apa yang dulu ditanyakan dan ke sumber mana, lalu menyarankan untuk menanyakannya lagi.
+6. **Yang tidak butuh model ditulis kode:** "tidak ditemukan", pertanyaan data yang dulu, dan daftar percakapan terakhir.
+7. **Rujukannya disimpan bersama jawabannya,** di kolom `messages.earlier_conversations`: nomor, ID, judul, dan tanggal percakapannya. Jadi link-nya tetap ada saat percakapan dibuka lagi.
+8. **Index diisi pekerja yang sama dengan ringkasan,** tepat setelah percakapannya diringkas. Saat API mulai, index dibandingkan dengan PostgreSQL: yang hilang atau berubah diisi lagi, dan yang percakapannya sudah dihapus dibuang.
+
+### Alternatif yang ditolak
+
+- **Isi percakapan disimpan di Qdrant.** Akan ada dua salinan, dan percakapan yang sudah dihapus masih bisa muncul dari salinannya.
+- **Satu vektor per percakapan.** Percakapan yang benar juga ditemukan, tetapi skornya hampir sama dengan topik yang tidak pernah dibahas (0,51 dan 0,47).
+- **Model selalu yang memilih.** Untuk rujukan yang jelas pun, llama3.1:8b kadang memilih Biasa, Dokumen, atau Karyawan karena topiknya mirip.
+- **Dikenali dari daftar kata kerja** ("bahas", "sarankan", "rekomendasikan"). Dicoba lebih dulu, dan melewatkan 7 dari 20 pertanyaan yang ditulis tanpa melihat daftarnya.
+- **Dicari di setiap pertanyaan.** Setiap jawaban menjadi lebih lambat, dan percakapan lama bisa menggeser dokumen atau data yang benar.
+- **Jawaban lama dari sistem ikut ditampilkan.** Angkanya bisa sudah berubah, dan izinnya bisa sudah dicabut.
+
+### Konsekuensi
+
+- (+) Saran atau keputusan dari percakapan lain bisa ditanyakan lagi, dengan link ke asalnya.
+- (+) Pertanyaan yang tidak merujuk percakapan sama persis dengan sebelumnya, jadi ketepatan pemilih sumber tidak berubah.
+- (+) Collection yang hilang diisi ulang sendiri, dan percakapan yang dihapus langsung tidak ditemukan.
+- (−) Percakapan baru bisa dicari setelah diringkas, 10 menit setelah pesan terakhir. Setelah upgrade atau collection hilang, sebagian percakapan belum ditemukan sampai semuanya terisi.
+- (−) Rujukan dengan kalimat yang tidak menyebut siapa atau kapan tidak dikenali, dan dijawab seperti pertanyaan biasa.
+- (−) Batas kemiripannya (0,58) milik `bge-m3`. Kalau model embedding diganti, batasnya harus diukur ulang.
+- (−) Belum bisa dimatikan atau diganti namanya per pelanggan. Sakelar untuk pengguna dikerjakan bersama halaman Ingatan (R5c).

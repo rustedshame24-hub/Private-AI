@@ -36,7 +36,7 @@ Detail teknis (nama file, aturan, hasil pengukuran) ada di [Bagian B](#bagian-b-
 | **File connector** | Satu file per sistem di folder pelanggan. Untuk sistem dengan server MCP, isinya alat mana yang boleh dipakai; untuk sistem dengan REST API seperti Karyawan, isinya seluruh menunya | Kartu menu |
 | **Sistem vendor (connector MCP)** | Sistem luar yang menawarkan alatnya sendiri, misalnya aplikasi maintenance. Vendor yang mengambil data dan menghitung | Dapur katering dari luar, dengan menunya sendiri |
 | **PostgreSQL** | Menyimpan riwayat percakapan dan teks dokumen | Buku catatan |
-| **Qdrant** | Mencari potongan dokumen yang isinya mirip dengan pertanyaan | Rak arsip berindeks |
+| **Qdrant** | Mencari potongan dokumen, dan percakapan lama, yang isinya mirip dengan pertanyaan | Rak arsip berindeks |
 | **bge-m3** | Mengubah teks menjadi "sidik jari makna" supaya bisa dicari di Qdrant | Petugas arsip |
 
 ---
@@ -52,6 +52,8 @@ Pemilih sumber membaca tiga hal:
 - kalau ada dokumen yang siap: **potongan dokumen yang paling mirip** dengan pesan. Qdrant mencarinya lebih dulu, jadi dokumen dengan topik apa pun (notulen rapat, jadwal bus) tetap dikenali.
 
 Model hanya boleh menjawab satu kata: *biasa*, *dokumen*, *absensi*, *karyawan*, atau nama sistem vendor yang terdaftar, misalnya *maintenance*. Dengan lima sumber, 268 dari 274 pertanyaan uji (98%) dipilih benar ([ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [ADR-0021](02-keputusan.md#adr-0021--sistem-vendor-disambung-lewat-connector-mcp-generik)).
+
+Sejak R5b ada satu sumber lagi, **Percakapan lama**, yang hanya dipakai kalau pesannya merujuk percakapan lain: "dulu kita pernah bahas PC untuk AI, rekomendasimu apa?" Cara kerjanya ada di [Bagian B, 10.2](#102-merujuk-percakapan-lama).
 
 | | Biasa | Absensi | Karyawan | Dokumen | Maintenance (connector) |
 |---|---|---|---|---|---|
@@ -252,9 +254,10 @@ Di bawah setiap jawaban ada label **"Dijawab dari: …"**, yaitu sumber yang dip
 | Password database, key Qdrant | user-secrets (diisi dari `infrastructure/.env` oleh `scripts/set-api-secrets.ps1`). **Tidak masuk git** |
 | Ukuran ingatan model (context) | `infrastructure/.env` (`OLLAMA_CONTEXT_LENGTH`). Nilainya harus sama dengan `Chat:ContextWindowTokens` |
 | Contoh kalimat dan aturan untuk model | `attendance.json` dan `employees.json`, serta `prompts/attendance-instructions.md` dan `prompts/employees-instructions.md`, di `customers/demo` |
-| Prompt bawaan aplikasi | File `.md` di `backend/src/PrivateAI.Chat/Prompts/` dan `backend/src/PrivateAI.Sources/Prompts/`, ikut di dalam build. Versinya dihitung dari isinya, lalu ditulis di log saat API mulai dan di jejak setiap pertanyaan |
-| Aturan dan contoh pemilih sumber | `documents.md` dan `chat.md` di folder `Prompts/` tadi, dan `source` di tiap file connector; disusun oleh `PickerInstructions.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` sebelum dan sesudah |
+| Prompt bawaan aplikasi | File `.md` di folder `Prompts/` milik `PrivateAI.Chat`, `PrivateAI.Sources`, dan `PrivateAI.Memory` (di `backend/src/`), ikut di dalam build. Versinya dihitung dari isinya, lalu ditulis di log saat API mulai dan di jejak setiap pertanyaan |
+| Aturan dan contoh pemilih sumber | `documents.md`, `chat.md`, dan `conversations.md` di folder `Prompts/` tadi, dan `source` di tiap file connector; disusun oleh `PickerInstructions.cs`. Ubah hanya bersama `AnswerSourcePickerQualityTests` (untuk `conversations.md`: `EarlierConversationsQualityTests`) sebelum dan sesudah |
 | Batas kemiripan dokumen (untuk jawaban dan pemilih) | `backend/src/PrivateAI.API/appsettings.json`, `Knowledge:MinRelevanceScore` |
+| Batas kemiripan percakapan lama | File yang sama, `Memory:MinScore` |
 | Pencarian kata di dokumen (BM25): menyala atau mati, dan batas kemiripannya | File yang sama, `Knowledge:WordSearch` dan `Knowledge:MinWordMatchScore` |
 | Data dummy HR | `simulators/HrSimulator/src/HrSimulator/DummyHrData.cs` |
 | Sistem yang disambung (connector MCP atau REST): alamat, label, penjelasan, contoh, petunjuk, alat, field, grafik, pertanyaan uji | `customers/demo/connectors/<id>.json`, satu file per sistem |
@@ -342,6 +345,7 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Pemilih sumber | Ronde yang tidak ditampilkan: memilih satu dari sumber yang ditawarkan. Instruksinya disusun dari bagian tiap sumber | `backend/src/PrivateAI.Chat/Application/AnswerSourcePicker.cs`, `PickerInstructions.cs` |
 | Permintaan ronde pertama | System prompt, riwayat yang muat, ringkasan untuk yang tidak muat, dan alat, dari apa yang disiapkan sumber terpilih | `backend/src/PrivateAI.Chat/Application/ReplyRequests.cs`, `ChatContext.cs` |
 | Ringkasan percakapan | Pekerja di belakang meringkas awal percakapan: fakta tentang penggunanya ditulis model, pertanyaan lainnya disimpan kode | `backend/src/PrivateAI.API/Chat/ConversationSummaryWorker.cs`, `Chat/Application/SummariseConversation/`, `Chat/Application/Summaries/` |
+| Percakapan lama | Mengenali pesan yang merujuk percakapan lain, mencarinya, dan menjawab dari pesan aslinya. Index-nya diisi pekerja ringkasan | `backend/src/PrivateAI.Memory/Application/` (`EarlierTalk.cs`, `ConversationSearch.cs`, `EarlierConversationsSource.cs`), `RAG/Qdrant/QdrantConversationIndex.cs` |
 | Chat biasa | Daftar singkat apa lagi yang bisa ditanyakan, disusun dari `Capability` tiap sumber | `backend/src/PrivateAI.Chat/Application/Sources/ChatSource.cs` |
 | Pelaksana alat | Satu tempat yang menjalankan semua alat, HR maupun connector: menolak alat yang mengubah data, dan mencatat satu baris log per panggilan tanpa isinya | `backend/src/PrivateAI.Chat/Application/ToolRunner.cs`, `API/Chat/ToolRunLog.cs` |
 | Alat connector REST | Menu, contoh, dapur, dan data untuk ronde 2, semuanya dari file connector (sumber Absensi dan Karyawan) | `backend/src/PrivateAI.Sources/Connectors/Rest/RestToolbox.cs`, `RestQueries.cs` |
@@ -363,11 +367,11 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Client MCP | `tools/list` dan `tools/call` lewat Streamable HTTP dengan token | `backend/src/PrivateAI.Infrastructure/Connectors/McpToolServer.cs`, `McpToolServerFactory.cs` |
 | Maintenance tiruan (vendor) | Server MCP bertoken dengan 7 alat read-only dan REST baca, data fiktif, port 5095 | `simulators/MaintenanceSimulator/src/MaintenanceSimulator/` |
 | PostgreSQL | Riwayat percakapan (pertanyaan, jawaban, alat yang dipakai, grafik). Repository mencari dan menambah, unit of work menyimpan, dan `ChatDbContext` menyaring menurut pemilik dan tenant | `backend/src/PrivateAI.Infrastructure/Persistence/` |
-| Qdrant + bge-m3 | Pencarian dokumen (mode Dokumen) | `backend/src/PrivateAI.Infrastructure/` |
+| Qdrant + bge-m3 | Pencarian dokumen (mode Dokumen) dan percakapan lama, masing-masing di collection sendiri | `backend/src/PrivateAI.RAG/Qdrant/`, `backend/src/PrivateAI.AI/Ollama/OllamaTextEmbedder.cs` |
 
 ---
 
-### 3. Lima mode jawaban
+### 3. Enam mode jawaban
 
 Mode dipilih **model**, dalam satu ronde sebelum jawaban (bagian 3.1). UI tidak lagi punya pilihan sumber. API tetap menerima field `source` (`auto` bawaan, `chat`, `documents`, `attendance`, `employees`, atau id connector seperti `maintenance`) untuk test dan alat lain. Kalau `source` disebut, pemilih dilewati.
 
@@ -378,6 +382,7 @@ Mode dipilih **model**, dalam satu ronde sebelum jawaban (bagian 3.1). UI tidak 
 | **Absensi** (*tool calling*) | `attendance` / `absensi` | 3 (pemilih + memilih alat + menjawab). Lanjutan juga 3: tulis ulang menggantikan pemilih. Kalau bertanya balik 2 | Data absensi dari sistem HR, diambil dan dihitung kode |
 | **Karyawan** (*tool calling*) | `employees` / `karyawan` | Sama dengan Absensi | Data karyawan dari sistem HR lewat connector REST, diambil dan dihitung kode |
 | **Connector MCP** (*tool calling*) | id connector, misalnya `maintenance` / sama | Sama dengan Absensi | Data dari sistem vendor, diambil dan dihitung **vendor**; grafik digambar kode kita (bagian 3.2) |
+| **Percakapan lama** | `conversations` / `percakapan` | 1, atau 2 kalau pemilih ditanya. 0 kalau jawabannya ditulis kode | Pesan asli dari percakapan lain milik pengguna ini, dengan rujukan [1], [2] (bagian 10.2) |
 
 Setiap connector, termasuk Absensi dan Karyawan, bisa dimatikan per pelanggan (`sources.<id>.enabled` di `customer.json`), dan menyala begitu filenya ada. Yang mati tidak ditawarkan ke pemilih, tidak disebut chat biasa, tidak tampil di UI, dan ditolak kalau diminta lewat API. Sistem di belakang connector yang mati tidak dihubungi. UI membaca daftar sumber dari `GET /api/sources`.
 
@@ -406,6 +411,8 @@ Dokumen ini fokus pada mode **Absensi**. Mode Dokumen diringkas di [bagian 13](#
 #### 3.1 Pemilih sumber (ronde 0)
 
 File: `AnswerSourcePicker.cs`, dipanggil dari `WriteReplyHandler.ChooseSourceAsync`. Keputusannya ada di ADR-0020; rancangan dan semua hasil ukurnya di `docs/arsitektur/03-hasil-ukur.md ("Pemilih sumber jawaban")`.
+
+**Rujukan yang jelas ke percakapan lama juga tidak lewat pemilih** ([bagian 10.2](#102-merujuk-percakapan-lama)); `chosenBy`-nya sama dengan pertanyaan lanjutan.
 
 **Pertanyaan lanjutan dan huruf pilihan tidak lewat pemilih.** Keduanya tetap di sumber jawaban sebelumnya (`chosenBy: conversation`, [bagian 4.3](#43-langkah-1-membaca-pesan-dan-melengkapi-lanjutan)). Sebelumnya "siapa saja ?" setelah pertanyaan Absensi bisa dijawab dari Karyawan, karena pemilih hanya melihat pesannya dan nama sumber terakhir.
 
@@ -764,7 +771,7 @@ File: `WriteReplyHandler.SaveAnswerAsync`.
 - **Pertanyaan yang benar-benar dijawab** sudah disimpan sebelum ronde 1, di `messages.standalone_question` milik pesan pengguna. Kolomnya kosong kalau sama dengan pesannya.
 - **Kalau sistem bertanya balik,** pilihannya disimpan di `messages.choices` milik pesan jawaban, dan dikirim di `choices` pada event `done` dan riwayat.
 - Jawaban kosong ("model selesai tanpa menulis") dianggap gagal, dan event `error` dikirim.
-- Event SSE terakhir adalah `done`. Urutan event yang mungkin muncul: `conversation` → `source` → (`toolCall` …) → `delta` … → `done`, atau `error`. Mode Dokumen menambah event `sources` setelah `source`.
+- Event SSE terakhir adalah `done`. Urutan event yang mungkin muncul: `conversation` → `source` → (`toolCall` …) → `delta` … → `done`, atau `error`. Mode Dokumen menambah event `sources` setelah `source`, dan Percakapan lama menambah `conversations` di tempat yang sama.
 - Selama jawaban berjalan, `ChatActivity` menandai chat sedang sibuk, sehingga pemrosesan dokumen di latar belakang menunggu (paling lama `MaxChatPause` 2 menit).
 
 ---
@@ -1083,6 +1090,45 @@ Pesan pengguna disimpan → dijadwalkan diringkas
 - **Melihat ringkasannya:** tabel `conversation_summaries`. Jawaban yang dibuat dengan ringkasan punya isi di kolom `answer_traces.summarised_messages`.
 - **Setelan:** `Chat:SummariseAfter` (bawaannya 10 menit).
 
+#### 10.2 Merujuk percakapan lama
+
+Sejak R5b ([ADR-0042](02-keputusan.md#adr-0042--percakapan-lama-dicari-dengan-vektor-dan-dijawab-dari-pesan-aslinya)). Yang dibahas di percakapan lain bisa ditanyakan lagi dari percakapan baru.
+
+```text
+"dulu kita pernah bahas PC untuk AI, rekomendasimu apa?"
+→ kode mengenali rujukannya ("dulu kita bahas"), jadi pemilih sumber tidak ditanya
+→ kata yang merujuk dibuang; yang dicari hanya "PC untuk AI"
+→ Qdrant: percakapan yang paling mirip, hanya milik pengguna ini
+→ PostgreSQL: tanggal, judul, dan pesan aslinya
+→ model menjawab, dengan rujukan [1]
+```
+
+**Mengenali rujukannya** (`EarlierTalk`). Yang dibaca adalah siapa dan kapan, bukan kata kerjanya:
+
+| Pesan | Yang terjadi |
+|---|---|
+| "yang kamu sarankan minggu lalu soal genset apa?" | Jelas merujuk. Langsung ke Percakapan lama |
+| "kemarin kita kirim berapa truk?" | Mungkin merujuk. Ditawarkan ke pemilih sumber, dan model yang memilih |
+| "siapa yang terlambat kemarin?" | Tidak merujuk. Pemilih tidak diberi tahu sumber ini ada |
+| Pesan lebih dari 500 karakter | Tidak pernah dianggap merujuk, karena biasanya teks yang ditempel |
+
+**Yang dijawab kode, tanpa model:**
+
+| Keadaan | Jawaban |
+|---|---|
+| Tidak ada yang cukup mirip | "Percakapan tentang itu tidak ditemukan. …" |
+| Yang ditemukan hanya pertanyaan data atau dokumen | Kapan ditanyakan, ke sumber mana, dan link-nya. Jawaban lamanya tidak diulang, karena datanya bisa sudah berubah |
+| Tidak menyebut topik ("kemarin kita bahas apa aja?") | Lima percakapan terakhir |
+
+- **Dijawab dari pesan aslinya,** bukan dari ringkasannya. Paling banyak tiga percakapan, dalam 1.000 token. Percakapan yang sedang dibuka tidak dijadikan rujukan: kalau topiknya dibahas di situ, model menjawab dari pesan di atasnya.
+- **Yang dicari adalah topiknya.** Setiap baris fakta di ringkasan dan setiap pertanyaan punya vektornya sendiri di Qdrant. Di sana tidak ada teksnya, jadi percakapan yang sudah dihapus tidak bisa muncul lagi.
+- **Event SSE `conversations`** membawa percakapan yang dirujuk, setelah `source`. Link-nya disimpan di kolom `messages.earlier_conversations`, jadi tetap ada saat percakapannya dibuka lagi. Link ke percakapan yang sudah dihapus menampilkan pesan, dan layar tetap di percakapan yang sekarang.
+- **Pertanyaan lanjutannya** ("kalau yang lebih murah?") dicari bersama pertanyaan sebelumnya.
+- **Kapan sebuah percakapan bisa dicari:** setelah diringkas, yaitu 10 menit setelah pesan terakhirnya.
+- **Kalau collection-nya hilang,** isinya dibuat lagi saat API mulai. Sampai selesai, sebagian percakapan belum ditemukan.
+- **Setelan:** `Memory:MinScore` (0,58) adalah kemiripan paling rendah yang masih dianggap topik yang sama. Nilainya milik `bge-m3`. Nama collection-nya `Qdrant:ConversationsCollectionName`.
+- **Setelah mengubah kata atau prompt-nya,** jalankan `EarlierConversationsQualityTests`.
+
 ---
 
 ### 11. Akurasi dan halusinasi: apa yang bisa disetel?
@@ -1135,7 +1181,7 @@ Setelan tersebar di beberapa tempat menurut **siapa yang membacanya**.
 
 | Lokasi | Isi | Dibaca oleh | Masuk git? |
 |---|---|---|---|
-| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`, `SummariseAfter`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi, ukuran vektor<br>• `Snapshots`: `RetryAfter` (jeda sebelum sistemnya dicoba lagi setelah gagal; data connector REST diambil sekali sehari)<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
+| `backend/src/PrivateAI.API/appsettings.json` | Setelan bersama semua environment:<br>• `Ollama`: alamat, timeout<br>• `Chat`: `ContextWindowTokens` 4096, `ReplyTokenReserve`, `MaxMessageLength`, `SummariseAfter`<br>• `Knowledge`: batas unggah, pencarian, potongan<br>• `Memory`: `MinScore`, batas kemiripan percakapan lama<br>• `Embedding`: bge-m3<br>• `Qdrant`: alamat, koleksi dokumen dan percakapan, ukuran vektor<br>• `Snapshots`: `RetryAfter` (jeda sebelum sistemnya dicoba lagi setelah gagal; data connector REST diambil sekali sehari)<br>• `Cors`, `AllowedHosts`, `Logging` | API saat start | Ya |
 | `backend/src/PrivateAI.API/appsettings.Development.json` | **Laptop**: `Chat:DefaultModel`, `Chat:AllowedModels`, `Chat:ModelsWithThinkingOff`, `Chat:Temperature` (bila diisi), logging lebih rinci | API dengan `ASPNETCORE_ENVIRONMENT=Development` (bawaan `dotnet run`) | Ya |
 | `backend/src/PrivateAI.API/appsettings.Production.json` | **Server**: qwen3:32b, thinking mati, `ContextWindowTokens` 8192, `Chat:Temperature` (bila diisi) | API dengan `ASPNETCORE_ENVIRONMENT=Production` | Ya |
 | **user-secrets** API (di `%APPDATA%\Microsoft\UserSecrets\`, bukan di repo) | `ConnectionStrings:ChatDb` (koneksi PostgreSQL) dan `Qdrant:ApiKey` | API, hanya di Development | **Tidak.** Diisi `scripts/set-api-secrets.ps1` dari `infrastructure/.env` |
@@ -1291,7 +1337,7 @@ dotnet run --project backend/src/PrivateAI.API -- evaluate compare 1 2
 - **Siapa melihat apa.** Percakapan hanya terlihat oleh pemiliknya, dokumen oleh semua pengguna di tenant yang sama (ADR-0024). Data milik orang lain dijawab 404, seperti data yang tidak ada. **Belum ada login**, jadi sampai R7 semua orang adalah satu pengguna bawaan, dan data HR serta connector belum dibatasi per pengguna.
 - **Data HR tidak disalin ke database Private AI.** Data diambil sekali sehari (karyawan: semuanya; absensi: per bulan yang ditanya) dan disimpan **hanya di memori API** sampai besok. API di-restart, salinannya hilang. Yang tersimpan di PostgreSQL adalah percakapan: pertanyaan, jawaban (yang bisa memuat nama, jam, atau status dari data HR), argumen alat, dan isi grafik. Ditambah jejaknya, yaitu cara jawabannya dibuat, dan ringkasan percakapannya, keduanya tanpa data dari HR. Menghapus percakapan menghapus semuanya.
 - **Model tidak menulis query.** Model hanya mengisi argumen teks. Kode membersihkannya, membatasi periode (maks. 24 bulan), dan meng-*escape* nilai di URL. Ke HR hanya periode yang dikirim.
-- **Prompt injection.** Data HR, isi dokumen, dan ringkasan percakapan ditandai sebagai informasi, bukan instruksi.
+- **Prompt injection.** Data HR, isi dokumen, ringkasan percakapan, dan potongan percakapan lama ditandai sebagai informasi, bukan instruksi.
 - **Log.** Setiap panggilan alat mencatat sumber, nama alat, versi definisinya, hasil, dan lamanya: `Tool maintenance/list_assets (version 1ceb1a5067a2): Succeeded in … ms`. Selain itu yang dicatat hanya jumlah (record, karyawan). Teks pertanyaan, hasil rewrite, dan data pribadi tidak dicatat.
 - **Connector MCP.** Token hanya di backend: tidak di file connector, log, `GET /api/connectors`, atau prompt. Hanya alat di allowlist dengan hash yang cocok yang ditawarkan; deskripsi alat vendor yang berubah tidak sampai ke model sebelum direview. Hasil vendor ada di blok `<external_data>` yang tidak bisa ditutup dari dalam. Log hanya mencatat nama alat dan lamanya, bukan argumen.
 - **Data sensitif.** Status *Sakit* adalah data kesehatan, dan alamat adalah data pribadi. HR API tiruan hanya berisi **data dummy**. Sebelum menyambungkan sistem HR asli dengan data karyawan sungguhan, beri tahu tim AIX (aix@bizcover.com.au).
@@ -1306,6 +1352,7 @@ dotnet run --project backend/src/PrivateAI.API -- evaluate compare 1 2
 | Grafik dihitung kode | [ADR-0015](02-keputusan.md#adr-0015--grafik-absensi-angka-dihitung-kode-model-hanya-memilih-dan-menjelaskan), `Querying/QueryResultChart.cs`, `Connectors/Rest/RestFieldCatalog.cs` |
 | Pertanyaan baru atau lanjutan, dan bertanya balik | [ADR-0031](02-keputusan.md#adr-0031--kode-memutuskan-pertanyaan-baru-atau-lanjutan), `MessageContext.cs`, `ConnectorQuestions.cs`, `MessageWords.cs`, `AskedBack.cs`, `ConversationContextQualityTests.cs` |
 | Ringkasan percakapan yang panjang | [ADR-0041](02-keputusan.md#adr-0041--awal-percakapan-diringkas-fakta-oleh-model-pertanyaan-oleh-kode), [rancangan dan hasil](03-hasil-ukur.md#rancangan-r5-memori), `SummariseConversationHandler.cs`, `HistoryTranscript.cs`, `ConversationSummaryWorker.cs`, `HistorySummaryQualityTests.cs` |
+| Percakapan lama | [ADR-0042](02-keputusan.md#adr-0042--percakapan-lama-dicari-dengan-vektor-dan-dijawab-dari-pesan-aslinya), [rancangan dan hasil](03-hasil-ukur.md#rancangan-r5-memori), `EarlierTalk.cs`, `ConversationSearch.cs`, `EarlierConversationsSource.cs`, `QdrantConversationIndex.cs`, `EarlierConversationsQualityTests.cs` |
 | Pertanyaan lanjutan ditulis ulang | [ADR-0016](02-keputusan.md#adr-0016--pertanyaan-lanjutan-ditulis-ulang-sebelum-model-memilih-alat), `FollowUpQuestion.cs` |
 | Pemilih sumber otomatis | [ADR-0020](02-keputusan.md#adr-0020--sumber-jawaban-dipilih-model-dalam-satu-ronde-sebelum-jawaban), [rancangan dan hasil ukur](03-hasil-ukur.md#pemilih-sumber-jawaban), `AnswerSourcePicker.cs`, `PickerInstructions.cs`, `ReplyRequests.cs`, `AnswerSourcePickerQualityTests.cs`, `AnswerSourceScenarioQualityTests.cs` |
 | Sumber sebagai modul, katalog dan pelaksana alat | [ADR-0025](02-keputusan.md#adr-0025--sumber-jawaban-sebagai-modul-dan-satu-pelaksana-alat), `IAnswerSource.cs`, `AnswerSources.cs`, `CatalogTool.cs`, `ToolRunner.cs` |
@@ -1692,6 +1739,7 @@ Jawaban mengalir sebagai event `delta`:
 | `answer_source` | `maintenance`: id sumbernya. Sampai R2a isinya nama enum, dan id connector ada di kolom sendiri (migration `AnswerSourceId`) |
 | `tool_calls` (jsonb) | `[{"name":"downtime_summary","arguments":{…},"succeeded":true,"recordCount":3,"chart":{"kind":"bar",…}}]` |
 | `sources` | kosong (hanya untuk dokumen) |
+| `earlier_conversations` (jsonb) | kosong; untuk jawaban dari Percakapan lama berisi percakapan yang dirujuk (sejak R5b) |
 | `choices` (jsonb) | kosong; terisi kalau jawabannya bertanya balik (sejak R2e) |
 | `answer_check` (jsonb) | kosong; untuk jawaban dari dokumen berisi angka dan nomor kutipan yang tidak ada di sumbernya (sejak R3c) |
 | `trace_id` | ID yang sama dengan di log dan di header `X-Trace-Id` (sejak R2d); kosong di pesan pengguna dan jawaban lama |

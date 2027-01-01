@@ -411,6 +411,16 @@ Percakapan yang panjang diringkas di belakang (sejak R5a, [cara kerjanya](../ars
 | `could not be summarised and is tried again` di log | Ollama belum jalan. Dicoba lagi sendiri, dengan jeda yang makin lama sampai 10 menit |
 | GPU bekerja beberapa saat setelah API mulai | Percakapan yang belum diringkas sedang dikerjakan satu per satu. Berhenti sendiri kalau ada yang bertanya |
 
+Percakapan lama dicari kalau pesannya merujuknya (sejak R5b, [cara kerjanya](../arsitektur/01-cara-kerja.md#102-merujuk-percakapan-lama)):
+
+| Yang terlihat | Artinya |
+|---|---|
+| "Percakapan tentang itu tidak ditemukan", padahal pernah dibahas | Percakapannya belum 10 menit selesai, jadi belum bisa dicari. Atau topiknya disebut dengan kata yang terlalu berbeda: coba kata yang dipakai waktu itu |
+| Banyak percakapan tidak ditemukan setelah upgrade, atau setelah data Qdrant hilang | Index-nya sedang diisi ulang. Log menulis `… conversations changed since they were indexed, or never were`, lalu `can be found by … topics` untuk setiap percakapan yang sudah selesai |
+| Dijawab dari sumber lain | Pesannya tidak menyebut siapa atau kapan. Tulis "yang kamu sarankan minggu lalu soal …" atau "dulu kita bahas …" |
+| `could not be indexed and is tried again` di log | Qdrant atau model embedding belum jalan. Dicoba lagi sendiri, dan ringkasannya tetap dibuat |
+| `messages.earlier_conversations` berisi `[]` | Sumbernya benar Percakapan lama, tetapi tidak ada yang ditemukan |
+
 Jawaban yang dijadikan soal uji ditanyakan lagi dengan perintah `evaluate` (sejak R4c, [caranya](../arsitektur/01-cara-kerja.md#141-mengukur-sebuah-perubahan-dengan-evaluate)):
 
 | Yang terlihat | Artinya |
