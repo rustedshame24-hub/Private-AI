@@ -45,8 +45,8 @@ public sealed class EmployeesFileTests
         AssertMeasured(fingerprint, Tools(attendanceIsOffered).AnswerInstructions(Sunday, EveryKindOfResult));
 
     [Theory]
-    [InlineData(true, "8083dd4e90a37fcf")]
-    [InlineData(false, "0d5ef7eaba3a8439")]
+    [InlineData(true, "22c9cf8cb97f474b")]
+    [InlineData(false, "c7805af00db6b8cb")]
     public async Task What_can_be_asked_is_said_as_measured(bool attendanceIsOffered, string fingerprint)
     {
         var help = new ChatToolCall(EmployeesFile.HelpTool, new Dictionary<string, string>());
@@ -73,7 +73,7 @@ public sealed class EmployeesFileTests
         Assert.Equal(("employees", "Karyawan", "sistem HR"), (info.Id.Value, info.Label, info.System));
         Assert.Equal(
             "Model mengambil data karyawan dari sistem HR (diperbarui sekali sehari): NIK, departemen, pendidikan, lulusan, kota, umur, masa kerja, alamat, " +
-            "ulang tahun. Bisa jumlah, persen, dan rata-rata per departemen, kota, pendidikan, umur, atau masa kerja, juga sebagai grafik pie atau batang.",
+            "ulang tahun. Bisa jumlah, persen, dan rata-rata per departemen, kota, pendidikan, umur, atau masa kerja, juga sebagai grafik pie, batang, atau garis per tahun masuk.",
             info.About);
     }
 

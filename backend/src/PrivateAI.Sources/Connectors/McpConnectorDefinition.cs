@@ -61,4 +61,7 @@ public sealed record ConnectorChartMapping(string Label, string Value, string? T
 
     /// <summary>The argument that says what the rows are per; <c>null</c> when they are always per the same.</summary>
     public string? By { get; init; }
+
+    /// <summary>The values of <see cref="By"/> that are about time, such as "month": only along those a line can be drawn.</summary>
+    public IReadOnlyList<string> Time { get; init; } = [];
 }

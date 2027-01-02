@@ -9,7 +9,7 @@
   "source": {
     "label": "Maintenance",
     // For the user, on the start page; "description" and "examples" are for the model.
-    "about": "Model mengambil data dari sistem maintenance: mesin, work order, kerusakan dan downtime, jadwal perawatan, dan stok suku cadang. Bisa juga grafik pie atau batang, misalnya downtime per mesin.",
+    "about": "Model mengambil data dari sistem maintenance: mesin, work order, kerusakan dan downtime, jadwal perawatan, dan stok suku cadang. Bisa juga grafik pie, batang, atau garis, misalnya downtime per mesin atau per bulan.",
     "description": "Machines, work orders, breakdowns and downtime, maintenance schedules, spare part stock.",
     // What the users call this data. A message after a question about it that names one of these, or a period, is a new
     // question; "mana yang prioritas tinggi?" may also go on from the one before, and then the user is asked.
@@ -105,14 +105,14 @@
     "work_order_summary": {
       "sha256": "d2bd179ed82b807e0378c0698ecc3a269a0a22d266dcc8cbb5c5e42f089e8de9",
       "shown": { "title": "Jumlah work order" },
-      "chart": { "label": "group", "value": "count", "title": "Work order", "unit": "work order", "by": "group_by" },
+      "chart": { "label": "group", "value": "count", "title": "Work order", "unit": "work order", "by": "group_by", "time": ["month"] },
       "words": { "group_by": "group", "type": "workOrderType", "status": "workOrderStatus" },
       "period": { "from": "from", "to": "to", "month": "last" }
     },
     "downtime_summary": {
       "sha256": "bfe8843eba43b081fc359b458042270b4f251e013d7a1391e6cc9d87a37fc333",
       "shown": { "title": "Downtime" },
-      "chart": { "label": "group", "value": "downtime_minutes", "title": "Downtime", "unit": "menit", "by": "group_by" },
+      "chart": { "label": "group", "value": "downtime_minutes", "title": "Downtime", "unit": "menit", "by": "group_by", "time": ["month"] },
       "words": { "group_by": "group" },
       "period": { "from": "from", "to": "to", "month": "last" }
     },

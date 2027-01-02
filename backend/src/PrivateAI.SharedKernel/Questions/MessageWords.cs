@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Charts;
+
 namespace PrivateAI.SharedKernel.Questions;
 
 /// <summary>
@@ -37,13 +39,10 @@ public static class MessageWords
         "per", "tiap", "setiap", "berdasarkan", "bedasarkan", "berdasar", "menurut", "by",
     };
 
-    private static readonly HashSet<string> ChartWords = new(StringComparer.Ordinal)
-    {
-        "chart", "charts", "grafik", "diagram", "graph", "bagan", "pie", "pai", "lingkaran", "donut", "bar", "batang", "kolom", "histogram",
-    };
+    private static readonly HashSet<string> OfCharts = new(ChartWords.Naming, StringComparer.Ordinal);
 
     // How the answer is shown, or which part of it.
-    private static readonly HashSet<string> FormWords = new(ChartWords, StringComparer.Ordinal)
+    private static readonly HashSet<string> FormWords = new(ChartWords.Naming.Concat(ChartWords.Arranging), StringComparer.Ordinal)
     {
         "tabel", "table", "daftar", "list", "ringkasan", "rangkuman", "rekap", "summary", "detail", "detil", "rincian",
         "data", "nama", "jumlah", "total", "persen", "persentase", "rata",
@@ -99,7 +98,7 @@ public static class MessageWords
     public static bool IsForm(string word) => FormWords.Contains(word);
 
     /// <summary>Whether the word asks for a chart: "grafik", "pie".</summary>
-    public static bool IsChart(string word) => ChartWords.Contains(word);
+    public static bool IsChart(string word) => OfCharts.Contains(word);
 
     /// <summary>Whether the word asks for something, though not about which data: "siapa", "chart", "semua".</summary>
     public static bool Asks(string word) =>

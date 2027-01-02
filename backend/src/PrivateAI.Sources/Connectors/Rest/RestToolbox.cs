@@ -131,6 +131,11 @@ internal sealed class RestToolbox(
         var context = new QueryContext(question.Today);
         var asked = AskedArguments.Of(toolCall.Arguments, question.Text);
         asked.NoteIn(context.Run);
+        if (toolCall.Name == count.Name)
+        {
+            asked = asked.WithChart(QuerySpecReader.ChartArgument, question.Text, context.Run);
+        }
+
         return context.Run.AddedTo(asked.ToldIn(await _queries.AnswerAsync(asked.Values, context, cancellationToken)));
     }
 

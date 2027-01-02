@@ -169,9 +169,10 @@ internal sealed record MessageToolCallResponse(
 
 /// <summary>
 /// A chart to draw under a reply. Each series has one value per category: a pie has one series (one slice per
-/// category); a bar chart has one bar per category, stacked from its series.
+/// category); a bar chart has one bar per category, stacked from its series or, when grouped, with a bar for each; a line chart has a line
+/// per series along categories that are points in time.
 /// </summary>
-/// <param name="Kind">"pie" or "bar".</param>
+/// <param name="Kind">"pie", "bar", "line" or "groupedBar". One the client does not know can be shown as a table of its numbers.</param>
 /// <param name="Categories">Slices or bars, in drawing order, for example "Terkirim", "Tertunda", "Batal".</param>
 /// <param name="CategoryColors">
 /// The color of each category, for a chart with one series: a place in the palette from 1, or null for the color of what has no place

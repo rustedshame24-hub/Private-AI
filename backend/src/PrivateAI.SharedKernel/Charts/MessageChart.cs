@@ -8,6 +8,12 @@ public enum ChartKind
 
     /// <summary>One bar per category; with several series each bar is split into them (stacked).</summary>
     Bar,
+
+    /// <summary>A line per series along categories that are points in time.</summary>
+    Line,
+
+    /// <summary>Several series as bars next to each other, a group of them per category.</summary>
+    GroupedBar,
 }
 
 /// <summary>

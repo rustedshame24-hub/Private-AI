@@ -1,6 +1,22 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { barColor, barRows, chartColor, chartTitle, describeChart, formatValue, groupLabel, pieSlices, shares } from "./chart.ts";
+import {
+  axisLabel,
+  barColor,
+  barGroups,
+  barRows,
+  chartColor,
+  chartTitle,
+  describeChart,
+  formatValue,
+  groupLabel,
+  isDrawn,
+  lineDrawing,
+  nearestPoint,
+  pieSlices,
+  shares,
+  valueTicks,
+} from "./chart.ts";
 import type { ChartDto } from "./api-types.ts";
 
 // A made-up system: this UI knows no status, unit or tool of any real one.
@@ -155,7 +171,129 @@ describe("barRows", () => {
   });
 });
 
+const perDay = (chart: Partial<ChartDto>): ChartDto => ({
+  ...plain,
+  kind: "line",
+  title: "Jumlah kiriman per tanggal",
+  categories: ["2026-12-01", "2026-12-02", "2026-12-03"],
+  series: [{ name: "Kiriman", values: [3, 0, 12], color: 1 }],
+  categoryColors: [1, 2, 3],
+  unit: "kiriman",
+  ...chart,
+});
+
+describe("barGroups", () => {
+  it("scales every bar to the longest single one, and keeps a zero so that no bar seems forgotten", () => {
+    const groups = barGroups({ ...perDriver, kind: "groupedBar" });
+
+    assert.deepEqual(
+      groups.map((group) => [group.category, group.bars.map((bar) => [bar.name, bar.value, Math.round(bar.percent)])]),
+      [
+        ["Budi (S-1)", [["Sampai", 14, 100], ["Hilang", 0, 0], ["Kembali", 0, 0]]],
+        ["Siti (S-2)", [["Sampai", 11, 79], ["Hilang", 2, 14], ["Kembali", 1, 7]]],
+      ],
+    );
+  });
+});
+
+describe("valueTicks", () => {
+  const ticks = (values: number[], chart: Partial<ChartDto> = {}) => valueTicks(perDay({ series: [{ name: "Kiriman", values, color: 1 }], ...chart }));
+
+  it("starts at zero and goes up in round whole steps, past the highest value", () => {
+    assert.deepEqual(ticks([3, 0, 12]), [0, 5, 10, 15]);
+    assert.deepEqual(ticks([1320, 400, 90]), [0, 500, 1000, 1500]);
+    assert.deepEqual(ticks([1, 2, 1]), [0, 1, 2]);
+    assert.deepEqual(ticks([0, 0, 0]), [0, 1]);
+    assert.deepEqual(ticks([100, 33, 50], { unit: "%" }), [0, 25, 50, 75, 100]);
+  });
+
+  it("starts near the lowest time of day, as midnight says nothing about when people come in", () => {
+    assert.deepEqual(ticks([473, 478, 491], { isTimeOfDay: true }), [470, 480, 490, 500]);
+    assert.deepEqual(ticks([480, 480, 480], { isTimeOfDay: true }), [480, 485]);
+  });
+});
+
+describe("axisLabel", () => {
+  it("writes a day, a week and a month short, and anything else as it is", () => {
+    assert.equal(axisLabel("2026-12-01"), "1 Des");
+    assert.equal(axisLabel("2026-12-07 s/d 2026-12-13"), "7–13 Des");
+    assert.equal(axisLabel("2026-11-30 s/d 2026-12-06"), "30 Nov – 6 Des");
+    assert.equal(axisLabel("2026-12"), "Des 2026");
+    assert.equal(axisLabel("2026"), "2026");
+    assert.equal(axisLabel("Senin"), "Senin");
+  });
+});
+
+describe("lineDrawing", () => {
+  const size = { width: 400, height: 200 };
+
+  it("spreads the points evenly and puts higher values higher", () => {
+    const { lines, plot } = lineDrawing(perDay({}), size);
+    const [line] = lines;
+
+    assert.deepEqual(line.points.map((point) => point.x), [plot.left, (plot.left + plot.right) / 2, plot.right]);
+    assert.equal(line.points[1].y, plot.bottom);
+    assert.ok(line.points[2].y < line.points[0].y && line.points[2].y > plot.top);
+    assert.match(line.path, /^M [\d.]+ [\d.]+ L [\d.]+ [\d.]+ L [\d.]+ [\d.]+$/);
+  });
+
+  it("draws a line per series in the color the API gave it", () => {
+    const { lines } = lineDrawing(
+      perDay({
+        series: [
+          { name: "Sampai", values: [3, 2, 4], color: 1 },
+          { name: "Hilang", values: [0, 1, 0], color: 2 },
+        ],
+      }),
+      size,
+    );
+
+    assert.deepEqual(lines.map((line) => [line.name, line.color]), [["Sampai", 1], ["Hilang", 2]]);
+  });
+
+  it("names as many points as there is room for, always the first and the last", () => {
+    const days = Array.from({ length: 31 }, (_, index) => `2026-12-${String(index + 1).padStart(2, "0")}`);
+    const { labels } = lineDrawing(perDay({ categories: days, series: [{ name: "Kiriman", values: days.map(() => 1), color: 1 }] }), size);
+
+    assert.equal(labels[0].text, "1 Des");
+    assert.equal(labels.at(-1)!.text, "31 Des");
+    assert.ok(labels.length >= 4 && labels.length <= 8, `${labels.length} labels`);
+    const gaps = labels.slice(1).map((label, index) => label.x - labels[index].x);
+    assert.ok(Math.min(...gaps) >= 45, `closest ${Math.min(...gaps)}`);
+  });
+
+  it("finds the point nearest to the pointer", () => {
+    const { plot, lines } = lineDrawing(perDay({}), size);
+
+    assert.equal(nearestPoint(lines[0].points, plot.left - 50), 0);
+    assert.equal(nearestPoint(lines[0].points, lines[0].points[1].x + 10), 1);
+    assert.equal(nearestPoint(lines[0].points, 9999), 2);
+  });
+});
+
+describe("isDrawn", () => {
+  it("is so for the kinds this page knows; any other is shown as its numbers", () => {
+    assert.deepEqual(["pie", "bar", "line", "groupedBar"].map(isDrawn), [true, true, true, true]);
+    assert.deepEqual(["heatmap", "constructor", ""].map(isDrawn), [false, false, false]);
+  });
+});
+
 describe("describeChart", () => {
+  it("reads a line out with where each series starts, ends and is highest", () => {
+    assert.equal(
+      describeChart(perDay({})),
+      "Diagram garis, Jumlah kiriman per tanggal, 2026-12-01 sampai 2026-12-03: Kiriman dari 3 ke 12, tertinggi 12 di 2026-12-03. Rinciannya ada di tabel angka.",
+    );
+  });
+
+  it("reads bars side by side out one by one", () => {
+    assert.equal(
+      describeChart({ ...perDriver, kind: "groupedBar" }),
+      "Diagram batang berdampingan, Jumlah kiriman per sopir dan status: " +
+        "Budi (S-1) Sampai 14, Hilang 0, Kembali 0; Siti (S-2) Sampai 11, Hilang 2, Kembali 1.",
+    );
+  });
+
   it("reads a pie out with every slice's count and share", () => {
     assert.equal(describeChart(statusPie), "Diagram lingkaran, Jumlah kiriman per status: Sampai 79 (94%), Hilang 2 (2%), Kembali 3 (4%).");
   });

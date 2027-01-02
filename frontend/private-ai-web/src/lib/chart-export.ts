@@ -1,5 +1,5 @@
 import type { ChartDto, ToolCallDto } from "./api-types.ts";
-import { barColor, barRows, chartTitle, formatValue, groupLabel, hasColor, pieSlices, shares } from "./chart.ts";
+import { barColor, barGroups, barRows, chartTitle, formatValue, groupLabel, hasColor, lineDrawing, pieSlices, shares } from "./chart.ts";
 
 // Files the user downloads from a chart: its numbers as CSV and a picture of it as a standalone SVG (turned into a
 // PNG by the browser, see download.ts). Pure functions, so they are tested without a browser.
@@ -95,7 +95,7 @@ export interface ChartAbout {
 export function chartSvg(chart: ChartDto, { subtitle, system }: ChartAbout, palette: ExportPalette): string {
   const top = subtitle ? SubtitleY + 24 : SubtitleY;
   const color = (place: number | null) => (hasColor(place) ? palette.series[place - 1] : palette.other);
-  const body = chart.kind === "pie" ? pieBody(chart, top, palette, color) : barBody(chart, top, palette, color);
+  const body = bodies[chart.kind](chart, top, palette, color);
   const height = body.bottom + FooterHeight;
 
   return [
@@ -110,6 +110,9 @@ export function chartSvg(chart: ChartDto, { subtitle, system }: ChartAbout, pale
 }
 
 type ColorOf = (place: number | null) => string;
+type Body = (chart: ChartDto, top: number, palette: ExportPalette, color: ColorOf) => { markup: string; bottom: number };
+
+const bodies: Record<ChartDto["kind"], Body> = { pie: pieBody, bar: barBody, line: lineBody, groupedBar: groupedBody };
 
 function pieBody(chart: ChartDto, top: number, palette: ExportPalette, color: ColorOf): { markup: string; bottom: number } {
   const values = chart.series[0].values;
@@ -137,19 +140,8 @@ function pieBody(chart: ChartDto, top: number, palette: ExportPalette, color: Co
 }
 
 function barBody(chart: ChartDto, top: number, palette: ExportPalette, color: ColorOf): { markup: string; bottom: number } {
-  const stacked = chart.series.length > 1;
-  let legend = "";
-  let x = Padding;
-  if (stacked) {
-    for (const series of chart.series) {
-      legend +=
-        `<rect x="${x}" y="${top - Swatch + 1}" width="${Swatch}" height="${Swatch}" rx="2" fill="${color(series.color)}"/>` +
-        text(x + Swatch + 6, top, series.name, { size: 13, fill: palette.ink });
-      x += Swatch + 6 + series.name.length * 8 + 20;
-    }
-  }
-
-  const rowsTop = stacked ? top + 24 : top;
+  const legend = seriesLegend(chart, top, palette, color);
+  const rowsTop = legend ? top + 24 : top;
   const trackX = Padding + LabelWidth + 10;
   const trackWidth = Width - Padding - TotalWidth - trackX;
   const rows = barRows(chart)
@@ -179,6 +171,79 @@ function barBody(chart: ChartDto, top: number, palette: ExportPalette, color: Co
   return { markup: legend + rows, bottom: rowsTop + chart.categories.length * BarRowHeight };
 }
 
+/** The names of the series in a row, each with its color; none for a single series, which the title names. */
+function seriesLegend(chart: ChartDto, top: number, palette: ExportPalette, color: ColorOf): string {
+  if (chart.series.length === 1) {
+    return "";
+  }
+
+  let x = Padding;
+  return chart.series
+    .map((series) => {
+      const entry =
+        `<rect x="${x}" y="${top - Swatch + 1}" width="${Swatch}" height="${Swatch}" rx="2" fill="${color(series.color)}"/>` +
+        text(x + Swatch + 6, top, series.name, { size: 13, fill: palette.ink });
+      x += Swatch + 6 + series.name.length * 8 + 20;
+      return entry;
+    })
+    .join("");
+}
+
+const GroupedBarHeight = 12;
+const GroupGap = 14;
+
+function groupedBody(chart: ChartDto, top: number, palette: ExportPalette, color: ColorOf): { markup: string; bottom: number } {
+  const legend = seriesLegend(chart, top, palette, color);
+  const trackX = Padding + LabelWidth + 10;
+  const trackWidth = Width - Padding - TotalWidth - trackX;
+  let y = legend ? top + 24 : top;
+  let markup = legend;
+  for (const group of barGroups(chart)) {
+    const height = group.bars.length * (GroupedBarHeight + SegmentGap) - SegmentGap;
+    markup += text(Padding, y + height / 2 + 4, shorten(group.category), { size: 13, fill: palette.ink });
+    for (const bar of group.bars) {
+      const width = (bar.percent / 100) * trackWidth;
+      markup +=
+        (bar.value > 0 ? `<path d="${roundedEnd(trackX, y, Math.max(1, width), GroupedBarHeight)}" fill="${color(chart.series[bar.series].color)}"/>` : "") +
+        text(round(trackX + width) + 8, y + GroupedBarHeight - 2, formatValue(chart, bar.value), { size: 12, fill: palette.muted });
+      y += GroupedBarHeight + SegmentGap;
+    }
+    y += GroupGap;
+  }
+  return { markup, bottom: y };
+}
+
+const LineChartHeight = 280;
+const PointRadius = 4;
+const MostMarks = 40; // more would hide the line
+
+function lineBody(chart: ChartDto, top: number, palette: ExportPalette, color: ColorOf): { markup: string; bottom: number } {
+  const legend = seriesLegend(chart, top, palette, color);
+  const plotTop = legend ? top + 12 : top - 12;
+  const { plot, ticks, labels, lines } = lineDrawing(chart, { width: Width - 2 * Padding, height: LineChartHeight });
+  const axis = { size: 12, fill: palette.muted };
+  const grid = ticks
+    .map(
+      (tick) =>
+        `<line x1="${plot.left}" x2="${plot.right}" y1="${tick.y}" y2="${tick.y}" stroke="${palette.muted}" stroke-opacity="0.25"/>` +
+        text(plot.left - 6, tick.y + 4, tick.text, { ...axis, anchor: "end" }),
+    )
+    .join("");
+  const names = labels.map((label) => text(label.x, plot.bottom + 18, label.text, { ...axis, anchor: label.anchor })).join("");
+  const drawn = lines
+    .map(({ path, points, color: place }) => {
+      const marks = points.length > MostMarks ? points.slice(-1) : points;
+      return (
+        `<path d="${path}" fill="none" stroke="${color(place)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` +
+        marks
+          .map((point) => `<circle cx="${point.x}" cy="${point.y}" r="${PointRadius}" fill="${color(place)}" stroke="${palette.background}" stroke-width="2"/>`)
+          .join("")
+      );
+    })
+    .join("");
+  return { markup: `${legend}<g transform="translate(${Padding} ${plotTop})">${grid}${names}${drawn}</g>`, bottom: plotTop + LineChartHeight };
+}
+
 /** The last part of a bar: rounded at the data end only, square where the bar starts, as on screen. */
 function roundedEnd(x: number, y: number, width: number, height: number): string {
   const r = round(Math.min(BarEndRadius, width, height / 2));
@@ -187,9 +252,10 @@ function roundedEnd(x: number, y: number, width: number, height: number): string
   return `M${left} ${y} H${round(right - r)} A${r} ${r} 0 0 1 ${right} ${y + r} V${round(y + height - r)} A${r} ${r} 0 0 1 ${round(right - r)} ${y + height} H${left} Z`;
 }
 
-function text(x: number, y: number, content: string, style: { size: number; fill: string; weight?: number }): string {
+function text(x: number, y: number, content: string, style: { size: number; fill: string; weight?: number; anchor?: "start" | "middle" | "end" }): string {
   const weight = style.weight ? ` font-weight="${style.weight}"` : "";
-  return `<text x="${x}" y="${y}" font-size="${style.size}"${weight} fill="${style.fill}">${escapeXml(content)}</text>`;
+  const anchor = style.anchor && style.anchor !== "start" ? ` text-anchor="${style.anchor}"` : "";
+  return `<text x="${x}" y="${y}" font-size="${style.size}"${weight}${anchor} fill="${style.fill}">${escapeXml(content)}</text>`;
 }
 
 /** Names come from a connected system: escaped so they can neither break the file nor add markup to it. */

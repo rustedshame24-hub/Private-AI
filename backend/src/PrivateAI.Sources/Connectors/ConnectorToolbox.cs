@@ -208,7 +208,7 @@ public sealed class ConnectorToolbox(
         }
 
         var (chart, chartNote) = chartKind is null ? (null, null)
-            : tool.Settings.Chart is { } mapping ? ConnectorChart.Build(mapping, chartKind, result.Structured, per: NameOfGroup(tool, given))
+            : tool.Settings.Chart is { } mapping ? ConnectorChart.Build(mapping, chartKind, result.Structured, NameOfGroup(tool, given), IsOverTime(tool, given))
             : (null, NoChartOfThis);
         if (chartKind is not null && chart is null)
         {
@@ -223,6 +223,9 @@ public sealed class ConnectorToolbox(
     /// <summary>What the rows of a chart are per, as the user calls it.</summary>
     private static string? NameOfGroup(ActiveTool tool, IReadOnlyDictionary<string, string> given) =>
         tool.Settings.Chart?.By is { } by && given.TryGetValue(by, out var group) ? tool.Settings.Words[by].NameOf(group) : null;
+
+    private static bool IsOverTime(ActiveTool tool, IReadOnlyDictionary<string, string> given) =>
+        tool.Settings.Chart is { By: { } by, Time: var time } && given.TryGetValue(by, out var group) && time.Contains(group, StringComparer.OrdinalIgnoreCase);
 
     private static ChatTool Offered(ActiveTool tool) =>
         new(

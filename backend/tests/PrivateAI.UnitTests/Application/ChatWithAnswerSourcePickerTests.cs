@@ -65,7 +65,7 @@ public sealed class ChatWithAnswerSourcePickerTests
     // --- Plain chat ---
 
     [Fact]
-    public async Task A_plain_chat_reply_is_told_what_else_can_be_asked_and_that_charts_are_pie_or_bar()
+    public async Task A_plain_chat_reply_is_told_what_else_can_be_asked_and_which_charts_there_are()
     {
         // Measured end to end: "ada pilihan chart apa aja?" as a first message is plain chat (decision 7 of the
         // design), and llama3.1:8b offered line charts and histograms the application cannot draw.
@@ -77,7 +77,7 @@ public sealed class ChatWithAnswerSourcePickerTests
         Assert.StartsWith(SystemPrompt, prompt, StringComparison.Ordinal);
         Assert.Contains("- Attendance (absensi):", prompt, StringComparison.Ordinal);
         Assert.Contains("- Employees (karyawan):", prompt, StringComparison.Ordinal);
-        Assert.Contains("a pie chart or a bar chart; there are no other kinds of chart", prompt, StringComparison.Ordinal);
+        Assert.Contains("a line chart for what is counted over time; there are no other kinds of chart", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("- Company documents", prompt, StringComparison.Ordinal);
     }
 

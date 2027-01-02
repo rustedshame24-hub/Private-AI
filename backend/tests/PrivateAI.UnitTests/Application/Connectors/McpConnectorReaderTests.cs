@@ -232,6 +232,7 @@ public sealed class McpConnectorReaderTests
 
         Assert.Equal(new ConnectorLookupTitle("Stok", "Stok semua barang", "barang"), tool.Shown);
         Assert.Equal(("pcs", "per"), (tool.Chart!.Unit, tool.Chart.By));
+        Assert.Equal(["month"], tool.Chart.Time);
     }
 
     [Theory]
@@ -240,6 +241,9 @@ public sealed class McpConnectorReaderTests
     [InlineData("\"all\": \"Stok semua barang\"", "\"all\": \"\"", "ringkasan_stok.shown.all")]
     [InlineData("\"unit\": \" pcs \"", "\"unit\": \"\"", "ringkasan_stok.chart.unit")]
     [InlineData("\"by\": \"per\"", "\"by\": \"rak\"", "ringkasan_stok.chart.by")]
+    [InlineData("\"by\": \"per\", ", "", "ringkasan_stok.chart.time")] // time of what?
+    [InlineData("\"time\": [\"month\"]", "\"time\": [\"week\"]", "ringkasan_stok.chart.time")]
+    [InlineData("\"time\": [\"month\"]", "\"time\": [null]", "ringkasan_stok.chart.time")]
     public void What_the_user_is_shown_is_checked(string original, string replacement, string field)
     {
         Assert.Contains(original, WithShownStock, StringComparison.Ordinal);
@@ -250,11 +254,11 @@ public sealed class McpConnectorReaderTests
     private static string WithShownStock => Complete
         .Replace("\"chart\": { \"label\": \"group\", \"value\": \"count\", \"title\": \"Stok\" }", """
             "shown": { "title": " Stok ", "all": "Stok semua barang", "counts": "barang" },
-            "chart": { "label": "group", "value": "count", "title": "Stok", "unit": " pcs ", "by": "per" },
+            "chart": { "label": "group", "value": "count", "title": "Stok", "unit": " pcs ", "by": "per", "time": ["month"] },
             "words": { "per": "group" }
             """, StringComparison.Ordinal)
         .Replace("\"tools\": {", """
-            "words": { "group": { "label": "pengelompokan", "values": { "rack": ["rak"] } } },
+            "words": { "group": { "label": "pengelompokan", "values": { "rack": ["rak"], "month": ["bulan"] } } },
             "tools": {
             """, StringComparison.Ordinal);
 

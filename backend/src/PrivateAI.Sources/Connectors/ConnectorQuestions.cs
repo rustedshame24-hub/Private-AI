@@ -1,4 +1,5 @@
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Questions;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Querying;
@@ -161,7 +162,7 @@ internal sealed class ConnectorQuestions : IQuestionReader
     /// <summary>"Siapa saja?", "dalam chart pie", "semua rak", "bulan November?": what it is about was said before.</summary>
     private bool SaysNothingOfItsOwn(QuestionText rest, bool namesTime)
     {
-        var known = new bool[rest.Length];
+        var known = Covered(rest, ChartWords.Together);
         for (var index = 0; index < rest.Length; index++)
         {
             known[index] |= MessageWords.SaysNothing(rest[index]);
@@ -185,15 +186,7 @@ internal sealed class ConnectorQuestions : IQuestionReader
     private List<string> ConditionsOf(string question, bool aboutEveryone)
     {
         var text = new QuestionText(question);
-        var known = new bool[text.Length];
-        foreach (var phrase in _data.Concat(_fields))
-        {
-            foreach (var start in text.PlacesOf(phrase))
-            {
-                known.AsSpan(start, phrase.Length).Fill(true);
-            }
-        }
-
+        var known = Covered(text, _data.Concat(_fields).Concat(ChartWords.Together));
         for (var index = 0; index < text.Length; index++)
         {
             var stem = MessageWords.WithoutSuffix(text[index]);
@@ -203,6 +196,21 @@ internal sealed class ConnectorQuestions : IQuestionReader
         }
 
         return [.. text.Words.Where((_, index) => !known[index])];
+    }
+
+    /// <summary>Which words of the text are part of one of the phrases.</summary>
+    private static bool[] Covered(QuestionText text, IEnumerable<QuestionText> phrases)
+    {
+        var known = new bool[text.Length];
+        foreach (var phrase in phrases)
+        {
+            foreach (var start in text.PlacesOf(phrase))
+            {
+                known.AsSpan(start, phrase.Length).Fill(true);
+            }
+        }
+
+        return known;
     }
 
     /// <summary>Also with a typing mistake put right, or with or without "-nya". A code or a number must be the same.</summary>

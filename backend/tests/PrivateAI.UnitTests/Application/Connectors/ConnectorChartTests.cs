@@ -58,6 +58,19 @@ public sealed class ConnectorChartTests
         Assert.Contains("bars", note, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("line", true, 3, ChartKind.Line, null)]
+    [InlineData("garis", true, 3, ChartKind.Line, null)]
+    [InlineData("line", false, 3, ChartKind.Bar, "The chart is drawn as bars, not a line: a line shows how something goes over time. Tell the user so.")]
+    [InlineData("line", true, 1, ChartKind.Bar, "The chart is drawn as bars, not a line: a line needs two points in time, and there is one. Tell the user so.")]
+    [InlineData("groupedBar", false, 3, ChartKind.Bar, null)] // one number per row: nothing to put side by side
+    public void A_line_is_drawn_for_rows_along_time(string kind, bool overTime, int rows, ChartKind drawn, string? said)
+    {
+        var (chart, note) = ConnectorChart.Build(Downtime, kind, Rows(Many(rows)), overTime: overTime);
+
+        Assert.Equal((drawn, said), (chart!.Kind, note));
+    }
+
     [Fact]
     public void A_label_that_is_a_number_is_written_as_it_is()
     {
@@ -88,15 +101,14 @@ public sealed class ConnectorChartTests
     }
 
     [Theory]
-    [InlineData("line")]
-    [InlineData("grafik")]
+    [InlineData("scatter")]
     [InlineData("")]
-    public void Only_pie_and_bar_are_kinds(string kind)
+    public void A_kind_there_is_not_is_not_drawn(string kind)
     {
         var (chart, note) = ConnectorChart.Build(Downtime, kind, Rows(Many(3)));
 
         Assert.Null(chart);
-        Assert.Contains("pie or bar", note, StringComparison.Ordinal);
+        Assert.Contains($"a chart is a pie, bars or a line, not '{kind}'", note, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -122,13 +122,176 @@ export function barRows(chart: ChartDto): BarRow[] {
   }));
 }
 
-/** The chart in one sentence, for screen readers: a pie with every slice, a bar chart with each total. */
+export interface GroupedBarValue {
+  /** Position of the series, for its color. */
+  series: number;
+  name: string;
+  value: number;
+  /** Width as a percent of the longest bar, so every bar shares one scale. */
+  percent: number;
+}
+
+export interface BarGroup {
+  category: string;
+  /** One per series, also at zero: a bar that is not there would look forgotten. */
+  bars: GroupedBarValue[];
+}
+
+/** A group per category with its bars side by side, scaled to the longest one. */
+export function barGroups(chart: ChartDto): BarGroup[] {
+  const longest = Math.max(1, ...chart.series.flatMap((series) => series.values));
+  return chart.categories.map((category, row) => ({
+    category,
+    bars: chart.series.map((series, index) => ({
+      series: index,
+      name: series.name,
+      value: series.values[row],
+      percent: (series.values[row] * 100) / longest,
+    })),
+  }));
+}
+
+const RoundSteps = [1, 2, 2.5, 5, 10];
+const MinuteSteps = [5, 10, 15, 30, 60, 120, 240];
+const MostSteps = 4;
+
+/** Round numbers for the axis of a line chart, from below the lowest value to above the highest. */
+export function valueTicks(chart: ChartDto): number[] {
+  const values = chart.series.flatMap((series) => series.values);
+  const highest = Math.max(...values);
+  // Counted from zero, so twice as much is twice as high. Not for a time of day: nobody compares it with midnight.
+  const lowest = chart.isTimeOfDay ? Math.min(...values) : 0;
+  const step = chart.isTimeOfDay ? minuteStep(lowest, highest) : roundStep(highest);
+  const first = Math.floor(lowest / step) * step;
+  const count = Math.max(1, Math.ceil((highest - first) / step));
+  return Array.from({ length: count + 1 }, (_, index) => first + index * step);
+}
+
+function roundStep(highest: number): number {
+  const size = 10 ** Math.floor(Math.log10(Math.max(1, highest / MostSteps)));
+  const steps = RoundSteps.map((step) => step * size).filter(Number.isInteger);
+  return steps.find((step) => step * MostSteps >= highest) ?? steps[steps.length - 1];
+}
+
+function minuteStep(lowest: number, highest: number): number {
+  const fits = (step: number) => Math.ceil(highest / step) - Math.floor(lowest / step) <= MostSteps;
+  return MinuteSteps.find(fits) ?? MinuteSteps[MinuteSteps.length - 1];
+}
+
+const dayMonth = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
+const monthYear = new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric", timeZone: "UTC" });
+
+/** A point in time short enough for an axis: "1 Des", "7–13 Des", "Des 2026"; anything else as it is. */
+export function axisLabel(category: string): string {
+  const [, from, to] = /^(\d{4}-\d{2}-\d{2})(?:\D+(\d{4}-\d{2}-\d{2}))?$/.exec(category) ?? [];
+  if (from) {
+    const [first, last] = [new Date(from), new Date(to ?? from)];
+    if (from === (to ?? from)) {
+      return dayMonth.format(first);
+    }
+    return first.getUTCMonth() === last.getUTCMonth()
+      ? `${first.getUTCDate()}–${dayMonth.format(last)}`
+      : `${dayMonth.format(first)} – ${dayMonth.format(last)}`;
+  }
+  return /^\d{4}-\d{2}$/.test(category) ? monthYear.format(new Date(`${category}-01`)) : category;
+}
+
+export interface LinePoint {
+  x: number;
+  y: number;
+}
+
+export interface LineDrawing {
+  /** Where the lines are, inside the room for the axes. */
+  plot: { left: number; right: number; top: number; bottom: number };
+  ticks: { y: number; text: string }[];
+  /** The points that are named below the plot: as many as there is room for. */
+  labels: { x: number; text: string; anchor: "start" | "middle" | "end" }[];
+  lines: { name: string; color: number | null; path: string; points: LinePoint[] }[];
+}
+
+const AxisCharacter = 6.5; // width of a character at the size of the axis
+const AxisGap = 8;
+const LabelGap = 14;
+const PlotTop = 18;
+const PlotRight = 16;
+const PlotBottom = 24;
+
+/** Where everything of a line chart is in a drawing of this size. */
+export function lineDrawing(chart: ChartDto, size: { width: number; height: number }): LineDrawing {
+  const values = valueTicks(chart);
+  const texts = values.map((value) => formatValue(chart, value));
+  const plot = {
+    left: Math.ceil(Math.max(...texts.map((text) => text.length)) * AxisCharacter) + AxisGap,
+    right: size.width - PlotRight,
+    top: PlotTop,
+    bottom: size.height - PlotBottom,
+  };
+  const last = chart.categories.length - 1;
+  const xOf = (index: number) => round(plot.left + ((plot.right - plot.left) * index) / Math.max(1, last));
+  const [lowest, highest] = [values[0], values[values.length - 1]];
+  const yOf = (value: number) => round(plot.bottom - ((plot.bottom - plot.top) * (value - lowest)) / (highest - lowest));
+
+  return {
+    plot,
+    ticks: values.map((value, index) => ({ y: yOf(value), text: texts[index] })),
+    labels: namedPoints(chart.categories.map(axisLabel), xOf),
+    lines: chart.series.map((series) => {
+      const points = series.values.map((value, index) => ({ x: xOf(index), y: yOf(value) }));
+      return { name: series.name, color: series.color, path: `M ${points.map((point) => `${point.x} ${point.y}`).join(" L ")}`, points };
+    }),
+  };
+}
+
+/** The first and the last point, and those in between that stand clear of each other. */
+function namedPoints(texts: string[], xOf: (index: number) => number): LineDrawing["labels"] {
+  const last = texts.length - 1;
+  const needed = Math.max(...texts.map((text) => text.length)) * AxisCharacter + LabelGap;
+  const apart = last === 0 ? 0 : (xOf(last) - xOf(0)) / last;
+  const every = Math.max(1, Math.ceil(needed / Math.max(apart, 1)));
+  return texts
+    .map((text, index) => ({ text, index }))
+    // The one before the last has to leave room for it, as both the ends are written inwards.
+    .filter(({ index }) => index === last || (index % every === 0 && last - index >= every))
+    .map(({ text, index }) => ({ x: xOf(index), text, anchor: index === 0 ? "start" : index === last ? "end" : "middle" }));
+}
+
+/** The point a pointer at x is about: it never has to hit a line. */
+export function nearestPoint(points: LinePoint[], x: number): number {
+  return points.reduce((nearest, point, index) => (Math.abs(point.x - x) < Math.abs(points[nearest].x - x) ? index : nearest), 0);
+}
+
+const drawn: Record<ChartDto["kind"], true> = { pie: true, bar: true, line: true, groupedBar: true };
+
+/** Whether this page can draw the kind. The API may have one that is newer than the page: its numbers are shown instead. */
+export function isDrawn(kind: string): kind is ChartDto["kind"] {
+  return Object.hasOwn(drawn, kind);
+}
+
+/** The chart in one sentence, for screen readers: a pie with every slice, bars with their values, a line with where it goes. */
 export function describeChart(chart: ChartDto): string {
   if (chart.kind === "pie") {
     const values = chart.series[0].values;
     const percents = shares(values);
     const slices = chart.categories.map((category, index) => `${category} ${formatValue(chart, values[index])} (${percents[index]}%)`);
     return `Diagram lingkaran, ${chartTitle(chart)}: ${slices.join(", ")}.`;
+  }
+
+  if (chart.kind === "line") {
+    const lines = chart.series.map(({ name, values }) => {
+      const highest = Math.max(...values);
+      const [first, last, top] = [values[0], values[values.length - 1], highest].map((value) => formatValue(chart, value));
+      return `${name} dari ${first} ke ${last}, tertinggi ${top} di ${chart.categories[values.indexOf(highest)]}`;
+    });
+    const period = `${chart.categories[0]} sampai ${chart.categories[chart.categories.length - 1]}`;
+    return `Diagram garis, ${chartTitle(chart)}, ${period}: ${lines.join("; ")}. Rinciannya ada di tabel angka.`;
+  }
+
+  if (chart.kind === "groupedBar") {
+    const groups = barGroups(chart).map(
+      (group) => `${group.category} ${group.bars.map((bar) => `${bar.name} ${formatValue(chart, bar.value)}`).join(", ")}`,
+    );
+    return `Diagram batang berdampingan, ${chartTitle(chart)}: ${groups.join("; ")}.`;
   }
 
   const bars = barRows(chart).map((row) => `${row.category} ${formatValue(chart, row.total)}`);

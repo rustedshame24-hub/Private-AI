@@ -161,6 +161,61 @@ public sealed class OrdersCatalogTests
         Assert.Equal((unit, isTimeOfDay), (chart.Unit, chart.IsTimeOfDay));
     }
 
+    [Theory]
+    [InlineData("Jumlah pesanan per tanggal dan status", "per=tanggal")] // every order: a line per status
+    [InlineData("Jumlah barang per tanggal", "per=tanggal", "status=selesai")] // only some of them: as the goods they are about
+    [InlineData("Jumlah terlambat per tanggal", "per=tanggal", "hitung=jumlah terlambat")]
+    [InlineData("Jumlah pesanan per minggu dan rak", "per=minggu, rak")]
+    [InlineData("Jumlah pesanan per minggu dan rak", "per=rak, minggu")] // a line goes along time
+    [InlineData("Persen selesai per minggu", "per=minggu", "hitung=persen selesai")]
+    public void A_line_goes_along_time(string title, params string[] asked)
+    {
+        var (chart, note) = Drawn([.. asked, "jenis=line"]);
+
+        Assert.Equal((ChartKind.Line, title), (chart.Kind, chart.Title));
+        Assert.Equal(chart.Categories.Order(StringComparer.Ordinal), chart.Categories);
+        Assert.Equal($"A line chart \"{title}", note![..(title.Length + 14)]);
+    }
+
+    [Theory]
+    [InlineData(ChartKind.Bar, "A line chart shows how something goes over time, and rak is not about time, so a bar chart was drawn.", "per=rak", "terlambat=tidak")]
+    [InlineData(ChartKind.Bar, "A line chart shows how something goes over time, and rak is not about time, so a bar chart was drawn.", "per=rak")]
+    [InlineData(ChartKind.Bar, "A line needs two points in time, and there is one bulan, so a bar chart was drawn.", "per=bulan", "terlambat=tidak")]
+    [InlineData(ChartKind.Bar, "A line chart shows how something goes over time, and hari is not about time, so a bar chart was drawn.", "per=hari", "terlambat=tidak")]
+    public void What_does_not_go_along_time_is_drawn_as_bars_and_the_note_says_why(ChartKind kind, string why, params string[] asked)
+    {
+        var (chart, note) = Drawn([.. asked, "jenis=line"]);
+
+        Assert.Equal(kind, chart.Kind);
+        Assert.StartsWith(why, note, StringComparison.Ordinal);
+    }
+
+    /// <summary>"Urut dari yang terbanyak" would take a line back and forth in time.</summary>
+    [Fact]
+    public void A_line_keeps_the_order_of_time()
+    {
+        var (chart, _) = Drawn(["per=tanggal", "terlambat=tidak", "urut=terbanyak", "jenis=line"]);
+
+        Assert.Equal(["2026-12-04", "2026-12-08"], chart.Categories);
+    }
+
+    [Theory]
+    [InlineData(ChartKind.GroupedBar, "per=rak, status", "jenis=grouped bar")]
+    [InlineData(ChartKind.GroupedBar, "per=rak", "jenis=grouped bar")] // split per status, as every chart of all orders
+    [InlineData(ChartKind.Bar, "per=rak, status", "jenis=bar")]
+    [InlineData(ChartKind.Bar, "per=rak", "jenis=grouped bar", "terlambat=ya")] // one thing: nothing to put side by side
+    public void Bars_stand_side_by_side_only_when_asked(ChartKind kind, params string[] asked) => Assert.Equal(kind, Drawn(asked).Chart.Kind);
+
+    [Fact]
+    public void A_line_may_have_more_points_than_a_chart_has_bars()
+    {
+        RestRow[] rows = [.. Enumerable.Range(0, 60).Select(day => Order($"{day}", "B-01", "Kardus", "A", December(1).AddDays(-day)))];
+        QueryResult<RestRow> Of(string kind) => QueryEngine.Run(_catalog, Spec(("per", "tanggal"), ("tanpa_jam_terima", "tidak"), ("jenis", kind)), rows, Today);
+
+        Assert.Equal(60, QueryResultChart.Build(_catalog, Of("line"), 40).Chart!.Categories.Count);
+        Assert.Null(QueryResultChart.Build(_catalog, Of("bar"), 40).Chart);
+    }
+
     // --- The system's counts ---
 
     [Fact]
@@ -210,6 +265,12 @@ public sealed class OrdersCatalogTests
     {
         var (chart, note) = QueryResultChart.Build(_catalog, Run(asked), 40);
         return ($"{chart!.Title}: {string.Join(", ", chart.Categories.Zip(Assert.Single(chart.Series).Values, (label, value) => $"{label} {value}"))}", note);
+    }
+
+    private (MessageChart Chart, string? Note) Drawn(string[] asked)
+    {
+        var (chart, note) = QueryResultChart.Build(_catalog, Run([.. asked.Select(argument => argument.Split('=')).Select(argument => (argument[0], argument[1]))]), 40);
+        return (chart!, note);
     }
 
     private string Write(QueryResult<RestRow> result) => QueryResultWriter.Write(_catalog, result, Today, maxItems: 40);

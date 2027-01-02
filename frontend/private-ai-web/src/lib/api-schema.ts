@@ -794,14 +794,15 @@ export interface components {
         };
         /**
          * @description A chart to draw under a reply. Each series has one value per category: a pie has one series (one slice per
-         *     category); a bar chart has one bar per category, stacked from its series.
+         *     category); a bar chart has one bar per category, stacked from its series or, when grouped, with a bar for each; a line chart has a line
+         *     per series along categories that are points in time.
          */
         MessageChartResponse: {
             /**
-             * @description "pie" or "bar".
+             * @description "pie", "bar", "line" or "groupedBar". One the client does not know can be shown as a table of its numbers.
              * @enum {string}
              */
-            kind: "pie" | "bar";
+            kind: "pie" | "bar" | "line" | "groupedBar";
             title: string;
             /** @description Slices or bars, in drawing order, for example "Terkirim", "Tertunda", "Batal". */
             categories: string[];

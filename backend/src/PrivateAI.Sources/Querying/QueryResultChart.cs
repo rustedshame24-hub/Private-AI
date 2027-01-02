@@ -5,14 +5,20 @@ namespace PrivateAI.Sources.Querying;
 
 /// <summary>
 /// The chart of a <see cref="QueryResult{T}"/>, when one was asked for: per one field a pie (counts only, at most
-/// <see cref="MaxPieSlices"/> slices, or the smallest folded into one more when the catalog says so) or bars; per two
-/// fields stacked bars. What could not be drawn as asked is drawn another way, and the note says so for the model to
-/// pass on.
+/// <see cref="MaxPieSlices"/> slices, or the smallest folded into one more when the catalog says so), bars, or a line along
+/// time; per two fields stacked bars, bars side by side or a line per value of the second. What could not be drawn as asked is
+/// drawn another way, and the note says so for the model to pass on.
 /// </summary>
 internal static class QueryResultChart
 {
     /// <summary>Most slices of a pie, apart from the one the smallest are folded into; more cannot be told apart.</summary>
     public const int MaxPieSlices = 6;
+
+    /// <summary>Most points of a line: every day of a year.</summary>
+    public const int MaxPoints = 366;
+
+    /// <summary>More lines than colors cannot be told apart.</summary>
+    private const int MaxLines = ChartColors.Count;
 
     /// <summary>The chart and what the model is told about it; both null when no chart was asked for.</summary>
     /// <param name="maxCategories">Most bars or slices; a chart that needs more is not drawn.</param>
@@ -35,9 +41,18 @@ internal static class QueryResultChart
         if (table.Second is not null)
         {
             return measure.IsCount
-                ? Stacked(catalog, result, table, asked, maxCategories)
+                ? Split(catalog, result, table, asked, maxCategories)
                 : (null, "No chart was drawn: only counts can be drawn per two fields; tell the user, and give the values below.");
         }
+
+        var notes = new List<string>(result.Spec.ChartNotes);
+        var kind = asked == ChartKind.GroupedBar ? ChartKind.Bar : asked; // one thing per group: nothing to put side by side
+        if (kind == ChartKind.Line && !IsALine(table, notes))
+        {
+            kind = ChartKind.Bar;
+        }
+
+        maxCategories = kind == ChartKind.Line ? MaxPoints : maxCategories;
 
         // Counts keep the empty groups between others when they fit; a condition is drawn for every group, also at 0.
         var rows = table.Rows.Where(row => measure.Kind switch
@@ -56,8 +71,6 @@ internal static class QueryResultChart
             return (null, TooManyBars(rows.Count, maxCategories));
         }
 
-        var notes = new List<string>(result.Spec.ChartNotes);
-        var kind = asked;
         if (kind == ChartKind.Pie && measure.Kind is not (MeasureKind.Count or MeasureKind.CountWhere))
         {
             notes.Add(measure.Kind switch
@@ -103,7 +116,7 @@ internal static class QueryResultChart
         };
         if (measure.IsNumber && rows.Any(row => row.Value!.Value % 1 != 0))
         {
-            notes.Add("The bars are rounded to whole numbers; give the exact values from the lines below.");
+            notes.Add($"The {(kind == ChartKind.Line ? "points" : "bars")} are rounded to whole numbers; give the exact values from the lines below.");
         }
 
         var chart = new MessageChart(kind, QueryTitle.Of(catalog, measure, [table.Field]), labels, [new ChartSeries(series, values)])
@@ -149,7 +162,21 @@ internal static class QueryResultChart
         return kept;
     }
 
-    private static (MessageChart?, string?) Stacked<T>(FieldCatalog<T> catalog, QueryResult<T> result, GroupTable<T> table, ChartKind asked, int maxCategories)
+    /// <summary>Whether what was counted is along time, and more than one moment of it; the note says why not.</summary>
+    private static bool IsALine<T>(GroupTable<T> table, List<string> notes)
+    {
+        var why = !table.Field.IsOverTime ? $"A line chart shows how something goes over time, and {table.Field.Label} is not about time, so a bar chart was drawn."
+            : table.Rows.Count(row => row.Members.Count > 0) < 2 ? $"A line needs two points in time, and there is one {table.Field.Label}, so a bar chart was drawn."
+            : null;
+        if (why is not null)
+        {
+            notes.Add(why);
+        }
+
+        return why is null;
+    }
+
+    private static (MessageChart?, string?) Split<T>(FieldCatalog<T> catalog, QueryResult<T> result, GroupTable<T> table, ChartKind asked, int maxCategories)
     {
         var rows = table.Rows.Where(row => row.Members.Count > 0).ToList();
         var columns = table.Columns.Select((label, index) => (Label: label, Index: index))
@@ -160,19 +187,30 @@ internal static class QueryResultChart
             return (null, NothingRecorded(catalog));
         }
 
-        if (rows.Count > maxCategories)
+        var notes = new List<string>(result.Spec.ChartNotes);
+        var kind = asked;
+        if (kind == ChartKind.Pie)
+        {
+            notes.Add("A pie chart shows one split only, so a stacked bar chart was drawn.");
+            kind = ChartKind.Bar;
+        }
+        else if (kind == ChartKind.Line && columns.Count > MaxLines)
+        {
+            notes.Add(string.Create(CultureInfo.InvariantCulture, $"A line chart would have {columns.Count} lines, which cannot be told apart, so a stacked bar chart was drawn."));
+            kind = ChartKind.Bar;
+        }
+        else if (kind == ChartKind.Line && !IsALine(table, notes))
+        {
+            kind = ChartKind.Bar;
+        }
+
+        if (rows.Count > (kind == ChartKind.Line ? MaxPoints : maxCategories))
         {
             return (null, TooManyBars(rows.Count, maxCategories));
         }
 
-        var notes = new List<string>(result.Spec.ChartNotes);
-        if (asked == ChartKind.Pie)
-        {
-            notes.Add("A pie chart shows one split only, so a stacked bar chart was drawn.");
-        }
-
         var chart = new MessageChart(
-            ChartKind.Bar,
+            kind,
             QueryTitle.Of(catalog, result.Spec.Measure, [table.Field, table.Second!]),
             [.. rows.Select(row => row.Label)],
             [.. columns.Select(column => new ChartSeries(column.Label, [.. rows.Select(row => catalog.Weigh(row.Split[column.Index]))]))])
@@ -197,7 +235,13 @@ internal static class QueryResultChart
 
     private static string Drawn<T>(MessageChart chart, QueryResult<T> result, List<string> notes)
     {
-        var kind = chart.Kind == ChartKind.Pie ? "pie" : chart.Series.Count > 1 ? "stacked bar" : "bar";
+        var kind = chart.Kind switch
+        {
+            ChartKind.Pie => "pie",
+            ChartKind.Line => "line",
+            ChartKind.GroupedBar => "grouped bar",
+            _ => chart.Series.Count > 1 ? "stacked bar" : "bar",
+        };
         return string.Join("\n", notes.Append($"A {kind} chart \"{Titled(chart.Title, result)}\" of the data below was drawn for the user."));
     }
 }

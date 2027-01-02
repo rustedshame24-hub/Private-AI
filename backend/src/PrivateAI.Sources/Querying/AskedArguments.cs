@@ -1,3 +1,4 @@
+using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Questions;
 using PrivateAI.SharedKernel.Tools;
 
@@ -62,6 +63,27 @@ internal sealed record AskedArguments(IReadOnlyDictionary<string, string> Values
         }
 
         return new AskedArguments(values, leftOut, Changed: true) { ExceptionsDropped = dropped };
+    }
+
+    /// <summary>
+    /// The same with the chart the question names: "grafik garis" is a line whatever the model wrote, and also when it wrote none.
+    /// </summary>
+    /// <param name="chartArgument">The tool's argument for the kind of chart.</param>
+    /// <param name="run">Gets told when it is not what the model wrote.</param>
+    public AskedArguments WithChart(string chartArgument, string question, RunNotes run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+
+        var name = Values.Keys.FirstOrDefault(key => QueryText.Words(key) == chartArgument) ?? chartArgument;
+        var given = Values.GetValueOrDefault(name) is { } value && !QueryText.IsPlaceholder(value) ? value : null;
+        var asked = ChartWords.Asked(question, given);
+        if (asked == given)
+        {
+            return this;
+        }
+
+        run.Decided(ToolDecisionCode.FilledIn, chartArgument);
+        return this with { Values = new Dictionary<string, string>(Values) { [name] = asked! }, Changed = true };
     }
 
     /// <summary>The result with what the tool was really run with, for the user to see.</summary>

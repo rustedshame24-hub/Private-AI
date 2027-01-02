@@ -191,6 +191,30 @@ describe("chartSvg", () => {
     assert.match(bar, /^M([\d.]+) [\d.]+ H.* H\1 Z$/);
   });
 
+  it("draws a line per series with a legend, an axis and a mark at each point", () => {
+    const perDay: ChartDto = {
+      ...perDriver,
+      kind: "line",
+      title: "Jumlah kiriman per tanggal dan status",
+      categories: ["2026-12-01", "2026-12-02"],
+    };
+    const svg = chartSvg(perDay, about(""), palette);
+
+    assert.deepEqual([...svg.matchAll(/<path d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})"/g)].map((match) => match[1]), palette.series.slice(0, 3));
+    assert.equal(svg.match(/<circle /g)?.length, 6);
+    assert.match(svg, />1 Des<\/text>/);
+    assert.match(svg, />15<\/text>/);
+    assert.match(svg, />Hilang<\/text>/);
+  });
+
+  it("draws bars side by side with a value at each, also at zero", () => {
+    const svg = chartSvg({ ...perDriver, kind: "groupedBar" }, about(""), palette);
+
+    assert.equal(svg.match(/<path /g)?.length, 3); // three values above zero
+    assert.equal(svg.match(/>0<\/text>/g)?.length, 3);
+    assert.match(svg, />Sampai<\/text>/);
+  });
+
   it("grows taller with every bar", () => {
     const height = (svg: string) => Number(/height="(\d+)"/.exec(svg)![1]);
     const more = { ...perDriver, categories: ["A", "B", "C", "D"], series: [{ name: "Sampai", values: [1, 2, 3, 4], color: 1 }] };

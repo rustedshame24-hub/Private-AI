@@ -11,7 +11,7 @@
     "label": "Absensi",
     "system": "sistem HR",
     // With the charts: asked "ada pilihan chart apa aja?", llama3.1:8b said it could not know (measured).
-    "about": "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, atau batang per karyawan, departemen, atau tanggal.",
+    "about": "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, batang per karyawan atau departemen, atau garis per tanggal, minggu, atau bulan.",
     "name": "absensi",
     "order": 10,
     "description": "attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times, and counts, percentages and charts of attendance.",

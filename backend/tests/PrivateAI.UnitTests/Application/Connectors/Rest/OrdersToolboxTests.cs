@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors.Rest;
 using static PrivateAI.UnitTests.Application.Connectors.Rest.FakePeriodFeed;
@@ -181,8 +183,35 @@ public sealed class OrdersToolboxTests
         Assert.Equal(aboutTheSplit, instructions.Contains("- Say that the chart is split by status.", StringComparison.Ordinal));
     }
 
-    private Task<ChatToolResult> RunAsync(string tool, params (string Name, string? Value)[] arguments) => Tools.RunAsync(
-        new ChatToolCall(tool, arguments.Where(argument => argument.Value is not null).ToDictionary(argument => argument.Name, argument => argument.Value!)),
-        new AskedQuestion("Pesanan apa saja, kecuali yang lain?", Today),
-        Ct);
+    // --- Charts ---
+
+    [Theory]
+    [InlineData("grafik garis pesanan per minggu Desember 2026", "minggu", "bar", ChartKind.Line)]
+    [InlineData("grafik batang berdampingan pesanan per rak Desember 2026", "rak", "bar", ChartKind.GroupedBar)]
+    [InlineData("grafik pesanan per minggu Desember 2026", "minggu", "line", ChartKind.Line)] // the user names none: the model chooses
+    [InlineData("grafik batang pesanan per minggu Desember 2026", "minggu", null, ChartKind.Bar)] // the model left it out
+    public async Task The_chart_is_of_the_kind_the_user_names(string question, string per, string? kind, ChartKind drawn)
+    {
+        var result = await RunAsync(new AskedQuestion(question, Today), Count, ("dari", "2026-12-01"), ("sampai", "2026-12-20"), ("per", per), ("jenis", kind));
+
+        Assert.Equal(drawn, result.Chart!.Kind);
+        Assert.Equal(kind == "line" ? null : EnumCode.Of(drawn), result.Arguments?["jenis"]); // what was run, when it is not what the model wrote
+        Assert.Equal(kind != "line", result.Details!.Decisions.Contains(new ToolDecision(ToolDecisionCode.FilledIn, "jenis")));
+    }
+
+    [Fact]
+    public async Task A_list_and_a_question_without_a_chart_get_none()
+    {
+        var list = await RunAsync(new AskedQuestion("grafik garis pesanan Desember 2026", Today), List, ("dari", "2026-12-01"), ("sampai", "2026-12-20"));
+        var count = await RunAsync(new AskedQuestion("berapa pesanan per minggu Desember 2026?", Today), Count, ("dari", "2026-12-01"), ("sampai", "2026-12-20"), ("per", "minggu"));
+
+        Assert.Equal((null, null), (list.Chart, count.Chart));
+        Assert.DoesNotContain("jenis", list.Content, StringComparison.Ordinal);
+    }
+
+    private Task<ChatToolResult> RunAsync(string tool, params (string Name, string? Value)[] arguments) =>
+        RunAsync(new AskedQuestion("Pesanan apa saja, kecuali yang lain?", Today), tool, arguments);
+
+    private Task<ChatToolResult> RunAsync(AskedQuestion question, string tool, params (string Name, string? Value)[] arguments) => Tools.RunAsync(
+        new ChatToolCall(tool, arguments.Where(argument => argument.Value is not null).ToDictionary(argument => argument.Name, argument => argument.Value!)), question, Ct);
 }
