@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { TableDto, ToolCallDto } from "@/lib/api-types";
 import { csvBlob, saveFile } from "@/lib/download";
-import { columnTitle, formatCell, isNumeric, rowsNotSent, rowsShown, tableCsv, tableFileName } from "@/lib/table";
+import { columnTitle, formatCell, isNumeric, mayWrap, rowsNotSent, rowsShown, tableCsv, tableFileName } from "@/lib/table";
 
 const cell = "border-b border-rule px-3 py-1.5 align-top first:pl-4 last:pr-4";
 const button = "rounded-md border border-rule px-2.5 py-1 text-[0.8125rem] text-muted hover:text-ink";
@@ -24,7 +24,7 @@ export function TableView({ table, call }: { table: TableDto; call: ToolCallDto 
           <thead className="bg-shelf text-muted">
             <tr>
               {table.columns.map((column, index) => (
-                <th key={index} scope="col" className={`${cell} font-semibold whitespace-nowrap ${isNumeric(column) ? "text-right" : ""}`}>
+                <th key={index} scope="col" className={`${cell} font-semibold ${isNumeric(column) ? "text-right" : ""}`}>
                   {columnTitle(column)}
                 </th>
               ))}
@@ -35,7 +35,7 @@ export function TableView({ table, call }: { table: TableDto; call: ToolCallDto 
               <tr key={rowIndex}>
                 {row.map((value, index) => {
                   const column = table.columns[index];
-                  const style = `${cell} ${isNumeric(column) ? "text-right" : ""} ${column.kind === "text" ? "max-w-[20rem] break-words" : "whitespace-nowrap"} ${value === null ? "text-muted" : ""}`;
+                  const style = `${cell} ${isNumeric(column) ? "text-right" : ""} ${mayWrap(column, value) ? "max-w-[20rem] break-words" : "whitespace-nowrap"} ${value === null ? "text-muted" : ""}`;
                   return index === 0 ? (
                     <th key={index} scope="row" className={`${style} font-normal`}>
                       {formatCell(column, value)}

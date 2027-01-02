@@ -317,7 +317,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         var (withTable, without) = (Toolbox().AnswerInstructions(Today, [found]), Toolbox().AnswerInstructions(Today, [found with { Table = null }]));
 
         Assert.Contains("a table with all 2 rows, above your answer: do not write a table", withTable, StringComparison.Ordinal);
-        Assert.Contains("kardus: 40\nCounted over all 2 rows: Rak: R1 2.\n</external_data>", withTable, StringComparison.Ordinal);
+        Assert.Contains("kardus: 40\nCounted over all 2 rows: Rak: R1 in 2 rows. Nothing was added up", withTable, StringComparison.Ordinal);
         Assert.DoesNotContain("table", without, StringComparison.Ordinal);
         Assert.DoesNotContain("Counted over", without, StringComparison.Ordinal);
     }

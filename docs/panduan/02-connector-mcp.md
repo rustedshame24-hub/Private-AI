@@ -134,7 +134,7 @@ Setiap file di `connectors/` adalah satu sistem, dan aturan [folder pelanggan](#
 | `instructions` | Petunjuk tambahan untuk model: kapan memakai alat yang mana. Padanan istilah ditulis di `words` | — |
 | `words` | Daftar istilah: nilai milik vendor dan sebutan pengguna untuknya. Lihat [Istilah, periode, dan data yang tidak ada](#istilah-periode-dan-data-yang-tidak-ada) | — |
 | `notAvailable` | Kata untuk hal yang tidak dimiliki sistemnya, misalnya "biaya" | — |
-| `tools` | Alat yang boleh dipakai, dengan `sha256`, sebutannya di layar (`shown`), pemetaan `chart`, daftar istilah per parameter (`words`), dan periodenya (`period`) | minimal satu |
+| `tools` | Alat yang boleh dipakai, dengan `sha256`, sebutannya di layar (`shown`), pemetaan `chart`, kolom tabelnya (`table`), daftar istilah per parameter (`words`), dan periodenya (`period`) | minimal satu |
 | `timeoutSeconds` | Batas satu panggilan, 1–120 | bawaan 10 |
 | `retries` | Berapa kali panggilan diulang kalau sambungannya gagal, 0–3. Timeout, token ditolak, dan penolakan dari vendor tidak diulang | bawaan 1 |
 | `failuresBeforePause`, `pauseSeconds` | Setelan jeda: setelah sekian panggilan gagal berturut-turut (1–20), sistemnya dibiarkan sekian detik (1–3600) | bawaan 3 dan 30 |
@@ -220,6 +220,7 @@ Pertanyaan yang ambigu dijawab dengan pilihan. Pengguna mengetik hurufnya, mengk
 | `unit` | Satuan angkanya: "menit", "work order" | Grafiknya tanpa satuan, dan tidak ada angka utama |
 | `by` | Parameter yang memilih pengelompokannya. Judulnya menjadi "Downtime per mesin", dengan sebutan dari `words` | Judulnya tanpa "per …" |
 | `time` | Nilai `by` yang berupa waktu. Hanya itu yang bisa digambar sebagai garis | Permintaan grafik garis digambar sebagai batang |
+| `people` | Nilai `by` yang berupa orang, misalnya `["technician"]`. Tabel hitungan per orang tidak disimpan bersama jawabannya | Semua tabel hitungannya disimpan |
 
 Jenis grafiknya diambil dari kata di pertanyaannya: "pie", "batang", atau "garis". Kalau yang digambar jenis lain, sebabnya tampil di bawah judulnya.
 
@@ -234,6 +235,23 @@ Di bawah setiap jawaban tampil apa yang dicari di sistemnya. Kalimatnya disusun 
 Hasilnya "Daftar work order, mesin M-08, prioritas tinggi, 1–31 Des 2026: 4 work order". Sebutan nilainya datang dari `words`. Tanpa `shown`, yang tampil adalah nama alat dan argumennya.
 
 Di connector REST, `shown` ditulis di `tools.list`. Untuk hitungan, kalimatnya disusun dari `noun` dan label field-nya: "Jumlah hari per departemen, 1–31 Des 2026: 84 hari".
+
+### Kolom tabel
+
+Mulai 4 baris, hasilnya tampil sebagai tabel yang diisi kode. `table` menyebut kolomnya: di kiri judul yang dibaca pengguna, di kanan nama kolom dari sistemnya. Urutannya sama dengan di file, dan kolom yang tidak disebut tidak tampil.
+
+```json
+"list_work_orders": {
+  "table": { "Nomor": "number", "Mesin": "asset", "Status": "status", "Dibuka": "opened", "Downtime (menit)": "downtime_minutes" }
+}
+```
+
+- **Tanpa `table`,** semua kolom tampil dengan nama dari sistemnya.
+- **Nilai yang ada di `words` ditulis dengan sebutannya:** `open` menjadi "terbuka".
+- **Jenis kolomnya ditentukan dari isinya:** angka rata kanan, dan tanggal ditulis "2 Des 2026".
+- **Alatnya harus mengembalikan `rows`** di hasil terstrukturnya. Alat yang hanya mengembalikan teks tidak punya tabel.
+- **Di connector REST,** kolomnya ditulis di `catalog.table`, dan di kanan boleh nama kolom sistem atau nama field: `"Umur": "umur"`. Hitungan per kelompok mendapat tabelnya sendiri dari nama field-nya, dan yang per orang dikenali dari `itemField`.
+- **Baris daftar tidak disimpan.** Di jawaban lama ada tombol "Tampilkan data terbaru", yang menjalankan pencariannya lagi. Karena itu alatnya harus tetap membaca data saja.
 
 ## Memeriksa dengan perintah `check`
 

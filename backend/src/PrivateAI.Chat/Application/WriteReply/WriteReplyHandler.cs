@@ -173,10 +173,7 @@ public sealed class WriteReplyHandler(
             yield return new ReplyText(missing);
         }
 
-        var used = prepared.Tools is null ? null : new List<MessageToolCall>();
-        var tables = new List<DataTable?>(); // of each of them, what the user is shown
-        var unshown = new List<DataTable?>(); // what there is instead when the model types a table itself
-        var results = new List<ChatToolResult>();
+        var lookups = prepared.Tools is null ? null : new ReplyLookups(reply.Conversation.Messages[^1].Content);
         var help = prepared.Tools?.Toolbox.HelpCall(prepared.Request.Messages[^1].Content);
         var typed = prepared.Tools is null || help is not null ? null : new TypedTables(); // what can be asked is no data
         var firstRound = prepared.Request;
@@ -192,7 +189,7 @@ public sealed class WriteReplyHandler(
             {
                 var text = AskedBack.Text(choices);
                 yield return new ReplyText(text);
-                yield return Finished(await SaveAnswerAsync(reply, text, rounds, notes, AnswerOutcome.AskedBack, prepared, used, choices), label);
+                yield return Finished(await SaveAnswerAsync(reply, text, rounds, notes, AnswerOutcome.AskedBack, prepared, lookups?.ToolCalls, choices), label);
                 yield break;
             }
 
@@ -215,7 +212,6 @@ public sealed class WriteReplyHandler(
         if (requested.Count > 0)
         {
             var question = new AskedQuestion(firstRound.Messages[^1].Content, prepared.Tools!.Today);
-            var onlyTheModelHasIt = false;
             foreach (var toolCall in requested)
             {
                 var result = await notes.DoAsync(
@@ -225,29 +221,14 @@ public sealed class WriteReplyHandler(
                     notes.Found(AnswerProblem.ToolFailed);
                 }
 
-                var record = new MessageToolCall(toolCall.Name, result.Arguments ?? toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart)
+                if (lookups!.Add(toolCall, result, question.Text) is { } added)
                 {
-                    KeyNumber = result.KeyNumber,
-                    HadTable = false,
-                };
-                // What a model asks in several calls can come down to the same one, which is answered and shown once.
-                if (used!.Exists(record.AsksTheSameAs))
-                {
-                    continue;
+                    yield return new ReplyToolCalled(sources.Show(source, lookups.ToolCalls[added], question.Today, lookups.TableOf(added)), result.LeftOut);
                 }
-
-                var table = TableChoice.ShownWith(reply.Conversation.Messages[^1].Content, question.Text, result);
-                record = table is null ? record : record.Showing(table);
-                results.Add(result with { Table = table });
-                onlyTheModelHasIt |= TableChoice.OnlyTheModelHasIt(result);
-                unshown.Add(table is null && TableChoice.MayBeShownInstead(reply.Conversation.Messages[^1].Content, result) ? result.Table : null);
-                used.Add(record);
-                tables.Add(table);
-                yield return new ReplyToolCalled(sources.Show(source, record, question.Today, table), result.LeftOut);
             }
 
-            typed = onlyTheModelHasIt ? null : typed;
-            await foreach (var text in rounds.StreamAsync(AnswerRound(firstRound, prepared.Tools, results), requested, cancellationToken))
+            typed = lookups!.OnlyTheModelHasSome ? null : typed;
+            await foreach (var text in rounds.StreamAsync(AnswerRound(firstRound, prepared.Tools, lookups.Results), requested, cancellationToken))
             {
                 answer.Append(text);
                 if ((typed is null ? text : typed.Pass(text)) is { Length: > 0 } shown)
@@ -261,16 +242,8 @@ public sealed class WriteReplyHandler(
         var modelText = answer.ToString();
         if (typed is not null && TypedTables.Without(modelText) is var withoutTables && withoutTables != modelText)
         {
-            // Its rows were not all there, so they are shown by the code, also when there are only a few.
-            for (var index = 0; index < used!.Count; index++)
-            {
-                if (unshown[index] is { } instead)
-                {
-                    (tables[index], used[index]) = (instead, used[index].Showing(instead));
-                }
-            }
-
-            modelText = withoutTables.Length > 0 ? withoutTables : WhatWasFound(source, used, tables, prepared.Tools!.Today);
+            lookups!.ShowInsteadOfTyped();
+            modelText = withoutTables.Length > 0 ? withoutTables : WhatWasFound(source, lookups, prepared.Tools!.Today);
         }
 
         if (typed?.Rest() is { Length: > 0 } rest)
@@ -293,22 +266,22 @@ public sealed class WriteReplyHandler(
             notes,
             AnswerOutcome.Answered,
             prepared,
-            used,
+            lookups?.ToolCalls,
             check: check);
-        yield return Finished(saved, label, tables);
+        yield return Finished(saved, label, lookups);
     }
 
     /// <summary>The reply when the model typed nothing but a table: what was looked up, and that its rows are there.</summary>
-    private string WhatWasFound(SourceId source, List<MessageToolCall> used, List<DataTable?> tables, DateOnly askedOn)
+    private string WhatWasFound(SourceId source, ReplyLookups lookups, DateOnly askedOn)
     {
-        var found = used.Select(toolCall => sources.Show(source, toolCall, askedOn).Lookup?.Text).OfType<string>().ToList();
+        var found = lookups.ToolCalls.Select(toolCall => sources.Show(source, toolCall, askedOn).Lookup?.Text).OfType<string>().ToList();
         return found.Count == 0 ? NothingLookedUp
-            : $"{string.Join(". ", found)}.{(tables.Exists(table => table is not null) ? " Rinciannya ada di tabel." : string.Empty)}";
+            : $"{string.Join(". ", found)}.{(lookups.HasTable ? " Rinciannya ada di tabel." : string.Empty)}";
     }
 
-    /// <param name="tables">What the user is shown with each tool call; the rows are not all saved.</param>
-    private ReplyFinished Finished(Message saved, string label, List<DataTable?>? tables = null) => new(
-        saved, label, saved.ToolCalls is null ? null : [.. saved.ToolCalls.Select((toolCall, index) => sources.Show(saved.AnswerSource, toolCall, Today, tables?[index]))]);
+    /// <param name="lookups">For the tables the user is shown: their rows are not all saved.</param>
+    private ReplyFinished Finished(Message saved, string label, ReplyLookups? lookups = null) => new(
+        saved, label, saved.ToolCalls is null ? null : [.. saved.ToolCalls.Select((toolCall, index) => sources.Show(saved.AnswerSource, toolCall, Today, lookups?.TableOf(index)))]);
 
     /// <summary>The user's date.</summary>
     private DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);

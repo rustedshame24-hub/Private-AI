@@ -33,6 +33,13 @@ export function isNumeric(column: TableColumnDto): boolean {
   return column.kind === "number";
 }
 
+const LongestCode = 24;
+
+/** Only text goes on to a next line, and not a code such as "K-001", which would break at its hyphen. */
+export function mayWrap(column: TableColumnDto, cell: string | null): boolean {
+  return column.kind === "text" && cell !== null && (cell.length > LongestCode || /\s/.test(cell));
+}
+
 export function formatCell(column: TableColumnDto, cell: string | null): string {
   if (cell === null) {
     return Missing;

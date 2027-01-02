@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TableColumnDto, TableDto } from "./api-types.ts";
-import { columnTitle, describeLatest, formatCell, rowsNotSent, rowsShown, tableCsv, tableFileName } from "./table.ts";
+import { columnTitle, describeLatest, formatCell, mayWrap, rowsNotSent, rowsShown, tableCsv, tableFileName } from "./table.ts";
 
 const column = (kind: TableColumnDto["kind"], name = "Kolom", unit: string | null = null): TableColumnDto => ({ name, kind, unit });
 
@@ -86,4 +86,12 @@ test("when there is no table, what went wrong is said", () => {
 
   assert.equal(new Set(texts).size, 4);
   assert.ok(texts.every((text) => !text.includes("Diambil")));
+});
+
+test("a code stays on one line, and a sentence does not", () => {
+  const text: TableColumnDto = { name: "Nomor", kind: "text", unit: null };
+
+  assert.deepEqual(["K-001", "WO-2026-0131", null].map((cell) => mayWrap(text, cell)), [false, false, false]);
+  assert.deepEqual(["Budi Santoso", "x".repeat(40)].map((cell) => mayWrap(text, cell)), [true, true]);
+  assert.equal(mayWrap({ ...text, kind: "date" }, "1 Des 2026 s/d 2 Des 2026"), false);
 });
