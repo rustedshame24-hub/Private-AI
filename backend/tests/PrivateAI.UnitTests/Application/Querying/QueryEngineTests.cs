@@ -1,5 +1,6 @@
 using System.Globalization;
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.UnitTests.Application.Querying;
@@ -522,6 +523,14 @@ internal sealed class BookFields : FieldCatalog<Book>
     public override Field<Book>? ItemField => Title;
 
     private TextField<Book> Title { get; }
+
+    public override IReadOnlyList<ItemColumn<Book>> Columns { get; } =
+    [
+        new(new TableColumn("Judul", TableColumnKind.Text), (book, _) => book.Title),
+        new(new TableColumn("Genre", TableColumnKind.Text), (book, _) => book.Genre),
+        new(new TableColumn("Halaman", TableColumnKind.Number), (book, _) => book.Pages?.ToString(CultureInfo.InvariantCulture)),
+        new(new TableColumn("Terbit", TableColumnKind.Date), (book, _) => book.Published?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+    ];
 
     public override string Name(Book item) => item.Title;
 

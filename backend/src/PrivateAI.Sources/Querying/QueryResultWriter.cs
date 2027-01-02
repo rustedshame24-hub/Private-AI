@@ -18,6 +18,9 @@ internal static class QueryResultWriter
     /// <summary>How every heading of values per group ends its count, whatever is counted or worked out; looked for like the others.</summary>
     public const string GroupTotal = " in total";
 
+    /// <summary>Said after how many are listed, when there are more; not when the user sees the others in a table.</summary>
+    public const string NarrowIt = "; ask the user to narrow the question";
+
     /// <param name="maxItems">Most items written with their details or names; more are only counted.</param>
     public static string Write<T>(FieldCatalog<T> catalog, QueryResult<T> result, QueryContext context, int maxItems)
     {
@@ -92,7 +95,7 @@ internal static class QueryResultWriter
         if (rows.Count > maxItems)
         {
             text.AppendLine(CultureInfo.InvariantCulture,
-                $"Only the first {maxItems} of {rows.Count} {catalog.Items.Plural} are listed; ask the user to narrow the question.");
+                $"Only the first {maxItems} of {rows.Count} {catalog.Items.Plural} are listed{NarrowIt}.");
         }
     }
 
@@ -176,7 +179,7 @@ internal static class QueryResultWriter
         if (lines.Count > maxItems)
         {
             text.AppendLine(CultureInfo.InvariantCulture,
-                $"Only the first {maxItems} of {lines.Count} {table.Field.Label} groups are listed; ask the user to narrow the question.");
+                $"Only the first {maxItems} of {lines.Count} {table.Field.Label} groups are listed{NarrowIt}.");
         }
 
         // Measured with qwen3:8b: of 12 lines per year of service, mostly 0, it left out the last one. Only groups with

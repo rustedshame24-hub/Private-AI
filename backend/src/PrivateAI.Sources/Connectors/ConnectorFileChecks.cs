@@ -76,6 +76,25 @@ internal static class ConnectorFileChecks
         }
     }
 
+    /// <summary>The columns of a table: by what the user reads above each, where its values are.</summary>
+    public static void CheckTable(string path, OrderedDictionary<string, string?>? table, Action<string, string> refuse)
+    {
+        if (table is null)
+        {
+            return;
+        }
+
+        if (table.Count == 0)
+        {
+            refuse(path, "must name at least one column. Leave it out to show every column by its own name.");
+        }
+
+        if (table.Any(column => string.IsNullOrWhiteSpace(column.Key) || string.IsNullOrWhiteSpace(column.Value)))
+        {
+            refuse(path, "has a column without a title or a value, such as \"Nama\": \"nama\".");
+        }
+    }
+
     public static ConnectorLookupTitle? LookupTitle(ShownContent? shown) =>
         shown is null ? null : new ConnectorLookupTitle(shown.Title!.Trim(), shown.All?.Trim(), shown.Counts?.Trim());
 

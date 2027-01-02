@@ -42,11 +42,12 @@ public static partial class McpConnectorReader
                 tool => tool.Key,
                 tool => new ConnectorToolSettings(
                     tool.Value?.Sha256,
-                    tool.Value?.Chart is { } chart ? new ConnectorChartMapping(chart.Label!, chart.Value!, chart.Title) { Unit = chart.Unit?.Trim(), By = chart.By, Time = chart.Time is { } time ? [.. time.Select(value => value!)] : [] } : null)
+                    tool.Value?.Chart is { } chart ? ChartMapping(chart) : null)
                 {
                     Words = ConnectorWordsReader.Words(tool.Value?.Words, file.Words),
                     Period = ConnectorWordsReader.Period(tool.Value?.Period),
                     Shown = ConnectorFileChecks.LookupTitle(tool.Value?.Shown),
+                    Table = tool.Value?.Table is { } table ? [.. table.Select(column => new ConnectorTableColumn(column.Key.Trim(), column.Value!))] : [],
                 },
                 StringComparer.Ordinal))
         {
@@ -55,6 +56,14 @@ public static partial class McpConnectorReader
             NotAvailable = ConnectorWordsReader.NotAvailable(file.NotAvailable),
         };
     }
+
+    private static ConnectorChartMapping ChartMapping(ChartContent chart) => new(chart.Label!, chart.Value!, chart.Title)
+    {
+        Unit = chart.Unit?.Trim(),
+        By = chart.By,
+        Time = chart.Time is { } time ? [.. time.Select(value => value!)] : [],
+        People = chart.People is { } people ? [.. people.Select(value => value!)] : [],
+    };
 
     private static void Check(FileContent file, StrictJsonFile<FileContent> read)
     {
@@ -95,6 +104,7 @@ public static partial class McpConnectorReader
         }
 
         ConnectorFileChecks.CheckLookupTitle($"tools.{name}.shown", tool?.Shown, read.Refuse);
+        ConnectorFileChecks.CheckTable($"tools.{name}.table", tool?.Table, read.Refuse);
         if (tool?.Chart is { } chart)
         {
             if (string.IsNullOrWhiteSpace(chart.Label))
@@ -117,9 +127,15 @@ public static partial class McpConnectorReader
                 read.Refuse($"tools.{name}.chart.by", "must be an argument of 'words': its values are named in the title of the chart.");
             }
 
-            if (chart.Time is { } time && time.Exists(value => value is null || ValuesOf(chart.By)?.ContainsKey(value) != true))
+            CheckValues("time", chart.Time, "those that are about time, such as \"month\"");
+            CheckValues("people", chart.People, "those that are about people, such as \"technician\"");
+
+            void CheckValues(string key, List<string?>? values, string which)
             {
-                read.Refuse($"tools.{name}.chart.time", "must name values of the list that 'chart.by' is read with, those that are about time, such as \"month\".");
+                if (values?.Exists(value => value is null || ValuesOf(chart.By)?.ContainsKey(value) != true) == true)
+                {
+                    read.Refuse($"tools.{name}.chart.{key}", $"must name values of the list that 'chart.by' is read with, {which}.");
+                }
             }
         }
 
@@ -152,7 +168,7 @@ public static partial class McpConnectorReader
         string? Label, string? About, string? Description, List<string>? Examples, List<string?>? DataWords, string? Everything);
 
     private sealed record ToolContent(
-        string? Sha256, ShownContent? Shown, ChartContent? Chart, Dictionary<string, string?>? Words, PeriodContent? Period);
+        string? Sha256, ShownContent? Shown, ChartContent? Chart, Dictionary<string, string?>? Words, PeriodContent? Period, OrderedDictionary<string, string?>? Table);
 
-    private sealed record ChartContent(string? Label, string? Value, string? Title, string? Unit, string? By, List<string?>? Time);
+    private sealed record ChartContent(string? Label, string? Value, string? Title, string? Unit, string? By, List<string?>? Time, List<string?>? People);
 }

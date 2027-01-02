@@ -284,7 +284,7 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Script berhenti di tengah dan dokumen uji tertinggal | Seharusnya tidak terjadi karena ada `finally`. Kalau tetap terjadi (misalnya jendela ditutup paksa), hapus `verifikasi-phase3-….md` di halaman Pengetahuan dan percakapannya di sidebar |
 | Teks aneh di konsol (misalnya `â€`) | Windows PowerShell 5.1 menampilkan UTF-8 dengan code page lama. Hasil pemeriksaan tidak terpengaruh. Jalankan `chcp 65001` dulu, atau pakai PowerShell 7 (`pwsh`) |
 
-## Grafik di chat
+## Grafik dan tabel di chat
 
 | Masalah | Penyebab dan solusi |
 |---|---|
@@ -304,6 +304,12 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Grafik lama tampil tanpa satuan | Satuannya baru disimpan sejak R6b |
 | Yang tampil nama alat dan argumennya, bukan kalimat | Alatnya belum punya `shown` di [file connector](02-connector-mcp.md#sebutan-di-layar), atau sudah dihapus dari sana |
 | Model bilang "tidak bisa menampilkan grafik" | Kadang masih terjadi dengan model 8B. Grafiknya tetap benar karena dibuat oleh kode |
+| Daftarnya tidak menjadi tabel | Barisnya kurang dari 4, grafiknya yang diminta, atau pesannya memuat "jangan pakai tabel". Tambahkan "bikin tabel" untuk memintanya |
+| Judul kolomnya nama dari sistem, misalnya `downtime_minutes` | Alatnya belum punya `table` di [file connector](02-connector-mcp.md#kolom-tabel) |
+| "200 dari … baris" | Batasnya 200 baris per tabel. Persempit pertanyaannya, misalnya dengan periode yang lebih pendek |
+| Jawaban lama tidak berisi daftarnya lagi | Baris dari sistem sengaja tidak disimpan. Tekan "Tampilkan data terbaru" |
+| "Tampilkan data terbaru" menjawab sistemnya tidak bisa memberikan data | Sistemnya mati atau menolak. Lihat titik status di kiri bawah, lalu coba lagi. Lognya ada di `Tool <sumber>/<alat>` |
+| Isi tabelnya beda dengan jawaban di bawahnya | Data di sistemnya berubah sejak pertanyaannya dijawab. Waktunya tertulis di bawah tabelnya |
 | CSV terbuka di Excel sebagai satu kolom | Pemisah daftar Excel/Windows bukan `;` (misalnya pengaturan English US). Pakai Data → From Text/CSV dan pilih pemisah *Semicolon* |
 | "Gambar gagal dibuat. Coba Unduh CSV." | Browser gagal menggambar SVG di canvas. Lihat error-nya di console (F12), lalu coba Edge/Chrome versi terbaru |
 | File tidak terunduh | Browser memblokir unduhan otomatis atau meminta izin. Lihat ikon unduhan di bilah alamat |

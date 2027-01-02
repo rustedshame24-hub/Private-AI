@@ -64,6 +64,7 @@ internal sealed class RestPeriodReader(CatalogContent catalog, OrderedDictionary
             Name = identify,
             Identify = identify,
             Order = [.. rollup.Order!.OfType<string>()],
+            Table = [],
             Line = [new RestLinePart(identify, Else: null)],
             ItemField = null,
             Fields = fields,

@@ -95,6 +95,11 @@
       { "text": "alamat {alamat}" }
     ],
     "limits": { "rows": 20, "chartCategories": 40, "tokensPerRow": 75 },
+    // For the user, above the answer: the title of each column, and the column or field with its values.
+    "table": {
+      "NIK": "nik", "Nama": "nama", "Departemen": "dept", "Masa kerja": "masa_kerja", "Masuk kerja": "tglMasuk", "Umur": "umur", "Tanggal lahir": "tglLahir",
+      "Pendidikan": "pendidikan", "Lulusan": "lulusan", "Kota": "kota", "Alamat": "alamat"
+    },
     // Words that are never a value. Measured: "saya mau data employeenya nik,nama" was sent as a name, and nobody was
     // found; "data karyawan K-002 dan absensinya" was sent as an address.
     "wordLists": {
@@ -277,7 +282,6 @@
           "text": "If the user also asked about attendance (absensi, kehadiran), say that this data is not available.",
           "onlyWithout": ["attendance"]
         },
-        { "text": "If the user asked for a table, write a markdown table from the data." },
         // Measured with llama3.1:8b: without these, an employee got only a name and department, and 3 of the 6 listed were named.
         {
           "text": "The HR system and the code already chose the employees that match the question: name every employee listed in the data, and do not leave any out or choose again yourself.",

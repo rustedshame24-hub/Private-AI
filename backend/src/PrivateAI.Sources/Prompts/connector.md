@@ -1,7 +1,7 @@
 What the model is told when a question is answered by a connected system: how to call its tools, and how to answer from what they
 returned. The system's name, description and tools come from the connector file and from the system itself.
 
-{chart} brings its own line break, as there may be no chart. After a change run ConnectorAnswerQualityTests.
+{table} and {chart} bring their own line break, as there may be none. After a change run ConnectorAnswerQualityTests.
 
 ## choose a tool
 The user's message is about {label}: {description}
@@ -27,10 +27,13 @@ The user's message is answered from {label}. What that system returned is in <{t
 - Answer only from it, in the user's language. If it does not answer the message, say that this data is not available.
 - Copy numbers exactly as they are. Do not add up, count or average anything yourself.
 - When a call failed, tell the user what went wrong in plain words; do not guess the data.
-- Write the answer in your own words: never copy the <{tag}> tags or a tool call into it.{chart}
+- Write the answer in your own words: never copy the <{tag}> tags or a tool call into it.{table}{chart}
 <{tag}>
 {data}
 </{tag}>
+
+## table
+- The application already shows the user a table with {rows}, above your answer: do not write a table and do not list the rows again. Answer the question in one to three sentences: how many there are, and what stands out. Use only names and numbers that are in the data; never count, add up or compare them yourself.
 
 ## chart
 - A chart of this data is shown to the user below your answer: do not draw one and do not list every number again; say what the chart shows in a sentence or two.

@@ -707,10 +707,11 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             sse.Data.GetProperty("arguments").EnumerateObject().ToDictionary(argument => argument.Name, argument => argument.Value.GetString()!),
             sse.Data.GetProperty("succeeded").GetBoolean(),
             sse.Data.GetProperty("recordCount").GetInt32(),
-            ReadChart(sse.Data.GetProperty("chart")))).ToList();
+            ReadChart(sse.Data.GetProperty("chart")),
+            sse.Data.GetProperty("table").ValueKind == JsonValueKind.Object)).ToList();
         var error = events.FirstOrDefault(sse => sse.Name == "error");
         var done = events.FirstOrDefault(sse => sse.Name == "done");
-        var content = done is null ? $"(error: {error?.Data})" : done.Data.GetProperty("content").GetString()!;
+        var content = done is null ? $"(error: {error?.Data})" : Replies.Shown(done.Data);
         var conversation = events.First(sse => sse.Name == "conversation").Data.GetProperty("conversationId").GetGuid();
 
         report.AppendLine(CultureInfo.InvariantCulture, $"Q: {(conversationId is null ? "" : "(same conversation) ")}{question}  ({timer.Elapsed.TotalSeconds:F1} s)");
@@ -817,7 +818,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     [GeneratedRegex(@"\b(2|dua)\s*(kali|x)\b|\btwice\b", RegexOptions.IgnoreCase)]
     private static partial Regex TwoTimes();
 
-    private sealed record Call(string Name, IReadOnlyDictionary<string, string> Arguments, bool Succeeded, int RecordCount, Chart? Chart);
+    private sealed record Call(string Name, IReadOnlyDictionary<string, string> Arguments, bool Succeeded, int RecordCount, Chart? Chart, bool HasTable);
 
     private sealed record Chart(string Kind, IReadOnlyList<string> Categories, IReadOnlyList<int[]> Series);
 

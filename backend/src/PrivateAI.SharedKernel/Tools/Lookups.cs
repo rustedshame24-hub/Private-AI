@@ -22,6 +22,9 @@ public interface ILookupView
     /// <c>null</c> for a value without one.
     /// </summary>
     int? PlaceOf(string value);
+
+    /// <summary>Whether a tool answers with records, one by one, and not with counts of them; not for a tool the source does not have any more.</summary>
+    bool ListsRecords(string tool);
 }
 
 /// <summary>What was looked up, for the user: "Pesanan rak A, 1–18 Des 2026: 42 pesanan".</summary>

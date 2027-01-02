@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Tables;
+
 namespace PrivateAI.Sources.Querying;
 
 /// <summary>
@@ -41,6 +43,9 @@ internal abstract class FieldCatalog<T>
 
     /// <summary>The item with every detail, one line for the model.</summary>
     public abstract string Line(T item, QueryContext context);
+
+    /// <summary>What a table of items shows of each, in order; none for items that are not shown in one.</summary>
+    public virtual IReadOnlyList<ItemColumn<T>> Columns => [];
 
     /// <summary>
     /// The field a superlative means when it names none: "tertua" alone is about umur. Null when the words name no
@@ -122,6 +127,9 @@ internal abstract class FieldCatalog<T>
     /// <summary>"dept, kota, pendidikan": the names of the fields that match <paramref name="which"/>.</summary>
     public string Names(Func<Field<T>, bool> which) => string.Join(", ", Fields.Where(which).Select(field => field.Name));
 }
+
+/// <summary>A column of a table of items, and what an item has in it; null when it has nothing there.</summary>
+internal sealed record ItemColumn<T>(TableColumn Column, Func<T, QueryContext, string?> Cell);
 
 /// <summary>Who is counted when "how many people" is asked about items that are not people.</summary>
 /// <param name="Noun">What is counted: "orang".</param>

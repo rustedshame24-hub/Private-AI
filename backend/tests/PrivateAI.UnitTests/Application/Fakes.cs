@@ -2,6 +2,8 @@ using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.Summaries;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Infrastructure.Snapshots;
+using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Snapshots;
@@ -137,6 +139,11 @@ internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = now;
 
+    /// <summary>The zone of the user; that of this computer unless a test needs another.</summary>
+    public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Local;
+
+    public override TimeZoneInfo LocalTimeZone => Zone;
+
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
@@ -150,6 +157,9 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
     /// <summary>What each call was for.</summary>
     public List<AskedQuestion> Questions { get; } = [];
 
+    /// <summary>What the last answer round was given.</summary>
+    public IReadOnlyList<ChatToolResult> AnsweredFrom { get; private set; } = [];
+
     public bool Succeeds { get; init; } = true;
 
     /// <summary>What it says it really ran with; <c>null</c> for what the model wrote.</summary>
@@ -158,6 +168,11 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
     public IReadOnlyList<string> LeavesOut { get; init; } = [];
 
     public ToolRunDetails Details { get; init; } = ToolRunDetails.None;
+
+    /// <summary>The rows it finds.</summary>
+    public DataTable? Table { get; init; }
+
+    public MessageChart? Chart { get; init; }
 
     public ToolEffect Effect { get; init; } = ToolEffect.ReadsData;
 
@@ -169,8 +184,11 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
 
     public string Instructions(DateOnly today) => $"Use {toolName} to answer.";
 
-    public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results) =>
-        $"Answer from: {string.Join(" | ", results.Select(found => found.Content))}";
+    public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results)
+    {
+        AnsweredFrom = results;
+        return $"Answer from: {string.Join(" | ", results.Select(found => found.Content))}";
+    }
 
     public ChatToolCall? HelpCall(string message) => null;
 
@@ -188,13 +206,28 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
         return [.. Refuses.GetValueOrDefault(rewrite.Rewritten, []).Select(clause => new RewriteProblem(RewriteProblemKind.LostWords, clause))];
     }
 
+    /// <summary>The calls of earlier replies it ran again, each with the day it was asked on.</summary>
+    public List<(ChatToolCall Call, DateOnly AskedOn)> Again { get; } = [];
+
+    public Task<ChatToolResult> RunAgainAsync(ChatToolCall toolCall, DateOnly askedOn, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Again.Add((toolCall, askedOn));
+        return Found();
+    }
+
     public Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Calls.Add(toolCall);
         Questions.Add(question);
-        return Task.FromResult(new ChatToolResult(result, Succeeds, RecordCount: 1) { Arguments = RanWith, LeftOut = LeavesOut, Details = Details });
+        return Found();
     }
+
+    private Task<ChatToolResult> Found() => Task.FromResult(new ChatToolResult(result, Succeeds, Table?.TotalRows ?? 1, Chart)
+    {
+        Arguments = RanWith, LeftOut = LeavesOut, Details = Details, Table = Table,
+    });
 }
 
 /// <summary>A remote system with tools the test sets, which answers with <see cref="Result"/> or fails with <see cref="Failure"/>.</summary>

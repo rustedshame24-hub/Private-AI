@@ -109,6 +109,10 @@
       { "text": "pulang {out}", "else": "jam pulang {out}", "when": ["hadir", "in"], "separator": ", " }
     ],
     "limits": { "rows": 40, "chartCategories": 40, "tokensPerRow": 40 },
+    // For the user, above the answer: the title of each column, and the column or field with its values.
+    "table": {
+      "Tanggal": "tgl", "NIK": "nik", "Nama": "nama", "Departemen": "dept", "Status": "status", "Masuk": "in", "Pulang": "out", "Terlambat": "menit_terlambat"
+    },
     // Words that are never a name. Measured: "saya mau data employeenya nik,nama" was sent as a name, and nobody was found.
     "wordLists": {
       "request": [

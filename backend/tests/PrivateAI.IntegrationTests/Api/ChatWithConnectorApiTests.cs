@@ -166,5 +166,8 @@ public sealed class ChatWithConnectorApiTests(PostgresFixture postgres)
 
         public Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken) =>
             Task.FromResult(new ChatToolResult("kardus: 40", Succeeded: true, RecordCount: 1));
+
+        public Task<ChatToolResult> RunAgainAsync(ChatToolCall toolCall, DateOnly askedOn, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }

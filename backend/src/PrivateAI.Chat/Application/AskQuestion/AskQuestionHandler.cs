@@ -17,14 +17,16 @@ public sealed class AskQuestionHandler(ISender sender, ICurrentUser user, ChatOp
     {
         ArgumentNullException.ThrowIfNull(query);
 
+        IReadOnlyList<ShownToolCall> shown = [];
         var conversation = Conversation.Start(user.UserId, user.TenantId, query.Before ?? query.Question, timeProvider.GetUtcNow());
         try
         {
-            await AnswerAsync(conversation, cancellationToken);
+            shown = await AnswerAsync(conversation, cancellationToken);
             if (query.Before is not null)
             {
                 conversation.AddUserMessage(query.Question, timeProvider.GetUtcNow());
-                await AnswerAsync(conversation, cancellationToken);
+                shown = []; // what the first one showed does not count when this one fails
+                shown = await AnswerAsync(conversation, cancellationToken);
             }
         }
         catch (Exception exception) when (ReplyFailure.ExpectedCodeOf(exception) is not null)
@@ -34,16 +36,22 @@ public sealed class AskQuestionHandler(ISender sender, ICurrentUser user, ChatOp
 
         var reply = conversation.Messages[^1] is { Role: MessageRole.Assistant } last ? last : null;
         var trace = conversation.Messages.Last(message => message.Role == MessageRole.User).Trace!;
-        return new AnswerGiven(EndingOf(trace), reply?.Content, trace.Source?.Value, trace.Failure);
+        var tables = shown.Select(toolCall => toolCall.Table?.Written()).OfType<string>().ToList();
+        return new AnswerGiven(EndingOf(trace), reply?.Content, trace.Source?.Value, trace.Failure) { Rows = tables.Count == 0 ? null : string.Join('\n', tables) };
     }
 
-    private async Task AnswerAsync(Conversation conversation, CancellationToken cancellationToken)
+    /// <returns>What was looked up for it, as the user would be shown it.</returns>
+    private async Task<IReadOnlyList<ShownToolCall>> AnswerAsync(Conversation conversation, CancellationToken cancellationToken)
     {
         var reply = new PendingReply(conversation, options.DefaultModel, requestedSource: null, isTried: true);
-        await foreach (var _ in sender.CreateStream(new WriteReplyCommand(reply), cancellationToken))
+        IReadOnlyList<ShownToolCall> shown = [];
+        await foreach (var update in sender.CreateStream(new WriteReplyCommand(reply), cancellationToken))
         {
-            // The whole answer is read from the conversation when it is complete.
+            // The text is read from the conversation when it is complete.
+            shown = update is ReplyFinished { ToolCalls: { } toolCalls } ? toolCalls : shown;
         }
+
+        return shown;
     }
 
     private static AnswerEnding EndingOf(AnswerTrace trace) => trace.Outcome switch

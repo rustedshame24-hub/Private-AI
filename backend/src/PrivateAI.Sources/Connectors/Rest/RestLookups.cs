@@ -27,6 +27,8 @@ internal sealed class RestLookups : ILookupView
 
     public int? PlaceOf(string value) => _places.TryGetValue(value, out var place) ? place : null;
 
+    public bool ListsRecords(string tool) => tool == _definition.Tools.List.Name;
+
     public LookupText? Describe(Lookup lookup)
     {
         ArgumentNullException.ThrowIfNull(lookup);

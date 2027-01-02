@@ -4705,6 +4705,22 @@ Yang ditentukan saat menulis urutan ini:
 - **Satuan dan angka utama disimpan bersama hitungannya,** karena keduanya hanya diketahui saat data dihitung. Grafik lama tampil tanpa satuan, seperti sekarang.
 - **Ikut dibetulkan:** gambar PNG grafik selalu bertuliskan "Sumber: sistem HR", juga untuk data dari sistem lain.
 
+**Urutan kerja R6c** (ditulis 2027-01-02, setelah R6b di-merge):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Tabel dari kode, sampai tampil di layar | Daftar dan hitungan dari sistem REST dan MCP menjadi tabel mulai 4 baris, dengan kolom dari file connector. Tampil 10 baris, sisanya satu klik, dan bisa diunduh. Baris daftar tidak ada di database dan log |
+| 2 | Model meringkas, dan tabel ketikannya dibuang | Tabel ketikan model tidak tampil, juga selagi jawabannya mengalir. Petunjuk ke model hanya berubah kalau ada tabel |
+| 3 | "Tampilkan data terbaru" | Jawaban lama bisa mengambil lagi daftarnya. Pengguna B tidak bisa mengambil milik pengguna A |
+| 4 | Diukur dengan kedua model, lalu dokumen dan ADR | Syarat section 10 |
+
+Yang ditentukan saat menulis urutan ini:
+
+- **Tabel ketikan model untuk data di bawah 4 baris diganti tabel dari kode.** Kalau hanya dibuang, datanya ikut hilang dari jawaban.
+- **Hitungan disimpan, kecuali yang per orang.** Tabel "terlambat per karyawan" berisi nama, jadi diperlakukan seperti daftar.
+- **Jumlah di ringkasan dihitung kode.** Model hanya membaca 20 atau 40 baris pertama, jadi untuk tabel yang lebih panjang hitungannya sendiri pasti salah. Kode memberi jumlah per status, departemen, dan sejenisnya dari seluruh tabelnya.
+- **Saran "persempit pertanyaannya" hilang kalau tabelnya lengkap.** Sekarang model menyarankannya begitu barisnya lebih banyak dari yang dia baca.
+
 ### 12. Pelaksanaan
 
 **R6a langkah 1 (2027-01-01): tipe dari OpenAPI**
@@ -4817,7 +4833,8 @@ Yang meleset di soal pertama, dan perbaikannya di kode:
 | `AnswerSourcePickerQualityTests`, 274 soal yang sama | 267 | 268 |
 | `AnswerSourcePickerQualityTests`, 8 soal baru tentang "jam masuk" dan "tahun masuk" | — | 7 |
 | Pemilih tanpa sumber HR | 80 dari 83 | 80 dari 83 |
-| `ConnectorAnswerQualityTests`, 25 pertanyaan Maintenance | 20 (rentang R0 18–21) | 19 |
+| `ConnectorAnswerQualityTests`, 25 pertanyaan Maintenance, alat dan argumen | 25 (rentang R0 18–21) | 25 |
+| `ConnectorAnswerQualityTests`, jawabannya seluruhnya benar | 20 | 19 |
 | `ConnectorAnswerQualityTests`, kata pengguna yang diteruskan | 8 dari 8 | 23 dari 24 |
 | `AnswerSourceScenarioQualityTests` | 16 dari 16 | 15 dari 16 |
 | `AttendanceAnswerQualityTests`, cari absensi, cek gagal | rentang R0 5–11 | 11 |
@@ -4831,3 +4848,74 @@ Yang meleset di soal pertama, dan perbaikannya di kode:
 - **Yang meleset di skenario** adalah "ada pilihan chart apa aja?". Jawabannya menyebut pie, batang, dan garis dengan benar, tetapi tidak menyebut Absensi dan Karyawan. Di R3c, 10 dari 20 jawaban juga begitu. Test-nya ikut dibetulkan, karena masih menganggap "line chart" jawaban yang salah.
 - **Cari absensi ada di batas atas rentangnya.** Tujuh dari 11 cek itu dari satu pertanyaan, "Buatkan pie chart karyawan … berdasarkan status absensi", yang juga salah di pengukuran 2026-12-31. Permintaan ke model untuk memilih alat tidak berubah sejak itu.
 - **Batasnya:** kalau belum ada dokumen yang siap, "rata-rata jam masuk per karyawan" masih dijawab dari Karyawan.
+
+**R6c langkah 1 (2027-01-02): tabel dari kode**
+
+- **Daftar dan hitungan dari sistem menjadi tabel mulai 4 baris,** untuk REST dan MCP. Kolomnya dari `table` di file connector, dan paling banyak 200 baris.
+- **Baris daftar tidak ada di database, log, atau percakapan yang dibuka lagi.** Test mencarinya di ketiganya.
+- **OpenAPI hanya bertambah.** Isi daftar yang boleh kosong sekarang disebut boleh kosong; sebelumnya tipenya keliru.
+
+**R6c langkah 2 (2027-01-02): model meringkas**
+
+- **Tabel ketikan model tidak pernah terlihat,** juga kalau jawabannya datang huruf demi huruf. Test memotong setiap contoh di semua tempat.
+- **Jumlah untuk ringkasannya dihitung kode** dari semua baris: "Counted over all 84 rows: Status: Hadir in 79 rows, Sakit in 3, Cuti in 2; …". Untuk angka, jam, dan tanggal, kode memberi yang terkecil dan terbesarnya.
+- **Permintaan ke model:** 127 dari 135 sama persis dengan R6b. Delapan sisanya dari Karyawan, dan hanya kehilangan satu kalimat, "write a markdown table". Kalimat itu tidak terpakai lagi, karena tabel yang diminta selalu dari kode.
+- **Data yang tidak diberikan sistemnya sebagai baris** tetap boleh ditulis model sebagai tabel. Kalau dibuang, pengguna tidak melihatnya sama sekali.
+- **Soal uji (R4c) dan quality test membaca teks dan tabel bersama,** karena nama dan angkanya pindah ke tabel.
+
+**R6c langkah 3 (2027-01-02): "Tampilkan data terbaru"**
+
+- **Muncul di jawaban lama yang tabelnya tidak disimpan,** juga yang dibuat sebelum R6c kalau daftarnya 4 baris atau lebih.
+- **Pengguna B mendapat 404** untuk tabel milik pengguna A, dan jawabannya melarang browser menyimpannya (`no-store`).
+- **Kalau tidak ada tabelnya, sebabnya disebut:** sumbernya dimatikan, pencariannya sudah tidak ada, sistemnya tidak menjawab, atau tidak ada lagi yang cocok. Kalau yang dipakai salinan kemarin, tanggalnya disebut.
+
+**R6c langkah 4 (2027-01-02): diukur dengan kedua model**
+
+Setiap soal ditanyakan lewat API, dengan HR tiruan dan Maintenance tiruan. Seperti di R6b, soal pertama dipakai untuk mencari yang perlu diperbaiki, dan yang menentukan syaratnya dua puluh soal kedua.
+
+| Syarat section 10 | llama3.1:8b | qwen3:8b |
+|---|---|---|
+| Setiap tabel berisi semua baris yang ditemukan | ya | ya |
+| Tabel ketikan model yang tampil | 0 | 0 |
+| **20 soal kedua: semua angka di ringkasannya ada di datanya (syaratnya 18)** | **20** | **19** |
+| 20 soal kedua, diulang dengan versi akhir | 20 | 20 |
+
+Lima daftar panjang yang sama, 11 sampai 84 baris (absensi satu orang dan semua orang, work order, suku cadang, dan jadwal perawatan), rata-rata per jawaban. Untuk llama3.1, kedua versi ditanya bergantian tiga kali, dan versi barunya lebih cepat di ketiganya:
+
+| | llama3.1:8b | qwen3:8b |
+|---|---|---|
+| R6b: barisnya ditulis model | 22,4 detik, 243 token | 72,5 detik, 643 token |
+| **R6c: tabel dari kode, model meringkas** | **12,4 detik, 114 token** | **15,0 detik, 132 token** |
+
+**Yang diperbaiki selagi mengukur:**
+
+| Yang terjadi | Sekarang |
+|---|---|
+| "Stok semua suku cadang" dijumlahkan sendiri oleh kedua model, dengan hasil 71, 103, dan 123 | Kode memberi yang terkecil dan terbesar, dan menyebut bahwa tidak ada yang dijumlahkan. Di empat kali ulangan, tidak ada total yang dikarang lagi |
+| Petunjuk yang lebih tegas ("hanya yang ditanyakan") dicoba | Jawabannya malah lebih panjang dan lebih sering keliru, jadi kalimat pertamanya yang dipakai |
+
+**Batas yang dikenal:**
+
+- **Kalimat ringkasan llama3.1:8b kadang keliru, walaupun tabelnya benar.** Contohnya "M-02 terpendek", padahal M-04, dan "keduanya hadir seluruhnya", padahal satu orang cuti sehari. Yang dipegang adalah tabelnya.
+- **Salah pilih alat tetap ada,** dan tidak berubah karena R6c: "siapa saja yang masuk tanggal 10 Desember" mendapat 0 baris di llama3.1, dan "daftar work order …" kadang dijawab dengan jumlahnya.
+- **Hasil di bawah 4 baris** tetap ditulis model sebagai kalimat, kecuali penggunanya meminta tabel.
+
+**Dicoba di aplikasi:** "Tampilkan data terbaru" di percakapan yang dibuka lagi, di mode terang, gelap, dan layar 390 piksel. Tabelnya muat, dan tidak ada galat di browser.
+
+**Quality test** (llama3.1:8b, satu run):
+
+| Kelas | Rentang R0 | R6b | Sekarang |
+|---|---|---|---|
+| `ConnectorAnswerQualityTests`, 25 pertanyaan Maintenance, alat dan argumen | 18–21 | 25 | 25 |
+| `ConnectorAnswerQualityTests`, jawabannya seluruhnya benar | — | 19 | 23 |
+| `ConnectorAnswerQualityTests`, kata pengguna yang diteruskan | — | 23 dari 24 | 23 dari 24 |
+| `RestProblemQualityTests`, sistem bermasalah, cek gagal | — | — | 0 |
+| `AnswerSourceScenarioQualityTests` | — | 15 dari 16 | 16 dari 16 |
+| `AttendanceAnswerQualityTests`, cari absensi, cek gagal | 5–11 | 11 | 6 |
+| `AttendanceAnswerQualityTests`, pertanyaan lanjutan, cek gagal | 6–9 | 1 | 2 |
+| `AttendanceAnswerQualityTests`, pilihan chart, cek gagal | 5–9 | 0 | 0 |
+| `AttendanceAnswerQualityTests`, cari karyawan, cek gagal | 3–6 | 1 | 1 |
+| Scenario karyawan lain, cek gagal | 15–29 | 21 | 23 |
+
+- **Dua dari 23 cek di skenario karyawan lain** berasal dari test yang masih mencari tabel ketikan model ("bikin jd table saja"). Test-nya dibetulkan, dan skenario itu lolos saat diulang.
+- **Pemilih sumber dan percakapan tidak diulang,** karena permintaannya ke model sama persis dengan R6b.

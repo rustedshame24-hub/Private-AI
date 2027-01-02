@@ -155,6 +155,18 @@ export function ChatApp() {
     }
   }, [conversationId]);
 
+  const fetchRows = useCallback(async (messageId: string) => {
+    if (conversationId === null) {
+      return null;
+    }
+    try {
+      return await chatApi.getLatestTables(conversationId, messageId);
+    } catch (error) {
+      dispatch({ type: "failed", error });
+      return null;
+    }
+  }, [conversationId]);
+
   const forget = useCallback(async (noteId: string) => {
     try {
       await memoryApi.remove(noteId);
@@ -323,6 +335,7 @@ export function ChatApp() {
           readyDocuments={readyDocuments}
           onChoose={choose}
           onRate={rate}
+          onFetchRows={fetchRows}
           onOpenConversation={openReference}
           noteActions={noteActions}
         />

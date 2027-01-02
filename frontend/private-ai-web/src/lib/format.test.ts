@@ -136,6 +136,7 @@ describe("shownLookups", () => {
     from: null,
     to: null,
     keyNumber: null,
+    table: null, canFetchRows: false,
   });
 
   it("keeps what was looked up, in the API's words and order", () => {
@@ -156,7 +157,7 @@ describe("shownLookups", () => {
 describe("keyNumberOf", () => {
   const call = (value: string | null): ToolCallDto => ({
     name: "hitung_kiriman", arguments: {}, succeeded: true, recordCount: 42, chart: null, description: "Jumlah kiriman: 42 kiriman", from: null, to: null,
-    keyNumber: value === null ? null : { value, unit: "kiriman" },
+    keyNumber: value === null ? null : { value, unit: "kiriman" }, table: null, canFetchRows: false,
   });
 
   it("is the number of the only lookup", () => {

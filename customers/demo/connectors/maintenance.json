@@ -85,16 +85,22 @@
   // tool, it stops being offered until it is checked again and its new sha256 is copied here.
   // "period" names the arguments that are its first and last day; "month" says which one "Januari" is without a year: the
   // last one for what has happened, the next one for what is planned. "shown" is what the user reads above the answer, with the
-  // words of the lists: "Downtime per mesin, 1–31 Des 2026: 8 baris".
+  // words of the lists: "Downtime per mesin, 1–31 Des 2026: 8 baris". "table" are the columns of the rows, by what the user reads above them;
+  // "people" says which groups are persons, as a table per person is not saved with the answer.
   "tools": {
     "list_assets": {
       "sha256": "1ceb1a5067a28330269e1d4526951f42e4885023e1a489f1174c26feb5ef2f4c",
       "shown": { "title": "Daftar mesin", "counts": "mesin" },
+      "table": { "Kode": "code", "Nama": "name", "Lini": "line", "Lokasi": "location", "Status": "status", "Dipasang": "installed_year" },
       "words": { "line": "line", "status": "machineStatus" }
     },
     "list_work_orders": {
       "sha256": "221eb3947e57f884fab7ce0e620fefcbbc520cc6a3caed2ca55672e9ff1ab239",
       "shown": { "title": "Daftar work order", "counts": "work order" },
+      "table": {
+        "Nomor": "number", "Mesin": "asset", "Jenis": "type", "Prioritas": "priority", "Status": "status", "Dibuka": "opened", "Ditutup": "closed",
+        "Downtime (menit)": "downtime_minutes", "Gejala": "symptom", "Teknisi": "technician"
+      },
       "words": { "asset": "machine", "type": "workOrderType", "status": "workOrderStatus", "priority": "priority" },
       "period": { "from": "from", "to": "to", "month": "last" }
     },
@@ -105,7 +111,8 @@
     "work_order_summary": {
       "sha256": "d2bd179ed82b807e0378c0698ecc3a269a0a22d266dcc8cbb5c5e42f089e8de9",
       "shown": { "title": "Jumlah work order" },
-      "chart": { "label": "group", "value": "count", "title": "Work order", "unit": "work order", "by": "group_by", "time": ["month"] },
+      "chart": { "label": "group", "value": "count", "title": "Work order", "unit": "work order", "by": "group_by", "time": ["month"], "people": ["technician"] },
+      "table": { "Kelompok": "group", "Work order": "count" },
       "words": { "group_by": "group", "type": "workOrderType", "status": "workOrderStatus" },
       "period": { "from": "from", "to": "to", "month": "last" }
     },
@@ -113,18 +120,23 @@
       "sha256": "bfe8843eba43b081fc359b458042270b4f251e013d7a1391e6cc9d87a37fc333",
       "shown": { "title": "Downtime" },
       "chart": { "label": "group", "value": "downtime_minutes", "title": "Downtime", "unit": "menit", "by": "group_by", "time": ["month"] },
+      "table": { "Kelompok": "group", "Kerusakan": "breakdowns", "Downtime (menit)": "downtime_minutes", "Rata-rata (menit)": "average_minutes" },
       "words": { "group_by": "group" },
       "period": { "from": "from", "to": "to", "month": "last" }
     },
     "list_maintenance_schedule": {
       "sha256": "196304a18dae607eb471fd0d3498ead61f99b7f1bbcdaed3f4e42fdd5288d584",
       "shown": { "title": "Jadwal perawatan", "counts": "jadwal" },
+      "table": {
+        "Mesin": "asset", "Pekerjaan": "task", "Setiap (hari)": "interval_days", "Terakhir": "last_done", "Berikutnya": "next_due", "Status": "status", "Teknisi": "technician"
+      },
       "words": { "asset": "machine", "overdue": "overdue" },
       "period": { "from": "from", "to": "to", "month": "next" }
     },
     "list_spare_parts": {
       "sha256": "50c7f8e55433547a0fc5bc0a32ac71ee721d511a098485d7d3a3efe95f547673",
       "shown": { "title": "Stok suku cadang", "counts": "suku cadang" },
+      "table": { "Kode": "code", "Nama": "name", "Stok": "stock", "Minimum": "minimum", "Satuan": "unit", "Rak": "rack", "Dipakai di": "used_by" },
       "words": { "asset": "machine", "below_minimum": "belowMinimum" }
     }
   },

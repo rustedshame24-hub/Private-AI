@@ -41,6 +41,16 @@ public sealed class DemoLookupsTests
         Assert.Null(Of(connector).Describe(new Lookup(tool, new Dictionary<string, string>(), Succeeded: true, 0, Today)));
 
     [Theory]
+    [InlineData("attendance", "data_absensi", true)]
+    [InlineData("attendance", "jumlah_absensi", false)]
+    [InlineData("attendance", "bantuan_absensi", false)]
+    [InlineData("employees", "data_karyawan", true)]
+    [InlineData("maintenance", "list_work_orders", true)]
+    [InlineData("maintenance", "work_order_summary", false)]
+    [InlineData("maintenance", "delete_work_order", false)] // a tool the source does not have
+    public void A_tool_lists_records_or_counts_them(string connector, string tool, bool lists) => Assert.Equal(lists, Of(connector).ListsRecords(tool));
+
+    [Theory]
     [InlineData("attendance", "Hadir", 1)]
     [InlineData("attendance", "Sakit", 2)]
     [InlineData("attendance", "Cuti", 3)]

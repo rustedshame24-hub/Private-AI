@@ -34,6 +34,9 @@ public sealed class ConnectorToolbox(
     private const string DataTag = "external_data";
     private const string RowsProperty = "rows";
 
+    /// <summary>Said with a result that was cut; not when the user sees the rest in a table.</summary>
+    internal const string NarrowIt = " Tell the user to narrow the question, for example to a shorter period.";
+
     private const string NoChartOfThis = "No chart was drawn: this data cannot be shown as a chart. Tell the user so, and answer from the data.";
 
     private static readonly ChatToolParameter ChartParameter = new(
@@ -80,7 +83,8 @@ public sealed class ConnectorToolbox(
             "answer",
             ("label", definition.Source.Label),
             ("tag", DataTag),
-            ("data", string.Join("\n\n", results.Select(result => Sealed(result.Content)))),
+            ("data", string.Join("\n\n", results.Select(result => Sealed(ShownTable.Content(result))))),
+            ("table", ShownTable.Rule(results) is { } rule ? $"\n{rule}" : string.Empty),
             ("chart", results.Any(result => result.Chart is not null) ? $"\n{ConnectorPrompts.Any["chart"]}" : string.Empty));
     }
 
@@ -121,6 +125,20 @@ public sealed class ConnectorToolbox(
         return run.AddedTo(await RunAsync(toolCall, question, run, cancellationToken));
     }
 
+    public async Task<ChatToolResult> RunAgainAsync(ChatToolCall toolCall, DateOnly askedOn, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(toolCall);
+
+        // A system is asked with dates, never with "this month", so the day it was asked on does not matter.
+        var run = new RunNotes();
+        return Find(toolCall.Name) is { } tool ? run.AddedTo(await AskAsync(tool, toolCall, run, cancellationToken)) : Unknown(toolCall);
+    }
+
+    private ActiveTool? Find(string name) => tools.FirstOrDefault(candidate => candidate.Tool.Name == name);
+
+    private ChatToolResult Unknown(ChatToolCall toolCall) =>
+        Failed(toolCall, $"There is no tool '{toolCall.Name}'. The tools are: {string.Join(", ", Tools.Select(offered => offered.Name))}.");
+
     private async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, RunNotes run, CancellationToken cancellationToken)
     {
         // Before anything else: the model picks some tool for it, and takes what that tool returns for the answer.
@@ -133,9 +151,9 @@ public sealed class ConnectorToolbox(
                 "Nothing was looked up. Tell the user this in the language of their message; do not guess.");
         }
 
-        if (tools.FirstOrDefault(candidate => candidate.Tool.Name == toolCall.Name) is not { } tool)
+        if (Find(toolCall.Name) is not { } tool)
         {
-            return Failed(toolCall, $"There is no tool '{toolCall.Name}'. The tools are: {string.Join(", ", Tools.Select(offered => offered.Name))}.");
+            return Unknown(toolCall);
         }
 
         var check = ArgumentCheck.Check(tool, toolCall.Arguments, question, run);
@@ -220,6 +238,7 @@ public sealed class ConnectorToolbox(
             chartNote is null ? content : $"{content}\n{chartNote}", Succeeded: true, RecordCount(result.Structured), chart)
         {
             KeyNumber = chart is null && IsOneNumber(tool, given) ? ConnectorChart.OnlyNumber(tool.Settings.Chart!, result.Structured) : null,
+            Table = ConnectorTable.Of(tool.Settings, result.Structured, tool.Settings.Chart?.By is { } by ? given.GetValueOrDefault(by) : null),
         };
     }
 
@@ -320,7 +339,7 @@ public sealed class ConnectorToolbox(
     private string Cut(string text) =>
         text.Length <= definition.MaxResultCharacters
             ? text
-            : $"{text[..definition.MaxResultCharacters]}\n[The result was cut here because it is too long. Tell the user to narrow the question, for example to a shorter period.]";
+            : $"{text[..definition.MaxResultCharacters]}\n[The result was cut here because it is too long.{NarrowIt}]";
 
     // The data block ends where this application ends it, whatever the remote system wrote.
     private static string Sealed(string content) =>

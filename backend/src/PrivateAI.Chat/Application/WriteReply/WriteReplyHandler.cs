@@ -6,6 +6,7 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Diagnostics;
 using PrivateAI.SharedKernel.Search;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application.WriteReply;
@@ -27,6 +28,9 @@ public sealed class WriteReplyHandler(
     AnswerVersions versions,
     TimeProvider timeProvider) : IStreamCommandHandler<WriteReplyCommand, ReplyUpdate>
 {
+    // A table without a lookup is made up.
+    private const string NothingLookedUp = "Datanya tidak ditemukan. Coba tulis pertanyaannya dengan kata lain.";
+
     /// <summary>
     /// Streams the answer piece by piece, then saves it and reports <see cref="ReplyFinished"/>. While it
     /// streams, <see cref="ChatActivity"/> counts the chat as busy, so document indexing waits.
@@ -169,8 +173,9 @@ public sealed class WriteReplyHandler(
             yield return new ReplyText(missing);
         }
 
-        var used = prepared.Tools is null ? null : new List<MessageToolCall>();
+        var lookups = prepared.Tools is null ? null : new ReplyLookups(reply.Conversation.Messages[^1].Content);
         var help = prepared.Tools?.Toolbox.HelpCall(prepared.Request.Messages[^1].Content);
+        var typed = prepared.Tools is null || help is not null ? null : new TypedTables(); // what can be asked is no data
         var firstRound = prepared.Request;
         if (help is not null)
         {
@@ -184,7 +189,7 @@ public sealed class WriteReplyHandler(
             {
                 var text = AskedBack.Text(choices);
                 yield return new ReplyText(text);
-                yield return Finished(await SaveAnswerAsync(reply, text, rounds, notes, AnswerOutcome.AskedBack, prepared, used, choices), label);
+                yield return Finished(await SaveAnswerAsync(reply, text, rounds, notes, AnswerOutcome.AskedBack, prepared, lookups?.ToolCalls, choices), label);
                 yield break;
             }
 
@@ -197,14 +202,16 @@ public sealed class WriteReplyHandler(
             await foreach (var text in rounds.StreamAsync(firstRound, requested, cancellationToken))
             {
                 answer.Append(text);
-                yield return new ReplyText(text);
+                if ((typed is null ? text : typed.Pass(text)) is { Length: > 0 } shown)
+                {
+                    yield return new ReplyText(shown);
+                }
             }
         }
 
         if (requested.Count > 0)
         {
             var question = new AskedQuestion(firstRound.Messages[^1].Content, prepared.Tools!.Today);
-            var results = new List<ChatToolResult>();
             foreach (var toolCall in requested)
             {
                 var result = await notes.DoAsync(
@@ -214,30 +221,36 @@ public sealed class WriteReplyHandler(
                     notes.Found(AnswerProblem.ToolFailed);
                 }
 
-                var record = new MessageToolCall(toolCall.Name, result.Arguments ?? toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart)
+                if (lookups!.Add(toolCall, result, question.Text) is { } added)
                 {
-                    KeyNumber = result.KeyNumber,
-                };
-                // What a model asks in several calls can come down to the same one, which is answered and shown once.
-                if (used!.Exists(record.AsksTheSameAs))
-                {
-                    continue;
+                    yield return new ReplyToolCalled(sources.Show(source, lookups.ToolCalls[added], question.Today, lookups.TableOf(added)), result.LeftOut);
                 }
-
-                results.Add(result);
-                used.Add(record);
-                yield return new ReplyToolCalled(sources.Show(source, record, question.Today), result.LeftOut);
             }
 
-            await foreach (var text in rounds.StreamAsync(AnswerRound(firstRound, prepared.Tools, results), requested, cancellationToken))
+            typed = lookups!.OnlyTheModelHasSome ? null : typed;
+            await foreach (var text in rounds.StreamAsync(AnswerRound(firstRound, prepared.Tools, lookups.Results), requested, cancellationToken))
             {
                 answer.Append(text);
-                yield return new ReplyText(text);
+                if ((typed is null ? text : typed.Pass(text)) is { Length: > 0 } shown)
+                {
+                    yield return new ReplyText(shown);
+                }
             }
         }
 
         // Only in front of an answer: without one the model failed.
         var modelText = answer.ToString();
+        if (typed is not null && TypedTables.Without(modelText) is var withoutTables && withoutTables != modelText)
+        {
+            lookups!.ShowInsteadOfTyped();
+            modelText = withoutTables.Length > 0 ? withoutTables : WhatWasFound(source, lookups, prepared.Tools!.Today);
+        }
+
+        if (typed?.Rest() is { Length: > 0 } rest)
+        {
+            yield return new ReplyText(rest);
+        }
+
         var check = prepared.Cited is { Count: > 0 } read
             ? PassageCheck.Of(modelText, read, $"{prepared.Question ?? reply.Conversation.Messages[^1].Content}\n{prepared.Remembered}".TrimEnd())
             : null;
@@ -253,13 +266,22 @@ public sealed class WriteReplyHandler(
             notes,
             AnswerOutcome.Answered,
             prepared,
-            used,
+            lookups?.ToolCalls,
             check: check);
-        yield return Finished(saved, label);
+        yield return Finished(saved, label, lookups);
     }
 
-    private ReplyFinished Finished(Message saved, string label) => new(
-        saved, label, saved.ToolCalls is null ? null : [.. saved.ToolCalls.Select(toolCall => sources.Show(saved.AnswerSource, toolCall, Today))]);
+    /// <summary>The reply when the model typed nothing but a table: what was looked up, and that its rows are there.</summary>
+    private string WhatWasFound(SourceId source, ReplyLookups lookups, DateOnly askedOn)
+    {
+        var found = lookups.ToolCalls.Select(toolCall => sources.Show(source, toolCall, askedOn).Lookup?.Text).OfType<string>().ToList();
+        return found.Count == 0 ? NothingLookedUp
+            : $"{string.Join(". ", found)}.{(lookups.HasTable ? " Rinciannya ada di tabel." : string.Empty)}";
+    }
+
+    /// <param name="lookups">For the tables the user is shown: their rows are not all saved.</param>
+    private ReplyFinished Finished(Message saved, string label, ReplyLookups? lookups = null) => new(
+        saved, label, saved.ToolCalls is null ? null : [.. saved.ToolCalls.Select((toolCall, index) => sources.Show(saved.AnswerSource, toolCall, Today, lookups?.TableOf(index)))]);
 
     /// <summary>The user's date.</summary>
     private DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);

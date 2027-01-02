@@ -39,8 +39,8 @@ public sealed class EmployeesFileTests
     public void Choosing_a_tool_is_explained_as_measured() => AssertMeasured("c1e51f11d6394562", Tools().Instructions(Sunday));
 
     [Theory]
-    [InlineData(true, "d72d070e330be347")]
-    [InlineData(false, "803fe1d984d5f3f8")]
+    [InlineData(true, "cc02f28b30b52ceb")]
+    [InlineData(false, "51eff1b5900286b1")]
     public void Answering_is_explained_as_measured(bool attendanceIsOffered, string fingerprint) =>
         AssertMeasured(fingerprint, Tools(attendanceIsOffered).AnswerInstructions(Sunday, EveryKindOfResult));
 

@@ -47,6 +47,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0044 – Usulan ingatan: kode yang memotong, model yang menamai, pengguna yang menyimpan](#adr-0044--usulan-ingatan-kode-yang-memotong-model-yang-menamai-pengguna-yang-menyimpan)
 - [ADR-0045 – Jawaban dibaca sebagai markdown tanpa HTML, gambar, dan link; tipe frontend dibuat dari OpenAPI](#adr-0045--jawaban-dibaca-sebagai-markdown-tanpa-html-gambar-dan-link-tipe-frontend-dibuat-dari-openapi)
 - [ADR-0046 – Tampilan data dari sistem ditentukan backend, dan jenis grafik dibaca dari kata pengguna](#adr-0046--tampilan-data-dari-sistem-ditentukan-backend-dan-jenis-grafik-dibaca-dari-kata-pengguna)
+- [ADR-0047 – Daftar dari sistem tampil sebagai tabel dari kode, dan model hanya meringkasnya](#adr-0047--daftar-dari-sistem-tampil-sebagai-tabel-dari-kode-dan-model-hanya-meringkasnya)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -2048,7 +2049,7 @@ Diukur dengan llama3.1:8b, pada 30 cerita yang layak diingat dan 36 kalimat yang
 - (−) Alamat web di jawaban harus disalin sendiri.
 - (−) Setelah mengubah kontrak, ada satu perintah yang harus dijalankan.
 - (−) Nama yang dipakai untuk mematikan pembacanya milik `micromark`. Versi barunya bisa mengganti nama itu tanpa pesan, jadi test serangan dijalankan setiap kali library-nya diperbarui.
-- (−) Tabel ketikan model untuk data dari sistem masih tampil sampai R6c.
+- (−) Tabel ketikan model untuk data dari sistem masih tampil sampai R6c ([ADR-0047](#adr-0047--daftar-dari-sistem-tampil-sebagai-tabel-dari-kode-dan-model-hanya-meringkasnya)).
 
 ## ADR-0046 – Tampilan data dari sistem ditentukan backend, dan jenis grafik dibaca dari kata pengguna
 
@@ -2092,3 +2093,42 @@ Diukur dengan llama3.1:8b, pada 30 cerita yang layak diingat dan 36 kalimat yang
 - (−) Kata baru untuk sebuah jenis grafik harus ditambahkan ke `ChartWords`.
 - (−) Grafik yang disimpan sebelum R6b tampil tanpa satuan, karena satuannya hanya diketahui saat datanya dihitung.
 - (−) Label grafik dari sistem MCP masih nilai vendor ("open"), bukan sebutan penggunanya.
+
+## ADR-0047 – Daftar dari sistem tampil sebagai tabel dari kode, dan model hanya meringkasnya
+
+- **Status:** Diterima
+- **Tanggal:** 2027-01-02
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R6: frontend dinamis")](03-hasil-ukur.md#rancangan-r6-frontend-dinamis)
+- **Terkait:** ADR-0015 (angka grafik dihitung kode), ADR-0045 (markdown yang aman), ADR-0046 (tampilan data ditentukan backend)
+
+### Konteks
+
+- **Model menyalin daftar dengan lambat dan tidak lengkap.** Absensi satu orang sebulan butuh 687 token di qwen3:8b. Untuk daftar yang lebih panjang, model hanya membaca 20 atau 40 baris pertama, jadi sisanya tidak pernah sampai ke pengguna.
+- **Tabel ketikan model bisa salah baris,** dan tidak ada yang menandainya.
+- **Baris dari sistem bisa berisi data orang,** jadi tidak boleh ikut tersimpan bersama percakapannya.
+
+### Keputusan
+
+1. **Kode yang mengisi tabelnya,** dari semua baris yang diberikan sistem. Mulai 4 baris tabelnya tampil sendiri, sebelum jawaban model. "Bikin tabel" dan "jangan pakai tabel" dibaca kode dan selalu didahulukan.
+2. **Kolomnya dari file connector:** judul, urutan, dan kolom mana yang tampil. Jenis kolomnya (angka, tanggal, jam) ditentukan dari isinya.
+3. **Model hanya meringkas** dalam satu sampai tiga kalimat. Jumlah per status, departemen, dan sejenisnya dihitung kode dari seluruh tabelnya (`TableFacts`), karena model hanya membaca baris pertamanya.
+4. **Tabel ketikan model ditahan selagi mengalir, lalu dibuang** (`TypedTables`). Kalau datanya di bawah 4 baris, tabel dari kode menggantikannya, supaya datanya tidak hilang. Yang dibiarkan hanya tabel untuk data yang tidak diberikan sistemnya sebagai baris.
+5. **Baris daftar tidak disimpan** di database dan log. Hitungan disimpan, kecuali yang per orang.
+6. **"Tampilkan data terbaru"** di jawaban lama menjalankan lagi pencarian yang sama, dengan argumen dan tanggal bertanya yang tersimpan, tanpa model. Hasilnya menyebut kapan diambil. Hanya pemilik percakapannya yang bisa, dan hanya lewat alat pembaca data.
+7. **Paling banyak 200 baris dikirim.** Di atas itu tabelnya menyebut "200 dari 1.320 baris", dan pengguna disarankan mempersempit pertanyaannya.
+
+### Alternatif yang ditolak
+
+- **Model menulis tabelnya, kode memeriksa.** Waktunya tetap habis untuk menyalin, dan baris yang tidak dibaca model tetap tidak ada.
+- **Barisnya disimpan bersama jawaban.** Data HR akan menumpuk di setiap percakapan, dan ikut menjadi basi.
+- **Petunjuk "jangan menulis tabel" saja, tanpa menyaring.** Model 8B tidak selalu menurutinya.
+- **Library tabel.** Yang dibutuhkan hanya baris, kolom, dan satu tombol.
+
+### Konsekuensi
+
+- (+) Semua baris sampai ke pengguna, juga yang tidak dibaca model, dan bisa diunduh sebagai CSV.
+- (+) Jawaban untuk daftar panjang menjadi pendek, jadi lebih cepat selesai.
+- (+) Petunjuk ke model hanya berubah kalau ada tabelnya.
+- (−) Jawaban yang dibuka lagi tidak langsung berisi daftarnya. Pengguna harus menekan tombolnya, dan isinya bisa sudah berubah.
+- (−) Yang mencari nama atau angka di teks jawaban harus ikut membaca tabelnya. Soal uji (R4c) dan quality test sudah begitu.
+- (−) Model yang menulis tabel tanpa garis tepi sempat memperlihatkan kata pertama judulnya, sampai jawabannya selesai.

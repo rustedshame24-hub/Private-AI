@@ -9,6 +9,7 @@ using PrivateAI.Chat.Contracts;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Knowledge.Application;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.UnitTests.Application.Attendance;
@@ -30,7 +31,7 @@ public sealed class AskQuestionTests
     private readonly InMemoryConversationRepository _conversations = new();
     private readonly InMemoryKnowledgeDocumentRepository _documents = new();
     private readonly InMemoryKnowledgeIndex _index = new();
-    private readonly StubToolbox _tools = new("cek_cuaca", "Garut: cerah");
+    private StubToolbox _tools = new("cek_cuaca", "Garut: cerah");
     private readonly ChatOptions _options = new() { DefaultModel = Model, AllowedModels = [Model], SystemPrompt = "Kamu asisten.", Temperature = 0.2 };
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -108,6 +109,23 @@ public sealed class AskQuestionTests
 
         Assert.Equal(6, chat.Requests.Count);
         Assert.Equal(chat.Requests.Select(request => JsonSerializer.Serialize(request)), asked.Requests.Select(request => JsonSerializer.Serialize(request)));
+    }
+
+    /// <summary>The names an answer must have are in its table, as the model only sums it up.</summary>
+    [Fact]
+    public async Task The_rows_the_user_would_see_come_with_the_answer()
+    {
+        _tools = new("cek_cuaca", "Garut: cerah")
+        {
+            Table = DataTable.Of(
+                [new("Kota", TableColumnKind.Text), new("Suhu", TableColumnKind.Number) { Unit = "derajat" }],
+                [["Garut", "24"], ["Bandung", null], ["Cimahi", "23"], ["Subang", "27"]]),
+        };
+
+        var answer = await AskAsync(ScriptedChatModel.Rounds(Picks("cuaca"), Calls(), Says("Ada empat kota.")), "cuaca besok?");
+
+        Assert.Equal("Ada empat kota.", answer.Text);
+        Assert.Equal("Kota: Garut; Suhu: 24 derajat\nKota: Bandung\nKota: Cimahi; Suhu: 23 derajat\nKota: Subang; Suhu: 27 derajat", answer.Rows);
     }
 
     [Fact]

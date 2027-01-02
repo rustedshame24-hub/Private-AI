@@ -18,6 +18,12 @@ export type NotesOfReplyDto = Schemas["NotesEvent"];
 export type ToolCallDto = Schemas["MessageToolCallResponse"];
 /** The one number a lookup came down to: "1.320 pesanan". */
 export type KeyNumberDto = NonNullable<ToolCallDto["keyNumber"]>;
+/** What a lookup found as a table: every row, or a row per group that was counted. */
+export type TableDto = Schemas["DataTableResponse"];
+export type TableColumnDto = Schemas["TableColumnResponse"];
+/** The rows of an earlier reply as they are now, for each lookup whose rows were not saved. */
+export type LatestTablesDto = Schemas["LatestTablesResponse"];
+export type LatestTableDto = Schemas["LatestTableResponse"];
 export type ChartDto = Schemas["MessageChartResponse"];
 export type ChartSeriesDto = Schemas["ChartSeriesResponse"];
 export type MessageRatingDto = Schemas["MessageRatingResponse"];

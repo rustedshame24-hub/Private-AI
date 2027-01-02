@@ -1,7 +1,9 @@
 using PrivateAI.Chat.Application.Sources;
+using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application;
@@ -52,16 +54,20 @@ public sealed class AnswerSources
     /// source is no longer registered.
     /// </summary>
     /// <param name="askedOn">The user's date when it was asked.</param>
-    public ShownToolCall Show(SourceId? source, MessageToolCall toolCall, DateOnly askedOn)
+    /// <param name="table">The table that goes with it, while its rows are still at hand; <c>null</c> for the one that was saved.</param>
+    public ShownToolCall Show(SourceId? source, MessageToolCall toolCall, DateOnly askedOn, DataTable? table = null)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
 
         var view = source is null ? null : _lookups.GetValueOrDefault(source);
+        var shown = table ?? toolCall.Table;
         var lookup = new Lookup(toolCall.Name, toolCall.Arguments, toolCall.Succeeded, toolCall.RecordCount, askedOn);
         return new ShownToolCall(
             toolCall,
             view is null ? LookupText.AsCalled(lookup) : view.Describe(lookup),
-            toolCall.Chart is { } chart ? ChartColors.Of(chart, value => view?.PlaceOf(value)) : null);
+            toolCall.Chart is { } chart ? ChartColors.Of(chart, value => view?.PlaceOf(value)) : null,
+            shown,
+            shown is null && TableChoice.HasRowsNotKept(toolCall, view));
     }
 
     /// <summary>The sources the picker may choose from now.</summary>

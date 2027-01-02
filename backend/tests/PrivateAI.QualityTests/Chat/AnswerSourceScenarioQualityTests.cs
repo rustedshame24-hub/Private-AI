@@ -152,7 +152,7 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         var reply = new Reply(
             events.First(sse => sse.Name == "conversation").Data.GetProperty("conversationId").GetGuid(),
             chosen?.GetProperty("source").GetString(),
-            done?.GetProperty("content").GetString() ?? "",
+            done is { } saved ? Replies.Shown(saved) : "",
             toolCalls.Count,
             toolCalls.Count(call => call.GetProperty("succeeded").GetBoolean()),
             passages,

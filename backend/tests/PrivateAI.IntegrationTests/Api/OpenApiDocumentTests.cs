@@ -63,12 +63,23 @@ public sealed class OpenApiDocumentTests
     [InlineData("MessageRatingResponse", "verdict", "right wrong")]
     [InlineData("MessageRatingResponse", "reason", "wrongSource wrongData notAnswered other")]
     [InlineData("MessageChartResponse", "kind", "pie bar line groupedBar")]
+    [InlineData("TableColumnResponse", "kind", "text number date time moment")]
     [InlineData("KnowledgeDocumentResponse", "status", "processing ready failed replaced")]
     public async Task What_a_text_can_be_is_described(string schema, string property, string words)
     {
         using var document = JsonDocument.Parse(await DocumentAsync());
 
         Assert.Equal(words.Split(' '), Schema(document, schema).GetProperty(property).GetProperty("enum").EnumerateArray().Select(word => word.GetString()).OfType<string>());
+    }
+
+    /// <summary>A system does not have every value of every row, and the page would otherwise take a cell for a text.</summary>
+    [Fact]
+    public async Task A_cell_of_a_table_may_be_null()
+    {
+        using var document = JsonDocument.Parse(await DocumentAsync());
+
+        var cell = Schema(document, "DataTableResponse").GetProperty("rows").GetProperty("items").GetProperty("items");
+        Assert.Equal(["null", "string"], cell.GetProperty("type").EnumerateArray().Select(type => type.GetString()).Order());
     }
 
     /// <summary>The properties of a schema.</summary>

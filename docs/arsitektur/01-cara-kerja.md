@@ -29,7 +29,7 @@ Detail teknis (nama file, aturan, hasil pengukuran) ada di [Bagian B](#bagian-b-
 
 | Bagian | Tugasnya | Ibarat di restoran |
 |---|---|---|
-| **Frontend** (layar chat) | Mengirim pesan, menampilkan jawaban dan grafik | Meja tamu |
+| **Frontend** (layar chat) | Mengirim pesan, menampilkan jawaban, tabel, dan grafik | Meja tamu |
 | **Backend** (API) | Mengatur semuanya: memanggil model, mengambil data, menghitung, menyimpan | Manajer + dapur |
 | **Model** (Qwen3 / Llama) | Memahami pertanyaan, memilih "menu", menulis jawaban | Pelayan |
 | **HR API** | Sumber data absensi dan data karyawan | Gudang bahan |
@@ -744,7 +744,9 @@ Aturan grafik absensi (`catalog.charts` di `attendance.json`, hanya bila pertany
 - Filter status yang menyebut semua status ("hadir, sakit, cuti, tidak hadir") tidak dianggap menyaring. Terukur dengan llama3.1:8b (1 dari 2): untuk "pie chart karyawan … berdasarkan status absensi", model mengirim semua status, lalu pie digambar per karyawan.
 - Pie maksimal `QueryResultChart.MaxPieSlices` (6) irisan; sisanya digabung menjadi "Lainnya (n departemen)".
 
-**e. Melapor ke UI.** Setiap hasil langsung dikirim sebagai event SSE `toolCall`. Isinya: nama alat, argumen, berhasil atau tidak, jumlah record, kalimatnya (`description`), periodenya, angka utama, dan grafik. UI menampilkannya sebagai daftar **"Data dari sistem HR"** dan menggambar grafiknya. Kalimatnya disusun `RestLookups` dari file connector: "Jumlah hadir per tanggal, 1–18 Des 2026: dari 84 hari". Karena disusun saat dibaca, jawaban lama ikut memakainya. Kalau panggilan kedua ternyata menanyakan hal yang sama persis, hasilnya ditampilkan sekali.
+**e. Melapor ke UI.** Setiap hasil langsung dikirim sebagai event SSE `toolCall`. Isinya: nama alat, argumen, berhasil atau tidak, jumlah record, kalimatnya (`description`), periodenya, angka utama, tabel, dan grafik. UI menampilkannya sebagai daftar **"Data dari sistem HR"** dan menggambar grafiknya. Kalimatnya disusun `RestLookups` dari file connector: "Jumlah hadir per tanggal, 1–18 Des 2026: dari 84 hari". Karena disusun saat dibaca, jawaban lama ikut memakainya. Kalau panggilan kedua ternyata menanyakan hal yang sama persis, hasilnya ditampilkan sekali.
+
+**f. Tabelnya.** Mulai 4 baris, atau kalau pengguna memintanya, hasilnya juga dikirim sebagai tabel (`QueryResultTable` untuk REST, `ConnectorTable` untuk MCP). Isinya semua baris, paling banyak 200, dengan kolom dari `table` di file connector. Kalau grafiknya sudah diminta, tabelnya tidak ikut. Yang memutuskan adalah `TableChoice`, dan kata seperti "bikin tabel" atau "jangan pakai tabel" dibaca `TableWords` ([ADR-0047](02-keputusan.md#adr-0047--daftar-dari-sistem-tampil-sebagai-tabel-dari-kode-dan-model-hanya-meringkasnya)).
 
 #### 4.6 Langkah 4: Ronde 2, model menjawab dari data
 
@@ -760,11 +762,14 @@ File: `RestToolbox.AnswerInstructions` dan `WriteReplyHandler.AnswerRound`.
 - **Aturan yang hanya ditambahkan bila terjadi** (supaya model tidak meniru kalimat contohnya tanpa alasan, terukur 2 dari 2):
   - *Ada daftar karyawan* (menu Karyawan): tuliskan setiap detail yang ada di data untuk tiap karyawan (NIK, departemen, lulusan, masuk kerja, alamat), kecuali pengguna hanya meminta sebagian. Terukur: untuk "data karyawan K-002 dan absensinya", llama hanya menulis nama dan departemen (2 dari 2).
   - *Ada hitungan masa kerja* (menu Karyawan): sebutkan setiap tahun yang ditanya, juga yang 0 karyawan; kalau semua tahun, sebutkan sampai masa kerja terlama. Terukur: tanpa aturan ini, llama melewatkan tahun yang kosong dan tahun terlama (1 dari 1).
+  - *Ada tabel*: tabelnya sudah tampil di atas jawaban, jadi jangan menulis tabel dan jangan menyebut barisnya lagi. Cukup satu sampai tiga kalimat. Aturan "sebutkan setiap …" di bawah ini tidak ikut, dan di akhir data ada hitungan kode dari semua barisnya: "Counted over all 84 rows: Status: Hadir in 79 rows, Sakit in 3, Cuti in 2; …".
   - *Ada grafik*: grafik sudah digambar aplikasi, jadi jangan bilang tidak bisa menampilkan grafik. Mulai dengan "Grafik di atas menunjukkan …", pakai hanya angka dan persen dari data, dan jangan menghitung angka lain.
   - *Pie dialihkan ke per status*: jelaskan dalam satu kalimat dan sarankan grafik batang. Jangan minta maaf.
   - *Ada hitungan per kelompok* (teks data memuat " in total"): sebutkan setiap kelompok di data dengan angkanya, termasuk yang terakhir; jangan menambah kelompok atau menghitung angka lain.
   - *Data dari salinan lama* ("Data as of …"): sebutkan tanggal datanya, karena HR tidak bisa dihubungi hari ini.
   - *Periode melewati hari yang lengkap* ("Attendance is complete through …"): sampaikan bila pengguna bertanya hari sesudahnya (absensi hari ini lengkap besok).
+
+**Tabel yang tetap diketik model** ditahan selagi jawabannya mengalir, lalu dibuang (`TypedTables`). Kalau tabel dari kode belum tampil karena barisnya sedikit, tabel itu menggantikannya. Kalau tidak ada teks lain yang tersisa, kode menulis satu kalimat: apa yang dicari, dan berapa yang ditemukan.
 
 **Kenapa hasil dimasukkan ke system prompt, bukan sebagai pesan "tool"?** Terukur dengan llama3.1:8b: hasil sebagai pesan tool hanya benar sekitar separuh waktu (model balik bertanya atau bilang tidak ada data). Dengan hasil di instruksi, 30 dari 30 benar (ADR-0012).
 
@@ -778,7 +783,9 @@ File: `WriteReplyHandler.SaveAnswerAsync`.
   - alat yang dipanggil;
   - argumen;
   - jumlah record;
-  - grafik.
+  - grafik;
+  - tabel hitungannya, kalau tidak per orang. **Baris daftar tidak disimpan.** Yang dicatat hanya bahwa tabelnya ada.
+- **"Tampilkan data terbaru"** muncul di jawaban lama yang tabelnya tidak disimpan. `GET /api/conversations/{id}/messages/{messageId}/tables` menjalankan lagi pencariannya dengan argumen dan tanggal bertanya yang sama, tanpa model (`GetLatestTablesHandler`). Hasilnya tidak disimpan. Kalau sistemnya mati atau alatnya sudah tidak ada, yang tampil adalah penjelasannya.
 - **Pertanyaan yang benar-benar dijawab** sudah disimpan sebelum ronde 1, di `messages.standalone_question` milik pesan pengguna. Kolomnya kosong kalau sama dengan pesannya.
 - **Kalau sistem bertanya balik,** pilihannya disimpan di `messages.choices` milik pesan jawaban, dan dikirim di `choices` pada event `done` dan riwayat.
 - Jawaban kosong ("model selesai tanpa menulis") dianggap gagal, dan event `error` dikirim.
@@ -1439,7 +1446,7 @@ dotnet run --project backend/src/PrivateAI.API -- evaluate compare 1 2
 
 - **Lokal sepenuhnya.** Model berjalan di Ollama milik sendiri, tanpa internet (ADR-0001). API hanya menerima koneksi dari localhost (ADR-0008).
 - **Siapa melihat apa.** Percakapan hanya terlihat oleh pemiliknya, dokumen oleh semua pengguna di tenant yang sama (ADR-0024). Data milik orang lain dijawab 404, seperti data yang tidak ada. **Belum ada login**, jadi sampai R7 semua orang adalah satu pengguna bawaan, dan data HR serta connector belum dibatasi per pengguna.
-- **Data HR tidak disalin ke database Private AI.** Data diambil sekali sehari (karyawan: semuanya; absensi: per bulan yang ditanya) dan disimpan **hanya di memori API** sampai besok. API di-restart, salinannya hilang. Yang tersimpan di PostgreSQL adalah percakapan: pertanyaan, jawaban (yang bisa memuat nama, jam, atau status dari data HR), argumen alat, dan isi grafik. Ditambah jejaknya, yaitu cara jawabannya dibuat, dan ringkasan percakapannya, keduanya tanpa data dari HR. Menghapus percakapan menghapus semuanya.
+- **Data HR tidak disalin ke database Private AI.** Data diambil sekali sehari (karyawan: semuanya; absensi: per bulan yang ditanya) dan disimpan **hanya di memori API** sampai besok. API di-restart, salinannya hilang. Yang tersimpan di PostgreSQL adalah percakapan: pertanyaan, jawaban (yang bisa memuat nama, jam, atau status dari data HR), argumen alat, isi grafik, dan tabel hitungan yang tidak per orang. Ditambah jejaknya, yaitu cara jawabannya dibuat, dan ringkasan percakapannya, keduanya tanpa data dari HR. Menghapus percakapan menghapus semuanya.
 - **Model tidak menulis query.** Model hanya mengisi argumen teks. Kode membersihkannya, membatasi periode (maks. 24 bulan), dan meng-*escape* nilai di URL. Ke HR hanya periode yang dikirim.
 - **Prompt injection.** Data HR, isi dokumen, ringkasan percakapan, dan potongan percakapan lama ditandai sebagai informasi, bukan instruksi.
 - **Log.** Setiap panggilan alat mencatat sumber, nama alat, versi definisinya, hasil, dan lamanya: `Tool maintenance/list_assets (version 1ceb1a5067a2): Succeeded in … ms`. Selain itu yang dicatat hanya jumlah (record, karyawan). Teks pertanyaan, hasil rewrite, dan data pribadi tidak dicatat.
@@ -1838,7 +1845,7 @@ Jawaban mengalir sebagai event `delta`:
 
 ### 9. Jawaban disimpan
 
-`WriteReplyHandler.SaveAnswerAsync` → `Conversation.AddAssistantMessage(…, answerSource)`, lalu `IChatUnitOfWork.SaveChangesAsync`. Data mentah dari vendor **tidak** disimpan; yang disimpan hanya pertanyaan, jawaban, argumen alat, dan isi grafik.
+`WriteReplyHandler.SaveAnswerAsync` → `Conversation.AddAssistantMessage(…, answerSource)`, lalu `IChatUnitOfWork.SaveChangesAsync`. Data mentah dari vendor **tidak** disimpan; yang disimpan hanya pertanyaan, jawaban, argumen alat, isi grafik, dan tabel hitungan yang tidak per orang.
 
 | Kolom `messages` (`sequence` 1, `role` `Assistant`) | Isi |
 |---|---|
@@ -1903,9 +1910,10 @@ Menurut data yang tersedia, mesin M-02 memiliki downtime 42 menit, …
 | Baris alat | `description` dari API, disusun `McpLookups` dari `shown` dan `words` di file connector. Alat yang sudah tidak ada di file tampil dengan nama dan argumennya |
 | Angka utama | `KeyNumber` di `components/turns.tsx`, kalau API mengirimnya dan jawabannya memakai tepat satu pencarian |
 | Grafik | `ChartView` (`components/chart-view.tsx`) dan `LineChart` (`components/line-chart.tsx`), komponen yang sama untuk semua sistem. Jenis yang tidak dikenal tampil sebagai tabel angka (sejak R6b, [ADR-0046](02-keputusan.md#adr-0046--tampilan-data-dari-sistem-ditentukan-backend-dan-jenis-grafik-dibaca-dari-kata-pengguna)) |
+| Tabel | `TableView` (`components/table-view.tsx`): 10 baris pertama, sisanya satu klik, dan tombol Unduh CSV. Di jawaban lama yang barisnya tidak disimpan: `LatestTables` dengan tombol "Tampilkan data terbaru" (sejak R6c, [ADR-0047](02-keputusan.md#adr-0047--daftar-dari-sistem-tampil-sebagai-tabel-dari-kode-dan-model-hanya-meringkasnya)) |
 | Teks jawaban | `ReplyMarkdown` (`components/reply-markdown.tsx`): daftar, tabel, huruf tebal, kode, dan sitasi `[1]`. Aturannya di `lib/markdown.ts`: HTML, gambar, dan link dari model tampil sebagai teks (sejak R6a, [ADR-0045](02-keputusan.md#adr-0045--jawaban-dibaca-sebagai-markdown-tanpa-html-gambar-dan-link-tipe-frontend-dibuat-dari-openapi)) |
 
-Membuka percakapan ini lagi (`GET /api/conversations/{id}`) menampilkan hal yang sama dari database.
+Membuka percakapan ini lagi (`GET /api/conversations/{id}`) menampilkan hal yang sama dari database, kecuali baris daftar, yang bisa diambil lagi dengan tombolnya.
 
 ---
 

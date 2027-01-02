@@ -1,4 +1,5 @@
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tables;
 
 namespace PrivateAI.SharedKernel.Tools;
 
@@ -38,6 +39,12 @@ public sealed record ChatToolResult(string Content, bool Succeeded, int RecordCo
 
     /// <summary>The number the result comes down to, for the user to see; <c>null</c> when it is not exactly one.</summary>
     public KeyNumber? KeyNumber { get; init; }
+
+    /// <summary>
+    /// Every row it found, or a row per group it counted; <c>null</c> when there is nothing to show in a table. Whether the user is shown
+    /// it is for the chat to say.
+    /// </summary>
+    public DataTable? Table { get; init; }
 
     /// <summary>The arguments the model filled in without the question asking for it, by name; the tool ran without them.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];
@@ -104,4 +111,12 @@ public interface IChatToolbox
     /// <param name="question">For holding the arguments against what the user asked.</param>
     /// <exception cref="OperationCanceledException">The request was cancelled.</exception>
     Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs a call of an earlier reply again, for its rows as they are now. Nothing of it is held against a question: the arguments are
+    /// those the tool really ran with (<see cref="ChatToolResult.Arguments"/>).
+    /// </summary>
+    /// <param name="askedOn">The user's date when it was asked, which "this month" in the arguments is about.</param>
+    /// <exception cref="OperationCanceledException">The request was cancelled.</exception>
+    Task<ChatToolResult> RunAgainAsync(ChatToolCall toolCall, DateOnly askedOn, CancellationToken cancellationToken);
 }

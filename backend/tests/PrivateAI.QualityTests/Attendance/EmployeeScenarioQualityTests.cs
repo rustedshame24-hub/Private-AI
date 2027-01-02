@@ -54,7 +54,7 @@ public sealed partial class AttendanceAnswerQualityTests
         new("I7", "data karyawan K-002 dan absensinya", EmployeesTool, 1, Names: ["Siti"], NoClockTimes: true),
 
         // Follow-ups in one conversation (H): the rewrite carries the filter, or another answer source's does not.
-        new("H1", "bikin jd table saja", AnyEmployeeTool, Names: ["Budi", "Siti", "Andi", "Agus"], Says: ["|"],
+        new("H1", "bikin jd table saja", AnyEmployeeTool, Names: ["Budi", "Siti", "Andi", "Agus"], HasTable: true,
             Before: "coba summary karyawan yng umurnya diatas 30"),
         new("H2", "bikin chart bedasarkan umur", CountTool, ChartKind: "bar", Categories: ["30–39 tahun", "40–49 tahun", "50–59 tahun"], NamesOnly: false,
             Before: "coba summary karyawan yng umurnya diatas 30"),
@@ -136,6 +136,11 @@ public sealed partial class AttendanceAnswerQualityTests
             scores.Check(question, phrase.Split('/').Any(either => answer.Content.Contains(either, StringComparison.OrdinalIgnoreCase)), $"does not say {phrase}");
         }
 
+        if (scenario.HasTable)
+        {
+            scores.Check(question, answer.Calls.Any(call => call.HasTable), "no table");
+        }
+
         if (scenario.ChartKind is { } kind)
         {
             var chart = answer.Calls.Select(call => call.Chart).LastOrDefault(drawn => drawn is not null);
@@ -167,6 +172,7 @@ public sealed partial class AttendanceAnswerQualityTests
     /// <param name="NamesOnly">True when no employee outside <paramref name="Names"/> may be named.</param>
     /// <param name="Before">A question asked first, in the same conversation.</param>
     /// <param name="NoData">True when nothing can answer it: no call may find data, and nobody is named.</param>
+    /// <param name="HasTable">True when the reply must come with a table.</param>
     private sealed record EmployeeScenario(
         string Id,
         string Question,
@@ -181,5 +187,6 @@ public sealed partial class AttendanceAnswerQualityTests
         string? Before = null,
         bool BeforeIsAttendance = false,
         bool NoData = false,
-        bool NoClockTimes = false);
+        bool NoClockTimes = false,
+        bool HasTable = false);
 }

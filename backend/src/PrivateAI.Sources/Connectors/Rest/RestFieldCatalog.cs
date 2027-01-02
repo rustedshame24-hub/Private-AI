@@ -65,9 +65,12 @@ internal sealed class RestFieldCatalog : FieldCatalog<RestRow>
         _narrowing = [.. (catalog.Charts?.NarrowedBy ?? []).Select(name => Named(name)!)];
         _day = Named(catalog.Period?.Field);
         _split = Named(catalog.Charts?.SplitBy);
+        Columns = [.. catalog.Table.Select(shown => new ItemColumn<RestRow>(shown.Column, shown.IsField ? WorkedOut(Named(shown.Value)!) : (row, _) => RestFields.Written(row, shown.Value)))];
     }
 
     public override IReadOnlyList<Field<RestRow>> Fields { get; }
+
+    public override IReadOnlyList<ItemColumn<RestRow>> Columns { get; }
 
     public override IReadOnlyList<Condition<RestRow>> Conditions { get; }
 
@@ -227,6 +230,16 @@ internal sealed class RestFieldCatalog : FieldCatalog<RestRow>
             ? spec with { Measure = new Measure<RestRow>(MeasureKind.CountWhere, null, ConditionOf(pie.Counts)), ChartNotes = [.. spec.ChartNotes, pie.Note] }
             : spec with { GroupBy = [_split], ChartNotes = [.. spec.ChartNotes, _catalog.Charts.SplitNote!] };
     }
+
+    /// <summary>What a field says about a row, as a cell of a table.</summary>
+    private static Func<RestRow, QueryContext, string?> WorkedOut(Field<RestRow> field) => field switch
+    {
+        NumberField<RestRow> number => (row, context) => number.ValueOf(row, context) is not { } value ? null
+            : number.IsTimeOfDay ? number.WithUnit(value)
+            : value.ToString(CultureInfo.InvariantCulture),
+        FlagField<RestRow> flag => (row, context) => flag.ValueOf(row, context) is { } yes ? yes ? "Ya" : "Tidak" : null,
+        _ => throw new InvalidOperationException($"A table has no column for the field '{field.Name}'."),
+    };
 
     private bool IsNarrowed(QuerySpec<RestRow> spec) => spec.Filters.Any(filter => _narrowing.Contains(filter.Field));
 

@@ -110,6 +110,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{id}/messages/{messageId}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Look up again what a reply was answered from, for its rows as they are now; nothing of it is saved */
+        get: operations["GetLatestTables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations/{id}/messages/{messageId}/rating": {
         parameters: {
             query?: never;
@@ -574,9 +591,20 @@ export interface components {
              */
             mustBeNotFound: boolean;
             /** @description Words or numbers the answer must have, each as "4 jam/empat jam" for either. Empty with mustBeNotFound. */
-            mustSay?: null | string[];
+            mustSay?: null | (null | string)[];
             /** @description Words or numbers it may not have, written the same way. */
-            mustNotSay?: null | string[];
+            mustNotSay?: null | (null | string)[];
+        };
+        /** @description A table to show above a reply. */
+        DataTableResponse: {
+            columns: components["schemas"]["TableColumnResponse"][];
+            /** @description In each row one cell per column, in the same order; null for a value the data does not have. */
+            rows: (null | string)[][];
+            /**
+             * Format: int32
+             * @description How many rows there were. More than there are in Rows means that only the first ones are here.
+             */
+            totalRows: number;
         };
         /** @description Body of PUT /api/reviews/{questionId}/decision. */
         DecideReviewRequest: {
@@ -718,6 +746,35 @@ export interface components {
              * @description When that version was uploaded.
              */
             uploadedAt: string;
+        };
+        LatestTableResponse: {
+            /**
+             * Format: int32
+             * @description Its place in the toolCalls of the reply, from 0.
+             */
+            toolCall: number;
+            table: null | components["schemas"]["DataTableResponse"];
+            /**
+             * @description Why there is no table: "sourceOff", the source is turned off; "toolGone", it does not have this lookup any more; "unavailable", the system
+             *     did not give the data; or "nothingFound", nothing matches any more.
+             * @enum {null|string}
+             */
+            problem: "sourceOff" | "toolGone" | "unavailable" | "nothingFound" | null;
+            /**
+             * Format: date
+             * @description The day the data is from when the system could not be asked now; null when it is today's.
+             */
+            dataAsOf: null | string;
+        };
+        /** @description The rows of an earlier reply as they are now. They may differ from what the reply says. */
+        LatestTablesResponse: {
+            /**
+             * Format: date-time
+             * @description When they were asked for.
+             */
+            fetchedAt: string;
+            /** @description One for each tool call with canFetchRows. */
+            tables: components["schemas"]["LatestTableResponse"][];
         };
         /** @description Body of GET /api/memories. */
         MemoriesResponse: {
@@ -935,7 +992,7 @@ export interface components {
         };
         /**
          * @description A tool the model ran, for example a lookup of orders. Also the data of the "toolCall" event.
-         *     The tool's records are not included: they may hold personal data, and the reply says what mattered.
+         *     The tool's records are only there right after the reply, in the table: they may hold personal data, and are not saved.
          */
         MessageToolCallResponse: {
             name: string;
@@ -964,6 +1021,9 @@ export interface components {
              */
             to: null | string;
             keyNumber: null | components["schemas"]["KeyNumberResponse"];
+            table: null | components["schemas"]["DataTableResponse"];
+            /** @description Whether it had a table that was not saved. GET /api/conversations/{id}/messages/{messageId}/tables looks it up again. */
+            canFetchRows: boolean;
         };
         MistakeResponse: {
             /**
@@ -1130,6 +1190,18 @@ export interface components {
          */
         SourcesEvent: {
             sources: components["schemas"]["MessageSourceResponse"][];
+        };
+        TableColumnResponse: {
+            /** @description What to write above it. */
+            name: string;
+            /**
+             * @description What its cells are: "text"; "number", with a decimal point; "date", as yyyy-MM-dd; "time", as HH:mm; or "moment", a day, week, month
+             *     or year written as the categories of a chart are.
+             * @enum {string}
+             */
+            kind: "text" | "number" | "date" | "time" | "moment";
+            /** @description What its numbers are, such as "tahun" or "%"; null when the name says it. */
+            unit: null | string;
         };
         /** @description Answer to POST /api/test-questions. */
         TestQuestionCreatedResponse: {
@@ -1468,6 +1540,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetLatestTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LatestTablesResponse"];
+                };
             };
         };
     };

@@ -688,7 +688,7 @@ public sealed partial class EmployeeToolboxTests
     {
         var result = await ListAsync(("dept", "Gudang"));
 
-        var instructions = Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), [result]);
+        var instructions = Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), [result with { Table = null }]);
 
         Assert.Contains(("<employee_data>\n" + result.Content).ReplaceLineEndings("\n"), instructions.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Contains("name every employee listed in the data", instructions, StringComparison.Ordinal);
@@ -701,7 +701,7 @@ public sealed partial class EmployeeToolboxTests
     {
         var result = await CountAsync(("per", "masa kerja"));
 
-        var instructions = Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), [result]);
+        var instructions = Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), [result with { Table = null }]);
 
         Assert.Contains("give every group listed in the data with its count and percentage, including the last one", instructions, StringComparison.Ordinal);
         Assert.DoesNotContain("name every employee listed in the data", instructions, StringComparison.Ordinal);
@@ -728,10 +728,14 @@ public sealed partial class EmployeeToolboxTests
         Assert.DoesNotContain("answer source", instructions, StringComparison.Ordinal);
     }
 
+    /// <summary>The code shows one, with every row.</summary>
     [Fact]
-    public void The_answer_round_is_told_to_write_a_table_when_one_is_asked()
+    public async Task The_model_is_never_told_to_write_a_table()
     {
-        Assert.Contains("write a markdown table", Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), []), StringComparison.Ordinal);
+        var result = await ListAsync(("dept", "Gudang"));
+
+        Assert.All([result, result with { Table = null }], found =>
+            Assert.DoesNotContain("markdown", Toolbox.AnswerInstructions(new DateOnly(2026, 12, 20), [found]), StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

@@ -28,7 +28,28 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
             text.Enum = [.. words.Select(word => (JsonNode)JsonValue.Create(word))];
         }
 
+        if (context.JsonPropertyInfo?.AttributeProvider is PropertyInfo listed)
+        {
+            SayWhichItemsCanBeNull(schema, new NullabilityInfoContext().Create(listed));
+        }
+
         return Task.CompletedTask;
+    }
+
+    /// <summary>A list whose texts can be missing, such as the cells of a row: only a property itself is otherwise described as such.</summary>
+    private static void SayWhichItemsCanBeNull(OpenApiSchema list, NullabilityInfo property)
+    {
+        if (property.GenericTypeArguments is not [var item] || list.Items is not OpenApiSchema items)
+        {
+            return;
+        }
+
+        if (item.ReadState == NullabilityState.Nullable && items.Type is { } type)
+        {
+            items.Type = type | JsonSchemaType.Null;
+        }
+
+        SayWhichItemsCanBeNull(items, item);
     }
 
     private static IReadOnlyList<string>? WordsOf(OpenApiSchemaTransformerContext context)

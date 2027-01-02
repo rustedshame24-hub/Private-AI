@@ -1,10 +1,12 @@
 using PrivateAI.API.Description;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.GetConversation;
+using PrivateAI.Chat.Application.GetLatestTables;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
+using PrivateAI.SharedKernel.Tables;
 
 namespace PrivateAI.API.Chat;
 
@@ -134,7 +136,7 @@ internal sealed record MessageChoiceResponse(string Letter, string Question);
 
 /// <summary>
 /// A tool the model ran, for example a lookup of orders. Also the data of the "toolCall" event.
-/// The tool's records are not included: they may hold personal data, and the reply says what mattered.
+/// The tool's records are only there right after the reply, in the table: they may hold personal data, and are not saved.
 /// </summary>
 /// <param name="Arguments">What the model asked for, as text, for example barang = "kardus".</param>
 /// <param name="Succeeded">False when the arguments were wrong or the data source failed.</param>
@@ -146,6 +148,13 @@ internal sealed record MessageChoiceResponse(string Letter, string Question);
 /// <param name="From">First day of the period it is about; null without one.</param>
 /// <param name="To">Last day of the period it is about; null without one.</param>
 /// <param name="KeyNumber">The number the lookup came down to, counted by code; null when that is not exactly one.</param>
+/// <param name="Table">
+/// Every row it found, or a row per group it counted, filled in by code; null without one. In a saved reply only counts that name nobody
+/// are still here.
+/// </param>
+/// <param name="CanFetchRows">
+/// Whether it had a table that was not saved. GET /api/conversations/{id}/messages/{messageId}/tables looks it up again.
+/// </param>
 internal sealed record MessageToolCallResponse(
     string Name,
     IReadOnlyDictionary<string, string> Arguments,
@@ -155,7 +164,9 @@ internal sealed record MessageToolCallResponse(
     string? Description,
     DateOnly? From,
     DateOnly? To,
-    KeyNumberResponse? KeyNumber)
+    KeyNumberResponse? KeyNumber,
+    DataTableResponse? Table,
+    bool CanFetchRows)
 {
     public static MessageToolCallResponse Of(ShownToolCall shown) =>
         new(
@@ -167,8 +178,52 @@ internal sealed record MessageToolCallResponse(
             shown.Lookup?.Text,
             shown.Lookup?.From,
             shown.Lookup?.To,
-            shown.ToolCall.KeyNumber is { } number ? new KeyNumberResponse(number.Value, number.Unit) : null);
+            shown.ToolCall.KeyNumber is { } number ? new KeyNumberResponse(number.Value, number.Unit) : null,
+            shown.Table is { } table ? DataTableResponse.From(table) : null,
+            shown.CanFetchRows);
 }
+
+/// <summary>The rows of an earlier reply as they are now. They may differ from what the reply says.</summary>
+/// <param name="FetchedAt">When they were asked for.</param>
+/// <param name="Tables">One for each tool call with canFetchRows.</param>
+internal sealed record LatestTablesResponse(DateTimeOffset FetchedAt, IReadOnlyList<LatestTableResponse> Tables)
+{
+    public static LatestTablesResponse From(LatestTables latest) => new(latest.FetchedAt, [.. latest.Tables.Select(LatestTableResponse.From)]);
+}
+
+/// <param name="ToolCall">Its place in the toolCalls of the reply, from 0.</param>
+/// <param name="Table">Null when there is a problem.</param>
+/// <param name="Problem">
+/// Why there is no table: "sourceOff", the source is turned off; "toolGone", it does not have this lookup any more; "unavailable", the system
+/// did not give the data; or "nothingFound", nothing matches any more.
+/// </param>
+/// <param name="DataAsOf">The day the data is from when the system could not be asked now; null when it is today's.</param>
+internal sealed record LatestTableResponse(int ToolCall, DataTableResponse? Table, [WordsOf<LatestTableProblem>] string? Problem, DateOnly? DataAsOf)
+{
+    public static LatestTableResponse From(LatestTable latest) =>
+        new(
+            latest.ToolCall,
+            latest.Table is { } table ? DataTableResponse.From(table) : null,
+            latest.Problem is { } problem ? EnumCode.Of(problem) : null,
+            latest.DataAsOf);
+}
+
+/// <summary>A table to show above a reply.</summary>
+/// <param name="Rows">In each row one cell per column, in the same order; null for a value the data does not have.</param>
+/// <param name="TotalRows">How many rows there were. More than there are in Rows means that only the first ones are here.</param>
+internal sealed record DataTableResponse(IReadOnlyList<TableColumnResponse> Columns, IReadOnlyList<IReadOnlyList<string?>> Rows, int TotalRows)
+{
+    public static DataTableResponse From(DataTable table) =>
+        new([.. table.Columns.Select(column => new TableColumnResponse(column.Name, EnumCode.Of(column.Kind), column.Unit))], table.Rows, table.TotalRows);
+}
+
+/// <param name="Name">What to write above it.</param>
+/// <param name="Kind">
+/// What its cells are: "text"; "number", with a decimal point; "date", as yyyy-MM-dd; "time", as HH:mm; or "moment", a day, week, month
+/// or year written as the categories of a chart are.
+/// </param>
+/// <param name="Unit">What its numbers are, such as "tahun" or "%"; null when the name says it.</param>
+internal sealed record TableColumnResponse(string Name, [WordsOf<TableColumnKind>] string Kind, string? Unit);
 
 /// <summary>The one number a lookup came down to, such as "1.320 pesanan".</summary>
 /// <param name="Value">As the user reads it: "1.320", "37,8", "94%", "07:58".</param>

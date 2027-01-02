@@ -44,7 +44,14 @@ public sealed record ConnectorToolSettings(string? Sha256, ConnectorChartMapping
 
     /// <summary>How what it looked up is called for the user; <c>null</c> to show the tool's own name.</summary>
     public ConnectorLookupTitle? Shown { get; init; }
+
+    /// <summary>The columns of its rows the user is shown; empty to show every column by its own name.</summary>
+    public IReadOnlyList<ConnectorTableColumn> Table { get; init; } = [];
 }
+
+/// <param name="Title">What the user reads above it: "Nomor".</param>
+/// <param name="Column">The property of a row: "number".</param>
+public sealed record ConnectorTableColumn(string Title, string Column);
 
 /// <summary>How what a tool looked up is called for the user.</summary>
 /// <param name="Title">What was looked up: "Daftar pesanan".</param>
@@ -64,4 +71,7 @@ public sealed record ConnectorChartMapping(string Label, string Value, string? T
 
     /// <summary>The values of <see cref="By"/> that are about time, such as "month": only along those a line can be drawn.</summary>
     public IReadOnlyList<string> Time { get; init; } = [];
+
+    /// <summary>The values of <see cref="By"/> that are about people, such as "technician": a table per person is not saved.</summary>
+    public IReadOnlyList<string> People { get; init; } = [];
 }

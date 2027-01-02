@@ -73,7 +73,9 @@ internal sealed class RestToolbox(
         }
 
         var answer = definition.Texts.Answer;
-        List<string> rules = [.. Said(answer.Rules.Where(rule => Applies(rule.When, results)), offered)];
+        // What the file says about naming every row or group is for an answer without a table, which has them all.
+        IReadOnlyList<ChatToolResult> onlyTold = [.. results.Where(result => result.Table is null)];
+        List<string> rules = [.. Said(answer.Rules.Where(rule => Applies(rule.When, rule.When == RestLineCondition.ChartSplit ? results : onlyTold)), offered)];
         if (Says(results, RestQueries.DataAsOf))
         {
             rules.Add(ConnectorPrompts.Rest.Write("data as of an earlier day", ("system", _queries.Catalog.Source)));
@@ -82,6 +84,11 @@ internal sealed class RestToolbox(
         if (Says(results, RestQueries.DataThrough))
         {
             rules.Add(ConnectorPrompts.Rest.Write("data through a day", ("subject", definition.Catalog.Subject)));
+        }
+
+        if (ShownTable.Rule(results) is { } tableRule)
+        {
+            rules.Add(tableRule);
         }
 
         if (QueryTools.ChartRule(results, answer.ChartCounts ?? definition.Catalog.Items) is { } chartRule)
@@ -96,7 +103,7 @@ internal sealed class RestToolbox(
             ("asked", answer.Asked),
             ("tag", answer.Tag),
             ("rules", OnLines(rules)),
-            ("data", string.Join("\n\n", results.Select(result => Sealed(result.Content.Trim())))));
+            ("data", string.Join("\n\n", results.Select(result => Sealed(ShownTable.Content(result).Trim())))));
     }
 
     /// <summary>What can be asked, told as that and not as data: a model otherwise answers with data that is not there (measured).</summary>
@@ -125,7 +132,7 @@ internal sealed class RestToolbox(
 
         if (toolCall.Name != list.Name && toolCall.Name != count.Name)
         {
-            return QueryTools.Failed($"There is no tool named '{toolCall.Name}'. Use {list.Name}, {count.Name} or {help.Name}.");
+            return Unknown(toolCall);
         }
 
         var context = new QueryContext(question.Today);
@@ -140,6 +147,22 @@ internal sealed class RestToolbox(
         // A list is answered with its rows, not with how many there are.
         return context.Run.AddedTo(asked.ToldIn(toolCall.Name == count.Name ? result : result with { KeyNumber = null }));
     }
+
+    public async Task<ChatToolResult> RunAgainAsync(ChatToolCall toolCall, DateOnly askedOn, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(toolCall);
+
+        if (toolCall.Name != definition.Tools.List.Name && toolCall.Name != definition.Tools.Count.Name)
+        {
+            return Unknown(toolCall);
+        }
+
+        var context = new QueryContext(askedOn);
+        return context.Run.AddedTo(await _queries.AnswerAsync(toolCall.Arguments, context, cancellationToken));
+    }
+
+    private ChatToolResult Unknown(ChatToolCall toolCall) =>
+        QueryTools.Failed($"There is no tool named '{toolCall.Name}'. Use {definition.Tools.List.Name}, {definition.Tools.Count.Name} or {definition.Tools.Help.Name}.");
 
     /// <summary>Whether the results hold what a rule is about.</summary>
     private bool Applies(RestLineCondition condition, IReadOnlyList<ChatToolResult> results) => condition switch
