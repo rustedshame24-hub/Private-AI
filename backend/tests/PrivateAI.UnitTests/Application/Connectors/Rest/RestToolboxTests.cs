@@ -1,4 +1,5 @@
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
@@ -122,10 +123,50 @@ public sealed class RestToolboxTests
         var toolbox = Toolbox(Orders);
         var count = await toolbox.RunAsync(new ChatToolCall(Count, new Dictionary<string, string> { ["per"] = "rak" }), Question, Ct);
 
-        var rules = toolbox.AnswerInstructions(Saturday, [count]).Split('\n').Where(line => line.StartsWith("- ", StringComparison.Ordinal));
+        var rules = Rules(toolbox.AnswerInstructions(Saturday, [count with { Table = null }]));
 
         Assert.Equal(
             ["- Answer only from this data.", "- Say that orders can be asked in a separate message.", "- Give every group listed."], rules.Take(3));
+    }
+
+    // --- Next to a table ---
+
+    [Theory]
+    [InlineData(List, "rak", "a", "- Name every item listed.")]
+    [InlineData(Count, "per", "rak", "- Give every group listed.")]
+    public async Task Next_to_a_table_the_model_sums_up_and_is_not_told_to_name_everything(string tool, string argument, string value, string onlyWithout)
+    {
+        var found = await AskAsync(tool, (argument, value));
+
+        var withTable = Rules(Toolbox().AnswerInstructions(Saturday, [found]).ReplaceLineEndings("\n")).ToList();
+        var without = Rules(Toolbox().AnswerInstructions(Saturday, [found with { Table = null }]).ReplaceLineEndings("\n")).ToList();
+
+        Assert.Equal([onlyWithout], without.Except(withTable));
+        var rule = Assert.Single(withTable.Except(without));
+        Assert.Contains($"a table with all {found.Table!.Rows.Count} rows", rule, StringComparison.Ordinal);
+        Assert.Contains("do not write a table", rule, StringComparison.Ordinal);
+    }
+
+    /// <summary>A question with two lookups, of which one has a table: the other is still only in the reply.</summary>
+    [Fact]
+    public async Task What_is_not_in_a_table_is_still_named()
+    {
+        var (list, count) = (await AskAsync(List), await AskAsync(Count, ("per", "rak")));
+
+        var rules = Rules(Toolbox().AnswerInstructions(Saturday, [list with { Table = null }, count]).ReplaceLineEndings("\n")).ToList();
+
+        Assert.Contains("- Name every item listed.", rules);
+        Assert.DoesNotContain("- Give every group listed.", rules);
+    }
+
+    /// <summary>The model gets the first rows, and counts badly: what it may say about all of them is counted for it.</summary>
+    [Fact]
+    public async Task What_the_table_comes_down_to_is_counted_for_the_model()
+    {
+        var found = await AskAsync(List);
+
+        Assert.Contains($"\n{TableFacts.Of(found.Table!)}\n</goods_data>", Toolbox().AnswerInstructions(Saturday, [found]).ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Counted over", await ToldAsync(List), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -249,7 +290,10 @@ public sealed class RestToolboxTests
     private Task<ChatToolResult> AskAsync(string tool, params (string Name, string Value)[] arguments) =>
         Toolbox().RunAsync(new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value)), Question, Ct);
 
-    /// <summary>What the model is told in the answer round, when no other source can be asked.</summary>
+    /// <summary>What the model is told in the answer round about data without a table, when no other source can be asked.</summary>
     private async Task<string> ToldAsync(string tool, params (string Name, string Value)[] arguments) =>
-        Toolbox().AnswerInstructions(Saturday, [await AskAsync(tool, arguments)]).ReplaceLineEndings("\n");
+        Toolbox().AnswerInstructions(Saturday, [await AskAsync(tool, arguments) with { Table = null }]).ReplaceLineEndings("\n");
+
+    /// <summary>The rules of the answer round next to the table of the data.</summary>
+    private static IEnumerable<string> Rules(string told) => told.Split('\n').TakeWhile(line => line != "<goods_data>").Where(line => line.StartsWith("- ", StringComparison.Ordinal));
 }

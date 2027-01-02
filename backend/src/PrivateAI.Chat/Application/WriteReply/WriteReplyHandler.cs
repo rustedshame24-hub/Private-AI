@@ -28,6 +28,9 @@ public sealed class WriteReplyHandler(
     AnswerVersions versions,
     TimeProvider timeProvider) : IStreamCommandHandler<WriteReplyCommand, ReplyUpdate>
 {
+    // A table without a lookup is made up.
+    private const string NothingLookedUp = "Datanya tidak ditemukan. Coba tulis pertanyaannya dengan kata lain.";
+
     /// <summary>
     /// Streams the answer piece by piece, then saves it and reports <see cref="ReplyFinished"/>. While it
     /// streams, <see cref="ChatActivity"/> counts the chat as busy, so document indexing waits.
@@ -172,7 +175,10 @@ public sealed class WriteReplyHandler(
 
         var used = prepared.Tools is null ? null : new List<MessageToolCall>();
         var tables = new List<DataTable?>(); // of each of them, what the user is shown
+        var unshown = new List<DataTable?>(); // what there is instead when the model types a table itself
+        var results = new List<ChatToolResult>();
         var help = prepared.Tools?.Toolbox.HelpCall(prepared.Request.Messages[^1].Content);
+        var typed = prepared.Tools is null || help is not null ? null : new TypedTables(); // what can be asked is no data
         var firstRound = prepared.Request;
         if (help is not null)
         {
@@ -199,14 +205,17 @@ public sealed class WriteReplyHandler(
             await foreach (var text in rounds.StreamAsync(firstRound, requested, cancellationToken))
             {
                 answer.Append(text);
-                yield return new ReplyText(text);
+                if ((typed is null ? text : typed.Pass(text)) is { Length: > 0 } shown)
+                {
+                    yield return new ReplyText(shown);
+                }
             }
         }
 
         if (requested.Count > 0)
         {
             var question = new AskedQuestion(firstRound.Messages[^1].Content, prepared.Tools!.Today);
-            var results = new List<ChatToolResult>();
+            var onlyTheModelHasIt = false;
             foreach (var toolCall in requested)
             {
                 var result = await notes.DoAsync(
@@ -229,21 +238,46 @@ public sealed class WriteReplyHandler(
 
                 var table = TableChoice.ShownWith(reply.Conversation.Messages[^1].Content, question.Text, result);
                 record = table is null ? record : record.Showing(table);
-                results.Add(result);
+                results.Add(result with { Table = table });
+                onlyTheModelHasIt |= TableChoice.OnlyTheModelHasIt(result);
+                unshown.Add(table is null && TableChoice.MayBeShownInstead(reply.Conversation.Messages[^1].Content, result) ? result.Table : null);
                 used.Add(record);
                 tables.Add(table);
                 yield return new ReplyToolCalled(sources.Show(source, record, question.Today, table), result.LeftOut);
             }
 
+            typed = onlyTheModelHasIt ? null : typed;
             await foreach (var text in rounds.StreamAsync(AnswerRound(firstRound, prepared.Tools, results), requested, cancellationToken))
             {
                 answer.Append(text);
-                yield return new ReplyText(text);
+                if ((typed is null ? text : typed.Pass(text)) is { Length: > 0 } shown)
+                {
+                    yield return new ReplyText(shown);
+                }
             }
         }
 
         // Only in front of an answer: without one the model failed.
         var modelText = answer.ToString();
+        if (typed is not null && TypedTables.Without(modelText) is var withoutTables && withoutTables != modelText)
+        {
+            // Its rows were not all there, so they are shown by the code, also when there are only a few.
+            for (var index = 0; index < used!.Count; index++)
+            {
+                if (unshown[index] is { } instead)
+                {
+                    (tables[index], used[index]) = (instead, used[index].Showing(instead));
+                }
+            }
+
+            modelText = withoutTables.Length > 0 ? withoutTables : WhatWasFound(source, used, tables, prepared.Tools!.Today);
+        }
+
+        if (typed?.Rest() is { Length: > 0 } rest)
+        {
+            yield return new ReplyText(rest);
+        }
+
         var check = prepared.Cited is { Count: > 0 } read
             ? PassageCheck.Of(modelText, read, $"{prepared.Question ?? reply.Conversation.Messages[^1].Content}\n{prepared.Remembered}".TrimEnd())
             : null;
@@ -262,6 +296,14 @@ public sealed class WriteReplyHandler(
             used,
             check: check);
         yield return Finished(saved, label, tables);
+    }
+
+    /// <summary>The reply when the model typed nothing but a table: what was looked up, and that its rows are there.</summary>
+    private string WhatWasFound(SourceId source, List<MessageToolCall> used, List<DataTable?> tables, DateOnly askedOn)
+    {
+        var found = used.Select(toolCall => sources.Show(source, toolCall, askedOn).Lookup?.Text).OfType<string>().ToList();
+        return found.Count == 0 ? NothingLookedUp
+            : $"{string.Join(". ", found)}.{(tables.Exists(table => table is not null) ? " Rinciannya ada di tabel." : string.Empty)}";
     }
 
     /// <param name="tables">What the user is shown with each tool call; the rows are not all saved.</param>

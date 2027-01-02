@@ -152,6 +152,9 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
     /// <summary>What each call was for.</summary>
     public List<AskedQuestion> Questions { get; } = [];
 
+    /// <summary>What the last answer round was given.</summary>
+    public IReadOnlyList<ChatToolResult> AnsweredFrom { get; private set; } = [];
+
     public bool Succeeds { get; init; } = true;
 
     /// <summary>What it says it really ran with; <c>null</c> for what the model wrote.</summary>
@@ -176,8 +179,11 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
 
     public string Instructions(DateOnly today) => $"Use {toolName} to answer.";
 
-    public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results) =>
-        $"Answer from: {string.Join(" | ", results.Select(found => found.Content))}";
+    public string AnswerInstructions(DateOnly today, IReadOnlyList<ChatToolResult> results)
+    {
+        AnsweredFrom = results;
+        return $"Answer from: {string.Join(" | ", results.Select(found => found.Content))}";
+    }
 
     public ChatToolCall? HelpCall(string message) => null;
 

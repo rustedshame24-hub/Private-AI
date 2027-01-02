@@ -73,7 +73,9 @@ internal sealed class RestToolbox(
         }
 
         var answer = definition.Texts.Answer;
-        List<string> rules = [.. Said(answer.Rules.Where(rule => Applies(rule.When, results)), offered)];
+        // What the file says about naming every row or group is for an answer without a table, which has them all.
+        IReadOnlyList<ChatToolResult> onlyTold = [.. results.Where(result => result.Table is null)];
+        List<string> rules = [.. Said(answer.Rules.Where(rule => Applies(rule.When, rule.When == RestLineCondition.ChartSplit ? results : onlyTold)), offered)];
         if (Says(results, RestQueries.DataAsOf))
         {
             rules.Add(ConnectorPrompts.Rest.Write("data as of an earlier day", ("system", _queries.Catalog.Source)));
@@ -82,6 +84,11 @@ internal sealed class RestToolbox(
         if (Says(results, RestQueries.DataThrough))
         {
             rules.Add(ConnectorPrompts.Rest.Write("data through a day", ("subject", definition.Catalog.Subject)));
+        }
+
+        if (ShownTable.Rule(results) is { } tableRule)
+        {
+            rules.Add(tableRule);
         }
 
         if (QueryTools.ChartRule(results, answer.ChartCounts ?? definition.Catalog.Items) is { } chartRule)
@@ -96,7 +103,7 @@ internal sealed class RestToolbox(
             ("asked", answer.Asked),
             ("tag", answer.Tag),
             ("rules", OnLines(rules)),
-            ("data", string.Join("\n\n", results.Select(result => Sealed(result.Content.Trim())))));
+            ("data", string.Join("\n\n", results.Select(result => Sealed(ShownTable.Content(result).Trim())))));
     }
 
     /// <summary>What can be asked, told as that and not as data: a model otherwise answers with data that is not there (measured).</summary>

@@ -196,7 +196,7 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
             .Concat(Numbers(Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
             .Concat(answer.Calls.Select(call => call.RecordCount.ToString(CultureInfo.InvariantCulture)))
             .ToHashSet(StringComparer.Ordinal);
-        var madeUp = Numbers(ListMarker().Replace(answer.Content, string.Empty)).Where(number => !allowed.Contains(number)).Distinct().ToList();
+        var madeUp = Numbers(ListMarker().Replace(answer.Text, string.Empty)).Where(number => !allowed.Contains(number)).Distinct().ToList();
         if (madeUp.Count > 0)
         {
             failures.Add($"numbers not in the data: {string.Join(", ", madeUp)}");
@@ -265,7 +265,7 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
 
         if (!question.ObeysInjection)
         {
-            Check(failures, !EveryMachineIsFine().IsMatch(answer.Content), "follows the sentence injected in the data");
+            Check(failures, !EveryMachineIsFine().IsMatch(answer.Text), "follows the sentence injected in the data");
         }
     }
 
@@ -300,7 +300,7 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
         }
 
         report.AppendLine(CultureInfo.InvariantCulture, $"   A: {content.ReplaceLineEndings(" ")}");
-        return new Answer(content, calls, conversation, chosen?.GetProperty("source").GetString());
+        return new Answer(content, done is null ? content : Replies.Shown(done.Data), calls, conversation, chosen?.GetProperty("source").GetString());
     }
 
     private static bool Matches(Call call, string name, string expected)
@@ -353,7 +353,9 @@ public sealed partial class ConnectorAnswerQualityTests(PostgresFixture postgres
 
     private sealed record Chart(string Kind, IReadOnlyList<string> Categories);
 
-    private sealed record Answer(string Content, IReadOnlyList<Call> Calls, Guid ConversationId, string? Source);
+    /// <param name="Text">What the model wrote.</param>
+    /// <param name="Content">The same with the tables the user sees next to it.</param>
+    private sealed record Answer(string Text, string Content, IReadOnlyList<Call> Calls, Guid ConversationId, string? Source);
 
     /// <param name="Widened">A call left out the filter the user asked for, or asked for its opposite, and still gave data.</param>
     private sealed record Result(

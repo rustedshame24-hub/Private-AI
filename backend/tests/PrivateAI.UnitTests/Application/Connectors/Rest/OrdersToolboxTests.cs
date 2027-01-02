@@ -229,7 +229,7 @@ public sealed class OrdersToolboxTests
     {
         var result = await RunAsync(Count, [("dari", "2026-12-01"), ("sampai", "2026-12-18"), .. asked.Split(';').Select(argument => argument.Split('=')).Select(argument => (argument[0], argument[1]))]);
 
-        var instructions = Tools.AnswerInstructions(Today, [result]);
+        var instructions = Tools.AnswerInstructions(Today, [result with { Table = null }]);
 
         Assert.Equal(aboutGroups, instructions.Contains("- Give every group listed.", StringComparison.Ordinal));
         Assert.Equal(aboutTheSplit, instructions.Contains("- Say that the chart is split by status.", StringComparison.Ordinal));

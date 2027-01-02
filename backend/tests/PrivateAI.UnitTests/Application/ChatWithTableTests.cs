@@ -80,6 +80,66 @@ public sealed class ChatWithTableTests
         Assert.Equal(shown, SavedCall.HadTable);
     }
 
+    // --- What the model types ---
+
+    [Fact]
+    public async Task A_table_the_model_types_is_neither_shown_nor_saved()
+    {
+        var updates = await AskAsync(
+            "stok apa saja?", new StubToolbox(ToolName, "data") { Table = Rows(4) }, "Ada 4 barang.\n\n| Barang", " | Stok |\n|---|---", "|\n| B-1 | 99 |\n\nB-4 ", "paling banyak.");
+
+        Assert.Equal("Ada 4 barang.\n\nB-4 paling banyak.", _conversations.Conversations.Single().Messages[^1].Content);
+        Assert.Equal("Ada 4 barang.\n\n\nB-4 paling banyak.", string.Concat(updates.OfType<ReplyText>().Select(update => update.Text)));
+    }
+
+    /// <summary>A few rows are not put in a table, but when the model does, all of them have to be in it.</summary>
+    [Fact]
+    public async Task In_its_place_comes_the_table_of_the_code_also_for_a_few_rows()
+    {
+        var table = Rows(2);
+
+        var updates = await AskAsync("stok apa saja?", new StubToolbox(ToolName, "data") { Table = table }, "Ini stoknya:\n| Barang | Stok |\n|---|---|\n| B-1 | 99 |");
+
+        Assert.Null(Assert.Single(updates.OfType<ReplyToolCalled>()).Shown.Table);
+        Assert.Same(table, Assert.Single(Assert.IsType<ReplyFinished>(updates[^1]).ToolCalls!).Table);
+        Assert.True(SavedCall.HadTable);
+    }
+
+    [Theory]
+    [InlineData("stok apa saja?", 2, true, "cek_stok: 2 baris. Rinciannya ada di tabel.")]
+    [InlineData("stok apa saja? jangan pakai tabel", 2, false, "cek_stok: 2 baris.")]
+    public async Task When_nothing_else_was_written_the_reply_says_what_was_found(string message, int rows, bool shown, string content)
+    {
+        var updates = await AskAsync(message, new StubToolbox(ToolName, "data") { Table = Rows(rows) }, "| Barang | Stok |\n|---|---|\n| B-1 | 99 |");
+
+        Assert.Equal(content, _conversations.Conversations.Single().Messages[^1].Content);
+        Assert.Equal(shown, Assert.IsType<ReplyFinished>(updates[^1]).ToolCalls![0].Table is not null);
+    }
+
+    /// <summary>A system that gives its data as text: without the model's table the user would not see it at all.</summary>
+    [Fact]
+    public async Task A_table_of_data_the_code_has_no_rows_of_stays()
+    {
+        const string Typed = "Ini stoknya:\n\n| Barang | Stok |\n|---|---|\n| B-1 | 99 |";
+
+        await AskAsync("stok apa saja?", new StubToolbox(ToolName, "data"), Typed);
+
+        Assert.Equal(Typed, _conversations.Conversations.Single().Messages[^1].Content);
+    }
+
+    /// <summary>The instructions and the data of the answer round follow from what the user is shown, so the toolbox has to know it.</summary>
+    [Theory]
+    [InlineData(4, true)]
+    [InlineData(3, false)]
+    public async Task The_answer_round_knows_which_tables_are_shown(int rows, bool shown)
+    {
+        var tools = new StubToolbox(ToolName, "data") { Table = Rows(rows) };
+
+        await AskAsync("stok apa saja?", tools);
+
+        Assert.Equal(shown, Assert.Single(tools.AnsweredFrom).Table is not null);
+    }
+
     private static DataTable Rows(int count) =>
         DataTable.Of([new("Barang", TableColumnKind.Text), new("Stok", TableColumnKind.Number)], [.. Enumerable.Range(1, count).Select(number => new[] { $"B-{number}", $"{number * 10}" })]);
 

@@ -282,7 +282,6 @@
           "text": "If the user also asked about attendance (absensi, kehadiran), say that this data is not available.",
           "onlyWithout": ["attendance"]
         },
-        { "text": "If the user asked for a table, write a markdown table from the data." },
         // Measured with llama3.1:8b: without these, an employee got only a name and department, and 3 of the 6 listed were named.
         {
           "text": "The HR system and the code already chose the employees that match the question: name every employee listed in the data, and do not leave any out or choose again yourself.",

@@ -174,6 +174,12 @@ public sealed class AttendanceToolboxTests
 
         Assert.Equal(84, result.RecordCount);
         Assert.Contains("Only the first 40 of 84 attendance records are listed; ask the user to narrow the question.", result.Content, StringComparison.Ordinal);
+
+        // The table has all of them.
+        var nextToTable = Toolbox.AnswerInstructions(Today, [result]);
+        Assert.Contains("Only the first 40 of 84 attendance records are listed.", nextToTable, StringComparison.Ordinal);
+        Assert.Contains("Counted over all 84 rows: ", nextToTable, StringComparison.Ordinal);
+        Assert.DoesNotContain("narrow the question", nextToTable, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -583,7 +589,7 @@ public sealed class AttendanceToolboxTests
     {
         var result = await CountAsync(("per", "dept"), ("status", "tidak hadir"), ("jenis", "pie"), ("dari", "2026-12-01"), ("sampai", "2026-12-31"));
 
-        var instructions = Toolbox.AnswerInstructions(Today, [result]);
+        var instructions = Toolbox.AnswerInstructions(Today, [result with { Table = null }]);
 
         Assert.Contains("give every group listed in the data with its numbers, including the last one", instructions, StringComparison.Ordinal);
         Assert.Contains("already drawn", instructions, StringComparison.Ordinal);

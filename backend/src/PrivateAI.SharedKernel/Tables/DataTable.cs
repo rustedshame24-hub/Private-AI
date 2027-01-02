@@ -60,6 +60,11 @@ public sealed record DataTable(IReadOnlyList<TableColumn> Columns, IReadOnlyList
     [JsonIgnore]
     public bool MayBeSaved { get; init; }
 
+    /// <summary>The rows as lines of text, "Nama: Budi; Umur: 38 tahun", to look for something in what the user is shown.</summary>
+    public string Written() => string.Join('\n', Rows.Select(row => string.Join("; ", Columns.Zip(row)
+        .Where(cell => cell.Second is not null)
+        .Select(cell => $"{cell.First.Name}: {cell.Second}{(cell.First.Unit is { } unit ? $" {unit}" : string.Empty)}"))));
+
     /// <summary>The first <see cref="MaxRows"/> of the rows.</summary>
     public static DataTable Of(IReadOnlyList<TableColumn> columns, IReadOnlyList<IReadOnlyList<string?>> rows)
     {

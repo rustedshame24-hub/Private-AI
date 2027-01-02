@@ -121,8 +121,9 @@ public sealed class TestQuestion
             mistakes.Add(new Mistake(MistakeKind.NotFound));
         }
 
-        mistakes.AddRange(MustSay.Where(words => !AnswerText.Says(text, words)).Select(words => new Mistake(MistakeKind.MissingWords, words)));
-        mistakes.AddRange(MustNotSay.Where(words => AnswerText.Says(text, words)).Select(words => new Mistake(MistakeKind.ForbiddenWords, words)));
+        var read = answer.Rows is { } rows ? $"{text}\n{rows}" : text; // the user reads both
+        mistakes.AddRange(MustSay.Where(words => !AnswerText.Says(read, words)).Select(words => new Mistake(MistakeKind.MissingWords, words)));
+        mistakes.AddRange(MustNotSay.Where(words => AnswerText.Says(read, words)).Select(words => new Mistake(MistakeKind.ForbiddenWords, words)));
         return mistakes;
     }
 

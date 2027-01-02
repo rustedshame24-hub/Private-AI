@@ -1,5 +1,6 @@
 using System.Text.Json;
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 
@@ -283,6 +284,45 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
 
         Assert.Contains("never copy the <external_data> tags", prompt, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Next_to_a_table_the_model_sums_up_what_the_code_counted()
+    {
+        var found = new ChatToolResult("cek_stok() returned:\nkardus: 40", Succeeded: true, RecordCount: 2) { Table = Stock(2) };
+
+        var (withTable, without) = (Toolbox().AnswerInstructions(Today, [found]), Toolbox().AnswerInstructions(Today, [found with { Table = null }]));
+
+        Assert.Contains("a table with all 2 rows, above your answer: do not write a table", withTable, StringComparison.Ordinal);
+        Assert.Contains("kardus: 40\nCounted over all 2 rows: Rak: R1 2.\n</external_data>", withTable, StringComparison.Ordinal);
+        Assert.DoesNotContain("table", without, StringComparison.Ordinal);
+        Assert.DoesNotContain("Counted over", without, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Two_tables_are_named_together() =>
+        Assert.Contains(
+            "a table with all rows of each result",
+            Toolbox().AnswerInstructions(Today, [.. Enumerable.Range(2, 2).Select(rows => new ChatToolResult("stok", Succeeded: true, rows) { Table = Stock(rows) })]),
+            StringComparison.Ordinal);
+
+    /// <summary>The user sees every row, unless there are more than a table shows.</summary>
+    [Theory]
+    [InlineData(40, false)]
+    [InlineData(DataTable.MaxRows + 1, true)]
+    public async Task To_ask_for_less_is_only_advised_when_the_table_does_not_have_every_row(int rows, bool isAdvised)
+    {
+        _server.Result = new RemoteToolResult(new string('x', 5000), null, IsError: false);
+        var cut = await Toolbox(maxResultCharacters: 500).RunAsync(Call(), Question, Ct);
+
+        var told = Toolbox().AnswerInstructions(Today, [cut with { Table = Stock(rows) }]);
+
+        Assert.Contains("The result was cut here because it is too long.", told, StringComparison.Ordinal);
+        Assert.Equal(isAdvised, told.Contains("narrow the question", StringComparison.Ordinal));
+        Assert.Equal(isAdvised, told.Contains("the first 200 rows", StringComparison.Ordinal));
+    }
+
+    private static DataTable Stock(int rows) =>
+        DataTable.Of([new("Barang", TableColumnKind.Text), new("Rak", TableColumnKind.Text)], [.. Enumerable.Range(1, rows).Select(number => new[] { $"B-{number}", "R1" })]);
 
     [Fact]
     public void A_closing_tag_inside_a_result_cannot_end_the_data_block()

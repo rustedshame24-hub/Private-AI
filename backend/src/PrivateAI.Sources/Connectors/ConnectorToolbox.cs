@@ -34,6 +34,9 @@ public sealed class ConnectorToolbox(
     private const string DataTag = "external_data";
     private const string RowsProperty = "rows";
 
+    /// <summary>Said with a result that was cut; not when the user sees the rest in a table.</summary>
+    internal const string NarrowIt = " Tell the user to narrow the question, for example to a shorter period.";
+
     private const string NoChartOfThis = "No chart was drawn: this data cannot be shown as a chart. Tell the user so, and answer from the data.";
 
     private static readonly ChatToolParameter ChartParameter = new(
@@ -80,7 +83,8 @@ public sealed class ConnectorToolbox(
             "answer",
             ("label", definition.Source.Label),
             ("tag", DataTag),
-            ("data", string.Join("\n\n", results.Select(result => Sealed(result.Content)))),
+            ("data", string.Join("\n\n", results.Select(result => Sealed(ShownTable.Content(result))))),
+            ("table", ShownTable.Rule(results) is { } rule ? $"\n{rule}" : string.Empty),
             ("chart", results.Any(result => result.Chart is not null) ? $"\n{ConnectorPrompts.Any["chart"]}" : string.Empty));
     }
 
@@ -321,7 +325,7 @@ public sealed class ConnectorToolbox(
     private string Cut(string text) =>
         text.Length <= definition.MaxResultCharacters
             ? text
-            : $"{text[..definition.MaxResultCharacters]}\n[The result was cut here because it is too long. Tell the user to narrow the question, for example to a shorter period.]";
+            : $"{text[..definition.MaxResultCharacters]}\n[The result was cut here because it is too long.{NarrowIt}]";
 
     // The data block ends where this application ends it, whatever the remote system wrote.
     private static string Sealed(string content) =>

@@ -21,4 +21,18 @@ internal static class TableChoice
 
         return result.Table is { } table && (TableWords.Asked(message) ?? TableWords.Asked(question) ?? (table.TotalRows >= FromRows && result.Chart is null)) ? table : null;
     }
+
+    /// <summary>Whether the table may still take the place of one the model typed: unless the user wants none, or sees the numbers in a chart.</summary>
+    public static bool MayBeShownInstead(string message, ChatToolResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return TableWords.Asked(message) != false && result.Chart is null;
+    }
+
+    /// <summary>Whether there is data the code has no rows of, so that the user can only see it the way the model writes it.</summary>
+    public static bool OnlyTheModelHasIt(ChatToolResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return result is { Succeeded: true, RecordCount: > 0, Table: null };
+    }
 }

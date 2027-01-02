@@ -710,7 +710,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
             ReadChart(sse.Data.GetProperty("chart")))).ToList();
         var error = events.FirstOrDefault(sse => sse.Name == "error");
         var done = events.FirstOrDefault(sse => sse.Name == "done");
-        var content = done is null ? $"(error: {error?.Data})" : done.Data.GetProperty("content").GetString()!;
+        var content = done is null ? $"(error: {error?.Data})" : Replies.Shown(done.Data);
         var conversation = events.First(sse => sse.Name == "conversation").Data.GetProperty("conversationId").GetGuid();
 
         report.AppendLine(CultureInfo.InvariantCulture, $"Q: {(conversationId is null ? "" : "(same conversation) ")}{question}  ({timer.Elapsed.TotalSeconds:F1} s)");

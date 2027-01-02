@@ -50,6 +50,16 @@ public sealed class TestQuestionTests
         Assert.Equal([new Mistake(MistakeKind.ForbiddenWords, "Rp/rupiah")], question.Judge(Answer("Budi, 50 rupiah.")));
     }
 
+    /// <summary>The user reads the table as part of the answer.</summary>
+    [Fact]
+    public void The_words_may_be_in_the_table_of_the_answer()
+    {
+        var answer = Answer("Ada 2 karyawan.") with { Rows = "Nama: Budi; Umur: 38 tahun\nNama: Siti" };
+
+        Assert.Empty(Question(mustSay: ["Budi", "Siti", "38 tahun", "2 karyawan"]).Judge(answer));
+        Assert.Equal([new Mistake(MistakeKind.ForbiddenWords, "Siti")], Question(mustNotSay: ["Siti"]).Judge(answer));
+    }
+
     [Fact]
     public void Everything_that_is_wrong_is_named()
     {

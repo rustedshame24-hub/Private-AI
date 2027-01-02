@@ -14,7 +14,14 @@ public sealed record AskQuestionQuery(string Question, string? Before = null) : 
 /// <param name="Text">What the user would read; <c>null</c> when there is no answer.</param>
 /// <param name="Source">The id of the answer source; <c>null</c> when it ended before one was chosen.</param>
 /// <param name="Failure">Why there is no answer, as a code such as "Unavailable"; <c>null</c> when there is one.</param>
-public sealed record AnswerGiven(AnswerEnding Ending, string? Text, string? Source, string? Failure = null);
+public sealed record AnswerGiven(AnswerEnding Ending, string? Text, string? Source, string? Failure = null)
+{
+    /// <summary>
+    /// The rows of the tables the user would see with it, a line each; <c>null</c> without one. They are a system's data, so they are
+    /// only to look something up in and not to save.
+    /// </summary>
+    public string? Rows { get; init; }
+}
 
 public enum AnswerEnding
 {
