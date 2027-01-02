@@ -135,7 +135,7 @@ Alurnya sama dengan absensi (dua ronde), tetapi menunya menu karyawan dan tidak 
 
 1. **Model ronde 1** memilih menu *jumlah karyawan* dengan isian: per masa kerja.
 2. **Backend** mengambil 6 karyawan dari HR API, lalu menghitung masa kerja tiap orang dalam tahun penuh sejak tanggal masuk. Hasilnya: 4, 5, 6, 8, 10, dan 11 tahun masing-masing 1 orang; tahun lain 0 orang.
-3. **Model ronde 2** menulis jawaban dari hitungan itu. Kalau diminta, grafik pie atau batang langsung tampil.
+3. **Model ronde 2** menulis jawaban dari hitungan itu. Kalau diminta, grafiknya langsung tampil: pie, batang, atau garis.
 
 Menu lainnya, *data karyawan*, memberi NIK, nama, departemen, lulusan, tanggal masuk, dan alamat.
 
@@ -339,7 +339,7 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 
 | Komponen | Peran | Lokasi |
 |---|---|---|
-| UI (Next.js) | Kotak chat, pilihan model, menampilkan jawaban dengan label "Dijawab dari: …", daftar "Data dari sistem HR" (atau "Data dari <sistem vendor>"), dan grafik. Tidak ada pilihan sumber jawaban | `frontend/private-ai-web/` |
+| UI (Next.js) | Kotak chat, pilihan model, menampilkan jawaban dengan label "Dijawab dari: …", daftar "Data dari sistem HR" (atau "Data dari <sistem vendor>"), angka utama, dan grafik. Kalimat, warna, dan satuannya datang dari backend. Tidak ada pilihan sumber jawaban | `frontend/private-ai-web/` |
 | Endpoint chat | `POST /api/chat`, mengirim jawaban sebagai aliran SSE (`text/event-stream`) | `backend/src/PrivateAI.API/Chat/ChatEndpoints.cs` |
 | Pipeline | Dilewati setiap use case: mencatat nama, lama, dan hasilnya, lalu memeriksa izin dan input sebelum handler berjalan. Sampai ada login, semua boleh | `backend/src/PrivateAI.API/Pipeline/` |
 | Use case "kirim pesan" | Aturan input (`SendChatMessageValidator`), lalu menyimpan pertanyaan | `backend/src/PrivateAI.Chat/Application/SendChatMessage/` |
@@ -357,13 +357,15 @@ Pelayan tidak bisa menyajikan menu yang tidak ada di daftar. Pertanyaan yang but
 | Bagian bersama | Aturan grafik ronde 2 dan hasil gagal, dipakai semua alat yang datanya dihitung kode | `Querying/QueryTools.cs` |
 | Pembaca argumen | Membersihkan argumen dari model menjadi `QuerySpec` (filter, `per`, `hitung`, `urut`, `jenis`); periode dibaca `PeriodReader` | `Querying/QuerySpecReader.cs`, `Querying/PeriodReader.cs`, `Querying/QueryText.cs` |
 | Mesin query | Menyaring, mengurutkan, mengelompokkan, menghitung (jumlah, persen, rata-rata, tertinggi) | `Querying/QueryEngine.cs` |
-| Penulis data untuk model | Teks hasil (satu kalimat per baris) dan data grafik | `Querying/QueryResultWriter.cs`, `Querying/QueryResultChart.cs` |
+| Penulis data untuk model | Teks hasil (satu kalimat per baris), data grafik, dan angka utama | `Querying/QueryResultWriter.cs`, `Querying/QueryResultChart.cs`, `Querying/QueryKeyNumber.cs` |
+| Jenis grafik | Kata grafik dan jenisnya di pertanyaan: "garis", "lingkaran", "berdampingan" | `SharedKernel/Charts/ChartWords.cs`, `Querying/AskedArguments.cs` |
+| Tampilan pencarian | Kalimat, periode, dan warna untuk UI, disusun dari file connector saat percakapan dibaca | `Sources/Connectors/ConnectorLookups.cs`, `Rest/RestLookups.cs`, `McpLookups.cs`, `SharedKernel/Charts/ChartColors.cs` |
 | Data connector REST | Baris diambil sekali sehari, lalu dijawab dengan katalog field dari file. Data per periode diambil per bulan; periode panjang memakai rekap sistemnya | `Sources/Connectors/Rest/RestConnection.cs`, `RestPeriodRows.cs`, `RestFieldCatalog.cs`, `Snapshots/SnapshotCache.cs` |
 | Pengambil data REST | `GET` ke alamat di file connector, dengan key di header, per halaman dan per periode. Untuk Absensi: `api/attendance` (semua absensi satu bulan), `api/attendance/summary` (jumlah hari per bulan, departemen, dan status), dan `api/employees` (untuk pertanyaan yang menyebut pendidikan, kota, atau umur) | `backend/src/PrivateAI.Infrastructure/Connectors/RestRowFeed.cs` |
 | Adapter model | `POST /api/chat` ke Ollama, streaming | `backend/src/PrivateAI.AI/Ollama/OllamaChatModel.cs` |
 | HR API tiruan | Data dummy 6 karyawan (K-001 s.d. K-006), port 5090. Semua endpoint `/api` butuh API key; daftar karyawan dan absensi bisa diminta per halaman (`page`, `pageSize`) | `simulators/HrSimulator/src/HrSimulator/` |
 | Folder pelanggan | `customer.json` (nama, versi, nama sumber, sumber yang dimatikan, model; [artinya per kunci](../panduan/02-connector-mcp.md#isi-customerjson)), `prompts/system.md`, dan `connectors/`. Dibaca ketat saat start; semua kesalahan disebut sekaligus | `customers/demo/`, dibaca `backend/src/PrivateAI.Infrastructure/Customers/CustomerFolder.cs` |
-| File connector | Satu sistem per file: alamat, sumber jawaban (label, teks halaman awal, deskripsi, contoh), dan pertanyaan uji. `mcp`: instruksi, allowlist alat dengan `sha256`, pemetaan grafik. `rest`: kolom, field, alat, dan teks untuk model | `customers/demo/connectors/*.json` |
+| File connector | Satu sistem per file: alamat, sumber jawaban (label, teks halaman awal, deskripsi, contoh), dan pertanyaan uji. `mcp`: instruksi, allowlist alat dengan `sha256`, kalimat untuk UI, pemetaan grafik. `rest`: kolom, field, alat, dan teks untuk model | `customers/demo/connectors/*.json` |
 | Pembaca file connector | Memilih pembaca menurut `type` (`mcp` atau `rest`), memvalidasi file, mengambil token dan alamat pengganti dari setelan | `Sources/Connectors/ConnectorFileReader.cs`, `McpConnectorReader.cs`, `Rest/RestConnectorReader.cs`, `Infrastructure/Connectors/ConnectorFiles.cs` |
 | Daftar connector | Menyambung ke tiap sistem, memeriksa hash dan parameter alat, mengulang sekali, memberi jeda kalau terus gagal, keadaan untuk `GET /api/connectors` dan `/health` | `Sources/Connectors/ConnectorRegistry.cs`, `ConnectorConnection.cs` (MCP), `Rest/RestConnection.cs`, `ConnectorFailurePolicy.cs`, `ConnectorToolReview.cs`, `ToolDefinitionHash.cs`, `API/Sources/ConnectorStartup.cs`, `API/Sources/ConnectorsHealthCheck.cs` |
 | Alat connector MCP | Menu dari alat vendor, instruksi kedua ronde, pemeriksaan argumen, panggilan, dan grafik dari baris hasil | `Sources/Connectors/ConnectorToolbox.cs`, `ToolParameters.cs`, `ConnectorChart.cs` |
@@ -454,7 +456,7 @@ Keputusannya ada di ADR-0021. Alur satu pertanyaan, langkah demi langkah dengan 
   - vendor tidak menandainya mengubah data;
   - tidak bentrok dengan `chart`.
 - **Ronde 1:** pola yang sama dengan Absensi (bagian 4), dengan `ConnectorToolbox`:
-  - instruksi umum: periode yang sudah dihitung dari hari ini, isi hanya argumen yang diminta, `chart` hanya kalau diminta;
+  - instruksi umum: periode yang sudah dihitung dari hari ini, isi hanya argumen yang diminta, `chart` hanya kalau diminta (jenisnya dibaca kode dari pertanyaannya);
   - ditambah `instructions` dari file;
   - alat vendor apa adanya, ditambah parameter `chart` untuk alat yang punya pemetaan grafik.
 - **Menjalankan alat:** `ToolRunner` → `ConnectorToolbox.RunAsync`:
@@ -700,7 +702,8 @@ Alasannya: absensi setahun untuk ribuan karyawan terlalu besar untuk diambil dem
 - **`per`**: 1–2 field, misalnya status, karyawan, dept, tanggal, hari, minggu (Senin–Minggu), bulan, pendidikan, kota, umur.
 - **`hitung`**: jumlah (bawaan), jumlah satu status ("jumlah terlambat", "jumlah tidak hadir"), persen hadir, atau rata-rata jam masuk. Per tanggal dengan filter (misalnya "berapa orang tidak hadir tiap hari"), yang dihitung adalah **banyak karyawan**, bukan banyak hari.
 - **`urut`, `teratas`**: misalnya `urut="terbanyak"`, `teratas="1"` untuk "paling sering".
-- **`jenis`**: pie atau bar. Sinonim: lingkaran, donut, batang, kolom.
+- **`jenis`**: jenis grafik. Yang dipakai adalah kata di pertanyaannya (`ChartWords`): "pie" atau "lingkaran", "batang" atau "kolom", "garis" atau "tren", dan "berdampingan" atau "bertumpuk". Pilihan model hanya dipakai kalau pengguna tidak menyebut jenisnya. Kalau grafiknya jelas diminta tetapi `jenis` kosong, kode mengisinya.
+- **"Berdampingan" dan "bertumpuk" berarti dua hal.** Kalau `per` hanya berisi satu, kode menambah field lain yang disebut pertanyaannya: "berdampingan status per departemen" dihitung per `dept, status` (`AskedArguments.WithSplit`).
 - Nilai yang tidak ada di data **tidak** membuat hasil kosong diam-diam. Contohnya departemen yang tidak ada: model diberi tahu "There is no dept 'X'. The dept values in the data are: …".
 
 **c. Mengambil data: salinan per bulan, diambil sekali sehari** (`RestPeriodRows`, `SnapshotCache`, [ADR-0019](02-keputusan.md#adr-0019--absensi-dari-cache-harian-per-bulan-dijawab-oleh-mesin-query-yang-sama-dengan-karyawan)).
@@ -727,18 +730,21 @@ Alasannya: absensi setahun untuk ribuan karyawan terlalu besar untuk diambil dem
 
 - **Persen** dibulatkan dengan metode *largest remainder* (`Percents.Of`) supaya totalnya tepat 100%.
 - **Peringkat** ("paling sering") memakai `urut` dan `teratas`, jadi dikerjakan kode.
-- **Grafik** (`QueryResultChart`): data `MessageChart` untuk UI, maksimal `catalog.limits.chartCategories` (40) batang. Grafik yang butuh lebih banyak tidak digambar, dan model diminta menyarankan mempersempit pertanyaan.
+- **Grafik** (`QueryResultChart`): data `MessageChart` untuk UI, dengan satuannya. Maksimal `catalog.limits.chartCategories` (40) batang, atau 366 titik untuk garis. Grafik yang butuh lebih banyak tidak digambar, dan model diminta menyarankan mempersempit pertanyaan.
+- **Garis** hanya untuk field waktu (tanggal, minggu, bulan, tahun), dengan setidaknya dua titik. Dua hal sekaligus menjadi satu garis per nilai, paling banyak 6. Selain itu yang digambar batang.
+- **Sebab grafiknya bukan jenis yang diminta** ditulis kode di `MessageChart.Note` dan tampil di bawah judulnya: "Digambar sebagai batang, karena departemen tidak berurutan menurut waktu." Model juga diberi tahu, tetapi tidak selalu menyampaikannya.
+- **Angka utama** (`QueryKeyNumber`): kalau alat hitungnya dipakai tanpa grafik dan hasilnya tepat satu jumlah, persen, atau rata-rata, angka itu dikirim terpisah ("6 karyawan", "07:54"). Nilai tertinggi dan terendah tidak, karena yang ditanyakan biasanya siapa.
 
 Aturan grafik absensi (`catalog.charts` di `attendance.json`, hanya bila pertanyaan tidak menyaring status):
 
 - **Pie** hanya bisa dibagi per **status** atau per **departemen**. Pie per karyawan atau per tanggal digambar per status. Model diberi tahu lewat catatan `splitNote`, lalu menyarankan grafik batang.
 - Pie per departemen menghitung **hari hadir**, kecuali pengguna menyebut status lain.
-- Grafik batang (per departemen, karyawan, tanggal, …) dibagi per status, menjadi batang bertumpuk.
+- Grafik batang dan garis (per departemen, karyawan, tanggal, …) dibagi per status: batang bertumpuk, batang berdampingan kalau diminta, atau satu garis per status.
 - Pie dengan `hitung="persen hadir"` digambar sebagai pie hari per status, karena persen hadir adalah irisan Hadir-nya. Terukur dengan llama3.1:8b (1 dari 2): tanpa aturan ini yang tergambar grafik batang, lalu jawabannya "Maaf, saya tidak bisa menampilkan pie chart".
 - Filter status yang menyebut semua status ("hadir, sakit, cuti, tidak hadir") tidak dianggap menyaring. Terukur dengan llama3.1:8b (1 dari 2): untuk "pie chart karyawan … berdasarkan status absensi", model mengirim semua status, lalu pie digambar per karyawan.
 - Pie maksimal `QueryResultChart.MaxPieSlices` (6) irisan; sisanya digabung menjadi "Lainnya (n departemen)".
 
-**e. Melapor ke UI.** Setiap hasil langsung dikirim sebagai event SSE `toolCall`. Isinya: nama alat, argumen, berhasil atau tidak, jumlah record, dan grafik. UI menampilkannya sebagai daftar **"Data dari sistem HR"** dan menggambar grafiknya. Teksnya dibuat di `frontend/private-ai-web/src/lib/format.ts`.
+**e. Melapor ke UI.** Setiap hasil langsung dikirim sebagai event SSE `toolCall`. Isinya: nama alat, argumen, berhasil atau tidak, jumlah record, kalimatnya (`description`), periodenya, angka utama, dan grafik. UI menampilkannya sebagai daftar **"Data dari sistem HR"** dan menggambar grafiknya. Kalimatnya disusun `RestLookups` dari file connector: "Jumlah hadir per tanggal, 1–18 Des 2026: dari 84 hari". Karena disusun saat dibaca, jawaban lama ikut memakainya. Kalau panggilan kedua ternyata menanyakan hal yang sama persis, hasilnya ditampilkan sekali.
 
 #### 4.6 Langkah 4: Ronde 2, model menjawab dari data
 
@@ -944,7 +950,7 @@ Pertanyaan yang dulu menggabungkan karyawan dan absensi ("data karyawan K-002 da
 | `dept` | Nama departemen | Huruf besar/kecil disesuaikan dengan HR; nama yang tidak ada dijawab dengan daftar departemen yang ada |
 | `dari`, `sampai` | `yyyy-MM-dd` (juga bulan atau tahun) | Wajib. Satu hari: keduanya sama. 1–3 bulan: semua rincian; 4–24 bulan: hanya per bulan, departemen, dan status; lebih dari 24 bulan ditolak |
 | `per` | 1–2 field | Kosong di `jumlah_absensi`: per status |
-| `jenis` | `pie`, `bar` | Kosong: tanpa grafik. Pie per karyawan atau per tanggal digambar per status (lihat 4.5) |
+| `jenis` | `pie`, `bar`, `line`, `groupedBar` | Kata di pertanyaannya yang menentukan. Kosong: tanpa grafik. Pie per karyawan atau per tanggal digambar per status (lihat 4.5) |
 | `status` | `hadir`, `sakit`, `cuti`, `tidak hadir` | Status yang disebut pengguna masuk ke sini, **bukan** ke `dept`. **Kode** yang menyaring, bukan model: dengan qwen3:8b, satu baris Cuti di antara 27 baris Hadir terlewat, sehingga jawabannya "semua hadir". `status="terlambat"` dibaca sebagai `terlambat="ya"` |
 
 Deskripsi parameter sengaja **tanpa contoh nilai**. Model kecil terbukti menyalin contoh nilai ke pencarian untuk semua orang.
@@ -1021,7 +1027,7 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
    - Satu baris di file bantuan, supaya "bisa apa saja?" ikut menyebutnya.
    - Aturan menjawab hanya bila perlu, dan berupa aturan **bersyarat** (`when`).
 3. **UI**
-   - Teks argumen alat di `format.ts` (sampai R6b).
+   - Kalimat, warna, dan satuan datang dari file connector, jadi tidak ada yang diubah di frontend. Test gagal kalau nama alat, argumen, atau status muncul di kodenya.
    - Kalau kontrak API berubah, jalankan `scripts/update-api-types.ps1`, lalu baca perubahan di `openapi.json`. Yang hilang atau berganti nama merusak pemakai API.
    - Label, teks halaman awal, dan nama sistemnya datang dari `GET /api/sources`.
 4. **Uji**
@@ -1038,7 +1044,8 @@ Contoh nyata lapisan B: dulu "per departemen" di grafik absensi butuh parameter 
    - `source.label`, `source.about` untuk halaman awal, serta `source.description` dan `source.examples` untuk pemilih;
    - `instructions` untuk model (nilai pilihan dalam bahasa vendor, kode vs nama);
    - `tools` dengan nama alat yang mau dipakai, mula-mula tanpa `sha256`;
-   - `chart` untuk alat ringkasan;
+   - `shown` di setiap alat: sebutannya di layar dan apa yang dihitung barisnya;
+   - `chart` untuk alat ringkasan, dengan satuannya dan nilai pengelompokan yang berupa waktu;
    - `testQuestions`: beberapa pertanyaan uji, dengan alat dan argumen yang diharapkan.
 2. Simpan token di `Connectors:<id>:Token` (user-secrets di laptop, environment variable di server). Jangan pernah di file.
 3. Start API, baca deskripsi dan parameter alat di `GET /api/connectors`, lalu salin `sha256` tiap alat yang aman ke file.
@@ -1723,7 +1730,7 @@ Model hanya **mengusulkan**. Belum ada data yang diambil.
 `ToolRunner` (`backend/src/PrivateAI.Chat/Application/ToolRunner.cs`) menerima setiap panggilan, menolak alat yang mengubah data, lalu menjalankan `ConnectorToolbox.RunAsync` (`backend/src/PrivateAI.Sources/Connectors/ConnectorToolbox.cs`):
 
 1. **Alatnya harus aktif.** Nama di luar 7 alat dijawab "There is no tool …" tanpa memanggil vendor.
-2. **`chart` dipisahkan** (`SplitChart`). Nilainya `bar`, dan argumen ini tidak dikirim ke vendor.
+2. **`chart` dipisahkan** (`SplitChart`). Nilainya `bar`, sesuai "bar chart" di pertanyaannya, dan argumen ini tidak dikirim ke vendor.
 3. **Argumen diperiksa dan diubah** (`ToolParameters.Convert`):
    - parameter wajib harus terisi (`group_by`);
    - nilai placeholder seperti `None`, `null`, atau `semua` dibuang;
@@ -1777,11 +1784,13 @@ Kalau vendor mati, terlalu lama, atau menolak token, `McpToolServer.Translate` m
 `ConnectorChart.Build` (`ConnectorChart.cs`) memakai pemetaan di `maintenance.json`:
 
 ```json
-"downtime_summary": { "sha256": "…", "chart": { "label": "group", "value": "downtime_minutes", "title": "Downtime (menit)" } }
+"downtime_summary": { "sha256": "…", "shown": { "title": "Downtime" }, "chart": { "label": "group", "value": "downtime_minutes", "title": "Downtime", "unit": "menit", "by": "group_by", "time": ["month"] } }
 ```
 
 - Setiap baris `structuredContent.rows` menjadi satu batang: label dari `group`, nilai dari `downtime_minutes`.
 - Angkanya **disalin kode**, bukan ditulis model.
+- Judulnya ditambah pengelompokannya dari argumen `by`, dengan sebutan penggunanya: "Downtime per mesin".
+- Garis hanya kalau pengelompokannya ada di `time` (`month`). Selain itu batang, dan sebabnya tampil di bawah judul.
 - Pie dengan lebih dari 6 irisan diganti batang. Lebih dari 40 batang tidak digambar, dan model diberi catatan untuk memberi tahu pengguna.
 
 `RunAsync` mengembalikan `ChatToolResult` dengan:
@@ -1794,7 +1803,7 @@ Event yang dikirim:
 
 ```text
 event: toolCall
-data: {"name":"downtime_summary","arguments":{"chart":"bar","group_by":"asset","from":"2026-12-01","to":"2026-12-31"},"succeeded":true,"recordCount":3,"chart":{"kind":"bar","title":"Downtime (menit)","categories":["M-02","M-05","M-06"],"series":[{"name":"Downtime (menit)","values":[42,93,191]}]}}
+data: {"name":"downtime_summary","arguments":{"chart":"bar","group_by":"asset","from":"2026-12-01","to":"2026-12-31"},"succeeded":true,"recordCount":3,"chart":{"kind":"bar","title":"Downtime per mesin","categories":["M-02","M-05","M-06"],"series":[{"name":"Downtime","values":[42,93,191],"color":1}],"categoryColors":[1,2,3],"unit":"menit","isTimeOfDay":false,"note":null},"description":"Downtime per mesin, 1–31 Des 2026: 3 baris","from":"2026-12-01","to":"2026-12-31","keyNumber":null}
 ```
 
 ---
@@ -1881,8 +1890,8 @@ Kalau jawabannya dijadikan soal uji (sejak R4c, [ADR-0040](02-keputusan.md#adr-0
 ```text
 llama3.1:8b · Dijawab dari: Maintenance
 Data dari Maintenance
-│ downtime_summary (chart bar, group_by asset, from 2026-12-01, to 2026-12-31): 3 baris
-[grafik batang "Downtime (menit)": M-02 42, M-05 93, M-06 191, tombol Unduh PNG/CSV]
+│ Downtime per mesin, 1–31 Des 2026: 3 baris
+[grafik batang "Downtime per mesin (menit)": M-02 42, M-05 93, M-06 191, tombol Unduh PNG/CSV]
 Menurut data yang tersedia, mesin M-02 memiliki downtime 42 menit, …
 21,3 token/detik · 137 token dalam 6,4 detik, dari 2952 token konteks
 ```
@@ -1891,8 +1900,9 @@ Menurut data yang tersedia, mesin M-02 memiliki downtime 42 menit, …
 |---|---|
 | "Dijawab dari: Maintenance" | `answeredFrom(source, label)` di `lib/answer-source.ts`; label dari API |
 | "Data dari Maintenance" | `lookupsHeading(sources, source, label)`, dengan nama sistem dari `GET /api/sources`. Absensi dan Karyawan: "Data dari sistem HR" |
-| Baris alat | `describeLookup(call)` di `lib/format.ts`: argumen ditampilkan apa adanya, tanpa yang kosong |
-| Grafik | `ChartView` (`components/chart-view.tsx`), komponen yang sama dengan grafik absensi |
+| Baris alat | `description` dari API, disusun `McpLookups` dari `shown` dan `words` di file connector. Alat yang sudah tidak ada di file tampil dengan nama dan argumennya |
+| Angka utama | `KeyNumber` di `components/turns.tsx`, kalau API mengirimnya dan jawabannya memakai tepat satu pencarian |
+| Grafik | `ChartView` (`components/chart-view.tsx`) dan `LineChart` (`components/line-chart.tsx`), komponen yang sama untuk semua sistem. Jenis yang tidak dikenal tampil sebagai tabel angka (sejak R6b, [ADR-0046](02-keputusan.md#adr-0046--tampilan-data-dari-sistem-ditentukan-backend-dan-jenis-grafik-dibaca-dari-kata-pengguna)) |
 | Teks jawaban | `ReplyMarkdown` (`components/reply-markdown.tsx`): daftar, tabel, huruf tebal, kode, dan sitasi `[1]`. Aturannya di `lib/markdown.ts`: HTML, gambar, dan link dari model tampil sebagai teks (sejak R6a, [ADR-0045](02-keputusan.md#adr-0045--jawaban-dibaca-sebagai-markdown-tanpa-html-gambar-dan-link-tipe-frontend-dibuat-dari-openapi)) |
 
 Membuka percakapan ini lagi (`GET /api/conversations/{id}`) menampilkan hal yang sama dari database.
@@ -2026,7 +2036,7 @@ Hitungan hari absensi per kelompok, lengkap dengan persen dan nama, atau hitunga
 | `hitung` | | Yang dihitung selain jumlah hari: jumlah terlambat, jumlah tidak hadir, jumlah sakit, jumlah cuti, jumlah tanpa absen pulang, persen hadir, rata-rata jam masuk, jumlah karyawan |
 | `urut` | | `terbanyak` atau `tersedikit` |
 | `teratas` | | Berapa kelompok yang ditampilkan |
-| `jenis` | | Jenis grafik, `pie` atau `bar`, hanya kalau pengguna meminta grafik |
+| `jenis` | | Jenis grafik: `pie`, `bar`, `line`, atau `groupedBar`, hanya kalau pengguna meminta grafik. Kata di pertanyaannya yang menentukan |
 | filter | | Sama dengan `data_absensi`: `karyawan`, `dept`, `status`, `terlambat`, `tanpa_absen_pulang`, `hari`, `pendidikan`, `kota`, `umur` |
 
 #### `bantuan_absensi`
@@ -2082,7 +2092,7 @@ Hitungan karyawan per kelompok dengan persen dan nama, atau rata-rata dan yang t
 |---|---|
 | `per` | Satu atau dua dari: `dept`, `kota`, `pendidikan`, `umur`, `masa kerja`, `tahun lahir`, `tahun masuk` |
 | `hitung` | `jumlah`, `rata-rata <field>`, `tertua`, `termuda`, `terlama`, `terbaru` |
-| `jenis` | `pie` atau `bar`, hanya kalau pengguna meminta grafik |
+| `jenis` | `pie`, `bar`, `line`, atau `groupedBar`, hanya kalau pengguna meminta grafik. Kata di pertanyaannya yang menentukan |
 | filter | Sama dengan `data_karyawan` |
 
 #### `bantuan_karyawan`
@@ -2137,7 +2147,7 @@ Tanggal di contoh-contoh ini dihitung dari hari ini, 24 Desember 2026.
 
 Setiap alat punya endpoint REST baca dengan parameter yang sama di simulator (`http://localhost:5095/api/...`, tanpa token), untuk mencocokkan jawaban dengan datanya. Contoh: `GET /api/work-orders?status=open`, `GET /api/downtime/summary?group_by=asset&from=2026-12-01&to=2026-12-31`. Daftar lengkapnya ada di `MaintenanceSimulator.http`. Jawaban yang diharapkan untuk contoh-contoh di atas ada di [panduan connector MCP](../panduan/02-connector-mcp.md#7-tanya-di-ui).
 
-Di UI, panggilan alat ini tampil di bawah judul **"Data dari Maintenance"** dengan nama alat dan argumennya apa adanya, misalnya `downtime_summary (chart bar, group_by asset, from 2026-12-01, to 2026-12-31): 3 baris`.
+Di UI, panggilan alat ini tampil di bawah judul **"Data dari Maintenance"** sebagai kalimat dari file connector, misalnya "Downtime per mesin, 1–31 Des 2026: 3 baris".
 
 #### Argumen tambahan dari Private AI: `chart`
 
@@ -2145,16 +2155,16 @@ Di UI, panggilan alat ini tampil di bawah judul **"Data dari Maintenance"** deng
 
 | Argumen | Isi |
 |---|---|
-| `chart` | `pie` atau `bar`, hanya kalau pengguna meminta grafik. **Tidak dikirim ke vendor.** |
+| `chart` | `pie`, `bar`, atau `line`, hanya kalau pengguna meminta grafik. Kata di pertanyaannya yang menentukan. **Tidak dikirim ke vendor.** |
 
 Grafiknya dibuat kode dari kolom hasil vendor:
 
-| Alat | Label batang/irisan | Nilai | Judul |
-|---|---|---|---|
-| `work_order_summary` | `group` | `count` | Work order |
-| `downtime_summary` | `group` | `downtime_minutes` | Downtime (menit) |
+| Alat | Label batang/irisan | Nilai | Judul | Satuan |
+|---|---|---|---|---|
+| `work_order_summary` | `group` | `count` | Work order per … | work order |
+| `downtime_summary` | `group` | `downtime_minutes` | Downtime per … | menit |
 
-Pie dengan lebih dari 6 irisan digambar sebagai batang. Grafik dengan lebih dari 40 batang tidak digambar.
+Garis hanya untuk `group_by=month`. Pie dengan lebih dari 6 irisan digambar sebagai batang. Grafik dengan lebih dari 40 batang tidak digambar.
 
 #### Menambah atau mengubah alat maintenance
 

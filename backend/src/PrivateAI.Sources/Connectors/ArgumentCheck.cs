@@ -1,4 +1,5 @@
 using System.Globalization;
+using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Questions;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Querying;
@@ -66,6 +67,7 @@ internal sealed class ArgumentCheck
         }
 
         check.PassOnTheOthers();
+        check.ReadChart();
         return new CheckedArguments(
             check._arguments, check._leftOut, check._refusals.Count > 0 ? $"{string.Join(" ", check._refusals)} {AskAgain}" : null);
     }
@@ -223,7 +225,7 @@ internal sealed class ArgumentCheck
         return dates.Count > 0 ? string.Join(" sampai ", dates) : null;
     }
 
-    /// <summary>What no list or period is about goes on as the model wrote it; a chart only when the question asks for one.</summary>
+    /// <summary>What no list or period is about goes on as the model wrote it.</summary>
     private void PassOnTheOthers()
     {
         var period = _tool.Settings.Period;
@@ -236,14 +238,46 @@ internal sealed class ArgumentCheck
                 continue;
             }
 
-            if (name == ConnectorToolbox.ChartArgument && !ConnectorToolbox.HasOwnChartArgument(_tool) && !QuerySpecReader.NamesChart(_question.Text))
+            if (name == ConnectorToolbox.ChartArgument && !ConnectorToolbox.HasOwnChartArgument(_tool))
             {
-                _leftOut.Add(name);
+                continue;
             }
-            else
+
+            _arguments[name] = value;
+        }
+    }
+
+    /// <summary>A chart only when the question asks for one, and then of the kind it names.</summary>
+    private void ReadChart()
+    {
+        const string Name = ConnectorToolbox.ChartArgument;
+        if (ConnectorToolbox.HasOwnChartArgument(_tool))
+        {
+            return;
+        }
+
+        var given = _given.GetValueOrDefault(Name);
+        if (ChartWords.In(_question.Text) is null)
+        {
+            if (given is not null)
             {
-                _arguments[name] = value;
+                _leftOut.Add(Name);
             }
+
+            return;
+        }
+
+        // A tool without a chart says so when the model asks it for one; it is not asked for one it cannot draw.
+        var asked = given is null && _tool.Settings.Chart is null ? null : ChartWords.Asked(_question.Text, given);
+        if (asked is null)
+        {
+            return;
+        }
+
+        _arguments[Name] = asked;
+        if (asked != given)
+        {
+            _run.Decided(ToolDecisionCode.FilledIn, Name);
         }
     }
 

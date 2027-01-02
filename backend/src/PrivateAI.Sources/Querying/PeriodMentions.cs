@@ -51,7 +51,12 @@ internal sealed partial record PeriodMentions(bool NamesTime, IReadOnlyList<(Dat
     {
         ArgumentNullException.ThrowIfNull(question);
 
-        var written = Word().Matches(DayRange().Replace(question, $"$1 {Until} $2")).Select(match => match.Value).ToArray();
+        var spelledOut = MonthRange().Replace(
+            DayRange().Replace(question, $"$1 {Until} $2"),
+            range => PeriodReader.IsMonth(range.Groups["from"].Value) && PeriodReader.IsMonth(range.Groups["to"].Value)
+                ? $"{range.Groups["from"]}{range.Groups["year"]} {Until} {range.Groups["to"]}"
+                : range.Value);
+        var written = Word().Matches(spelledOut).Select(match => match.Value).ToArray();
         var words = written.Select(word => word.ToLowerInvariant()).ToArray();
         var unclear = new PeriodMentions(NamesTime: true, []) { Rest = question };
         var covered = new bool[words.Length];
@@ -142,4 +147,8 @@ internal sealed partial record PeriodMentions(bool NamesTime, IReadOnlyList<(Dat
     // "1-5 Desember", but not a part of 2026-12-01.
     [GeneratedRegex(@"(?<![\p{L}\d-])(\d{1,2})\s*[-–]\s*(\d{1,2})(?=\s+\p{L})")]
     private static partial Regex DayRange();
+
+    // "Okt-Des 2026", "Oktober 2026 - Desember 2026".
+    [GeneratedRegex(@"(?<![\p{L}\d-])(?<from>\p{L}+)(?<year>\s+(?:19|20)\d{2})?\s*[-–]\s*(?<to>\p{L}+)(?![\p{L}-])")]
+    private static partial Regex MonthRange();
 }

@@ -8,6 +8,12 @@ public enum ChartKind
 
     /// <summary>One bar per category; with several series each bar is split into them (stacked).</summary>
     Bar,
+
+    /// <summary>A line per series along categories that are points in time.</summary>
+    Line,
+
+    /// <summary>Several series as bars next to each other, a group of them per category.</summary>
+    GroupedBar,
 }
 
 /// <summary>
@@ -27,6 +33,15 @@ public sealed record MessageChart(ChartKind Kind, string Title, IReadOnlyList<st
     public IReadOnlyList<string> Categories { get; } = ValidCategories(Categories);
 
     public IReadOnlyList<ChartSeries> Series { get; } = ValidSeries(Kind, Categories, Series);
+
+    /// <summary>What the values count or measure, for example "menit" or "%"; <c>null</c> when that is not known.</summary>
+    public string? Unit { get; init; }
+
+    /// <summary>Whether the values are times of day, in minutes after midnight.</summary>
+    public bool IsTimeOfDay { get; init; }
+
+    /// <summary>Why it is not of the kind that was asked for, in the user's language; <c>null</c> when it is.</summary>
+    public string? Note { get; init; }
 
     private static string[] ValidCategories(IReadOnlyList<string> categories)
     {

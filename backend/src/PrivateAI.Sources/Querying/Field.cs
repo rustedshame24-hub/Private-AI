@@ -28,6 +28,9 @@ internal abstract class Field<T>(string name, string label, IReadOnlyList<string
     /// <summary>True when items can be counted per value of this field.</summary>
     public virtual bool CanGroup => false;
 
+    /// <summary>Whether its values follow each other in time, such as days or months, so a line can go along them. The days of the week do not.</summary>
+    public bool IsOverTime { get; init; }
+
     /// <summary>
     /// True when a larger value means older or longer ago (umur, masa kerja); false when it means more recent (a year, a
     /// date). Decides what "terlama" and "terbaru" sort by.

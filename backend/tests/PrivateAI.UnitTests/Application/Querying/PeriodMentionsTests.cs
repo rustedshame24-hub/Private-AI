@@ -20,6 +20,11 @@ public sealed class PeriodMentionsTests
     [InlineData("pesanan 1-5 Des", "2026-12-01", "2026-12-05")]
     [InlineData("pesanan 1 - 5 Desember", "2026-12-01", "2026-12-05")]
     [InlineData("pesanan 2026-12-01 sampai 2026-12-05?", "2026-12-01", "2026-12-05")]
+    [InlineData("grafik garis pesanan per bulan dari Oktober sampai Desember 2026", "2026-10-01", "2026-12-31")]
+    [InlineData("pesanan dari Oktober sampai Desember", "2026-10-01", "2026-12-31")]
+    [InlineData("pesanan per bulan Oktober 2026 - Desember 2026", "2026-10-01", "2026-12-31")]
+    [InlineData("pesanan Okt-Des 2026", "2026-10-01", "2026-12-31")]
+    [InlineData("pesanan 1 Desember sampai hari ini", "2026-12-01", "2026-12-24")]
     [InlineData("pesanan kemarin", "2026-12-23", "2026-12-23")]
     [InlineData("pesanan terakhir bulan ini", "2026-12-01", "2026-12-31")]
     [InlineData("hari apa pesanan paling banyak bulan ini?", "2026-12-01", "2026-12-31")]
@@ -52,8 +57,8 @@ public sealed class PeriodMentionsTests
     [InlineData("pesanan 3 bulan terakhir")]
     [InlineData("pesanan 7 hari terakhir")]
     [InlineData("pesanan kuartal 3 2026")]
-    [InlineData("pesanan dari Oktober sampai Desember")]
-    [InlineData("pesanan 1 Desember sampai hari ini")]
+    [InlineData("pesanan dari Oktober sampai akhir Desember")]
+    [InlineData("pesanan akhir Oktober sampai Desember")]
     [InlineData("pesanan tanggal 31 November 2026")]
     public void What_the_code_cannot_work_out_names_a_time_without_a_period(string question)
     {

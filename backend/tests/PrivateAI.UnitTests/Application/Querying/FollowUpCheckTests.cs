@@ -18,6 +18,8 @@ public sealed class FollowUpCheckTests
     [InlineData("pesanan rak R-07 bulan ini", "bikin pie", "buatkan diagram lingkaran pesanan rak R-07 bulan ini")]
     [InlineData("pesanan rak R-07 bulan ini", "bikin pie", "bikin pie pesanan rak R-07 Desember 2026")] // the same days
     [InlineData("pesanan rak R-07 bulan ini", "bikin grafik", "bikin bar chart pesanan rak R-07 bulan ini")]
+    [InlineData("pesanan rak R-07 per minggu", "bikin grafik garis", "bikin line chart pesanan rak R-07 per minggu")]
+    [InlineData("grafik batang pesanan per rak", "jadi berdampingan dong", "grafik batang pesanan per rak berdampingan")]
     [InlineData("pesanan rak R-07 bulan ini", "kalau bulan lalu?", "pesanan rak R-07 bulan lalu")]
     [InlineData("pesanan rak R-07 bulan ini", "kalau bulan lalu?", "pesanan rak R-07 November 2026")]
     [InlineData("pesanan rak R-07 bulan ini", "kalau nov?", "pesanan rak R-07 November 2026")]

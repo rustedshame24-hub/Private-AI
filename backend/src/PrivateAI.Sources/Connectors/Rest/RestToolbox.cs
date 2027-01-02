@@ -131,7 +131,14 @@ internal sealed class RestToolbox(
         var context = new QueryContext(question.Today);
         var asked = AskedArguments.Of(toolCall.Arguments, question.Text);
         asked.NoteIn(context.Run);
-        return context.Run.AddedTo(asked.ToldIn(await _queries.AnswerAsync(asked.Values, context, cancellationToken)));
+        if (toolCall.Name == count.Name)
+        {
+            asked = asked.WithChart(QuerySpecReader.ChartArgument, question.Text, context.Run).WithSplit(_queries.Catalog, question, context.Run);
+        }
+
+        var result = await _queries.AnswerAsync(asked.Values, context, cancellationToken);
+        // A list is answered with its rows, not with how many there are.
+        return context.Run.AddedTo(asked.ToldIn(toolCall.Name == count.Name ? result : result with { KeyNumber = null }));
     }
 
     /// <summary>Whether the results hold what a rule is about.</summary>

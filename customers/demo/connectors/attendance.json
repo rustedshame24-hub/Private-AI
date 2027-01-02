@@ -11,10 +11,10 @@
     "label": "Absensi",
     "system": "sistem HR",
     // With the charts: asked "ada pilihan chart apa aja?", llama3.1:8b said it could not know (measured).
-    "about": "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, atau batang per karyawan, departemen, atau tanggal.",
+    "about": "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, batang per karyawan atau departemen, atau garis per tanggal, minggu, atau bulan.",
     "name": "absensi",
     "order": 10,
-    "description": "attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times, and counts, percentages and charts of attendance.",
+    "description": "attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times (jam masuk, jam pulang), and counts, percentages, averages and charts of attendance.",
     // What the rules of other sources call this data.
     "dataName": "attendance",
     // What the users call this data; see employees.json. Not "sakit" or "terlambat": those say which days, not what data.
@@ -33,7 +33,7 @@
       },
       {
         "order": 20,
-        "text": "Attendance is absensi even when the message says karyawan or pegawai: who was present, sick, on leave, absent or late, and lists, counts and charts of that."
+        "text": "Attendance is absensi even when the message says karyawan or pegawai: who was present, sick, on leave, absent or late, when they came in or left (jam masuk, jam pulang), and lists, counts, averages and charts of that."
       }
     ],
     "capability": {
@@ -319,6 +319,8 @@
   "tools": {
     "list": {
       "name": "data_absensi",
+      // For the user, above the answer: "Absensi harian departemen Gudang, 1–18 Des 2026: 42 catatan".
+      "shown": { "title": "Absensi harian", "counts": "catatan" },
       "description": "List employees' attendance day by day from the HR system: clock-in and clock-out times and status (Hadir, Sakit or Cuti), with late days and missing clock-outs marked. Use it for who, when, what time, and the attendance of an employee or a department.",
       "arguments": {
         "urut": "What to sort by and which way, in the user's words; only when the user asks for an order.",

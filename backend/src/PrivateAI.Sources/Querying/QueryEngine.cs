@@ -1,3 +1,4 @@
+using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Sources.Querying;
@@ -15,7 +16,7 @@ internal static class QueryEngine
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(items);
 
-        spec = catalog.Adjust(spec);
+        spec = AlongTime(catalog.Adjust(spec));
         if (spec.ChartNotes.Count > 0)
         {
             context.Run.Decided(ToolDecisionCode.ChartAdjusted, spec.GroupBy.Count > 0 ? spec.GroupBy[0].Name : null);
@@ -69,6 +70,12 @@ internal static class QueryEngine
             ? result with { Overall = spec.Measure.IsCount ? null : Measured(catalog, spec.Measure, condition, matches, context) }
             : result with { Groups = Grouped(catalog, spec, condition, matches, context) };
     }
+
+    /// <summary>A line goes along time: of two fields along the one that is about it, and always in its order.</summary>
+    private static QuerySpec<T> AlongTime<T>(QuerySpec<T> spec) =>
+        spec.Chart == ChartKind.Line && spec.GroupBy.FirstOrDefault(field => field.IsOverTime) is { } time
+            ? spec with { GroupBy = [time, .. spec.GroupBy.Where(field => field != time)], Sort = null }
+            : spec;
 
     /// <summary>
     /// The filter for one argument. A value the model put in the wrong field is read where it finds someone, and the

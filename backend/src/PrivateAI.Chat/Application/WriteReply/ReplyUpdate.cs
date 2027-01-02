@@ -38,10 +38,15 @@ public sealed record ReplyNotesUsed(NotesOfReply Notes, Exception? Failure) : Re
 public sealed record ReplyText(string Text) : ReplyUpdate;
 
 /// <summary>A tool was run for the reply (for example the HR system was asked); the answer follows.</summary>
-/// <param name="ToolCall">With the arguments it really ran with.</param>
+/// <param name="Shown">How the user is shown it.</param>
 /// <param name="LeftOut">The arguments the model filled in although the question does not mention them, by name.</param>
-public sealed record ReplyToolCalled(MessageToolCall ToolCall, IReadOnlyList<string> LeftOut) : ReplyUpdate;
+public sealed record ReplyToolCalled(ShownToolCall Shown, IReadOnlyList<string> LeftOut) : ReplyUpdate
+{
+    /// <summary>The call, with the arguments it really ran with.</summary>
+    public MessageToolCall ToolCall => Shown.ToolCall;
+}
 
 /// <summary>The reply is complete and saved; always the last update.</summary>
 /// <param name="Label">The name to show for where the answer came from.</param>
-public sealed record ReplyFinished(Message AssistantMessage, string Label) : ReplyUpdate;
+/// <param name="ToolCalls">How the user is shown its tool calls; <c>null</c> when no tools were offered.</param>
+public sealed record ReplyFinished(Message AssistantMessage, string Label, IReadOnlyList<ShownToolCall>? ToolCalls = null) : ReplyUpdate;

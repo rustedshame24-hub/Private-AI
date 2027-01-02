@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Connectors;
@@ -19,25 +20,20 @@ public static class ConnectorChart
     public const int MaxCategories = 40;
 
     private const string RowsProperty = "rows";
-    private const string PieKind = "pie";
-    private const string BarKind = "bar";
 
     /// <summary>The chart, and what the model is told about it; the note is set when it could not be drawn as asked.</summary>
-    /// <param name="kind">What the model asked for: "pie" or "bar".</param>
+    /// <param name="kind">What was asked for: "pie", "bar", "line".</param>
     /// <param name="structured">The tool's structured result, with its rows in <c>rows</c>.</param>
-    public static (MessageChart? Chart, string? Note) Build(ConnectorChartMapping mapping, string kind, JsonElement? structured)
+    /// <param name="per">What the rows are per, for the title; <c>null</c> when that is not known.</param>
+    /// <param name="overTime">Whether the rows follow each other in time, so a line can go along them.</param>
+    public static (MessageChart? Chart, string? Note) Build(
+        ConnectorChartMapping mapping, string kind, JsonElement? structured, string? per = null, bool overTime = false)
     {
         ArgumentNullException.ThrowIfNull(mapping);
 
-        ChartKind? asked = kind?.Trim().ToLowerInvariant() switch
+        if (ChartWords.Read(kind) is not { } asked)
         {
-            PieKind => ChartKind.Pie,
-            BarKind => ChartKind.Bar,
-            _ => null,
-        };
-        if (asked is null)
-        {
-            return NotDrawn($"a chart is a pie or bar, not '{kind}'");
+            return NotDrawn($"a chart is a pie, bars or a line, not '{kind}'");
         }
 
         if (structured is not { ValueKind: JsonValueKind.Object } result)
@@ -74,15 +70,32 @@ public static class ConnectorChart
             values.Add(value);
         }
 
-        var title = mapping.Title ?? mapping.Value;
-        var series = new[] { new ChartSeries(title, values) };
-        if (asked == ChartKind.Pie && categories.Count > MaxPieSlices)
+        var name = mapping.Title ?? mapping.Value;
+        var title = per is null ? name : $"{name} per {per}";
+        var series = new[] { new ChartSeries(name, values) };
+        var (why, because) = asked switch
         {
-            return (new MessageChart(ChartKind.Bar, title, categories, series), string.Create(CultureInfo.InvariantCulture,
-                $"The chart is drawn as bars, not a pie: {categories.Count} slices could not be told apart. Tell the user so."));
-        }
+            ChartKind.Pie when categories.Count > MaxPieSlices => (string.Create(CultureInfo.InvariantCulture, $"not a pie: {categories.Count} slices could not be told apart"), OtherChart.TooManySlices(categories.Count)),
+            ChartKind.Line when !overTime => ("not a line: a line shows how something goes over time", OtherChart.NotAlongTime(per)),
+            ChartKind.Line when categories.Count < 2 => ("not a line: a line needs two points in time, and there is one", OtherChart.OneMoment),
+            _ => ((string?)null, (string?)null),
+        };
+        // A row has one number, so there is nothing to put side by side.
+        var drawn = why is not null || asked == ChartKind.GroupedBar ? ChartKind.Bar : asked;
+        return (new MessageChart(drawn, title, categories, series) { Unit = mapping.Unit, Note = because }, why is null ? null : $"The chart is drawn as bars, {why}. Tell the user so.");
+    }
 
-        return (new MessageChart(asked.Value, title, categories, series), null);
+    /// <summary>The number of a result of one row, in the unit the file says it has; <c>null</c> for more rows, or when the file says no unit.</summary>
+    public static KeyNumber? OnlyNumber(ConnectorChartMapping mapping, JsonElement? structured)
+    {
+        ArgumentNullException.ThrowIfNull(mapping);
+
+        return mapping.Unit is { } unit
+            && structured is { ValueKind: JsonValueKind.Object } result
+            && result.TryGetProperty(RowsProperty, out var rows) && rows.ValueKind == JsonValueKind.Array && rows.GetArrayLength() == 1
+            && Value(rows[0], mapping.Value) is { } value
+                ? KeyNumber.Of(value, unit)
+                : null;
     }
 
     private static (MessageChart? Chart, string? Note) NotDrawn(string reason) =>

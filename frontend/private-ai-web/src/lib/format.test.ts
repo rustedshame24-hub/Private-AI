@@ -5,16 +5,14 @@ import {
   describeDay,
   describeSource,
   describeSourceVersion,
-  describeLookup,
-  describeRemoteToolCall,
   describeStats,
-  describeToolCall,
   formatDateTime,
-  hrLookups,
   formatFileSize,
   formatSpeed,
   groupByDay,
+  keyNumberOf,
   shortModelName,
+  shownLookups,
 } from "./format.ts";
 import type { ToolCallDto } from "./api-types.ts";
 
@@ -127,225 +125,46 @@ describe("describeCheck", () => {
   });
 });
 
-describe("hrLookups", () => {
-  const call = (name: string): ToolCallDto => ({ name, arguments: {}, succeeded: true, recordCount: 0, chart: null });
-
-  it("leaves out the help tool, which only lists what can be asked and never reads HR data", () => {
-    assert.deepEqual(
-      hrLookups([call("bantuan_absensi"), call("data_absensi"), call("jumlah_absensi"), call("cari_absensi")]).map((lookup) => lookup.name),
-      ["data_absensi", "jumlah_absensi", "cari_absensi"],
-    );
-  });
-
-  it("is empty for a reply that only asked for help", () => {
-    assert.deepEqual(hrLookups([call("bantuan_absensi")]), []);
-    assert.deepEqual(hrLookups([call("bantuan_karyawan")]), []);
-  });
-
-  it("keeps the employee lookups", () => {
-    assert.deepEqual(
-      hrLookups([call("bantuan_karyawan"), call("data_karyawan"), call("masa_kerja_karyawan")]).map((lookup) => lookup.name),
-      ["data_karyawan", "masa_kerja_karyawan"],
-    );
-  });
-});
-
-describe("describeToolCall", () => {
-  const call = (name: string, args: Record<string, string>, recordCount = 1, succeeded = true): ToolCallDto => ({
-    name,
-    arguments: args,
-    succeeded,
-    recordCount,
-    chart: null,
-  });
-
-  it("describes a lookup of one employee on one day", () => {
-    assert.equal(
-      describeToolCall(call("cari_absensi", { karyawan: "K-001", dari: "2026-12-02", sampai: "2026-12-02" })),
-      "Absensi harian K-001, 2 Des 2026: 1 catatan",
-    );
-  });
-
-  it("describes a summary over a range within one month", () => {
-    assert.equal(
-      describeToolCall(call("ringkasan_absensi", { karyawan: "Budi Santoso", dari: "2026-12-01", sampai: "2026-12-18" }, 14)),
-      "Ringkasan absensi Budi Santoso, 1–18 Des 2026: 14 catatan",
-    );
-  });
-
-  it("describes a chart over a month by the records it counted", () => {
-    assert.equal(
-      describeToolCall(call("grafik_absensi", { dari: "2026-12-01", sampai: "2026-12-31", per: "status", jenis: "pie" }, 84)),
-      "Grafik absensi semua karyawan, 1–31 Des 2026: 84 catatan",
-    );
-  });
-
-  it("describes a day-by-day lookup with the attendance filters as the model wrote them", () => {
-    assert.equal(
-      describeToolCall(call("data_absensi", { dept: "Gudang", status: "tidak hadir", dari: "2026-12-01", sampai: "2026-12-31" })),
-      "Absensi harian dept. Gudang, status tidak hadir, 1–31 Des 2026: 1 catatan",
-    );
-    assert.equal(
-      describeToolCall(call("data_absensi", { terlambat: "ya", dari: "2026-12-14", sampai: "2026-12-20" }, 0)),
-      "Absensi harian terlambat ya, 14–20 Des 2026: tidak ada catatan",
-    );
-  });
-
-  it("describes attendance counts by what was counted per what, and the days they cover", () => {
-    assert.equal(
-      describeToolCall(call("jumlah_absensi", { per: "status", jenis: "pie", dari: "2026-12-01", sampai: "2026-12-31" }, 84)),
-      "Jumlah absensi per status, 1–31 Des 2026: 84 hari",
-    );
-    assert.equal(
-      describeToolCall(call("jumlah_absensi", { per: "dept", hitung: "persen hadir", karyawan: "None", dari: "2026-12-01", sampai: "2026-12-31" }, 84)),
-      "Persen hadir per dept, 1–31 Des 2026: 84 hari",
-    );
-    assert.equal(
-      describeToolCall(call("jumlah_absensi", { karyawan: "K-002", per: "status", dari: "2026-11-01", sampai: "2026-11-30" }, 0)),
-      "Jumlah absensi per status, K-002, 1–30 Nov 2026: tidak ada catatan",
-    );
-    assert.equal(describeToolCall(call("jumlah_absensi", { per: "karyawan", dari: "2026" }, 0, false)), "Jumlah absensi per karyawan, 2026: gagal diambil");
-  });
-
-  it("describes an employee lookup by how many employees it found, without dates", () => {
-    assert.equal(describeToolCall(call("data_karyawan", {}, 6)), "Data semua karyawan: 6 orang");
-    assert.equal(describeToolCall(call("data_karyawan", { dept: "Gudang", karyawan: "None" }, 2)), "Data karyawan dept. Gudang: 2 orang");
-    assert.equal(describeToolCall(call("data_karyawan", { karyawan: "K-099" }, 0)), "Data karyawan K-099: tidak ditemukan");
-    assert.equal(describeToolCall(call("data_karyawan", {}, 0, false)), "Data semua karyawan: gagal diambil");
-  });
-
-  it("names the city, education level, age and length of service an employee lookup filtered on", () => {
-    assert.equal(describeToolCall(call("data_karyawan", { kota: "Bekasi", pendidikan: "S1" }, 2)), "Data karyawan kota Bekasi, pendidikan S1: 2 orang");
-    assert.equal(describeToolCall(call("data_karyawan", { umur: ">50" }, 1)), "Data karyawan umur >50: 1 orang");
-    assert.equal(describeToolCall(call("data_karyawan", { masa_kerja: ">2", kota: "semua kota" }, 6)), "Data karyawan masa kerja >2: 6 orang");
-  });
-
-  it("describes a birthday lookup by its period, today when no date was given", () => {
-    assert.equal(describeToolCall(call("ulang_tahun_karyawan", {}, 1)), "Ulang tahun semua karyawan, hari ini: 1 orang");
-    assert.equal(
-      describeToolCall(call("ulang_tahun_karyawan", { dari: "2026-12-01", sampai: "2026-12-31" }, 3)),
-      "Ulang tahun semua karyawan, 1–31 Des 2026: 3 orang",
-    );
-    assert.equal(
-      describeToolCall(call("ulang_tahun_karyawan", { dept: "Gudang", dari: "2026-12-25", sampai: "2026-12-25" }, 0)),
-      "Ulang tahun karyawan dept. Gudang, 25 Des 2026: tidak ada",
-    );
-  });
-
-  it("describes a count per length of service by how many employees it counted", () => {
-    assert.equal(describeToolCall(call("jumlah_karyawan", { per: "umur", jenis: "bar" }, 6)), "Jumlah karyawan per umur: 6 orang");
-    assert.equal(
-      describeToolCall(call("jumlah_karyawan", { per: "masa kerja", dept: "Gudang" }, 2)),
-      "Jumlah karyawan per masa kerja, dept. Gudang: 2 orang",
-    );
-    assert.equal(
-      describeToolCall(call("jumlah_karyawan", { per: "dept", hitung: "rata-rata umur" }, 6)),
-      "Rata-rata umur karyawan per dept: 6 orang",
-    );
-    assert.equal(describeToolCall(call("jumlah_karyawan", { per: "sepatu" }, 0, false)), "Jumlah karyawan per sepatu: gagal diambil");
-    assert.equal(
-      describeToolCall(call("data_karyawan", { ulang_tahun: "bulan ini" }, 3)),
-      "Data karyawan ulang tahun bulan ini: 3 orang",
-    );
-    assert.equal(
-      describeToolCall(call("data_karyawan", { urut: "masa kerja terlama", teratas: "1" }, 1)),
-      "Data karyawan urut masa kerja terlama, 1 teratas: 1 orang",
-    );
-    assert.equal(describeToolCall(call("masa_kerja_karyawan", {}, 6)), "Masa kerja semua karyawan: 6 orang");
-    assert.equal(describeToolCall(call("masa_kerja_karyawan", { dept: "Gudang", jenis: "bar" }, 2)), "Masa kerja karyawan dept. Gudang: 2 orang");
-    assert.equal(describeToolCall(call("masa_kerja_karyawan", {}, 0, false)), "Masa kerja semua karyawan: gagal diambil");
-  });
-
-  it("names the department, and says 'semua karyawan' when neither employee nor department was given", () => {
-    assert.equal(
-      describeToolCall(call("cari_absensi", { karyawan: "", dept: "Gudang", dari: "2026-12-07", sampai: "2026-12-07" }, 2)),
-      "Absensi harian dept. Gudang, 7 Des 2026: 2 catatan",
-    );
-    assert.equal(
-      describeToolCall(call("cari_absensi", { karyawan: "None", dept: "null", dari: "2026-11-30", sampai: "2026-12-04" }, 24)),
-      "Absensi harian semua karyawan, 30 Nov – 4 Des 2026: 24 catatan",
-    );
-  });
-
-  it("ignores the generic words the API also ignores, such as dept 'departemen'", () => {
-    assert.equal(
-      describeToolCall(call("grafik_absensi", { dept: "Departemen", karyawan: "pegawai", dari: "2026-12-01", sampai: "2026-12-31", per: "dept" }, 84)),
-      "Grafik absensi semua karyawan, 1–31 Des 2026: 84 catatan",
-    );
-  });
-
-  it("leaves out an employee that only repeats the department, as the API does", () => {
-    assert.equal(
-      describeToolCall(call("cari_absensi", { karyawan: "Gudang", dept: "gudang", dari: "2026-12-07" }, 2)),
-      "Absensi harian dept. gudang, 7 Des 2026: 2 catatan",
-    );
-  });
-
-  it("treats a single date as one day and writes ranges across years in full", () => {
-    assert.equal(describeToolCall(call("cari_absensi", { karyawan: "K-002", dari: "2026-12-03" })), "Absensi harian K-002, 3 Des 2026: 1 catatan");
-    assert.equal(
-      describeToolCall(call("cari_absensi", { dari: "2026-12-30", sampai: "2027-01-02" }, 0)),
-      "Absensi harian semua karyawan, 30 Des 2026 – 2 Jan 2027: tidak ada catatan",
-    );
-  });
-
-  it("says when the HR system could not be asked", () => {
-    assert.equal(
-      describeToolCall(call("cari_absensi", { karyawan: "K-001", dari: "2026-12-02" }, 0, false)),
-      "Absensi harian K-001, 2 Des 2026: gagal diambil",
-    );
-  });
-
-  it("shows dates the model wrote in another format as they are, and unknown tools by name", () => {
-    assert.equal(
-      describeToolCall(call("cek_lembur", { karyawan: "K-001", dari: "12 jan 2026" }, 0, false)),
-      "cek_lembur K-001, 12 jan 2026: gagal diambil",
-    );
-  });
-});
-
-describe("describeLookup", () => {
-  const call = (name: string, args: Record<string, string>, recordCount: number): ToolCallDto => ({
-    name,
-    arguments: args,
+describe("shownLookups", () => {
+  const call = (description: string | null): ToolCallDto => ({
+    name: "cari_kiriman",
+    arguments: {},
     succeeded: true,
-    recordCount,
+    recordCount: 0,
     chart: null,
+    description,
+    from: null,
+    to: null,
+    keyNumber: null,
   });
 
-  it("words the HR system's tools in Indonesian and shows a connector's as the model gave them", () => {
-    assert.equal(describeLookup(call("data_karyawan", {}, 6)), "Data semua karyawan: 6 orang");
-    assert.equal(describeLookup(call("masa_kerja_karyawan", {}, 6)), "Masa kerja semua karyawan: 6 orang");
-    assert.equal(describeLookup(call("downtime_summary", { group_by: "asset" }, 8)), "downtime_summary (group_by asset): 8 baris");
+  it("keeps what was looked up, in the API's words and order", () => {
+    const calls = [call("Kiriman, status terlambat: 3 kiriman"), call("Jumlah kiriman per kota: 12 kiriman")];
+
+    assert.deepEqual(shownLookups(calls), calls);
+  });
+
+  it("leaves out a call that looked nothing up, such as one that says what can be asked", () => {
+    assert.deepEqual(shownLookups([call(null)]), []);
+  });
+
+  it("is empty for a reply without tools", () => {
+    assert.deepEqual(shownLookups(null), []);
   });
 });
 
-// A connector's tools are the remote system's: the UI does not know their arguments, so it shows them as the model gave them.
-describe("describeRemoteToolCall", () => {
-  const call = (name: string, args: Record<string, string>, recordCount = 1, succeeded = true): ToolCallDto => ({
-    name,
-    arguments: args,
-    succeeded,
-    recordCount,
-    chart: null,
+describe("keyNumberOf", () => {
+  const call = (value: string | null): ToolCallDto => ({
+    name: "hitung_kiriman", arguments: {}, succeeded: true, recordCount: 42, chart: null, description: "Jumlah kiriman: 42 kiriman", from: null, to: null,
+    keyNumber: value === null ? null : { value, unit: "kiriman" },
   });
 
-  it("names the tool with the arguments the model gave, and how many rows came back", () => {
-    assert.equal(
-      describeRemoteToolCall(call("downtime_summary", { group_by: "asset", from: "2026-12-01", to: "2026-12-31", chart: "bar" }, 8)),
-      "downtime_summary (group_by asset, from 2026-12-01, to 2026-12-31, chart bar): 8 baris",
-    );
-    assert.equal(describeRemoteToolCall(call("get_work_order", { number: "WO-2026-0136" })), "get_work_order (number WO-2026-0136): 1 baris");
+  it("is the number of the only lookup", () => {
+    assert.deepEqual(keyNumberOf([call("42")]), { value: "42", unit: "kiriman" });
   });
 
-  it("leaves out the arguments that were not given, as the API does", () => {
-    assert.equal(describeRemoteToolCall(call("list_assets", {}, 8)), "list_assets: 8 baris");
-    assert.equal(describeRemoteToolCall(call("list_work_orders", { asset: "None", status: "open", from: "" }, 3)), "list_work_orders (status open): 3 baris");
-  });
-
-  it("says when nothing came back or the call failed", () => {
-    assert.equal(describeRemoteToolCall(call("list_work_orders", { asset: "M-08" }, 0)), "list_work_orders (asset M-08): tidak ada data");
-    assert.equal(describeRemoteToolCall(call("list_assets", { status: "libur" }, 0, false)), "list_assets (status libur): gagal diambil");
+  it("is none for a lookup without one, for several lookups and for no lookup", () => {
+    assert.deepEqual([keyNumberOf([call(null)]), keyNumberOf([call("42"), call("7")]), keyNumberOf([])], [null, null, null]);
   });
 });
 

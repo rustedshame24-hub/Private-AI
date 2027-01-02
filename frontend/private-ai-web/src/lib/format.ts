@@ -1,4 +1,4 @@
-import type { GenerationStats, MessageCheckDto, MessageSourceDto, ToolCallDto } from "./api-types.ts";
+import type { GenerationStats, KeyNumberDto, MessageCheckDto, MessageSourceDto, ToolCallDto } from "./api-types.ts";
 
 const Locale = "id-ID";
 const oneDecimal = new Intl.NumberFormat(Locale, { maximumFractionDigits: 1 });
@@ -67,8 +67,6 @@ function startOfDay(now: Date, daysAgo: number): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
 }
 
-const day = new Intl.DateTimeFormat(Locale, { day: "numeric" });
-const dayMonth = new Intl.DateTimeFormat(Locale, { day: "numeric", month: "short" });
 const fullDate = new Intl.DateTimeFormat(Locale, { day: "numeric", month: "short", year: "numeric" });
 
 /** Where a cited passage comes from, e.g. "kebijakan-cuti.pdf, hlm. 3". */
@@ -103,182 +101,14 @@ export function describeDay(at: string): string {
   return fullDate.format(new Date(at));
 }
 
-// cari_absensi, ringkasan_absensi and grafik_absensi are earlier tools, still shown for replies saved with them.
-const toolLabels: Record<string, string> = {
-  data_absensi: "Absensi harian",
-  cari_absensi: "Absensi harian",
-  ringkasan_absensi: "Ringkasan absensi",
-  grafik_absensi: "Grafik absensi",
-};
-
-// Values the model writes when it means "not given"; the API ignores them too (QueryText.cs).
-const emptyValues = new Set([
-  "",
-  "-",
-  "none",
-  "null",
-  "unknown",
-  "semua",
-  "all",
-  "departemen",
-  "department",
-  "pegawai",
-  "employee",
-  "semua karyawan",
-  "semua departemen",
-  "semua kota",
-  "semua pendidikan",
-]);
-
-// List what can be asked (tools.help in customers/demo/connectors/attendance.json and employees.json); they read no HR
-// data, so they are not shown as lookups.
-const HelpTools = new Set(["bantuan_absensi", "bantuan_karyawan"]);
-
-/** The tool calls that read data, in order: the list under "Data dari …" (the HR help tools read none). */
-export function hrLookups(toolCalls: ToolCallDto[]): ToolCallDto[] {
-  return toolCalls.filter((call) => !HelpTools.has(call.name));
+/** The tool calls that looked something up, in order: one that only says what can be asked has nothing to show. */
+export function shownLookups(toolCalls: ToolCallDto[] | null): ToolCallDto[] {
+  return (toolCalls ?? []).filter((call) => call.description !== null);
 }
 
-// The HR system's tools have sentences of their own below; any other tool belongs to a connector.
-const HrTools = new Set([
-  "data_absensi",
-  "jumlah_absensi",
-  "cari_absensi",
-  "ringkasan_absensi",
-  "grafik_absensi",
-  "data_karyawan",
-  "jumlah_karyawan",
-  "masa_kerja_karyawan",
-  "ulang_tahun_karyawan",
-]);
-
-/** One lookup in a sentence, whichever system it read. */
-export function describeLookup(call: ToolCallDto): string {
-  return HrTools.has(call.name) ? describeToolCall(call) : describeRemoteToolCall(call);
-}
-
-/**
- * One HR lookup in a sentence, e.g. "Absensi harian K-001, 2 Des 2026: 1 catatan" or
- * "Absensi harian semua karyawan, 30 Nov – 4 Des 2026: gagal diambil".
- */
-export function describeToolCall(call: ToolCallDto): string {
-  const value = (key: string) => {
-    const given = call.arguments[key]?.trim() ?? "";
-    return emptyValues.has(given.toLowerCase()) || given.toLowerCase() === key ? null : given;
-  };
-
-  const department = value("dept");
-  const given = value("karyawan");
-  // The API ignores an employee that only repeats the department (QuerySpecReader.cs).
-  const employee = given && department && given.toLowerCase() === department.toLowerCase() ? null : given;
-  // The other filters, in the order of the tools' parameters (the fields in the connector files), as the model wrote them.
-  const otherFilters: [string, string][] = [
-    ["status", "status"],
-    ["terlambat", "terlambat"],
-    ["tanpa_absen_pulang", "tanpa absen pulang"],
-    ["hari", "hari"],
-    ["kota", "kota"],
-    ["pendidikan", "pendidikan"],
-    ["lulusan", "lulusan"],
-    ["alamat", "alamat"],
-    ["umur", "umur"],
-    ["masa_kerja", "masa kerja"],
-    ["tahun_lahir", "tahun lahir"],
-    ["tahun_masuk", "tahun masuk"],
-    ["ulang_tahun", "ulang tahun"],
-    ["ulang_tahun_kerja", "ulang tahun kerja"],
-    ["urut", "urut"],
-  ];
-  const top = value("teratas");
-  const named = [
-    employee,
-    department && `dept. ${department}`,
-    ...otherFilters.map(([key, label]) => {
-      const given = value(key);
-      return given && `${label} ${given}`;
-    }),
-    top && `${top} teratas`,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  const from = value("dari");
-  const to = value("sampai");
-  // One date alone means that single day, as in the API.
-  const first = from ?? to;
-  const when = first === null ? null : formatRange(first, to ?? first);
-
-  if (call.name === "jumlah_karyawan") {
-    // Counts per group: "Jumlah karyawan per umur", "Rata-rata umur karyawan per dept, kota Bekasi".
-    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ditemukan" : `${whole.format(call.recordCount)} orang`;
-    const measure = value("hitung");
-    const per = value("per");
-    const topic = measure && !/^jumlah$/i.test(measure) ? `${measure.charAt(0).toUpperCase()}${measure.slice(1)} karyawan` : "Jumlah karyawan";
-    return `${[`${topic}${per ? ` per ${per}` : ""}`, named].filter(Boolean).join(", ")}: ${found}`;
-  }
-  if (call.name === "jumlah_absensi") {
-    // Counts of days per group: "Jumlah absensi per status", "Persen hadir per dept, K-002"; the count is of days.
-    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada catatan" : `${whole.format(call.recordCount)} hari`;
-    const measure = value("hitung");
-    const per = value("per");
-    const topic = measure && !/^jumlah$/i.test(measure) ? `${measure.charAt(0).toUpperCase()}${measure.slice(1)}` : "Jumlah absensi";
-    return `${[`${topic}${per ? ` per ${per}` : ""}`, named, when].filter(Boolean).join(", ")}: ${found}`;
-  }
-  // masa_kerja_karyawan and ulang_tahun_karyawan are earlier tools, still shown for replies saved with them.
-  if (call.name === "data_karyawan" || call.name === "masa_kerja_karyawan") {
-    // Employees, not attendance: no dates, and the count is of employees, not records.
-    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ditemukan" : `${whole.format(call.recordCount)} orang`;
-    const topic = call.name === "data_karyawan" ? "Data" : "Masa kerja";
-    return `${named ? `${topic} karyawan ${named}` : `${topic} semua karyawan`}: ${found}`;
-  }
-  if (call.name === "ulang_tahun_karyawan") {
-    // Without dates the API looks at today; the count is of birthdays found.
-    const found = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada" : `${whole.format(call.recordCount)} orang`;
-    return `Ulang tahun ${named ? `karyawan ${named}` : "semua karyawan"}, ${when ?? "hari ini"}: ${found}`;
-  }
-
-  const who = named || "semua karyawan";
-  const result = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada catatan" : `${whole.format(call.recordCount)} catatan`;
-
-  return `${toolLabels[call.name] ?? call.name} ${[who, when].filter(Boolean).join(", ")}: ${result}`;
-}
-
-/**
- * One lookup in a connector's system, e.g. "downtime_summary (group_by asset, from 2026-12-01): 8 baris". The tool and
- * its arguments are the remote system's, unknown to the UI, so they are shown as the model gave them, without the ones
- * left empty; the count is of the rows the system returned.
- */
-export function describeRemoteToolCall(call: ToolCallDto): string {
-  const given = Object.entries(call.arguments)
-    .map(([key, value]) => [key, value.trim()] as const)
-    .filter(([, value]) => !emptyValues.has(value.toLowerCase()))
-    .map(([key, value]) => `${key} ${value}`);
-  const result = !call.succeeded ? "gagal diambil" : call.recordCount === 0 ? "tidak ada data" : `${whole.format(call.recordCount)} baris`;
-  return `${call.name}${given.length > 0 ? ` (${given.join(", ")})` : ""}: ${result}`;
-}
-
-/** "2 Des 2026", "1–18 Des 2026", "30 Nov – 4 Des 2026" or "30 Des 2026 – 2 Jan 2027"; other text is shown as written. */
-function formatRange(from: string, to: string): string {
-  const start = parseDay(from);
-  const end = parseDay(to);
-  if (!start || !end) {
-    return from === to ? from : `${from} – ${to}`;
-  }
-  if (start.getTime() === end.getTime()) {
-    return fullDate.format(start);
-  }
-  if (start.getFullYear() !== end.getFullYear()) {
-    return `${fullDate.format(start)} – ${fullDate.format(end)}`;
-  }
-  if (start.getMonth() !== end.getMonth()) {
-    return `${dayMonth.format(start)} – ${fullDate.format(end)}`;
-  }
-  return `${day.format(start)}–${fullDate.format(end)}`;
-}
-
-/** A yyyy-MM-dd date as a local day, or null for anything else. */
-function parseDay(text: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+/** The number to show large: only when one thing was looked up, as two numbers would not say which is which. */
+export function keyNumberOf(lookups: ToolCallDto[]): KeyNumberDto | null {
+  return lookups.length === 1 ? lookups[0].keyNumber : null;
 }
 
 const BytesPerKilobyte = 1024;

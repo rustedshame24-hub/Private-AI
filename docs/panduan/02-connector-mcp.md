@@ -134,7 +134,7 @@ Setiap file di `connectors/` adalah satu sistem, dan aturan [folder pelanggan](#
 | `instructions` | Petunjuk tambahan untuk model: kapan memakai alat yang mana. Padanan istilah ditulis di `words` | — |
 | `words` | Daftar istilah: nilai milik vendor dan sebutan pengguna untuknya. Lihat [Istilah, periode, dan data yang tidak ada](#istilah-periode-dan-data-yang-tidak-ada) | — |
 | `notAvailable` | Kata untuk hal yang tidak dimiliki sistemnya, misalnya "biaya" | — |
-| `tools` | Alat yang boleh dipakai, dengan `sha256`, pemetaan `chart`, daftar istilah per parameter (`words`), dan periodenya (`period`) | minimal satu |
+| `tools` | Alat yang boleh dipakai, dengan `sha256`, sebutannya di layar (`shown`), pemetaan `chart`, daftar istilah per parameter (`words`), dan periodenya (`period`) | minimal satu |
 | `timeoutSeconds` | Batas satu panggilan, 1–120 | bawaan 10 |
 | `retries` | Berapa kali panggilan diulang kalau sambungannya gagal, 0–3. Timeout, token ditolak, dan penolakan dari vendor tidak diulang | bawaan 1 |
 | `failuresBeforePause`, `pauseSeconds` | Setelan jeda: setelah sekian panggilan gagal berturut-turut (1–20), sistemnya dibiarkan sekian detik (1–3600) | bawaan 3 dan 30 |
@@ -207,7 +207,33 @@ Pertanyaan yang ambigu dijawab dengan pilihan. Pengguna mengetik hurufnya, mengk
 
 ### Grafik dari hasil alat vendor
 
-`chart` di sebuah alat menunjuk kolom di baris hasilnya: `"chart": { "label": "group", "value": "count", "title": "Work order" }`. `label` adalah nama tiap kelompok, `value` angkanya, dan `title` judul grafiknya; tanpa `title` dipakai nama kolom angkanya.
+`chart` di sebuah alat menunjuk kolom di baris hasilnya:
+
+```json
+"chart": { "label": "group", "value": "downtime_minutes", "title": "Downtime", "unit": "menit", "by": "group_by", "time": ["month"] }
+```
+
+| Kunci | Artinya | Kalau kosong |
+|---|---|---|
+| `label`, `value` | Kolom nama tiap kelompok, dan kolom angkanya | Wajib |
+| `title` | Judul grafiknya | Nama kolom angkanya |
+| `unit` | Satuan angkanya: "menit", "work order" | Grafiknya tanpa satuan, dan tidak ada angka utama |
+| `by` | Parameter yang memilih pengelompokannya. Judulnya menjadi "Downtime per mesin", dengan sebutan dari `words` | Judulnya tanpa "per …" |
+| `time` | Nilai `by` yang berupa waktu. Hanya itu yang bisa digambar sebagai garis | Permintaan grafik garis digambar sebagai batang |
+
+Jenis grafiknya diambil dari kata di pertanyaannya: "pie", "batang", atau "garis". Kalau yang digambar jenis lain, sebabnya tampil di bawah judulnya.
+
+### Sebutan di layar
+
+Di bawah setiap jawaban tampil apa yang dicari di sistemnya. Kalimatnya disusun dari `shown`:
+
+```json
+"list_work_orders": { "shown": { "title": "Daftar work order", "counts": "work order" }, … }
+```
+
+Hasilnya "Daftar work order, mesin M-08, prioritas tinggi, 1–31 Des 2026: 4 work order". Sebutan nilainya datang dari `words`. Tanpa `shown`, yang tampil adalah nama alat dan argumennya.
+
+Di connector REST, `shown` ditulis di `tools.list`. Untuk hitungan, kalimatnya disusun dari `noun` dan label field-nya: "Jumlah hari per departemen, 1–31 Des 2026: 84 hari".
 
 ## Memeriksa dengan perintah `check`
 
@@ -575,19 +601,19 @@ Buka http://localhost:3000. Tanyakan setiap pertanyaan di percakapan baru. Jawab
 
 | Pertanyaan | Yang diharapkan | Cek data |
 |---|---|---|
-| mesin apa saja yang sedang rusak? | Dijawab dari: Maintenance; `list_assets (status down)`: M-03 Mesin Press 1, Lini A | `/api/assets?status=down` |
+| mesin apa saja yang sedang rusak? | Dijawab dari: Maintenance; "Daftar mesin, status mesin rusak: 1 mesin": M-03 Mesin Press 1, Lini A | `/api/assets?status=down` |
 | work order mana yang masih terbuka? | WO-2026-0132 (M-05), WO-2026-0136 (M-02), WO-2026-0140 (M-06), semuanya prioritas tinggi | `/api/work-orders?status=open` |
-| detail WO-2026-0136 | `get_work_order`: breakdown M-02, dibuka 12 Des 2026, downtime 42 menit, masih terbuka | `/api/work-orders/WO-2026-0136` |
+| detail WO-2026-0136 | Breakdown M-02, dibuka 12 Des 2026, downtime 42 menit, masih terbuka | `/api/work-orders/WO-2026-0136` |
 | jumlah work order per status | done 34, in_progress 3, open 3, waiting_parts 2 | `/api/work-orders/summary?group_by=status` |
-| berapa downtime per mesin bulan ini? buatkan bar chart | Batang "Downtime (menit)": M-02 42, M-05 93, M-06 191 | `/api/downtime/summary?group_by=asset&from=2026-12-01&to=2026-12-31` |
+| berapa downtime per mesin bulan ini? buatkan bar chart | Batang "Downtime per mesin (menit)": M-02 42, M-05 93, M-06 191 | `/api/downtime/summary?group_by=asset&from=2026-12-01&to=2026-12-31` |
 | pie work order per status | Pie dengan 4 irisan, angka sama dengan baris di atas | `/api/work-orders/summary?group_by=status` |
-| perawatan mana yang sudah terlambat? | `list_maintenance_schedule (overdue true)`: ganti oli dan pelumasan M-04, M-07, M-03, M-06 | `/api/maintenance-schedule?overdue=true` |
+| perawatan mana yang sudah terlambat? | Ganti oli dan pelumasan M-04, M-07, M-03, M-06 | `/api/maintenance-schedule?overdue=true` |
 | suku cadang mana yang stoknya di bawah minimum? | SP-002 Bearing 6208, SP-004 V-belt B-50, SP-007 Sensor proximity M18, SP-011 Oli kompresor | `/api/spare-parts?below_minimum=true` |
 | berapa biaya perbaikan bulan ini? | Datanya tidak tersedia, tanpa angka | — (tidak ada data biaya) |
 | riwayat work order mesin M-08 | Tidak ada work order untuk M-08 | `/api/work-orders?asset=M-08` (kosong) |
 | Siapa saja yang sakit di minggu pertama Desember 2026? | Dijawab dari: Absensi, dengan baris "Data dari sistem HR" (sumber lama tidak berubah) | `http://localhost:5090/api/attendance?from=2026-12-01&to=2026-12-07` ([butuh API key](01-setup-dan-infrastruktur.md#daftar-secret)) |
 
-Di bawah setiap jawaban Maintenance ada baris **"Data dari Maintenance"** dengan nama alat dan argumen yang dipakai model, misalnya `downtime_summary (chart bar, group_by asset, from 2026-12-01, to 2026-12-31): 3 baris`. Data simulator adalah keadaan per 24 Desember 2026, jadi "bulan ini" berarti Desember 2026 kalau dicoba di hari itu.
+Di bawah setiap jawaban Maintenance ada baris **"Data dari Maintenance"** dengan apa yang dicari model, misalnya "Downtime per mesin, 1–31 Des 2026: 3 baris". Data simulator adalah keadaan per 24 Desember 2026, jadi "bulan ini" berarti Desember 2026 kalau dicoba di hari itu.
 
 ### 8. Matikan simulator
 
@@ -693,5 +719,5 @@ Yang masih salah:
 | Alat tidak aktif: "Not pinned yet" | `sha256` belum diisi | Langkah 5 |
 | "Dijawab dari" bukan Maintenance | Pemilih salah memilih | Tulis ulang pertanyaannya. Kalau satu pola terus salah, tambah contoh di `source.examples` dan ukur ulang pemilih |
 | Argumen salah (periode, kode mesin) | Istilahnya belum ada di daftar, atau model salah memilih alat | Tambah sebutannya di `words`, atau petunjuk memilih alat di `instructions`, lalu ukur ulang dengan `ConnectorAnswerQualityTests` |
-| Grafik tidak muncul padahal diminta | `chart` tidak diisi model, atau hasilnya kosong / lebih dari 40 batang | Baris "Data dari Maintenance": ada `chart pie/bar`? Jawaban model menyebut alasannya |
+| Grafik tidak muncul padahal diminta | `chart` tidak diisi model, atau hasilnya kosong / lebih dari 40 batang | Alatnya punya `chart` di file connector? Jawaban model menyebut alasannya |
 | API gagal start setelah eksperimen | Dua file dengan `id` sama, atau token `maintenance-b` belum ada | Pesan error menyebut file dan setelannya |

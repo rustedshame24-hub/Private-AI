@@ -62,7 +62,7 @@ public sealed class OpenApiDocumentTests
     [Theory]
     [InlineData("MessageRatingResponse", "verdict", "right wrong")]
     [InlineData("MessageRatingResponse", "reason", "wrongSource wrongData notAnswered other")]
-    [InlineData("MessageChartResponse", "kind", "pie bar")]
+    [InlineData("MessageChartResponse", "kind", "pie bar line groupedBar")]
     [InlineData("KnowledgeDocumentResponse", "status", "processing ready failed replaced")]
     public async Task What_a_text_can_be_is_described(string schema, string property, string words)
     {

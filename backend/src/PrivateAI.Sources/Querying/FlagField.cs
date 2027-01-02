@@ -17,7 +17,7 @@ internal sealed class FlagField<T>(string name, string label, IReadOnlyList<stri
 
     public override FieldFilter<T> Filter(string text, IReadOnlyList<T> items, QueryContext context)
     {
-        if (Read(text) is not { } wanted)
+        if (Asks(text) is not { } wanted)
         {
             return FieldFilters.Invalid<T>($"'{Name}' must be ya or tidak (got '{text}').");
         }
@@ -28,7 +28,7 @@ internal sealed class FlagField<T>(string name, string label, IReadOnlyList<stri
     public override IComparable? SortKey(T item, QueryContext context) => value(item, context);
 
     /// <summary>True for "ya" or the field's name, false for "tidak" or "tidak" + its name; null for anything else.</summary>
-    private bool? Read(string text)
+    public bool? Asks(string text)
     {
         var words = QueryText.Words(text);
         if (Yes.Contains(words))

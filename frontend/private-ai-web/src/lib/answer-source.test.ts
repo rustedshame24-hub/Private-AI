@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { AnswerSourceDto } from "./api-types.ts";
-import { ChoosingSourceText, answeredFrom, listedSources, lookupsHeading, waitingAnnouncement, waitingText } from "./answer-source.ts";
+import { ChoosingSourceText, answeredFrom, listedSources, lookupsHeading, systemOf, waitingAnnouncement, waitingText } from "./answer-source.ts";
 
 // As GET /api/sources lists them; "gudang" and "kasir" are systems registered by a connector file.
 const sources: AnswerSourceDto[] = [
@@ -64,7 +64,13 @@ describe("answer source", () => {
     assert.equal(lookupsHeading(sources, "attendance", "Absensi"), "Data dari sistem HR");
     assert.equal(lookupsHeading(sources, "employees", "Karyawan"), "Data dari sistem HR");
     assert.equal(lookupsHeading(sources, "gudang", "Gudang"), "Data dari Gudang");
-    assert.equal(lookupsHeading(sources, null), "Data dari sistem HR"); // replies saved before the answer source was kept
+    assert.equal(lookupsHeading(sources, null), "Data yang diambil"); // replies saved before the answer source was kept
+  });
+
+  it("names that system for a picture of a chart, and none when it is not known", () => {
+    assert.equal(systemOf(sources, "employees", "Karyawan"), "sistem HR");
+    assert.equal(systemOf([], "gudang", "Gudang"), "Gudang");
+    assert.equal(systemOf(sources, null), null);
   });
 
   it("names a source that can no longer be asked by its label", () => {

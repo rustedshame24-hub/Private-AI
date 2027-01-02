@@ -37,6 +37,9 @@ internal sealed class NumberField<T>(
 
     public string Unit { get; } = unit;
 
+    /// <summary>Whether a value is minutes after midnight, the only numbers that are written another way.</summary>
+    public bool IsTimeOfDay => format is not null;
+
     protected override bool LargerIsOlder => largerIsOlder;
 
     public int? ValueOf(T item, QueryContext context) => value(item, context);

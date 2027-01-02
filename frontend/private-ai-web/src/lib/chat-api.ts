@@ -5,6 +5,7 @@ import type {
   ChatStreamEvent,
   ConversationDto,
   ConversationSummary,
+  ConnectorDto,
   HealthStatus,
   MessageRatingDto,
   ModelsDto,
@@ -31,6 +32,8 @@ export interface ChatApi {
   takeBackRating(conversationId: string, messageId: string): Promise<void>;
   /** Resolves with the status even when it is Unhealthy (HTTP 503); throws only if the API is unreachable. */
   getHealth(): Promise<HealthStatus>;
+  /** The connected systems, and whether they answer. */
+  listConnectors(): Promise<ConnectorDto[]>;
   /** Streams the reply; resolves after the "done" or "error" event. Abort with `signal` to stop it. */
   sendMessage(
     request: SendMessageRequest,
@@ -69,6 +72,8 @@ export function createChatApi(baseUrl: string, fetchImpl: typeof fetch = fetch):
       const response = await send("/health");
       return (await response.text()) as HealthStatus;
     },
+
+    listConnectors: () => getJson<ConnectorDto[]>("/api/connectors"),
 
     async sendMessage(request, onEvent, signal) {
       const response = await sendOk("/api/chat", {

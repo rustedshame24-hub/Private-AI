@@ -36,6 +36,9 @@ public sealed record ChatToolResult(string Content, bool Succeeded, int RecordCo
     /// <summary>What the tool was really run with; <c>null</c> when that is what the model wrote.</summary>
     public IReadOnlyDictionary<string, string>? Arguments { get; init; }
 
+    /// <summary>The number the result comes down to, for the user to see; <c>null</c> when it is not exactly one.</summary>
+    public KeyNumber? KeyNumber { get; init; }
+
     /// <summary>The arguments the model filled in without the question asking for it, by name; the tool ran without them.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];
 

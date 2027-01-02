@@ -55,8 +55,8 @@ public sealed class AnswerSourceScenarioQualityTests(PostgresFixture postgres, Q
         new("S11", BuiltInSources.Documents, "berapa hari cuti tahunan?", HrSystem.Attendance),
         new("S12", HrSystem.Employees, "siapa yang paling lama bekerja?", HrSystem.Attendance),
         new("S13", HrSystem.Attendance, "ada pilihan chart apa aja?", HrSystem.Attendance),
-        // Plain chat knows what else can be asked and that charts are pie or bar (ChatCapabilities).
-        new("S14", BuiltInSources.Chat, "ada pilihan chart apa aja?", Says: ["absensi/attendance/kehadiran", "karyawan/employee/pegawai", "pie", "bar"], NeverSays: ["line chart", "histogram", "grafik garis", "diagram garis"]),
+        // Plain chat knows what else can be asked and that charts are a pie, bars or a line (ChatCapabilities).
+        new("S14", BuiltInSources.Chat, "ada pilihan chart apa aja?", Says: ["absensi/attendance/kehadiran", "karyawan/employee/pegawai", "pie", "bar", "line/garis"], NeverSays: ["histogram", "scatter", "area chart", "radar"]),
         new("S15", HrSystem.Employees, "data karyawan K-002 dan absensinya"),
         new("S16", BuiltInSources.Documents, "Suhu barrel harus turun sampai berapa sebelum mold diganti?"),
     ];

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Questions;
 using PrivateAI.SharedKernel.Tools;
 
@@ -138,22 +139,22 @@ internal static partial class FollowUpCheck
             .Select(Lost);
     }
 
-    /// <summary>A pie stays a pie under any of its names, and a chart stays a chart.</summary>
+    /// <summary>A pie stays a pie under any of its names, and so does a line; bars may come back as just a chart.</summary>
     private static RewriteProblem? LostChart(FollowUpRewrite rewrite)
     {
-        if (QuerySpecReader.PieWordIn(rewrite.Message) is { } pie && QuerySpecReader.PieWordIn(rewrite.Rewritten) is null)
+        if (ChartWords.KindIn(rewrite.Message) is { Kind: not ChartKind.Bar } named && ChartWords.KindIn(rewrite.Rewritten)?.Kind != named.Kind)
         {
-            return Lost(pie);
+            return Lost(named.Word);
         }
 
-        return QuerySpecReader.ChartWordIn(rewrite.Message) is { } chart && QuerySpecReader.ChartWordIn(rewrite.Rewritten) is null ? Lost(chart) : null;
+        return ChartWords.In(rewrite.Message) is { } chart && ChartWords.In(rewrite.Rewritten) is null ? Lost(chart) : null;
     }
 
     /// <summary>"Yang selesai apa saja?" after a pie asks for the orders themselves; with the pie carried along it drew the pie again.</summary>
     private static RewriteProblem? CarriedChart(FollowUpRewrite rewrite) =>
         AskedWith(rewrite.Message, MessageWords.AsksInWords) is { } asked
-        && QuerySpecReader.ChartWordIn(rewrite.Message) is null
-        && QuerySpecReader.ChartWordIn(rewrite.Rewritten) is { } chart
+        && ChartWords.In(rewrite.Message) is null
+        && ChartWords.In(rewrite.Rewritten) is { } chart
             ? Carried(chart, asked)
             : null;
 
@@ -168,9 +169,9 @@ internal static partial class FollowUpCheck
             yield break;
         }
 
-        if (QuerySpecReader.ChartWordIn(rewrite.Message) is null
-            && QuerySpecReader.ChartWordIn(rewrite.Rewritten) is null
-            && QuerySpecReader.ChartWordIn(rewrite.Earlier) is { } chart)
+        if (ChartWords.In(rewrite.Message) is null
+            && ChartWords.In(rewrite.Rewritten) is null
+            && ChartWords.In(rewrite.Earlier) is { } chart)
         {
             yield return LostOfEarlier(chart);
         }

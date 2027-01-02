@@ -23,7 +23,7 @@ internal static partial class QuerySpecReader
     public const string MeasureChoices = "jumlah, rata-rata <field>, tertua, termuda, terlama, terbaru";
 
     /// <summary>The choices for jenis.</summary>
-    public const string ChartChoices = "pie, bar";
+    public const string ChartChoices = "pie, bar, line";
 
     // Other names models use for the limit.
     private static readonly HashSet<string> LimitAliases = new(StringComparer.Ordinal) { LimitArgument, "jumlah", "limit", "top" };
@@ -50,18 +50,6 @@ internal static partial class QuerySpecReader
     // Words that ask for a share of a condition ("persen hadir") rather than how many ("jumlah hadir").
     private static readonly string[] PercentWords =
         ["persen", "persentase", "prosentase", "percent", "percentage", "%", "rasio", "ratio", "tingkat", "rate"];
-
-    private static readonly string[] PieWords = ["pie", "pai", "lingkaran", "donut"];
-    private static readonly string[] BarWords = ["bar", "batang", "kolom", "column", "histogram", "chart", "grafik", "diagram", "graph", "bagan"];
-
-    /// <summary>Whether the text asks for a chart, by its kind ("pie", "batang") or as such ("grafik", "diagram").</summary>
-    public static bool NamesChart(string text) => ChartWordIn(text) is not null;
-
-    /// <summary>The word with which the text asks for a chart of any kind; null when it asks for none.</summary>
-    public static string? ChartWordIn(string text) => PieWords.Concat(BarWords).FirstOrDefault(word => QueryText.HasPhrase(text, word));
-
-    /// <summary>The word with which the text asks for a pie chart, such as "lingkaran"; null when it does not.</summary>
-    public static string? PieWordIn(string text) => PieWords.FirstOrDefault(word => QueryText.HasPhrase(text, word));
 
     /// <summary>The query the arguments ask for, or null with <paramref name="error"/> saying what to fix.</summary>
     /// <param name="run">Gets what was decided, for the log.</param>
@@ -331,20 +319,9 @@ internal static partial class QuerySpecReader
 
     private static ChartKind? ReadChart(string value, out string? error)
     {
-        error = null;
-        var words = QueryText.Words(value);
-        if (SortWords.HasAny(words, PieWords))
-        {
-            return ChartKind.Pie;
-        }
-
-        if (SortWords.HasAny(words, BarWords))
-        {
-            return ChartKind.Bar;
-        }
-
-        error = $"'{ChartArgument}' must be one of {ChartChoices} (got '{value}').";
-        return null;
+        var kind = ChartWords.Read(value);
+        error = kind is null ? $"'{ChartArgument}' must be one of {ChartChoices} (got '{value}')." : null;
+        return kind;
     }
 
     [GeneratedRegex(@"\d+")]

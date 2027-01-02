@@ -16,6 +16,8 @@ export type MessageCheckDto = Schemas["MessageCheckResponse"];
 export type MessageChoiceDto = Schemas["MessageChoiceResponse"];
 export type NotesOfReplyDto = Schemas["NotesEvent"];
 export type ToolCallDto = Schemas["MessageToolCallResponse"];
+/** The one number a lookup came down to: "1.320 pesanan". */
+export type KeyNumberDto = NonNullable<ToolCallDto["keyNumber"]>;
 export type ChartDto = Schemas["MessageChartResponse"];
 export type ChartSeriesDto = Schemas["ChartSeriesResponse"];
 export type MessageRatingDto = Schemas["MessageRatingResponse"];
@@ -27,6 +29,8 @@ export type ConversationDto = Schemas["ConversationResponse"];
 export type ConversationSummary = Schemas["ConversationSummary"];
 export type ModelsDto = Schemas["ModelsResponse"];
 export type AnswerSourceDto = Schemas["SourceResponse"];
+/** A system registered by a connector file, and whether it answers. */
+export type ConnectorDto = Schemas["ConnectorResponse"];
 /** An answer source by its id, such as "documents". Which there are differs per customer: GET /api/sources lists them. */
 export type AnswerSource = AnswerSourceDto["id"];
 export type SendMessageRequest = Schemas["SendMessageRequest"];

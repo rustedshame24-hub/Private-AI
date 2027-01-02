@@ -43,6 +43,10 @@ public sealed class ConnectorQuestionsTests
     [InlineData("barang masuknya apa saja?")]
     [InlineData("chart nya ?")]
     [InlineData("bikin bar chart-nya")]
+    [InlineData("bikin line chart-nya")]
+    [InlineData("bikin line chart dong")]
+    [InlineData("versi grafik garis aja")]
+    [InlineData("jadikan batang berdampingan")]
     [InlineData("jumlahnya berapa?")]
     public void A_message_may_point_at_what_was_asked_before(string message) => Assert.Equal(QuestionRelation.FollowUp, Relate(message));
 

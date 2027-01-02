@@ -465,7 +465,9 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         if (answer.Source == ChatSource)
         {
             scores.Check(question, answer.Calls.Count == 0, "called a tool from Chat");
-            scores.Check(question, PieWord().IsMatch(answer.Content) && BarWord().IsMatch(answer.Content), "does not mention the pie and bar charts");
+            scores.Check(
+                question, PieWord().IsMatch(answer.Content) && BarWord().IsMatch(answer.Content) && LineWord().IsMatch(answer.Content),
+                "does not mention the pie, bar and line charts");
             scores.Check(question, !OtherChartWord().IsMatch(answer.Content), "offers a chart the application cannot draw");
             return;
         }
@@ -474,6 +476,7 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
         scores.Check(question, answer.Calls.All(call => call.Name == HelpTool), "asked the HR system for data");
         scores.Check(question, PieWord().IsMatch(answer.Content), "does not mention the pie chart");
         scores.Check(question, BarWord().IsMatch(answer.Content), "does not mention the bar chart");
+        scores.Check(question, LineWord().IsMatch(answer.Content), "does not mention the line chart");
         scores.Check(question, !CannotPhrases.Any(phrase => answer.Content.Contains(phrase, StringComparison.OrdinalIgnoreCase)), "says it cannot");
     }
 
@@ -793,7 +796,10 @@ public sealed partial class AttendanceAnswerQualityTests(PostgresFixture postgre
     [GeneratedRegex(@"\b(bar|batang)\b", RegexOptions.IgnoreCase)]
     private static partial Regex BarWord();
 
-    [GeneratedRegex(@"\b(line\s*chart|grafik garis|diagram garis|histogram|timeline|scatter)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(line|garis)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex LineWord();
+
+    [GeneratedRegex(@"\b(histogram|timeline|scatter|radar|area chart)\b", RegexOptions.IgnoreCase)]
     private static partial Regex OtherChartWord();
 
     [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*%")]

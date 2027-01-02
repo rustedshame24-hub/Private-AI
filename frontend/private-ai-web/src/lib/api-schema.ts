@@ -414,6 +414,11 @@ export interface components {
             name: string;
             /** @description One count per category of the chart, in the same order. */
             values: number[];
+            /**
+             * Format: int32
+             * @description The color of the series, for a chart with several: see CategoryColors.
+             */
+            color: null | number;
         };
         /**
          * @description Reply failed after streaming had started ("error"). Code is Unavailable, ModelNotFound, Failed, Conflict,
@@ -621,6 +626,13 @@ export interface components {
         };
         /** Format: binary */
         IFormFile: string;
+        /** @description The one number a lookup came down to, such as "1.320 pesanan". */
+        KeyNumberResponse: {
+            /** @description As the user reads it: "1.320", "37,8", "94%", "07:58". */
+            value: string;
+            /** @description What it is a number of; null when the value says it. */
+            unit: null | string;
+        };
         /** @description One document in the knowledge base; body of the upload answer and items of the list. */
         KnowledgeDocumentResponse: {
             /** Format: uuid */
@@ -789,18 +801,30 @@ export interface components {
         };
         /**
          * @description A chart to draw under a reply. Each series has one value per category: a pie has one series (one slice per
-         *     category); a bar chart has one bar per category, stacked from its series.
+         *     category); a bar chart has one bar per category, stacked from its series or, when grouped, with a bar for each; a line chart has a line
+         *     per series along categories that are points in time.
          */
         MessageChartResponse: {
             /**
-             * @description "pie" or "bar".
+             * @description "pie", "bar", "line" or "groupedBar". One the client does not know can be shown as a table of its numbers.
              * @enum {string}
              */
-            kind: "pie" | "bar";
+            kind: "pie" | "bar" | "line" | "groupedBar";
             title: string;
-            /** @description Slices or bars, in drawing order, for example "Hadir", "Sakit", "Cuti". */
+            /** @description Slices or bars, in drawing order, for example "Terkirim", "Tertunda", "Batal". */
             categories: string[];
             series: components["schemas"]["ChartSeriesResponse"][];
+            /**
+             * @description The color of each category, for a chart with one series: a place in the palette from 1, or null for the color of what has no place
+             *     of its own. A value such as a status has the same color in every chart.
+             */
+            categoryColors: (null | number)[];
+            /** @description What the values are, such as "menit" or "%"; null when that is not known or the values say it. */
+            unit: null | string;
+            /** @description Whether the values are times of day, in minutes after midnight. */
+            isTimeOfDay: boolean;
+            /** @description Why it is not of the kind that was asked for, for the user to read with the chart; null when it is. */
+            note: null | string;
         };
         /** @description What the user should look at in a reply: code cannot tell whether it is wrong. */
         MessageCheckResponse: {
@@ -924,6 +948,22 @@ export interface components {
             /** Format: int32 */
             recordCount: number;
             chart: null | components["schemas"]["MessageChartResponse"];
+            /**
+             * @description What was looked up, in a sentence for the user: "Pesanan rak A, 1–18 Des 2026: 42 pesanan". Null for a tool that looked nothing up,
+             *     such as one that says what can be asked; there is then nothing to show.
+             */
+            description: null | string;
+            /**
+             * Format: date
+             * @description First day of the period it is about; null without one.
+             */
+            from: null | string;
+            /**
+             * Format: date
+             * @description Last day of the period it is about; null without one.
+             */
+            to: null | string;
+            keyNumber: null | components["schemas"]["KeyNumberResponse"];
         };
         MistakeResponse: {
             /**

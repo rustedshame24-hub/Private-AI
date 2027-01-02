@@ -42,10 +42,11 @@ public static partial class McpConnectorReader
                 tool => tool.Key,
                 tool => new ConnectorToolSettings(
                     tool.Value?.Sha256,
-                    tool.Value?.Chart is { } chart ? new ConnectorChartMapping(chart.Label!, chart.Value!, chart.Title) : null)
+                    tool.Value?.Chart is { } chart ? new ConnectorChartMapping(chart.Label!, chart.Value!, chart.Title) { Unit = chart.Unit?.Trim(), By = chart.By, Time = chart.Time is { } time ? [.. time.Select(value => value!)] : [] } : null)
                 {
                     Words = ConnectorWordsReader.Words(tool.Value?.Words, file.Words),
                     Period = ConnectorWordsReader.Period(tool.Value?.Period),
+                    Shown = ConnectorFileChecks.LookupTitle(tool.Value?.Shown),
                 },
                 StringComparer.Ordinal))
         {
@@ -74,14 +75,14 @@ public static partial class McpConnectorReader
 
         foreach (var (name, tool) in file.Tools)
         {
-            CheckTool(name, tool, read);
+            CheckTool(name, tool, file.Words, read);
             ConnectorWordsReader.CheckTool(name, tool?.Words, tool?.Period, file.Words, read);
         }
 
         ConnectorFileChecks.CheckTestQuestions(file.TestQuestions, file.Tools.Keys, read.Refuse);
     }
 
-    private static void CheckTool(string name, ToolContent? tool, StrictJsonFile<FileContent> read)
+    private static void CheckTool(string name, ToolContent? tool, Dictionary<string, WordListContent?>? lists, StrictJsonFile<FileContent> read)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -93,6 +94,7 @@ public static partial class McpConnectorReader
             read.Refuse($"tools.{name}.sha256", "must be 64 lowercase hexadecimal characters, as GET /api/connectors shows it.");
         }
 
+        ConnectorFileChecks.CheckLookupTitle($"tools.{name}.shown", tool?.Shown, read.Refuse);
         if (tool?.Chart is { } chart)
         {
             if (string.IsNullOrWhiteSpace(chart.Label))
@@ -104,7 +106,26 @@ public static partial class McpConnectorReader
             {
                 read.Refuse($"tools.{name}.chart.value", "is required: the column that holds each bar's or slice's number.");
             }
+
+            if (chart.Unit is not null && string.IsNullOrWhiteSpace(chart.Unit))
+            {
+                read.Refuse($"tools.{name}.chart.unit", "must not be empty. Leave it out when the title says what the numbers are.");
+            }
+
+            if (chart.By is not null && tool.Words?.ContainsKey(chart.By) != true)
+            {
+                read.Refuse($"tools.{name}.chart.by", "must be an argument of 'words': its values are named in the title of the chart.");
+            }
+
+            if (chart.Time is { } time && time.Exists(value => value is null || ValuesOf(chart.By)?.ContainsKey(value) != true))
+            {
+                read.Refuse($"tools.{name}.chart.time", "must name values of the list that 'chart.by' is read with, those that are about time, such as \"month\".");
+            }
         }
+
+        // The values of the list an argument is read with.
+        Dictionary<string, List<string?>?>? ValuesOf(string? argument) =>
+            argument is not null && tool.Words?.GetValueOrDefault(argument) is { } list ? lists?.GetValueOrDefault(list)?.Values : null;
     }
 
     [GeneratedRegex("^[0-9a-f]{64}$", RegexOptions.CultureInvariant)]
@@ -130,7 +151,8 @@ public static partial class McpConnectorReader
     private sealed record SourceContent(
         string? Label, string? About, string? Description, List<string>? Examples, List<string?>? DataWords, string? Everything);
 
-    private sealed record ToolContent(string? Sha256, ChartContent? Chart, Dictionary<string, string?>? Words, PeriodContent? Period);
+    private sealed record ToolContent(
+        string? Sha256, ShownContent? Shown, ChartContent? Chart, Dictionary<string, string?>? Words, PeriodContent? Period);
 
-    private sealed record ChartContent(string? Label, string? Value, string? Title);
+    private sealed record ChartContent(string? Label, string? Value, string? Title, string? Unit, string? By, List<string?>? Time);
 }

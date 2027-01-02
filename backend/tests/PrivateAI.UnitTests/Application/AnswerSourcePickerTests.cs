@@ -236,12 +236,12 @@ public sealed class AnswerSourcePickerTests
     }
 
     [Theory]
-    [InlineData(true, "997ea8564f61cfef5df3d4e2b90743734fa760712dd31fe4989456934f686302")]
-    [InlineData(false, "0e0e0e9567e4a7856530c1153b7dba610d4d6f1f684232497b920510f4bcec92")]
+    [InlineData(true, "780c770db1e94b0a44c1c6acc860fb434125af729a7a15ac65bbefa8676b88fe")]
+    [InlineData(false, "d3cbe4c6a70f0b468a317c330593b2aad049dddcb63351d15561dadff2befea9")]
     public async Task The_measured_instructions_are_unchanged(bool documentsReady, string sha256)
     {
-        // The picker's accuracy was measured with exactly these instructions (98% on 228 questions), when the employees
-        // were still code. Coming from a connector file must not change a single character of them.
+        // The picker's accuracy was measured with exactly these instructions (275 of 282 questions, 2027-01-02). After a change run
+        // AnswerSourcePickerQualityTests, and only then put the new SHA-256 here.
         var model = ScriptedChatModel.Replying(Stats, """{"sumber": "biasa"}""");
 
         await Picker(model).PickAsync("halo", previous: null, documentsReady, Model, Ct);

@@ -18,4 +18,4 @@ Besides plain chat, this application answers from the company's own data when a 
 Mention this only when the user asks what you can do, what can be asked, or which charts there are.
 
 ## charts
-{subjects} can be shown as a pie chart or a bar chart; there are no other kinds of chart.
+{subjects} can be shown as a pie chart, a bar chart (stacked or side by side), or a line chart for what is counted over time; there are no other kinds of chart.

@@ -285,22 +285,24 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
             ChartKind.Bar,
             "Jumlah hari per karyawan",
             ["Budi Santoso (K-001)", "Siti Aminah (K-002)"],
-            [new("Hadir", [13, 11]), new("Sakit", [0, 2]), new("Cuti", [1, 1])]);
+            [new("Hadir", [13, 11]), new("Sakit", [0, 2]), new("Cuti", [1, 1])]) { Unit = "hari", IsTimeOfDay = true, Note = "Digambar sebagai batang." };
         MessageToolCall[] used =
         [
             new("grafik_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01", ["per"] = "karyawan" }, true, 28, chart),
             new("cari_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01" }, true, 28),
         ];
+        used[1] = used[1] with { KeyNumber = new KeyNumber("1.320", "hari") };
         conversation.AddAssistantMessage("Budi paling banyak hadir.", ChatModel, Stats(), T0.AddSeconds(3), toolCalls: used);
         await SaveNewAsync(conversation);
 
         var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages[1].ToolCalls!;
 
         var saved = reloaded[0].Chart!;
-        Assert.Equal((chart.Kind, chart.Title), (saved.Kind, saved.Title));
+        Assert.Equal((chart.Kind, chart.Title, "hari", true, chart.Note), (saved.Kind, saved.Title, saved.Unit, saved.IsTimeOfDay, saved.Note));
         Assert.Equal(chart.Categories, saved.Categories);
         Assert.Equal(chart.Series.Select(series => (series.Name, string.Join(",", series.Values))), saved.Series.Select(series => (series.Name, string.Join(",", series.Values))));
         Assert.Null(reloaded[1].Chart);
+        Assert.Equal([null, new KeyNumber("1.320", "hari")], reloaded.Select(toolCall => toolCall.KeyNumber));
     }
 
     [Fact]
@@ -321,6 +323,27 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
             .SingleAsync(Ct);
 
         Assert.Contains("\"kind\": \"pie\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_chart_saved_before_its_unit_was_kept_is_still_read()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Pie chart status", T0);
+        conversation.AddAssistantMessage(
+            "Hampir semua hadir.", ChatModel, Stats(), T0.AddSeconds(3),
+            toolCalls: [new("grafik_absensi", new Dictionary<string, string>(), true, 84, new MessageChart(ChartKind.Pie, "Jumlah", ["Hadir"], [new("Hari", [79])]) { Unit = "hari" })]);
+        await SaveNewAsync(conversation);
+        await using (var scope = postgres.Services.CreateAsyncScope())
+        {
+            var changed = await scope.ServiceProvider.GetRequiredService<ChatDbContext>().Database.ExecuteSqlAsync(
+                $"UPDATE messages SET tool_calls = tool_calls #- ARRAY['0','chart','unit'] #- ARRAY['0','chart','isTimeOfDay'] #- ARRAY['0','chart','note'] WHERE conversation_id = {conversation.Id} AND sequence = 1", Ct);
+            Assert.Equal(1, changed);
+        }
+
+        var saved = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages[1].ToolCalls![0].Chart!;
+
+        Assert.Equal(("Jumlah", null, false), (saved.Title, saved.Unit, saved.IsTimeOfDay));
     }
 
     [Fact]

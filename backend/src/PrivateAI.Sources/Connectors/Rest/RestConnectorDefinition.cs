@@ -146,7 +146,11 @@ public sealed record RestTools(RestTool List, RestTool Count, RestHelpTool Help)
 }
 
 /// <param name="Arguments">What the model is told about the arguments that are not fields, by name, in the file's order.</param>
-public sealed record RestTool(string Name, string Description, IReadOnlyDictionary<string, string> Arguments);
+public sealed record RestTool(string Name, string Description, IReadOnlyDictionary<string, string> Arguments)
+{
+    /// <summary>How its list is called for the user; <c>null</c> for the system's label. What a count is called follows from what was counted.</summary>
+    public ConnectorLookupTitle? Shown { get; init; }
+}
 
 /// <summary>The tool that says what can be asked.</summary>
 /// <param name="Lines">Added below the text, each only when it applies.</param>

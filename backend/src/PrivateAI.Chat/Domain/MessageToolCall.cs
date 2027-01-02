@@ -1,4 +1,5 @@
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Domain;
 
@@ -25,4 +26,16 @@ public sealed record MessageToolCall(
     public int RecordCount { get; } = RecordCount >= 0
         ? RecordCount
         : throw new ArgumentOutOfRangeException(nameof(RecordCount), RecordCount, "A record count cannot be negative.");
+
+    /// <summary>The number it came down to; <c>null</c> when that was not exactly one, and for replies from before it was kept.</summary>
+    public KeyNumber? KeyNumber { get; init; }
+
+    /// <summary>Whether another call asked the same tool for the same.</summary>
+    public bool AsksTheSameAs(MessageToolCall other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Name == other.Name
+            && Arguments.Count == other.Arguments.Count
+            && Arguments.All(argument => other.Arguments.TryGetValue(argument.Key, out var value) && value == argument.Value);
+    }
 }

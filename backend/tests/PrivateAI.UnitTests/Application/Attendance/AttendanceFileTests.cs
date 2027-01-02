@@ -53,7 +53,7 @@ public sealed class AttendanceFileTests
 
         var said = await _tools.RunAsync(help, new AskedQuestion("Not read by this tool.", Sunday), Ct);
 
-        AssertMeasured("8de38c7a17b0dcc4", said.Content);
+        AssertMeasured("9bc3ebc6a8c256f0", said.Content);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class AttendanceFileTests
         Assert.Equal(("attendance", "Absensi", "sistem HR"), (info.Id.Value, info.Label, info.System));
         Assert.Equal(
             "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, " +
-            "atau batang per karyawan, departemen, atau tanggal.",
+            "batang per karyawan atau departemen, atau garis per tanggal, minggu, atau bulan.",
             info.About);
     }
 

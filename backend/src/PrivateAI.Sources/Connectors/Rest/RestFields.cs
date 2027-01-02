@@ -19,12 +19,12 @@ internal static partial class RestFields
             category.Name, category.Label, category.Words, row => Of(category, row)?.Text(category.Column),
             [.. category.Ladder, .. category.KnownValues.Except(category.Ladder)], Cleaning(category.DropsPrefix), Aliases(category),
             ignores: value => category.EveryValue.Any(word => QueryText.Words(word) == QueryText.Words(value))),
-        RestDateField date => new DateField<RestRow>(date.Name, date.Label, date.Words, row => Of(date, row)?.Date(date.Column), date.PerDay),
+        RestDateField date => new DateField<RestRow>(date.Name, date.Label, date.Words, row => Of(date, row)?.Date(date.Column), date.PerDay) { IsOverTime = true },
         RestYearsSinceField years => new NumberField<RestRow>(
             years.Name, years.Label, years.Words, (row, context) => WholeYears.Since(Of(years, row)?.Date(years.Column), context.Today), years.Unit,
             years.GroupSize, years.FirstGroup, Explaining(years.Explain), largerIsOlder: true),
         RestYearOfField year => new NumberField<RestRow>(
-            year.Name, year.Label, year.Words, (row, _) => Of(year, row)?.Date(year.Column)?.Year, unit: string.Empty),
+            year.Name, year.Label, year.Words, (row, _) => Of(year, row)?.Date(year.Column)?.Year, unit: string.Empty) { IsOverTime = true },
         RestAnniversaryField anniversary => new AnniversaryField<RestRow>(
             anniversary.Name, anniversary.Label, anniversary.Words, row => Of(anniversary, row)?.Date(anniversary.Column), anniversary.Turns.Write(_ => "{0}")),
         RestAfterField after => new FlagField<RestRow>(after.Name, after.Label, after.Words, (row, _) => IsAfter(after, Of(after, row))),
@@ -38,10 +38,10 @@ internal static partial class RestFields
         RestWeekdayField weekday => new CategoryField<RestRow>(
             weekday.Name, weekday.Label, weekday.Words,
             row => Of(weekday, row)?.Date(weekday.Column) is { } day ? weekday.Names[DaysAfterMonday(day)] : null, weekday.Names),
-        RestWeekOfField week => new CategoryField<RestRow>(week.Name, week.Label, week.Words, row => Week(Of(week, row)?.Date(week.Column))),
+        RestWeekOfField week => new CategoryField<RestRow>(week.Name, week.Label, week.Words, row => Week(Of(week, row)?.Date(week.Column))) { IsOverTime = true },
         RestMonthOfField month => new CategoryField<RestRow>(
             month.Name, month.Label, month.Words,
-            row => Of(month, row) is { } asked ? asked.Text(month.Column) ?? (asked.Date(month.Column) is { } day ? Month(day) : null) : null),
+            row => Of(month, row) is { } asked ? asked.Text(month.Column) ?? (asked.Date(month.Column) is { } day ? Month(day) : null) : null) { IsOverTime = true },
         _ => throw new InvalidOperationException($"The query engine has no field for {field.GetType().Name}."),
     };
 

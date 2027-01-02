@@ -167,6 +167,9 @@ internal static class AnswerSourcePickerDataset
         new("mksdnya per status kehadiran perdepartment yng tidak hadir", EmployeesLabel, true, AttendanceLabel, "pindah topik"),
 
         // New: look-alike pairs.
+        // "Jam masuk" is attendance, "tahun masuk" is not (measured: the first went to karyawan).
+        .. First(AttendanceLabel, "jam masuk", "rata-rata jam masuk per karyawan Desember 2026", "bar chart rata-rata jam masuk tiap karyawan Desember 2026", "jam berapa rata-rata Budi datang bulan ini?"),
+        .. First(EmployeesLabel, "jam masuk", "karyawan yang masuk tahun 2018 siapa saja?"),
         .. First(AttendanceLabel, "pasangan", "siapa yang cuti minggu lalu?", "berapa orang yang tidak hadir di Gudang bulan ini?", "jam berapa Budi pulang kemarin?"),
         .. First(DocumentsLabel, "pasangan", "berapa hari cuti tahunan yang didapat karyawan baru?"),
         .. First(EmployeesLabel, "pasangan", "berapa karyawan di departemen Gudang?", "Budi lulusan mana?", "kapan Budi mulai bekerja?"),

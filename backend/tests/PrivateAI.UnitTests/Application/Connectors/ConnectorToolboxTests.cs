@@ -351,7 +351,7 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         _server.Result = SummaryRows;
         (string, string)[] arguments = chart is null ? [("per", "rack")] : [("per", "rack"), ("chart", chart)];
 
-        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(arguments), Question, Ct);
+        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(arguments), Question with { Text = "berapa stok per rak?" }, Ct);
 
         Assert.True(result.Succeeded);
         Assert.Null(result.Chart);
@@ -369,6 +369,42 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.Null(result.Chart);
         Assert.Contains("R1: 40", result.Content, StringComparison.Ordinal);
         Assert.Contains("No chart was drawn", result.Content, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("grafik lingkaran stok per rak", "bar", ChartKind.Pie)]
+    [InlineData("grafik stok per rak", "pie", ChartKind.Pie)] // the user names none: the model chooses
+    [InlineData("pie stok per rak", null, ChartKind.Pie)] // the model left it out
+    [InlineData("grafik garis stok per rak", "bar", ChartKind.Bar)] // shelves are not about time
+    public async Task The_chart_is_of_the_kind_the_user_names(string question, string? kind, ChartKind drawn)
+    {
+        _server.Result = SummaryRows;
+        (string, string)[] arguments = kind is null ? [("per", "rack")] : [("per", "rack"), ("chart", kind)];
+
+        var result = await Toolbox(withChartTool: true).RunAsync(SummaryCall(arguments), new AskedQuestion(question, Today), Ct);
+
+        Assert.Equal(drawn, result.Chart!.Kind);
+        Assert.Equal(["per"], Assert.Single(_server.Calls).Arguments.Keys);
+    }
+
+    [Theory]
+    [InlineData("month", "40")]
+    [InlineData("rack", null)] // one shelf, and the number would not say which
+    public async Task One_row_of_a_moment_in_time_has_a_number_to_show(string per, string? value)
+    {
+        const string OneRow = """{"rows":[{"group":"2026-12","count":40}]}""";
+        _server.Result = new RemoteToolResult(OneRow, Element(OneRow), IsError: false);
+        var list = new ConnectorWordList("pengelompokan", [new("rack", ["rak"]), new("month", ["bulan"])]);
+        var settings = new ConnectorToolSettings(Sha256: null, StockChart with { Unit = "pcs", By = "per", Time = ["month"] })
+        {
+            Words = new Dictionary<string, ConnectorWordList> { ["per"] = list },
+        };
+        var toolbox = new ConnectorToolbox(
+            Definition(6000), [new ActiveTool(SummaryTool, ToolParameters.Read(SummaryTool.InputSchema).Parameters!, settings)], _server);
+
+        var result = await toolbox.RunAsync(SummaryCall(("per", per)), new AskedQuestion($"stok per {(per == "rack" ? "rak" : "bulan")}", Today), Ct);
+
+        Assert.Equal(value is null ? null : new KeyNumber(value, "pcs"), result.KeyNumber);
     }
 
     /// <summary>Measured: "bikin bar chart-nya" after a list was refused for this argument, and the user was told there is no data.</summary>

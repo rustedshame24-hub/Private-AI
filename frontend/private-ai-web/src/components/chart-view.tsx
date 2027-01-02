@@ -1,42 +1,57 @@
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
 import type { ChartDto, ToolCallDto } from "@/lib/api-types";
-import { barColorKey, barRows, chartColor, describeChart, groupLabel, pieSlices, shares, type BarSegment } from "@/lib/chart";
+import { barColor, barGroups, barRows, chartColor, chartTitle, describeChart, formatValue, groupLabel, isDrawn, pieSlices, shares } from "@/lib/chart";
 import { chartCsv, chartFileName, chartSvg, LightExportPalette } from "@/lib/chart-export";
 import { csvBlob, pngFromSvg, saveFile } from "@/lib/download";
-import { describeLookup } from "@/lib/format";
-
-const whole = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
+import { LineChart } from "./line-chart";
 
 const PieRadius = 64;
 // Room kept at the end of every bar track for its total, so all bars share one scale.
 const TotalWidth = "3rem";
 
+interface ChartViewProps {
+  chart: ChartDto;
+  call: ToolCallDto;
+  /** The system the numbers come from, for the picture; null when that is not known. */
+  system: string | null;
+}
+
 /**
- * A chart the API counted from HR data, drawn under the HR lookups of a reply. The numbers are always readable
+ * A chart of what the API counted, drawn under the lookups of a reply. The numbers are always readable
  * without the colors: in the legend (pie) or at each bar's end, and in the "Lihat angka" table.
  */
-export function ChartView({ chart, call }: { chart: ChartDto; call: ToolCallDto }) {
+export function ChartView({ chart, call, system }: ChartViewProps) {
+  // A kind this page does not know is shown as its numbers.
+  const Drawing = isDrawn(chart.kind) ? drawings[chart.kind] : null;
   return (
     <figure className="mt-3 mb-4 rounded-lg border border-rule p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        <figcaption className="text-[0.875rem] font-semibold">{chart.title}</figcaption>
-        <ChartDownloads chart={chart} call={call} />
+        <figcaption className="text-[0.875rem] font-semibold">{chartTitle(chart)}</figcaption>
+        <ChartDownloads chart={chart} call={call} system={system} />
       </div>
-      {chart.kind === "pie" ? <PieChart chart={chart} /> : <BarChart chart={chart} />}
-      <NumbersTable chart={chart} />
+      {chart.note && <p className="mt-1 text-[0.8125rem] text-muted">{chart.note}</p>}
+      {Drawing && <Drawing chart={chart} />}
+      <NumbersTable chart={chart} open={Drawing === null} />
     </figure>
   );
 }
 
+const drawings: Record<ChartDto["kind"], ComponentType<{ chart: ChartDto }>> = {
+  pie: PieChart,
+  bar: BarChart,
+  line: LinesChart,
+  groupedBar: GroupedBarChart,
+};
+
 /** The chart as a picture (PNG) and its numbers as a table for Excel (CSV), both made in the browser. */
-function ChartDownloads({ chart, call }: { chart: ChartDto; call: ToolCallDto }) {
+function ChartDownloads({ chart, call, system }: ChartViewProps) {
   const [failed, setFailed] = useState(false);
   const button = "rounded-md border border-rule px-2.5 py-1 text-[0.8125rem] text-muted hover:text-ink";
 
   const downloadPng = async () => {
     setFailed(false);
     try {
-      const png = await pngFromSvg(chartSvg(chart, describeLookup(call), LightExportPalette));
+      const png = await pngFromSvg(chartSvg(chart, { subtitle: call.description ?? "", system }, LightExportPalette));
       saveFile(png, chartFileName(chart, call, "png"));
     } catch (error) {
       console.error("Could not make the chart's PNG", error);
@@ -46,9 +61,11 @@ function ChartDownloads({ chart, call }: { chart: ChartDto; call: ToolCallDto })
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={downloadPng} className={button} aria-label={`Unduh gambar PNG: ${chart.title}`}>
-        Unduh PNG
-      </button>
+      {isDrawn(chart.kind) && (
+        <button type="button" onClick={downloadPng} className={button} aria-label={`Unduh gambar PNG: ${chart.title}`}>
+          Unduh PNG
+        </button>
+      )}
       <button
         type="button"
         onClick={() => saveFile(csvBlob(chartCsv(chart)), chartFileName(chart, call, "csv"))}
@@ -69,7 +86,7 @@ function ChartDownloads({ chart, call }: { chart: ChartDto; call: ToolCallDto })
 function PieChart({ chart }: { chart: ChartDto }) {
   const values = chart.series[0].values;
   const percents = shares(values);
-  const describe = (index: number) => `${chart.categories[index]}: ${whole.format(values[index])} (${percents[index]}%)`;
+  const describe = (index: number) => `${chart.categories[index]}: ${formatValue(chart, values[index])} (${percents[index]}%)`;
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-4">
@@ -82,7 +99,7 @@ function PieChart({ chart }: { chart: ChartDto }) {
         className="shrink-0"
       >
         {pieSlices(values, PieRadius).map(({ index, path }) => {
-          const fill = chartColor(chart.categories[index], index);
+          const fill = chartColor(chart.categoryColors[index]);
           // The 2px stroke in the page color is the gap between slices, not a border.
           return path === null ? (
             <circle key={index} cx={PieRadius} cy={PieRadius} r={PieRadius} fill={fill}>
@@ -98,10 +115,10 @@ function PieChart({ chart }: { chart: ChartDto }) {
       <ul className="space-y-1 text-[0.875rem]">
         {chart.categories.map((category, index) => (
           <li key={category} className="flex items-baseline gap-2">
-            <Swatch color={chartColor(category, index)} />
+            <Swatch color={chartColor(chart.categoryColors[index])} />
             <span>{category}</span>
             <span className="text-muted tabular-nums">
-              {whole.format(values[index])} ({percents[index]}%)
+              {formatValue(chart, values[index])} ({percents[index]}%)
             </span>
           </li>
         ))}
@@ -112,26 +129,11 @@ function PieChart({ chart }: { chart: ChartDto }) {
 
 /** Horizontal bars, one per category, stacked from the series; the total is printed at each bar's end. */
 function BarChart({ chart }: { chart: ChartDto }) {
-  const stacked = chart.series.length > 1;
-
   return (
     <div className="mt-3">
-      {stacked && (
-        <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
-          {chart.series.map((series, index) => (
-            <li key={series.name} className="flex items-baseline gap-1.5">
-              <Swatch color={chartColor(series.name, index)} />
-              {series.name}
-            </li>
-          ))}
-        </ul>
-      )}
+      <SeriesLegend chart={chart} />
       <ul className="space-y-1.5" aria-label={describeChart(chart)}>
         {barRows(chart).map((row, rowIndex) => {
-          const colorOf = (segment: BarSegment) => {
-            const key = barColorKey(chart, segment, rowIndex);
-            return chartColor(key.name, key.index);
-          };
           const share = row.segments.reduce((sum, segment) => sum + segment.percent, 0) / 100;
           return (
             // On a phone the name goes above its bar, so the bars keep most of the width.
@@ -145,17 +147,17 @@ function BarChart({ chart }: { chart: ChartDto }) {
                   {row.segments.map((segment, index) => (
                     <span
                       key={segment.name}
-                      title={`${row.category} – ${segment.name}: ${whole.format(segment.value)}`}
+                      title={`${row.category} – ${segment.name}: ${formatValue(chart, segment.value)}`}
                       // Rounded only at the data end; square where the bar starts.
                       className={`h-full min-w-[2px] ${index === row.segments.length - 1 ? "rounded-r-[4px]" : ""}`}
                       style={{
                         flex: `${segment.value} 1 0px`,
-                        background: colorOf(segment),
+                        background: chartColor(barColor(chart, segment, rowIndex)),
                       }}
                     />
                   ))}
                 </span>
-                <span className="text-muted tabular-nums">{whole.format(row.total)}</span>
+                <span className="text-muted tabular-nums">{formatValue(chart, row.total)}</span>
               </span>
             </li>
           );
@@ -165,14 +167,67 @@ function BarChart({ chart }: { chart: ChartDto }) {
   );
 }
 
+/** The names of the series with their colors; none for a single series, which the title names. */
+function SeriesLegend({ chart }: { chart: ChartDto }) {
+  return chart.series.length === 1 ? null : (
+    <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
+      {chart.series.map((series) => (
+        <li key={series.name} className="flex items-baseline gap-1.5">
+          <Swatch color={chartColor(series.color)} />
+          {series.name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LinesChart({ chart }: { chart: ChartDto }) {
+  return (
+    <div className="mt-3">
+      <SeriesLegend chart={chart} />
+      <LineChart chart={chart} />
+    </div>
+  );
+}
+
+/** Horizontal bars in a group per category, one for each series, with its value at the end. */
+function GroupedBarChart({ chart }: { chart: ChartDto }) {
+  return (
+    <div className="mt-3">
+      <SeriesLegend chart={chart} />
+      <ul className="space-y-3" aria-label={describeChart(chart)}>
+        {barGroups(chart).map((group) => (
+          <li
+            key={group.category}
+            className="grid grid-cols-1 items-center gap-x-3 gap-y-0.5 text-[0.8125rem] sm:grid-cols-[minmax(6rem,11rem)_1fr]"
+          >
+            <span className="break-words">{group.category}</span>
+            <span className="flex min-w-0 flex-col gap-[2px]">
+              {group.bars.map((bar) => (
+                <span key={bar.name} title={`${group.category} – ${bar.name}: ${formatValue(chart, bar.value)}`} className="flex items-center gap-2">
+                  <span
+                    className={`h-3 rounded-r-[4px] ${bar.value > 0 ? "min-w-[2px]" : ""}`}
+                    style={{ width: `calc((100% - ${TotalWidth}) * ${bar.percent / 100})`, background: chartColor(chart.series[bar.series].color) }}
+                  />
+                  <span className="text-[0.75rem] leading-3 text-muted tabular-nums">{formatValue(chart, bar.value)}</span>
+                </span>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Every number of the chart as a table: the view that needs no color and works with a keyboard and screen reader. */
-function NumbersTable({ chart }: { chart: ChartDto }) {
+function NumbersTable({ chart, open }: { chart: ChartDto; open: boolean }) {
   const stacked = chart.series.length > 1;
   const percents = chart.kind === "pie" ? shares(chart.series[0].values) : null;
   const cell = "py-1 pl-3 text-right";
 
   return (
-    <details className="mt-3 text-[0.8125rem]">
+    <details open={open} className="mt-3 text-[0.8125rem]">
       <summary className="cursor-pointer text-muted">Lihat angka</summary>
       <table className="mt-2 w-full border-collapse tabular-nums">
         <thead className="border-b border-rule text-muted">
@@ -205,10 +260,10 @@ function NumbersTable({ chart }: { chart: ChartDto }) {
               </th>
               {chart.series.map((series) => (
                 <td key={series.name} className={cell}>
-                  {whole.format(series.values[row])}
+                  {formatValue(chart, series.values[row])}
                 </td>
               ))}
-              {stacked && <td className={cell}>{whole.format(chart.series.reduce((sum, series) => sum + series.values[row], 0))}</td>}
+              {stacked && <td className={cell}>{formatValue(chart, chart.series.reduce((sum, series) => sum + series.values[row], 0))}</td>}
               {percents && <td className={cell}>{percents[row]}%</td>}
             </tr>
           ))}

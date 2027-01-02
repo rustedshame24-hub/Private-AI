@@ -161,7 +161,7 @@ internal sealed record FieldContent(
 
 internal sealed record ToolsContent(ToolContent? List, ToolContent? Count, HelpToolContent? Help);
 
-internal sealed record ToolContent(string? Name, string? Description, OrderedDictionary<string, string?>? Arguments);
+internal sealed record ToolContent(string? Name, string? Description, ShownContent? Shown, OrderedDictionary<string, string?>? Arguments);
 
 internal sealed record HelpToolContent(string? Name, string? Description, string? Text, List<LineContent?>? Lines, HelpAnswerContent? Answer);
 

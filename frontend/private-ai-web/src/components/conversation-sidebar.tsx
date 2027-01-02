@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ConversationSummary, MemoriesDto } from "@/lib/api-types";
 import { groupByDay } from "@/lib/format";
 import { describeMemory, describeNotesToGo } from "@/lib/memory";
-import type { ServiceHealth } from "@/hooks/use-service-health";
+import type { ServiceHealth } from "@/lib/health";
 import { ServiceStatus } from "./service-status";
 
 export interface ConversationList {
