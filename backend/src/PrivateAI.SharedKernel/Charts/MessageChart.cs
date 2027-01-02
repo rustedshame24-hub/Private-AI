@@ -40,6 +40,9 @@ public sealed record MessageChart(ChartKind Kind, string Title, IReadOnlyList<st
     /// <summary>Whether the values are times of day, in minutes after midnight.</summary>
     public bool IsTimeOfDay { get; init; }
 
+    /// <summary>Why it is not of the kind that was asked for, in the user's language; <c>null</c> when it is.</summary>
+    public string? Note { get; init; }
+
     private static string[] ValidCategories(IReadOnlyList<string> categories)
     {
         ArgumentNullException.ThrowIfNull(categories);

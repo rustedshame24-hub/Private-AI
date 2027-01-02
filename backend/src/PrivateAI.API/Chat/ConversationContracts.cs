@@ -188,6 +188,7 @@ internal sealed record KeyNumberResponse(string Value, string? Unit);
 /// </param>
 /// <param name="Unit">What the values are, such as "menit" or "%"; null when that is not known or the values say it.</param>
 /// <param name="IsTimeOfDay">Whether the values are times of day, in minutes after midnight.</param>
+/// <param name="Note">Why it is not of the kind that was asked for, for the user to read with the chart; null when it is.</param>
 internal sealed record MessageChartResponse(
     [WordsOf<ChartKind>] string Kind,
     string Title,
@@ -195,7 +196,8 @@ internal sealed record MessageChartResponse(
     IReadOnlyList<ChartSeriesResponse> Series,
     IReadOnlyList<int?> CategoryColors,
     string? Unit,
-    bool IsTimeOfDay)
+    bool IsTimeOfDay,
+    string? Note)
 {
     public static MessageChartResponse From(MessageChart chart, ChartColors colors) =>
         new(
@@ -205,7 +207,8 @@ internal sealed record MessageChartResponse(
             [.. chart.Series.Zip(colors.Series, (series, color) => new ChartSeriesResponse(series.Name, series.Values, color))],
             colors.Categories,
             chart.Unit,
-            chart.IsTimeOfDay);
+            chart.IsTimeOfDay,
+            chart.Note);
 }
 
 /// <param name="Values">One count per category of the chart, in the same order.</param>

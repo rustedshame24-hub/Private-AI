@@ -2174,7 +2174,8 @@
           "series",
           "categoryColors",
           "unit",
-          "isTimeOfDay"
+          "isTimeOfDay",
+          "note"
         ],
         "type": "object",
         "properties": {
@@ -2225,6 +2226,13 @@
           "isTimeOfDay": {
             "type": "boolean",
             "description": "Whether the values are times of day, in minutes after midnight."
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why it is not of the kind that was asked for, for the user to read with the chart; null when it is."
           }
         },
         "description": "A chart to draw under a reply. Each series has one value per category: a pie has one series (one slice per\ncategory); a bar chart has one bar per category, stacked from its series or, when grouped, with a bar for each; a line chart has a line\nper series along categories that are points in time."

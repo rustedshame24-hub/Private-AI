@@ -823,6 +823,8 @@ export interface components {
             unit: null | string;
             /** @description Whether the values are times of day, in minutes after midnight. */
             isTimeOfDay: boolean;
+            /** @description Why it is not of the kind that was asked for, for the user to read with the chart; null when it is. */
+            note: null | string;
         };
         /** @description What the user should look at in a reply: code cannot tell whether it is wrong. */
         MessageCheckResponse: {

@@ -4,7 +4,7 @@ import { chartCsv, chartFileName, chartSvg, type ExportPalette } from "./chart-e
 import type { ChartDto, ToolCallDto } from "./api-types.ts";
 
 // A made-up system: this UI knows no status, unit or tool of any real one.
-const plain = { unit: null, isTimeOfDay: false };
+const plain = { unit: null, isTimeOfDay: false, note: null };
 
 const statusPie: ChartDto = {
   ...plain,

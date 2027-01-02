@@ -220,6 +220,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres) : IDisp
         Assert.Equal([1, 2], chart.GetProperty("categoryColors").EnumerateArray().Select(color => color.GetInt32()));
         Assert.Equal("hari", chart.GetProperty("unit").GetString());
         Assert.False(chart.GetProperty("isTimeOfDay").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, chart.GetProperty("note").ValueKind);
     }
 
     private ApiTestHost CreateApi(ScriptedChatModel model, FixedRowFeed hr) => new(

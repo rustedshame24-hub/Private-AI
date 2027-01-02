@@ -29,4 +29,13 @@ public sealed record MessageToolCall(
 
     /// <summary>The number it came down to; <c>null</c> when that was not exactly one, and for replies from before it was kept.</summary>
     public KeyNumber? KeyNumber { get; init; }
+
+    /// <summary>Whether another call asked the same tool for the same.</summary>
+    public bool AsksTheSameAs(MessageToolCall other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Name == other.Name
+            && Arguments.Count == other.Arguments.Count
+            && Arguments.All(argument => other.Arguments.TryGetValue(argument.Key, out var value) && value == argument.Value);
+    }
 }

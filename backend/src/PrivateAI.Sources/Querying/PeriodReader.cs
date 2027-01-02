@@ -5,8 +5,8 @@ namespace PrivateAI.Sources.Querying;
 
 /// <summary>
 /// A period as the user wrote it, worked out from today by the code: "hari ini", "minggu depan", "bulan ini",
-/// "Desember", "Januari 2027", "7 Desember 2026", "1 sampai 5 Desember 2026", "tahun depan", "2027", "2026-12-18", or
-/// "2026-12-01 sampai 2026-12-31". The model passes the words on; measured, small models get relative dates wrong more often than they copy words.
+/// "Desember", "Januari 2027", "7 Desember 2026", "1 sampai 5 Desember 2026", "Oktober sampai Desember 2026", "tahun depan",
+/// "2027", "2026-12-18", or "2026-12-01 sampai 2026-12-31". The model passes the words on; measured, small models get relative dates wrong more often than they copy words.
 /// </summary>
 internal static partial class PeriodReader
 {
@@ -78,6 +78,11 @@ internal static partial class PeriodReader
                 return (firstOfYear.AddYears(-1), firstOfYear.AddDays(-1));
         }
 
+        if (FromTo().Match(words) is { Success: true } range && ReadRange(range, today, past) is { } read)
+        {
+            return read;
+        }
+
         var dates = IsoDate().Matches(words)
             .Select(match => DateOnly.TryParseExact(match.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : (DateOnly?)null)
             .ToList();
@@ -110,6 +115,20 @@ internal static partial class PeriodReader
     }
 
     /// <summary>
+    /// From the first day of one period to the last day of another: "Oktober sampai Desember 2026". A month without a year is the
+    /// last one before the end: "November sampai Januari 2027". Null when either is no period, or they are the wrong way round.
+    /// </summary>
+    private static (DateOnly First, DateOnly Last)? ReadRange(Match range, DateOnly today, bool past)
+    {
+        var start = range.Groups["first"].Value;
+        return Read(range.Groups["last"].Value, today, past) is { } end
+               && Read(start, start.Split(' ').Any(IsMonth) ? end.Last : today, past: true) is { } begin
+               && begin.First <= end.Last
+            ? (begin.First, end.Last)
+            : null;
+    }
+
+    /// <summary>
     /// The first day of the month a match names. Without a year, the month's next occurrence ("Januari" asked in December is
     /// next January), or its last.
     /// </summary>
@@ -134,6 +153,10 @@ internal static partial class PeriodReader
     // "7 desember 2026", "tanggal 1 sampai 5 desember".
     [GeneratedRegex(@"^(?:dari\s+)?(?:tanggal\s+|tgl\s+)?(?<from>\d{1,2})(?:\s*(?:sampai(?:\s+dengan)?|hingga|s/d|-|to)\s*(?:tanggal\s+|tgl\s+)?(?<to>\d{1,2}))?\s+(?<month>[a-z]+)(?:\s+(?<year>(?:19|20)\d{2}))?$")]
     private static partial Regex DaysOfMonth();
+
+    // "oktober sampai desember 2026", "1 desember - 5 januari 2027".
+    [GeneratedRegex(@"^(?:dari\s+|from\s+)?(?<first>.+?)\s+(?:sampai(?:\s+dengan)?|hingga|s/d|-|–|to)\s+(?<last>.+)$")]
+    private static partial Regex FromTo();
 
     [GeneratedRegex(@"\d{4}-\d{2}-\d{2}")]
     private static partial Regex IsoDate();

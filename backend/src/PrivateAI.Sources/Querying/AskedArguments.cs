@@ -86,6 +86,60 @@ internal sealed record AskedArguments(IReadOnlyDictionary<string, string> Values
         return this with { Values = new Dictionary<string, string>(Values) { [name] = asked! }, Changed = true };
     }
 
+    /// <summary>
+    /// The same split by the second thing the question names, when it asks for bars of two things and the model gave one: "batang
+    /// berdampingan status per rak" counts per shelf and status. A word for how the bars stand is no value of anything.
+    /// </summary>
+    /// <param name="run">Gets told when something was filled in.</param>
+    public AskedArguments WithSplit<T>(FieldCatalog<T> catalog, AskedQuestion question, RunNotes run)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(question);
+        ArgumentNullException.ThrowIfNull(run);
+
+        if (!ChartWords.IsOfTwo(question.Text))
+        {
+            return this;
+        }
+
+        var values = Values.Where(argument => QueryText.Words(argument.Key) == QuerySpecReader.ChartArgument || !ChartWords.SaysHowBarsStand(argument.Value)).ToDictionary();
+        if (values.FirstOrDefault(argument => QueryText.Words(argument.Key) == QuerySpecReader.GroupArgument) is { Key: { } name, Value: { } per }
+            && SecondThing(catalog, question, per) is { } second)
+        {
+            // Per two fields there are only counts.
+            values = values.Where(argument => QueryText.Words(argument.Key) != QuerySpecReader.MeasureArgument && !IsGuess(argument)).ToDictionary();
+            values[name] = $"{per}, {second.Name}";
+            run.Decided(ToolDecisionCode.FilledIn, name);
+
+            // One of its values, where the question is about all of them (measured with qwen3:8b: one call per status).
+            bool IsGuess(KeyValuePair<string, string> argument) =>
+                catalog.ForArgument(argument.Key) == second && !Names(new QuestionText(question.Text), argument.Value);
+        }
+
+        return this with
+        {
+            Values = values,
+            LeftOut = [.. LeftOut, .. Values.Keys.Except(values.Keys)],
+            Changed = Changed || values.Count != Values.Count || values.Any(argument => Values[argument.Key] != argument.Value),
+        };
+    }
+
+    /// <summary>The field the question names besides the one that is counted by; null when it names none, or several and none is the usual one.</summary>
+    private static Field<T>? SecondThing<T>(FieldCatalog<T> catalog, AskedQuestion question, string per)
+    {
+        // "Bulan Desember 2026" says when, and not what to count by.
+        var text = new QuestionText(PeriodMentions.Find(question.Text, question.Today, past: true).Rest);
+        var words = string.Join(' ', text.Words.Select(MessageWords.WithoutSuffix));
+        var named = catalog.Fields.Where(field => field.CanGroup && field.Words.Any(word => QueryText.HasPhrase(words, word))).ToList();
+        if (catalog.Fields.FirstOrDefault(field => field.CanGroup && field.Words.Contains(QueryText.Words(per), StringComparer.Ordinal)) is not { } first)
+        {
+            return null;
+        }
+
+        named.Remove(first);
+        return catalog.DefaultChartGroup is { } usual && named.Contains(usual) ? usual : named is [var only] ? only : null;
+    }
+
     /// <summary>The result with what the tool was really run with, for the user to see.</summary>
     public ChatToolResult ToldIn(ChatToolResult result) => Changed ? result with { Arguments = Values, LeftOut = LeftOut } : result;
 

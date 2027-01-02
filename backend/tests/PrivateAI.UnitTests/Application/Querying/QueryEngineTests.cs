@@ -397,6 +397,7 @@ public sealed class QueryEngineTests
 
         Assert.Equal(ChartKind.Bar, chart!.Kind);
         Assert.Contains("A pie chart would have 7 slices, so a bar chart was drawn.", note, StringComparison.Ordinal);
+        Assert.Equal("Digambar sebagai batang, karena 7 irisan pie sulit dibedakan.", chart.Note);
     }
 
     [Fact]

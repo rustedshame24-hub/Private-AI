@@ -211,6 +211,53 @@ public sealed class OrdersToolboxTests
         Assert.Equal(kind != "line", result.Details!.Decisions.Contains(new ToolDecision(ToolDecisionCode.FilledIn, "jenis")));
     }
 
+    /// <summary>
+    /// Bars next to or on top of each other are of two things. A small model gives only one of them (measured with llama3.1:8b), and
+    /// reads the word for how they stand as a value.
+    /// </summary>
+    [Theory]
+    [InlineData("grafik batang berdampingan status pesanan per rak Desember 2026", "jumlah barang", "Selesai", ChartKind.GroupedBar, "Selesai,Tertunda")]
+    [InlineData("grafik pesanan per rak bulan Desember 2026, statusnya bersebelahan", "jumlah selesai", "bersebelahan", ChartKind.GroupedBar, "Selesai,Tertunda")]
+    [InlineData("grafik batang bertumpuk pesanan per rak menurut asal Desember 2026", null, null, ChartKind.Bar, "Garut,Tegal")]
+    public async Task Bars_of_two_things_are_split_by_the_one_the_question_names(string question, string? measure, string? status, ChartKind drawn, string series)
+    {
+        _system.Goods.Add(Item("B-02", "Tegal", new DateOnly(2021, 1, 5)));
+
+        var result = await RunAsync(
+            new AskedQuestion(question, Today), Count,
+            ("dari", "2026-12-01"), ("sampai", "2026-12-20"), ("per", "rak"), ("hitung", measure), ("status", status), ("jenis", "groupedBar"));
+
+        Assert.Equal(drawn, result.Chart!.Kind);
+        Assert.Equal(series.Split(','), result.Chart.Series.Select(one => one.Name));
+        Assert.Contains(new ToolDecision(ToolDecisionCode.FilledIn, "per"), result.Details!.Decisions);
+        Assert.Equal(new[] { measure is null ? null : "hitung", status is null ? null : "status" }.OfType<string>(), result.LeftOut.Order());
+    }
+
+    [Theory]
+    [InlineData("grafik batang berdampingan jumlah terlambat per rak Desember 2026", "rak", "jumlah terlambat")] // names no second thing
+    [InlineData("grafik batang status pesanan per rak Desember 2026", "rak", "jumlah barang")] // says nothing about how they stand
+    [InlineData("grafik batang berdampingan status pesanan per rak Desember 2026", "rak, status", null)] // the model gave both
+    public async Task What_the_model_chose_to_count_by_is_kept_when_the_question_says_nothing_else(string question, string per, string? measure)
+    {
+        var result = await RunAsync(
+            new AskedQuestion(question, Today), Count, ("dari", "2026-12-01"), ("sampai", "2026-12-20"), ("per", per), ("hitung", measure), ("jenis", "groupedBar"));
+
+        Assert.DoesNotContain(new ToolDecision(ToolDecisionCode.FilledIn, "per"), result.Details!.Decisions);
+        Assert.Equal(measure is null ? 2 : 1, result.Chart!.Series.Count);
+        Assert.Empty(result.LeftOut);
+    }
+
+    [Fact]
+    public async Task A_value_of_the_second_thing_that_the_question_names_is_kept()
+    {
+        var result = await RunAsync(
+            new AskedQuestion("grafik batang berdampingan status pesanan per rak yang selesai Desember 2026", Today), Count,
+            ("dari", "2026-12-01"), ("sampai", "2026-12-20"), ("per", "rak"), ("status", "selesai"), ("jenis", "groupedBar"));
+
+        Assert.Equal("selesai", result.Arguments!["status"]);
+        Assert.Equal(["Selesai"], result.Chart!.Series.Select(one => one.Name));
+    }
+
     [Fact]
     public async Task A_list_and_a_question_without_a_chart_get_none()
     {

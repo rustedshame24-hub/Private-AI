@@ -41,6 +41,23 @@ public sealed class ChartWordsTests
     public void Without_one_kind_in_the_words_there_is_none(string question) => Assert.Null(ChartWords.KindIn(question));
 
     [Theory]
+    [InlineData("grafik batang berdampingan status per rak", true)]
+    [InlineData("grafik pesanan per rak, statusnya bersebelahan", true)]
+    [InlineData("stacked bar status per rak", true)]
+    [InlineData("status per rak side by side", true)]
+    [InlineData("grafik status per rak, jangan bertumpuk", false)]
+    [InlineData("grafik batang status per rak", false)]
+    public void Bars_of_two_things_are_asked_for_by_how_they_stand(string question, bool ofTwo) => Assert.Equal(ofTwo, ChartWords.IsOfTwo(question));
+
+    [Theory]
+    [InlineData("bersebelahan", true)]
+    [InlineData("Side by side", true)]
+    [InlineData("selesai", false)]
+    [InlineData("rak bersebelahan", false)]
+    [InlineData("", false)]
+    public void A_word_for_how_bars_stand_is_told_from_a_value(string value, bool says) => Assert.Equal(says, ChartWords.SaysHowBarsStand(value));
+
+    [Theory]
     [InlineData("pie", ChartKind.Pie)]
     [InlineData(" Bar ", ChartKind.Bar)]
     [InlineData("bar chart", ChartKind.Bar)]

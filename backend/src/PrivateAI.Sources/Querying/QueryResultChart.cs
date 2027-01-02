@@ -47,7 +47,8 @@ internal static class QueryResultChart
 
         var notes = new List<string>(result.Spec.ChartNotes);
         var kind = asked == ChartKind.GroupedBar ? ChartKind.Bar : asked; // one thing per group: nothing to put side by side
-        if (kind == ChartKind.Line && !IsALine(table, notes))
+        string? because = null;
+        if (kind == ChartKind.Line && !IsALine(table, notes, out because))
         {
             kind = ChartKind.Bar;
         }
@@ -79,6 +80,7 @@ internal static class QueryResultChart
                 MeasureKind.Distinct => $"A pie chart shows parts of a whole, and one {catalog.Distinct!.Noun} can be in several groups, so a bar chart was drawn.",
                 _ => "A pie chart shows parts of a whole, not averages or extremes, so a bar chart was drawn.",
             });
+            because = OtherChart.NoPartsOfAWhole;
             kind = ChartKind.Bar;
         }
 
@@ -99,6 +101,7 @@ internal static class QueryResultChart
             else if (slices.Count > MaxPieSlices)
             {
                 notes.Add(string.Create(CultureInfo.InvariantCulture, $"A pie chart would have {slices.Count} slices, so a bar chart was drawn."));
+                because = OtherChart.TooManySlices(slices.Count);
                 kind = ChartKind.Bar;
                 slices = [.. table.Rows.Where(row => row.Members.Count > 0 || table.Rows.Count <= maxCategories).Select(row => (row.Label, Drawn(measure, row)))];
             }
@@ -123,6 +126,7 @@ internal static class QueryResultChart
         {
             Unit = Unit(catalog, measure),
             IsTimeOfDay = measure.Field?.IsTimeOfDay ?? false,
+            Note = because,
         };
         return (chart, Drawn(chart, result, notes));
     }
@@ -162,15 +166,17 @@ internal static class QueryResultChart
         return kept;
     }
 
-    /// <summary>Whether what was counted is along time, and more than one moment of it; the note says why not.</summary>
-    private static bool IsALine<T>(GroupTable<T> table, List<string> notes)
+    /// <summary>Whether what was counted is along time, and more than one moment of it; the note tells the model why not, and <paramref name="because"/> the user.</summary>
+    private static bool IsALine<T>(GroupTable<T> table, List<string> notes, out string? because)
     {
+        because = null;
         var why = !table.Field.IsOverTime ? $"A line chart shows how something goes over time, and {table.Field.Label} is not about time, so a bar chart was drawn."
             : table.Rows.Count(row => row.Members.Count > 0) < 2 ? $"A line needs two points in time, and there is one {table.Field.Label}, so a bar chart was drawn."
             : null;
         if (why is not null)
         {
             notes.Add(why);
+            because = table.Field.IsOverTime ? OtherChart.OneMoment : OtherChart.NotAlongTime(table.Field.Label);
         }
 
         return why is null;
@@ -189,17 +195,20 @@ internal static class QueryResultChart
 
         var notes = new List<string>(result.Spec.ChartNotes);
         var kind = asked;
+        string? because = null;
         if (kind == ChartKind.Pie)
         {
             notes.Add("A pie chart shows one split only, so a stacked bar chart was drawn.");
+            because = OtherChart.SeveralSplits;
             kind = ChartKind.Bar;
         }
         else if (kind == ChartKind.Line && columns.Count > MaxLines)
         {
             notes.Add(string.Create(CultureInfo.InvariantCulture, $"A line chart would have {columns.Count} lines, which cannot be told apart, so a stacked bar chart was drawn."));
+            because = OtherChart.TooManyLines(columns.Count);
             kind = ChartKind.Bar;
         }
-        else if (kind == ChartKind.Line && !IsALine(table, notes))
+        else if (kind == ChartKind.Line && !IsALine(table, notes, out because))
         {
             kind = ChartKind.Bar;
         }
@@ -216,6 +225,7 @@ internal static class QueryResultChart
             [.. columns.Select(column => new ChartSeries(column.Label, [.. rows.Select(row => catalog.Weigh(row.Split[column.Index]))]))])
         {
             Unit = Unit(catalog, result.Spec.Measure),
+            Note = because,
         };
         return (chart, Drawn(chart, result, notes));
     }

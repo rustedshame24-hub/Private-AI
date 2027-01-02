@@ -286,6 +286,17 @@ public sealed class OrdersCatalogTests
         Assert.Equal((3, "tanggal from 2026-12-01 to 2026-12-04"), (result.Matches.Count, Assert.Single(result.Filters)));
     }
 
+    /// <summary>The user reads it with the chart; the model is told apart from that.</summary>
+    [Theory]
+    [InlineData("per=minggu;jenis=line", null)]
+    [InlineData("per=rak;jenis=bar", null)]
+    [InlineData("per=rak;jenis=line", "Digambar sebagai batang, karena rak tidak berurutan menurut waktu.")]
+    [InlineData("per=rak,status;jenis=line", "Digambar sebagai batang, karena rak tidak berurutan menurut waktu.")]
+    [InlineData("per=minggu;terlambat=ya;jenis=line", "Digambar sebagai batang, karena grafik garis butuh setidaknya dua titik waktu.")]
+    [InlineData("per=rak;hitung=rata-rata jam kirim;jenis=pie", "Digambar sebagai batang, karena pie hanya untuk bagian dari satu keseluruhan.")]
+    [InlineData("per=rak,status;jenis=pie", "Digambar sebagai batang bertumpuk, karena pie hanya bisa dibagi menurut satu hal.")]
+    public void A_chart_of_another_kind_says_why_to_the_user(string asked, string? note) => Assert.Equal(note, Drawn(asked.Split(';')).Chart.Note);
+
     private (string Chart, string? Note) Chart(params (string Name, string Value)[] asked)
     {
         var (chart, note) = QueryResultChart.Build(_catalog, Run(asked), 40);

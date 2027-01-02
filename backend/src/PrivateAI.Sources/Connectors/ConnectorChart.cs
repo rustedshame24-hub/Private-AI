@@ -73,16 +73,16 @@ public static class ConnectorChart
         var name = mapping.Title ?? mapping.Value;
         var title = per is null ? name : $"{name} per {per}";
         var series = new[] { new ChartSeries(name, values) };
-        var why = asked switch
+        var (why, because) = asked switch
         {
-            ChartKind.Pie when categories.Count > MaxPieSlices => string.Create(CultureInfo.InvariantCulture, $"not a pie: {categories.Count} slices could not be told apart"),
-            ChartKind.Line when !overTime => "not a line: a line shows how something goes over time",
-            ChartKind.Line when categories.Count < 2 => "not a line: a line needs two points in time, and there is one",
-            _ => null,
+            ChartKind.Pie when categories.Count > MaxPieSlices => (string.Create(CultureInfo.InvariantCulture, $"not a pie: {categories.Count} slices could not be told apart"), OtherChart.TooManySlices(categories.Count)),
+            ChartKind.Line when !overTime => ("not a line: a line shows how something goes over time", OtherChart.NotAlongTime(per)),
+            ChartKind.Line when categories.Count < 2 => ("not a line: a line needs two points in time, and there is one", OtherChart.OneMoment),
+            _ => ((string?)null, (string?)null),
         };
         // A row has one number, so there is nothing to put side by side.
         var drawn = why is not null || asked == ChartKind.GroupedBar ? ChartKind.Bar : asked;
-        return (new MessageChart(drawn, title, categories, series) { Unit = mapping.Unit }, why is null ? null : $"The chart is drawn as bars, {why}. Tell the user so.");
+        return (new MessageChart(drawn, title, categories, series) { Unit = mapping.Unit, Note = because }, why is null ? null : $"The chart is drawn as bars, {why}. Tell the user so.");
     }
 
     /// <summary>The number of a result of one row, in the unit the file says it has; <c>null</c> for more rows, or when the file says no unit.</summary>

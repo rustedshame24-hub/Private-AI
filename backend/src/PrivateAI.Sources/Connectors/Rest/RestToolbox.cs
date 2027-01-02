@@ -133,7 +133,7 @@ internal sealed class RestToolbox(
         asked.NoteIn(context.Run);
         if (toolCall.Name == count.Name)
         {
-            asked = asked.WithChart(QuerySpecReader.ChartArgument, question.Text, context.Run);
+            asked = asked.WithChart(QuerySpecReader.ChartArgument, question.Text, context.Run).WithSplit(_queries.Catalog, question, context.Run);
         }
 
         var result = await _queries.AnswerAsync(asked.Values, context, cancellationToken);

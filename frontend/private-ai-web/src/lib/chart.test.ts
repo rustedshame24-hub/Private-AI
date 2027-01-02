@@ -20,7 +20,7 @@ import {
 import type { ChartDto } from "./api-types.ts";
 
 // A made-up system: this UI knows no status, unit or tool of any real one.
-const plain = { unit: null, isTimeOfDay: false };
+const plain = { unit: null, isTimeOfDay: false, note: null };
 
 const statusPie: ChartDto = {
   ...plain,

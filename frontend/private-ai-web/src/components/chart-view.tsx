@@ -29,6 +29,7 @@ export function ChartView({ chart, call, system }: ChartViewProps) {
         <figcaption className="text-[0.875rem] font-semibold">{chartTitle(chart)}</figcaption>
         <ChartDownloads chart={chart} call={call} system={system} />
       </div>
+      {chart.note && <p className="mt-1 text-[0.8125rem] text-muted">{chart.note}</p>}
       {Drawing && <Drawing chart={chart} />}
       <NumbersTable chart={chart} open={Drawing === null} />
     </figure>

@@ -49,15 +49,16 @@ public sealed record LookupText(string Text, DateOnly? From = null, DateOnly? To
         return new LookupText($"{lookup.Tool}{(given.Count > 0 ? $" ({string.Join(", ", given)})" : string.Empty)}: {Found(lookup)}");
     }
 
-    /// <summary>"1.320 pesanan", "tidak ditemukan" or "gagal diambil".</summary>
+    /// <summary>"1.320 pesanan", "dari 1.320 pesanan", "tidak ditemukan" or "gagal diambil".</summary>
     /// <param name="counts">What the records are called.</param>
-    public static string Found(Lookup lookup, string counts = AnyRecords)
+    /// <param name="workedOutFrom">Whether something else than how many records there are was worked out from them: "rata-rata umur".</param>
+    public static string Found(Lookup lookup, string counts = AnyRecords, bool workedOutFrom = false)
     {
         ArgumentNullException.ThrowIfNull(lookup);
 
         return !lookup.Succeeded ? "gagal diambil"
             : lookup.RecordCount == 0 ? "tidak ditemukan"
-            : $"{lookup.RecordCount.ToString("N0", Indonesian)} {counts}";
+            : $"{(workedOutFrom ? "dari " : string.Empty)}{lookup.RecordCount.ToString("N0", Indonesian)} {counts}";
     }
 
     /// <summary>"2 Des 2026", "1–18 Des 2026", "30 Nov – 4 Des 2026" or "30 Des 2026 – 2 Jan 2027".</summary>

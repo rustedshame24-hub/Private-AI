@@ -28,6 +28,8 @@ public static class ChartWords
         .. Phrases(ChartKind.GroupedBar, SideBySide),
     ];
 
+    private static readonly Phrase[] Arrangements = [.. Phrases(ChartKind.Bar, Stacked), .. Phrases(ChartKind.GroupedBar, SideBySide)];
+
     private static readonly Phrase[] Asking = [.. Phrases(ChartKind.Bar, [.. Pies, .. Lines, .. Bars, .. Any])];
 
     // Something that goes up or down is drawn as a line, when it is to be drawn.
@@ -57,6 +59,20 @@ public static class ChartWords
     {
         var words = Read(text, out _);
         return Asking.FirstOrDefault(phrase => words.Holds(phrase.Words))?.Text;
+    }
+
+    /// <summary>Whether the text asks for bars of two things: on top of each other, or side by side.</summary>
+    public static bool IsOfTwo(string text)
+    {
+        var words = Read(text, out _);
+        return Arrangements.Any(phrase => words.PlacesOf(phrase.Words).Any(place => !IsDenied(words, place)));
+    }
+
+    /// <summary>Whether a text is only a word for how bars stand, such as "bersebelahan".</summary>
+    public static bool SaysHowBarsStand(string text)
+    {
+        var words = new QuestionText(text);
+        return Arrangements.Any(phrase => phrase.Words.Words.SequenceEqual(words.Words, StringComparer.Ordinal));
     }
 
     /// <summary>

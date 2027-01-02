@@ -284,13 +284,15 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Script berhenti di tengah dan dokumen uji tertinggal | Seharusnya tidak terjadi karena ada `finally`. Kalau tetap terjadi (misalnya jendela ditutup paksa), hapus `verifikasi-phase3-….md` di halaman Pengetahuan dan percakapannya di sidebar |
 | Teks aneh di konsol (misalnya `â€`) | Windows PowerShell 5.1 menampilkan UTF-8 dengan code page lama. Hasil pemeriksaan tidak terpengaruh. Jalankan `chcp 65001` dulu, atau pakai PowerShell 7 (`pwsh`) |
 
-## Grafik absensi di chat
+## Grafik di chat
 
 | Masalah | Penyebab dan solusi |
 |---|---|
-| Model menjawab dengan teks saja, tanpa grafik | Sumber jawaban bukan **Absensi**, atau kalimatnya tidak menyebut grafik/chart/diagram/pie/bar. Lihat baris "Data dari sistem HR": alat apa yang dipakai? |
-| "Grafik absensi …: tidak ada catatan" | Tanggal di luar data tiruan (1–18 Desember 2026), atau filternya salah. Baca argumennya di DevTools → EventStream |
-| "Grafik absensi …: gagal diambil" tanpa grafik | HR API tiruan mati, atau grafiknya lebih dari 40 batang (model akan meminta Anda mempersempit) |
+| Model menjawab dengan teks saja, tanpa grafik | Kalimatnya tidak menyebut grafik, chart, diagram, atau jenisnya, atau pertanyaannya dijawab dari sumber yang salah. Lihat "Dijawab dari" dan baris "Data dari …" |
+| Minta grafik garis, yang tampil batang | Garis hanya untuk data per tanggal, minggu, bulan, atau tahun, dengan setidaknya dua titik. Sebabnya tertulis di bawah judul grafiknya |
+| Grafik tampil sebagai tabel angka | Backend mengirim jenis grafik yang belum dikenal halamannya. Perbarui frontend |
+| "Jumlah hari …: tidak ditemukan" | Tanggal di luar data tiruan (1–18 Desember 2026), atau filternya salah. Baca argumennya di DevTools → EventStream |
+| "Jumlah hari …: gagal diambil" tanpa grafik | HR API tiruan mati, atau grafiknya lebih dari 40 batang (model akan meminta Anda mempersempit) |
 | Pie hanya satu warna penuh | Memang hanya satu status yang ada di rentang itu, misalnya satu hari tanpa sakit/cuti |
 | Minta pie per departemen, yang tampil pie per status | Hanya satu departemen di filter atau rentang itu, atau hanya satu departemen yang punya hari hadir. Satu lingkaran penuh tidak berarti apa-apa, jadi pembagian per status yang digambar |
 | Jawaban menyebut "There is no department named …" / "departemen itu tidak ada" | Nama departemen di pertanyaan tidak ada di data HR. Grafik per departemen tetap menggambar semua departemen; pertanyaan lain dijawab dengan daftar departemen yang ada |
@@ -299,6 +301,8 @@ ada di tabel akhir [README](../../README.md). Isinya dikumpulkan dari panduan la
 | Pertanyaan lanjutan dijawab untuk semua data | Pesannya dibaca sebagai pertanyaan baru, karena menyebut datanya atau periodenya sendiri. Awali dengan "kalau" atau "yang", atau sebut syaratnya lagi. Cara pesannya dibaca ada di log: `Message read as New` |
 | Pertanyaan lanjutan memakai siapa atau kapan yang salah | Tulis-ulang oleh model 8B kadang masih meleset (ADR-0016). Cek baris "Data dari sistem HR". Kalau salah, tulis pertanyaannya lengkap, misalnya "bikin pie absensi K-002 tanggal 1–5 Desember 2026" |
 | Grafik lama tidak muncul di riwayat | Jawaban dari sebelum step 25 tidak punya grafik (`chart: null`) |
+| Grafik lama tampil tanpa satuan | Satuannya baru disimpan sejak R6b |
+| Yang tampil nama alat dan argumennya, bukan kalimat | Alatnya belum punya `shown` di [file connector](02-connector-mcp.md#sebutan-di-layar), atau sudah dihapus dari sana |
 | Model bilang "tidak bisa menampilkan grafik" | Kadang masih terjadi dengan model 8B. Grafiknya tetap benar karena dibuat oleh kode |
 | CSV terbuka di Excel sebagai satu kolom | Pemisah daftar Excel/Windows bukan `;` (misalnya pengaturan English US). Pakai Data → From Text/CSV dan pilih pemisah *Semicolon* |
 | "Gambar gagal dibuat. Coba Unduh CSV." | Browser gagal menggambar SVG di canvas. Lihat error-nya di console (F12), lalu coba Edge/Chrome versi terbaru |
@@ -354,7 +358,7 @@ Semua kesalahan disebut sekaligus, dengan file dan nomor barisnya. Untuk memerik
 | Alat tidak aktif: "Not pinned yet" | `sha256` belum diisi | Langkah 5 |
 | "Dijawab dari" bukan Maintenance | Pemilih salah memilih | Tulis ulang pertanyaannya. Kalau satu pola terus salah, tambah contoh di `source.examples` dan ukur ulang pemilih |
 | Argumen salah (periode, kode mesin) | Model 8B salah membaca deskripsi vendor | Tambah petunjuk di `instructions` di file connector, lalu ukur ulang dengan `ConnectorAnswerQualityTests` |
-| Grafik tidak muncul padahal diminta | `chart` tidak diisi model, atau hasilnya kosong / lebih dari 40 batang | Baris "Data dari Maintenance": ada `chart pie/bar`? Jawaban model menyebut alasannya |
+| Grafik tidak muncul padahal diminta | `chart` tidak diisi model, atau hasilnya kosong / lebih dari 40 batang | Alatnya punya `chart` di file connector? Jawaban model menyebut alasannya |
 | API gagal start setelah eksperimen | Dua file dengan `id` sama, atau token `maintenance-b` belum ada | Pesan error menyebut file dan setelannya |
 
 ## Melacak satu jawaban yang salah

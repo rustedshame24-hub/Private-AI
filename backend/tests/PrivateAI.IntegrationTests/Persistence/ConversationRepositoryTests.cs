@@ -285,7 +285,7 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
             ChartKind.Bar,
             "Jumlah hari per karyawan",
             ["Budi Santoso (K-001)", "Siti Aminah (K-002)"],
-            [new("Hadir", [13, 11]), new("Sakit", [0, 2]), new("Cuti", [1, 1])]) { Unit = "hari", IsTimeOfDay = true };
+            [new("Hadir", [13, 11]), new("Sakit", [0, 2]), new("Cuti", [1, 1])]) { Unit = "hari", IsTimeOfDay = true, Note = "Digambar sebagai batang." };
         MessageToolCall[] used =
         [
             new("grafik_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01", ["per"] = "karyawan" }, true, 28, chart),
@@ -298,7 +298,7 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages[1].ToolCalls!;
 
         var saved = reloaded[0].Chart!;
-        Assert.Equal((chart.Kind, chart.Title, "hari", true), (saved.Kind, saved.Title, saved.Unit, saved.IsTimeOfDay));
+        Assert.Equal((chart.Kind, chart.Title, "hari", true, chart.Note), (saved.Kind, saved.Title, saved.Unit, saved.IsTimeOfDay, saved.Note));
         Assert.Equal(chart.Categories, saved.Categories);
         Assert.Equal(chart.Series.Select(series => (series.Name, string.Join(",", series.Values))), saved.Series.Select(series => (series.Name, string.Join(",", series.Values))));
         Assert.Null(reloaded[1].Chart);
@@ -337,7 +337,7 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         await using (var scope = postgres.Services.CreateAsyncScope())
         {
             var changed = await scope.ServiceProvider.GetRequiredService<ChatDbContext>().Database.ExecuteSqlAsync(
-                $"UPDATE messages SET tool_calls = tool_calls #- ARRAY['0','chart','unit'] #- ARRAY['0','chart','isTimeOfDay'] WHERE conversation_id = {conversation.Id} AND sequence = 1", Ct);
+                $"UPDATE messages SET tool_calls = tool_calls #- ARRAY['0','chart','unit'] #- ARRAY['0','chart','isTimeOfDay'] #- ARRAY['0','chart','note'] WHERE conversation_id = {conversation.Id} AND sequence = 1", Ct);
             Assert.Equal(1, changed);
         }
 

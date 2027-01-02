@@ -64,6 +64,14 @@ public sealed class QueryWordsTests
     [InlineData("1 sampai 5 Desember 2026", "2026-12-01", "2026-12-05")]
     [InlineData("tanggal 1 sampai dengan 5 Desember 2026", "2026-12-01", "2026-12-05")]
     [InlineData("1-5 Desember", "2026-12-01", "2026-12-05")]
+    [InlineData("Oktober sampai Desember 2026", "2026-10-01", "2026-12-31")]
+    [InlineData("dari bulan Oktober hingga bulan Desember", "2026-10-01", "2026-12-31")]
+    [InlineData("November 2026 - Januari 2027", "2026-11-01", "2027-01-31")]
+    [InlineData("November sampai Januari 2027", "2026-11-01", "2027-01-31")] // the November before it
+    [InlineData("28 November sampai 5 Desember 2026", "2026-11-28", "2026-12-05")]
+    [InlineData("1 Desember sampai hari ini", "2026-12-01", "2026-12-20")]
+    [InlineData("minggu lalu sampai hari ini", "2026-12-07", "2026-12-20")]
+    [InlineData("2025 sampai 2026", "2025-01-01", "2026-12-31")]
     public void A_period_is_worked_out_from_today(string text, string first, string last) =>
         Assert.Equal((DateOnly.Parse(first, System.Globalization.CultureInfo.InvariantCulture), DateOnly.Parse(last, System.Globalization.CultureInfo.InvariantCulture)), PeriodReader.Read(text, Today));
 
@@ -72,6 +80,8 @@ public sealed class QueryWordsTests
     [InlineData("2026-13-45")]
     [InlineData("31 November 2026")]
     [InlineData("5 sampai 1 Desember 2026")]
+    [InlineData("Desember 2026 sampai Oktober 2026")]
+    [InlineData("Oktober sampai selesai")]
     [InlineData("0000")]
     [InlineData("Desember 0000")]
     public void Words_that_name_no_period_are_no_period(string text) => Assert.Null(PeriodReader.Read(text, Today));

@@ -209,7 +209,6 @@ public sealed class WriteReplyHandler(
             {
                 var result = await notes.DoAsync(
                     AnswerStepKind.RunTool, () => toolRunner.RunAsync(source, prepared.Tools.Toolbox, toolCall, question, cancellationToken));
-                results.Add(result);
                 if (!result.Succeeded)
                 {
                     notes.Found(AnswerProblem.ToolFailed);
@@ -219,7 +218,14 @@ public sealed class WriteReplyHandler(
                 {
                     KeyNumber = result.KeyNumber,
                 };
-                used!.Add(record);
+                // What a model asks in several calls can come down to the same one, which is answered and shown once.
+                if (used!.Exists(record.AsksTheSameAs))
+                {
+                    continue;
+                }
+
+                results.Add(result);
+                used.Add(record);
                 yield return new ReplyToolCalled(sources.Show(source, record, question.Today), result.LeftOut);
             }
 

@@ -44,10 +44,10 @@ public sealed class RestLookupsTests
     [Theory]
     [InlineData("rak", null, "Jumlah pesanan per rak, 1–31 Des 2026: 84 pesanan")]
     [InlineData("rak, status", null, "Jumlah pesanan per rak dan status, 1–31 Des 2026: 84 pesanan")]
-    [InlineData("rak", "persen selesai", "Persen selesai per rak, 1–31 Des 2026: 84 pesanan")]
-    [InlineData("rak", "jumlah barang", "Jumlah barang per rak, 1–31 Des 2026: 84 pesanan")]
-    [InlineData("rak", "rata-rata jam kirim", "Rata-rata jam kirim per rak, 1–31 Des 2026: 84 pesanan")]
-    [InlineData(null, "jumlah terlambat", "Jumlah terlambat, 1–31 Des 2026: 84 pesanan")]
+    [InlineData("rak", "persen selesai", "Persen selesai per rak, 1–31 Des 2026: dari 84 pesanan")]
+    [InlineData("rak", "jumlah barang", "Jumlah barang per rak, 1–31 Des 2026: dari 84 pesanan")]
+    [InlineData("rak", "rata-rata jam kirim", "Rata-rata jam kirim per rak, 1–31 Des 2026: dari 84 pesanan")]
+    [InlineData(null, "jumlah terlambat", "Jumlah terlambat, 1–31 Des 2026: dari 84 pesanan")]
     public void A_count_says_what_was_counted_per_what(string? per, string? measure, string sentence) =>
         Assert.Equal(sentence, Sentence(Orders, "jumlah_pesanan", 84, ("dari", "2026-12-01"), ("sampai", "2026-12-31"), ("per", per), ("hitung", measure), ("jenis", per is null ? null : "pie")));
 

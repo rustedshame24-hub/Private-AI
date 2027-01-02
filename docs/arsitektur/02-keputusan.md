@@ -46,6 +46,7 @@ Satu bagian per keputusan, dengan nomor aslinya: konteks, keputusan, alternatif 
 - [ADR-0043 – Catatan disimpan hanya kalau diminta, dan dibaca di dua tempat](#adr-0043--catatan-disimpan-hanya-kalau-diminta-dan-dibaca-di-dua-tempat)
 - [ADR-0044 – Usulan ingatan: kode yang memotong, model yang menamai, pengguna yang menyimpan](#adr-0044--usulan-ingatan-kode-yang-memotong-model-yang-menamai-pengguna-yang-menyimpan)
 - [ADR-0045 – Jawaban dibaca sebagai markdown tanpa HTML, gambar, dan link; tipe frontend dibuat dari OpenAPI](#adr-0045--jawaban-dibaca-sebagai-markdown-tanpa-html-gambar-dan-link-tipe-frontend-dibuat-dari-openapi)
+- [ADR-0046 – Tampilan data dari sistem ditentukan backend, dan jenis grafik dibaca dari kata pengguna](#adr-0046--tampilan-data-dari-sistem-ditentukan-backend-dan-jenis-grafik-dibaca-dari-kata-pengguna)
 
 ## ADR-0001 – Semua inferensi AI berjalan lokal lewat Ollama di Docker
 
@@ -2048,3 +2049,46 @@ Diukur dengan llama3.1:8b, pada 30 cerita yang layak diingat dan 36 kalimat yang
 - (−) Setelah mengubah kontrak, ada satu perintah yang harus dijalankan.
 - (−) Nama yang dipakai untuk mematikan pembacanya milik `micromark`. Versi barunya bisa mengganti nama itu tanpa pesan, jadi test serangan dijalankan setiap kali library-nya diperbarui.
 - (−) Tabel ketikan model untuk data dari sistem masih tampil sampai R6c.
+
+## ADR-0046 – Tampilan data dari sistem ditentukan backend, dan jenis grafik dibaca dari kata pengguna
+
+- **Status:** Diterima
+- **Tanggal:** 2027-01-02
+- **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R6: frontend dinamis")](03-hasil-ukur.md#rancangan-r6-frontend-dinamis)
+- **Terkait:** ADR-0015 (angka grafik dihitung kode), ADR-0027 dan ADR-0028 (file connector), ADR-0045 (tipe frontend dari OpenAPI)
+
+### Konteks
+
+- **Backend sudah generik, halamannya belum.** Sistem baru cukup satu file connector. Tetapi kalimat "Absensi harian dept. Produksi, 1–18 Des 2026", warna Hadir dan Sakit, dan "Sumber: sistem HR" di gambar grafik dihafal kode frontend. Data dari sistem lain tampil dengan nama alat dan argumen mentah.
+- **Model harus memilih banyak hal dalam satu langkah:** alat, periode, pengelompokan, dan jenis grafik. Permintaan "grafik garis" kadang menjadi batang.
+- **Data per waktu hanya bisa digambar sebagai batang.** Untuk 31 tanggal, naik turunnya sulit dibaca.
+
+### Keputusan
+
+1. **Backend menulis kalimatnya.** Setiap panggilan alat membawa `description`, periodenya, dan nama sistemnya. Kalimatnya disusun dari file connector saat percakapan dibaca, jadi jawaban lama ikut memakainya, juga saat sistemnya mati.
+2. **Warna adalah nomor di palet,** bukan kode warna. Nilai yang urutannya ada di file mendapat nomor tetap, sehingga "Sakit" sewarna di semua grafik. Halaman yang menentukan warna aslinya untuk mode terang, gelap, dan gambar PNG.
+3. **Jenis grafik dibaca kode dari kata pengguna** (`ChartWords`). Pilihan model hanya dipakai kalau pengguna tidak menyebutnya. Petunjuk alat untuk model tidak berubah.
+4. **Garis hanya untuk data per waktu.** File connector menyebut field atau nilai mana yang berupa waktu. Selain itu kode menggambar batang.
+5. **"Berdampingan" atau "bertumpuk" berarti dua hal.** Kalau model hanya memberi satu, kode menambah yang satu lagi dari pertanyaannya.
+6. **Sebab grafiknya bukan jenis yang diminta ditulis kode** dan tampil di bawah judulnya.
+7. **Angka utama ditentukan kode:** hanya kalau hasilnya tepat satu hitungan atau rata-rata, dan jawabannya memakai tepat satu pencarian.
+8. **Jenis grafik yang tidak dikenal halaman tampil sebagai tabel angka.** Backend yang lebih baru tidak membuat halaman kosong.
+9. **Test menjaga batasnya:** nama alat, argumen, dan status dari file connector tidak boleh muncul di kode frontend.
+
+### Alternatif yang ditolak
+
+- **Model memilih jenis grafik dengan petunjuk yang lebih panjang.** Petunjuk yang bertambah mengubah jawaban lain juga. Kata "garis" dan "lingkaran" bisa dikenali kode dengan pasti.
+- **Model yang menjelaskan kenapa grafiknya lain.** Dicoba dua cara. llama3.1:8b melewatkannya, lalu saat diwajibkan menulis "tidak bisa menampilkan grafik garis karena tidak memiliki akses internet".
+- **Backend mengirim kode warna.** Mode gelap dan gambar PNG butuh warna yang berbeda untuk nilai yang sama.
+- **Kalimatnya disimpan bersama jawaban.** Jawaban lama tidak akan pernah ikut membaik, dan database perlu diubah.
+- **Library grafik.** Lima bentuk yang dipakai sedikit, dan kode gambarnya juga dipakai untuk PNG.
+
+### Konsekuensi
+
+- (+) Sistem baru tampil dengan kalimat, warna, dan satuan yang benar tanpa mengubah frontend.
+- (+) Jenis grafik yang diminta tidak lagi bergantung pada ketelitian model.
+- (+) Gambar PNG menyebut sistem asalnya.
+- (−) File connector bertambah isinya: `shown`, `chart.unit`, `chart.by`, dan `chart.time`. Tanpa itu, yang tampil adalah nama alat dan argumennya.
+- (−) Kata baru untuk sebuah jenis grafik harus ditambahkan ke `ChartWords`.
+- (−) Grafik yang disimpan sebelum R6b tampil tanpa satuan, karena satuannya hanya diketahui saat datanya dihitung.
+- (−) Label grafik dari sistem MCP masih nilai vendor ("open"), bukan sebutan penggunanya.

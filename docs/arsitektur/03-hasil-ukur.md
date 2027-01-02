@@ -4753,3 +4753,81 @@ Dengan HR tiruan dan database sekali pakai:
 - **Titik merah di kiri bawah menyalahkan yang keliru.** Kalau hanya sistem Maintenance yang mati, tulisannya "Ollama, database, atau indeks dokumen bermasalah". Diperbaiki di R6b, bersama tampilan lain yang datang dari backend.
 - **Pertanyaan M-05 itu** dijawab qwen3 dari Maintenance yang sedang mati, bukan dari dokumen. Ini pilihan sumbernya, bukan tampilannya.
 - **`npm audit`:** dua temuan sedang di paket development (ESLint), sudah ada sebelum R6. Paket yang dipakai pengguna: 0.
+
+**R6b langkah 1 (2027-01-01): kalimat, warna, dan satuan dari backend**
+
+- **Frontend tidak lagi mengenal satu sistem pun.** Nama argumen HR, warna Hadir dan Sakit, dan "Sumber: sistem HR" hilang dari kodenya. Test gagal kalau nama alat, argumen, atau status dari file connector muncul lagi di sana.
+- **Jawaban lama ikut memakai kalimat barunya,** karena kalimatnya disusun saat percakapannya dibaca. Tidak ada yang diubah di database.
+- **Permintaan ke model:** 135 dari 135 sama persis dengan R6a.
+
+**R6b langkah 2 (2027-01-01): garis dan batang berdampingan**
+
+- **Jenisnya dibaca dari kata pengguna,** termasuk "bukan pie", "ubah pie jadi batang", dan "grafik tren".
+- **Dua teks untuk model berubah,** keduanya tentang grafik apa yang ada: satu baris di petunjuk chat Biasa, dan satu baris di bantuan absensi.
+- **Dicoba dengan sistem rekaan "Sistem Kirim"** yang alat, argumen, dan statusnya belum pernah ada. Semua bentuknya tampil benar di mode terang, gelap, dan layar 390 piksel. Jenis `heatmap`, yang tidak dikenal halamannya, tampil sebagai tabel angka.
+- **Grafik garis bisa dibaca tanpa mouse:** tombol panah menyebut titiknya satu per satu.
+
+**R6b langkah 3 (2027-01-01): angka utama dan pesan status**
+
+- **Angka utama hanya kalau hasilnya tepat satu angka.** "6 karyawan" tampil besar, dan "siapa yang paling lama bekerja?" tidak.
+- **Titik status menyebut sistem yang mati:** "Maintenance tidak bisa dihubungi, jadi pertanyaan tentang itu belum bisa dijawab. Yang lain siap."
+
+**R6b langkah 4 (2027-01-02): diukur dengan kedua model**
+
+Setiap permintaan ditanyakan sekali lewat API, dengan HR tiruan dan Maintenance tiruan. Dua puluh soal pertama dipakai untuk mencari yang perlu diperbaiki, jadi yang menentukan syaratnya adalah dua puluh soal kedua, yang ditulis sesudahnya dengan gaya kalimat lain.
+
+| Permintaan grafik yang mendapat jenis yang diminta | llama3.1:8b | qwen3:8b |
+|---|---|---|
+| 20 soal pertama, sebelum diperbaiki | 15 | 15 |
+| 20 soal pertama, setelah diperbaiki | 20 | 20 |
+| **20 soal kedua (syaratnya 18)** | **20** | **19** |
+| 20 soal kedua, yang isinya juga benar | 19 | 17 |
+
+Yang meleset di soal pertama, dan perbaikannya di kode:
+
+| Permintaan | Yang terjadi | Sekarang |
+|---|---|---|
+| "batang berdampingan status absensi per departemen" | Dihitung per departemen saja, atau satu panggilan per status | Kode menambah hal kedua yang disebut pertanyaannya. Panggilan yang lalu menjadi sama ditampilkan sekali |
+| "…, statusnya bersebelahan" | "bersebelahan" dibaca sebagai nilai status | Kata untuk letak batang bukan nilai apa pun |
+| "… dari Oktober sampai Desember 2026" (Maintenance) | Periodenya ditolak | Rentang bulan dibaca sebagai satu periode, juga "28 November sampai 5 Desember" dan "1 Desember sampai hari ini" |
+| "grafik garis jumlah hadir per departemen" | Batang, tanpa sebabnya | Sebabnya ditulis kode di bawah judul grafiknya |
+| "bar chart rata-rata jam masuk tiap karyawan" | Dijawab dari Karyawan | "jam masuk, jam pulang" ditambahkan di penjelasan Absensi untuk pemilih sumber |
+
+**Batas yang dikenal:**
+
+- **Jenisnya benar, isinya belum tentu.** "Donut status kehadiran departemen Gudang" digambar per departemen oleh kedua model, bukan per status. qwen3 juga membaca "absensi per departemen" sebagai yang tidak hadir. Kalimat di atas grafiknya menyebut apa yang dihitung, jadi kekeliruannya terlihat.
+- **Satu soal dijawab dari Karyawan** oleh qwen3 ("line graph jumlah karyawan sakit per minggu"), jadi tidak ada grafiknya.
+
+**Permintaan ke model:** dibandingkan dengan R6a, yang berubah hanya empat baris teks: satu di petunjuk chat Biasa, satu di bantuan absensi, dan dua di petunjuk pemilih sumber.
+
+**Dicoba di aplikasi dengan llama3.1:8b:**
+
+| Yang dicoba | Hasil |
+|---|---|
+| "grafik jumlah terlambat per minggu …", lalu "bikin versi garis dong" | Batang, lalu garis dari data yang sama |
+| "grafik status absensi per departemen …", lalu "yang berdampingan dong" | Batang berdampingan, tiga status |
+| "pie chart status absensi …", lalu "ubah jadi batang" | Warna Hadir, Sakit, dan Cuti tetap sama |
+| "berapa jumlah karyawan?" dan "persen kehadiran Desember 2026" | "6 karyawan" dan "94%" tampil besar |
+| Maintenance dimatikan, lalu ditanya | Pesan statusnya menyebut Maintenance, dan tidak menyalahkan Ollama |
+
+**Quality test** (llama3.1:8b, satu run):
+
+| Kelas | Sebelumnya | Sekarang |
+|---|---|---|
+| `AnswerSourcePickerQualityTests`, 274 soal yang sama | 267 | 268 |
+| `AnswerSourcePickerQualityTests`, 8 soal baru tentang "jam masuk" dan "tahun masuk" | — | 7 |
+| Pemilih tanpa sumber HR | 80 dari 83 | 80 dari 83 |
+| `ConnectorAnswerQualityTests`, 25 pertanyaan Maintenance | 20 (rentang R0 18–21) | 19 |
+| `ConnectorAnswerQualityTests`, kata pengguna yang diteruskan | 8 dari 8 | 23 dari 24 |
+| `AnswerSourceScenarioQualityTests` | 16 dari 16 | 15 dari 16 |
+| `AttendanceAnswerQualityTests`, cari absensi, cek gagal | rentang R0 5–11 | 11 |
+| `AttendanceAnswerQualityTests`, pertanyaan lanjutan, cek gagal | rentang R0 6–9 | 1 |
+| `AttendanceAnswerQualityTests`, pilihan chart, cek gagal | rentang R0 5–9 | 0 |
+| `AttendanceAnswerQualityTests`, cari karyawan, cek gagal | rentang R0 3–6 | 1 |
+| Scenario karyawan lain, cek gagal | rentang R0 15–29 | 21 |
+| `ConversationContextQualityTests`, 30 percakapan, 3 ronde | lanjutan 10, 9, 8 dari 10; lainnya semua benar | lanjutan 9, 9, 9; lainnya semua benar |
+
+- **Tiga soal pemilih membaik dan dua memburuk** ("ada pilihan chart apa aja?" dan "yang masuk sebelum 2018"). Lima susunan kalimat dibandingkan di 18 soal yang peka, dengan dan tanpa dokumen; yang dipakai adalah yang terbaik (31 dari 36, kalimat aslinya 24).
+- **Yang meleset di skenario** adalah "ada pilihan chart apa aja?". Jawabannya menyebut pie, batang, dan garis dengan benar, tetapi tidak menyebut Absensi dan Karyawan. Di R3c, 10 dari 20 jawaban juga begitu. Test-nya ikut dibetulkan, karena masih menganggap "line chart" jawaban yang salah.
+- **Cari absensi ada di batas atas rentangnya.** Tujuh dari 11 cek itu dari satu pertanyaan, "Buatkan pie chart karyawan … berdasarkan status absensi", yang juga salah di pengukuran 2026-12-31. Permintaan ke model untuk memilih alat tidak berubah sejak itu.
+- **Batasnya:** kalau belum ada dokumen yang siap, "rata-rata jam masuk per karyawan" masih dijawab dari Karyawan.

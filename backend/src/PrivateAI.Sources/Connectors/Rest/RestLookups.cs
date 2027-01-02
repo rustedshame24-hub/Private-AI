@@ -61,8 +61,9 @@ internal sealed class RestLookups : ILookupView
             parts = parts.Append(LookupText.Period(days.First, days.Last));
         }
 
-        var counts = isList ? list.Shown?.Counts : null;
-        return new LookupText($"{string.Join(", ", parts)}: {LookupText.Found(lookup, counts ?? _catalog.Noun)}", period?.First, period?.Last);
+        // "Jumlah terlambat: 84 hari" would say that all 84 were late.
+        var found = LookupText.Found(lookup, (isList ? list.Shown?.Counts : null) ?? _catalog.Noun, workedOutFrom: !isList && !spec.Measure.IsCount);
+        return new LookupText($"{string.Join(", ", parts)}: {found}", period?.First, period?.Last);
     }
 
     /// <summary>What was asked, and for which days; <c>null</c> when the arguments cannot be read, as they were then refused.</summary>

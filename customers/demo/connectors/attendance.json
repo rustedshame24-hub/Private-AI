@@ -14,7 +14,7 @@
     "about": "Model mengambil data absensi dari sistem HR: jam masuk dan pulang, hadir, sakit, cuti. Bisa juga grafik: pie per status atau departemen, batang per karyawan atau departemen, atau garis per tanggal, minggu, atau bulan.",
     "name": "absensi",
     "order": 10,
-    "description": "attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times, and counts, percentages and charts of attendance.",
+    "description": "attendance in the HR system, day by day: who was present (hadir), sick (sakit), on leave (cuti), absent (tidak hadir, tidak masuk) or late (terlambat) on which dates, clock-in and clock-out times (jam masuk, jam pulang), and counts, percentages, averages and charts of attendance.",
     // What the rules of other sources call this data.
     "dataName": "attendance",
     // What the users call this data; see employees.json. Not "sakit" or "terlambat": those say which days, not what data.
@@ -33,7 +33,7 @@
       },
       {
         "order": 20,
-        "text": "Attendance is absensi even when the message says karyawan or pegawai: who was present, sick, on leave, absent or late, and lists, counts and charts of that."
+        "text": "Attendance is absensi even when the message says karyawan or pegawai: who was present, sick, on leave, absent or late, when they came in or left (jam masuk, jam pulang), and lists, counts, averages and charts of that."
       }
     ],
     "capability": {

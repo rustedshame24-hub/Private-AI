@@ -4,6 +4,7 @@ using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.SendChatMessage;
 using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
@@ -210,6 +211,26 @@ public sealed class ChatWithAttendanceTests
         Assert.Contains("masuk 08:25", system, StringComparison.Ordinal);
         Assert.Contains("Attendance records per karyawan", system, StringComparison.Ordinal);
         Assert.Equal(2, SavedReply().ToolCalls!.Count);
+    }
+
+    /// <summary>Measured with qwen3:8b: bars per department and status were asked with one call per status, which all come down to the same one.</summary>
+    [Fact]
+    public async Task Calls_that_come_down_to_the_same_are_shown_and_answered_once()
+    {
+        _hr.Records.AddRange([Budi(2, clockIn: "08:25"), Siti(3, AttendanceStatus.Sick)]);
+        ChatToolCallRequested PerStatus(string status) => new(new ChatToolCall(AttendanceTools.CountTool, new Dictionary<string, string>
+        {
+            ["dari"] = "2026-12-01", ["sampai"] = "2026-12-04", ["per"] = "dept", ["status"] = status, ["jenis"] = "groupedBar",
+        }));
+        var model = ScriptedChatModel.Rounds(
+            [PerStatus("hadir"), PerStatus("sakit"), new ChatCompleted(RoundStats)],
+            [new ChatTextDelta("Grafiknya per status."), new ChatCompleted(RoundStats)]);
+
+        var updates = await CollectAsync(await StartAsync(model, "grafik batang berdampingan status absensi per departemen 1 sampai 4 Desember 2026"));
+
+        Assert.Equal(ChartKind.GroupedBar, Assert.Single(updates.OfType<ReplyToolCalled>()).ToolCall.Chart!.Kind);
+        Assert.Single(SavedReply().ToolCalls!);
+        Assert.Equal(2, model.Requests[1].Messages[0].Content.Split("A grouped bar chart").Length);
     }
 
     [Fact]

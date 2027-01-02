@@ -62,7 +62,7 @@ public sealed class EarlierTalkTests
     public void Any_other_message_is_not(string message) => Assert.False(EarlierTalk.IsMeantBy(message));
 
     /// <summary>
-    /// The 274 questions the picker is measured with, and the thirty conversations about data. It is asked about them word for
+    /// The 282 questions the picker is measured with, and the thirty conversations about data. It is asked about them word for
     /// word as before, so its result cannot have changed.
     /// </summary>
     [Fact]
@@ -72,7 +72,7 @@ public sealed class EarlierTalkTests
             .Concat(ContextConversations.All.SelectMany(conversation => conversation.Messages).Select(message => message.Text))
             .Where(message => EarlierTalk.IsMeantBy(message) != false);
 
-        Assert.Equal(274, AnswerSourcePickerDataset.Cases.Count);
+        Assert.Equal(282, AnswerSourcePickerDataset.Cases.Count);
         Assert.Empty(taken);
     }
 
