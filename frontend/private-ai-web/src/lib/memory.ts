@@ -5,9 +5,6 @@ import { describeDay } from "./format.ts";
 /** Longest note the API accepts (MemoryNote.MaxTextLength). */
 export const MaxNoteLength = 300;
 
-/** Of a question that is quoted in a note, so that what is right about it still fits. */
-const MaxQuotedLength = 120;
-
 /** The kinds of notes, in the order to show them. */
 export const noteKinds: { code: NoteKind; label: string; about: string }[] = [
   { code: "context", label: "Tentang Anda", about: "dipakai kalau berkaitan dengan pertanyaannya" },
@@ -34,7 +31,7 @@ export function describeMemory(memory: MemoriesDto): string {
   return memory.isOn ? `${memory.notes.length} catatan` : "mati";
 }
 
-/** Whether a reply only says what was done with a note, so that there is no answer to rate. */
+/** Whether a reply only says what was done with a note, and answers nothing. */
 export function isAside(notes: NotesOfReplyDto | null): boolean {
   return notes !== null && notes.read.length === 0;
 }
@@ -80,14 +77,4 @@ export function describeNotesToGo(memory: MemoriesDto | null, conversationId: st
   }
   const count = memory.notes.filter((note) => note.conversationId === conversationId).length;
   return count === 0 ? null : `${count} catatan di Ingatan yang berasal dari sini ikut terhapus.`;
-}
-
-/**
- * What to remember of a correction: with its question, as "14 hari" says nothing by itself. Null when it is too long for a note.
- */
-export function noteOfCorrection(question: string, correction: string): string | null {
-  const asked = question.replace(/\s+/g, " ").trim();
-  const quoted = asked.length > MaxQuotedLength ? `${asked.slice(0, MaxQuotedLength)}…` : asked;
-  const note = `Yang benar untuk "${quoted}": ${correction.replace(/\s+/g, " ").trim()}`;
-  return note.length > MaxNoteLength ? null : note;
 }

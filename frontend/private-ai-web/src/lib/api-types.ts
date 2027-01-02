@@ -29,7 +29,6 @@ export type ChartSeriesDto = Schemas["ChartSeriesResponse"];
 export type MessageRatingDto = Schemas["MessageRatingResponse"];
 export type RatingVerdict = MessageRatingDto["verdict"];
 export type RatingReason = NonNullable<MessageRatingDto["reason"]>;
-export type RateReplyRequest = Schemas["RateReplyRequest"];
 
 export type ConversationDto = Schemas["ConversationResponse"];
 export type ConversationSummary = Schemas["ConversationSummary"];

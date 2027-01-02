@@ -21,7 +21,7 @@ export function describeCheckMarks({ marked, ratedRight, ratedWrong }: CheckMark
   }
   const rated = ratedRight + ratedWrong;
   return rated === 0
-    ? `Tanda “Perlu dicek” ada di ${marked} jawaban, dan belum ada yang dinilai. Nilai jawabannya di chat untuk tahu seberapa sering tandanya keliru.`
+    ? `Tanda “Perlu dicek” ada di ${marked} jawaban.`
     : `Tanda “Perlu dicek” ada di ${marked} jawaban. Dari ${rated} yang sudah dinilai, ${ratedRight} ternyata benar, jadi di situ tandanya keliru.`;
 }
 

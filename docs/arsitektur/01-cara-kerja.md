@@ -1191,7 +1191,6 @@ lain hari, di percakapan baru: "buatkan checklist perawatan buat mesinku"
 - **Setelah "ingat ini", percakapan tetap nyambung.** "Kalau minggu lalu?" melanjutkan pertanyaan sebelum catatan itu.
 - **Menghapus percakapan menghapus catatan yang berasal darinya.** Konfirmasinya menyebut berapa.
 - **Sakelarnya** di halaman Ingatan mematikan catatan dan Percakapan lama sekaligus. Isinya tetap ada sampai dihapus.
-- **Koreksi jadi catatan.** Setelah jawaban Biasa dinilai "Salah" dengan jawaban yang benar, tombol "Ingat koreksi ini" menyimpannya bersama pertanyaannya.
 - **`evaluate` tidak membaca catatan,** supaya dua hasilnya hanya berbeda karena yang diubah.
 - **Setelah mengubah kata, batas, atau prompt-nya,** jalankan `NotesQualityTests`.
 
@@ -1404,7 +1403,7 @@ Urutan pemeriksaan:
      select sequence, content, standalone_question from messages where role = 'User' order by created_at desc limit 5;
      ```
    - Untuk mencoba banyak percakapan sekaligus, jalankan `ConversationContextQualityTests`. Laporannya memuat setiap hasil tulis ulang.
-7. **Buka halaman Tinjauan** (http://localhost:3000/tinjauan, sejak R4b). Isinya jawaban yang dinilai "Salah" dan yang bermasalah, dengan jejaknya dalam kalimat biasa. Tombol "Jadikan soal uji" menyimpan pertanyaannya untuk [`evaluate`](#141-mengukur-sebuah-perubahan-dengan-evaluate) (sejak R4c).
+7. **Buka halaman Tinjauan** (http://localhost:3000/tinjauan, sejak R4b). Isinya jawaban yang bermasalah menurut aplikasi, dengan jejaknya dalam kalimat biasa. Halaman ini tidak ada di menu (sejak 2027-01-02). Tombol "Jadikan soal uji" menyimpan pertanyaannya untuk [`evaluate`](#141-mengukur-sebuah-perubahan-dengan-evaluate) (sejak R4c).
 8. **Baca jejaknya di database** (tabel `answer_traces`, sejak R4a), juga untuk jawaban yang tidak masuk halaman itu. Satu baris per pertanyaan: siapa yang memilih sumbernya, setiap tahap dengan waktu dan tokennya, tulis ulang yang ditolak, versi prompt dan konfigurasi, dan untuk yang gagal, penyebabnya. Perintahnya ada di [panduan troubleshooting](../panduan/03-troubleshooting.md#melacak-satu-jawaban-yang-salah).
 9. **Jalankan quality test eksplisit** (butuh Ollama dan model yang sudah di-pull). Pakai `PRIVATEAI_TEST_CHAT_MODEL` untuk menguji model lain, misalnya `qwen3:8b`:
    ```bash
@@ -1859,7 +1858,7 @@ Jawaban mengalir sebagai event `delta`:
 | `choices` (jsonb) | kosong; terisi kalau jawabannya bertanya balik (sejak R2e) |
 | `answer_check` (jsonb) | kosong; untuk jawaban dari dokumen berisi angka dan nomor kutipan yang tidak ada di sumbernya (sejak R3c) |
 | `trace_id` | ID yang sama dengan di log dan di header `X-Trace-Id` (sejak R2d); kosong di pesan pengguna dan jawaban lama |
-| `rating`, `rating_reason`, `rating_correction`, `rated_at` | kosong sampai pengguna menilai jawabannya "Benar" atau "Salah" (sejak R4b) |
+| `rating`, `rating_reason`, `rating_correction`, `rated_at` | penilaian pengguna, "Benar" atau "Salah" (sejak R4b). Chat tidak menanyakannya lagi sejak 2027-01-02, jadi kosong di jawaban baru |
 
 Event terakhir:
 

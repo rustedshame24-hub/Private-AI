@@ -302,7 +302,7 @@ Lalu buka:
 - UI chat: http://localhost:3000
 - Unggah dokumen: http://localhost:3000/pengetahuan
 - Catatan yang diingat: http://localhost:3000/ingatan
-- Tinjauan jawaban yang salah: http://localhost:3000/tinjauan
+- Tinjauan jawaban yang salah: http://localhost:3000/tinjauan (untuk yang merawat aplikasinya, jadi tidak ada di menu)
 - Swagger API: http://localhost:5080/swagger
 - Health check: http://localhost:5080/health (harus `Healthy`; `Degraded` kalau simulator maintenance belum jalan)
 - Keadaan connector: http://localhost:5080/api/connectors

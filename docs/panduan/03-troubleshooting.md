@@ -400,12 +400,12 @@ $id = "<ID dari X-Trace-Id>"
 | `data_as_of` terisi | Sistem pelanggan sedang tidak bisa dihubungi, dan jawabannya memakai data tanggal itu |
 | `arguments` berisi `(other)` | Model membuat nama argumen yang bentuknya bukan nama field; isinya tidak dicatat |
 
-Untuk jawaban yang salah atau bermasalah, cara termudah adalah halaman **Tinjauan** (http://localhost:3000/tinjauan, sejak R4b): nilai jawabannya
-"Salah" di chat, lalu buka di sana. "ID di log" ada di bawah "Waktu per tahap dan versi yang dipakai".
+Untuk jawaban yang salah atau bermasalah, cara termudah adalah halaman **Tinjauan** (http://localhost:3000/tinjauan, sejak R4b). Isinya jawaban yang
+bermasalah menurut aplikasi. Halaman ini tidak ada di menu, jadi dibuka lewat alamatnya. "ID di log" ada di bawah "Waktu per tahap dan versi yang dipakai".
 
 | Yang terlihat | Artinya |
 |---|---|
-| Jawaban bermasalah tidak ada di Tinjauan | Dinilai "Benar", sudah diputuskan, atau ditanyakan sebelum R4a dan belum dinilai "Salah" |
+| Jawaban bermasalah tidak ada di Tinjauan | Aplikasinya tidak mengenali masalahnya, sudah diputuskan, atau ditanyakan sebelum R4a |
 | "Tidak tercatat, karena ditanyakan sebelum jejak disimpan" | Jawaban dari sebelum R4a |
 
 Percakapan yang panjang diringkas di belakang (sejak R5a, [cara kerjanya](../arsitektur/01-cara-kerja.md#101-percakapan-yang-panjang-diringkas)). Ringkasannya dilihat dengan:
