@@ -1,5 +1,6 @@
 using System.Text.Json;
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 
 namespace PrivateAI.UnitTests.Application.Connectors;
@@ -56,6 +57,18 @@ public sealed class ConnectorChartTests
 
         Assert.Equal(ChartKind.Bar, chart!.Kind);
         Assert.Contains("bars", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void One_row_is_one_number_in_the_unit_of_the_file()
+    {
+        var mapping = Downtime with { Unit = "menit" };
+
+        Assert.Equal(new KeyNumber("1.320", "menit"), ConnectorChart.OnlyNumber(mapping, Rows("""[{"group":"2026-12","downtime_minutes":1320}]""")));
+        Assert.Null(ConnectorChart.OnlyNumber(mapping, Rows(Many(2))));
+        Assert.Null(ConnectorChart.OnlyNumber(mapping, Rows("""[{"group":"2026-12"}]""")));
+        Assert.Null(ConnectorChart.OnlyNumber(mapping, null));
+        Assert.Null(ConnectorChart.OnlyNumber(Downtime, Rows(Many(1)))); // a number of what?
     }
 
     [Theory]

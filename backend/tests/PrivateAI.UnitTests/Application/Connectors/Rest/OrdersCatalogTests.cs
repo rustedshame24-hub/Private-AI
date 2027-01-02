@@ -1,4 +1,5 @@
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors.Rest;
 using PrivateAI.Sources.Querying;
 using static PrivateAI.UnitTests.Application.Connectors.Rest.FakePeriodFeed;
@@ -102,6 +103,30 @@ public sealed class OrdersCatalogTests
         Assert.Equal(MeasureKind.Distinct, Run(("per", "tanggal"), ("status", "belum selesai")).Spec.Measure.Kind);
         Assert.Equal(MeasureKind.Count, Run(("per", "tanggal")).Spec.Measure.Kind);
     }
+
+    // --- One number ---
+
+    [Theory]
+    [InlineData("5", "pesanan")]
+    [InlineData("2", "pesanan", "rak=A")]
+    [InlineData("1", "pesanan", "hitung=jumlah terlambat")]
+    [InlineData("3", "barang", "hitung=jumlah barang")]
+    [InlineData("60%", null, "hitung=persen selesai")]
+    [InlineData("13:28", null, "hitung=rata-rata jam kirim")]
+    [InlineData("6", "tahun", "hitung=rata-rata umur", "asal=Garut")]
+    [InlineData("3", "pesanan", "per=rak", "rak=B")] // the shelf that was asked about
+    [InlineData("5", "pesanan", "per=bulan")] // the only month there is
+    [InlineData("0", "pesanan", "hitung=jumlah terlambat", "rak=B")]
+    public void A_count_of_exactly_one_number_has_it_to_show(string value, string? unit, params string[] asked) =>
+        Assert.Equal(new KeyNumber(value, unit), NumberOf(asked));
+
+    [Theory]
+    [InlineData("per=rak")]
+    [InlineData("per=rak, status", "rak=B")]
+    [InlineData("per=status", "barang=B-03")] // one group, and the number would not say that it is "Batal"
+    [InlineData("hitung=umur tertinggi")] // the answer is which one
+    [InlineData("rak=C")] // nothing was found
+    public void Anything_else_has_no_number_to_show(params string[] asked) => Assert.Null(NumberOf(asked));
 
     // --- Charts ---
 
@@ -266,6 +291,9 @@ public sealed class OrdersCatalogTests
         var (chart, note) = QueryResultChart.Build(_catalog, Run(asked), 40);
         return ($"{chart!.Title}: {string.Join(", ", chart.Categories.Zip(Assert.Single(chart.Series).Values, (label, value) => $"{label} {value}"))}", note);
     }
+
+    private KeyNumber? NumberOf(string[] asked) =>
+        QueryKeyNumber.Of(_catalog, Run([.. asked.Select(argument => argument.Split('=')).Select(argument => (argument[0], argument[1]))]));
 
     private (MessageChart Chart, string? Note) Drawn(string[] asked)
     {

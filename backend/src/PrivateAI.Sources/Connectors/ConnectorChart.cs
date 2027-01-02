@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Querying;
 
 namespace PrivateAI.Sources.Connectors;
@@ -82,6 +83,19 @@ public static class ConnectorChart
         // A row has one number, so there is nothing to put side by side.
         var drawn = why is not null || asked == ChartKind.GroupedBar ? ChartKind.Bar : asked;
         return (new MessageChart(drawn, title, categories, series) { Unit = mapping.Unit }, why is null ? null : $"The chart is drawn as bars, {why}. Tell the user so.");
+    }
+
+    /// <summary>The number of a result of one row, in the unit the file says it has; <c>null</c> for more rows, or when the file says no unit.</summary>
+    public static KeyNumber? OnlyNumber(ConnectorChartMapping mapping, JsonElement? structured)
+    {
+        ArgumentNullException.ThrowIfNull(mapping);
+
+        return mapping.Unit is { } unit
+            && structured is { ValueKind: JsonValueKind.Object } result
+            && result.TryGetProperty(RowsProperty, out var rows) && rows.ValueKind == JsonValueKind.Array && rows.GetArrayLength() == 1
+            && Value(rows[0], mapping.Value) is { } value
+                ? KeyNumber.Of(value, unit)
+                : null;
     }
 
     private static (MessageChart? Chart, string? Note) NotDrawn(string reason) =>

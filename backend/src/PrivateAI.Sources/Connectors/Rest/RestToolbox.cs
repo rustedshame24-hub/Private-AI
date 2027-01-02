@@ -136,7 +136,9 @@ internal sealed class RestToolbox(
             asked = asked.WithChart(QuerySpecReader.ChartArgument, question.Text, context.Run);
         }
 
-        return context.Run.AddedTo(asked.ToldIn(await _queries.AnswerAsync(asked.Values, context, cancellationToken)));
+        var result = await _queries.AnswerAsync(asked.Values, context, cancellationToken);
+        // A list is answered with its rows, not with how many there are.
+        return context.Run.AddedTo(asked.ToldIn(toolCall.Name == count.Name ? result : result with { KeyNumber = null }));
     }
 
     /// <summary>Whether the results hold what a rule is about.</summary>

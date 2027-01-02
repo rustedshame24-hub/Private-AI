@@ -183,6 +183,18 @@ public sealed class OrdersToolboxTests
         Assert.Equal(aboutTheSplit, instructions.Contains("- Say that the chart is split by status.", StringComparison.Ordinal));
     }
 
+    // --- One number ---
+
+    [Fact]
+    public async Task Only_a_count_has_a_number_to_show_and_not_next_to_a_chart()
+    {
+        (string, string?)[] december = [("dari", "2026-12-01"), ("sampai", "2026-12-20")];
+
+        Assert.Equal(new KeyNumber("2", "pesanan"), (await RunAsync(Count, december)).KeyNumber);
+        Assert.Null((await RunAsync(List, december)).KeyNumber);
+        Assert.Null((await RunAsync(Count, [.. december, ("per", "bulan"), ("jenis", "bar")])).KeyNumber);
+    }
+
     // --- Charts ---
 
     [Theory]

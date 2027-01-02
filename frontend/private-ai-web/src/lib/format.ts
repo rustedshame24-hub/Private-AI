@@ -1,4 +1,4 @@
-import type { GenerationStats, MessageCheckDto, MessageSourceDto, ToolCallDto } from "./api-types.ts";
+import type { GenerationStats, KeyNumberDto, MessageCheckDto, MessageSourceDto, ToolCallDto } from "./api-types.ts";
 
 const Locale = "id-ID";
 const oneDecimal = new Intl.NumberFormat(Locale, { maximumFractionDigits: 1 });
@@ -104,6 +104,11 @@ export function describeDay(at: string): string {
 /** The tool calls that looked something up, in order: one that only says what can be asked has nothing to show. */
 export function shownLookups(toolCalls: ToolCallDto[] | null): ToolCallDto[] {
   return (toolCalls ?? []).filter((call) => call.description !== null);
+}
+
+/** The number to show large: only when one thing was looked up, as two numbers would not say which is which. */
+export function keyNumberOf(lookups: ToolCallDto[]): KeyNumberDto | null {
+  return lookups.length === 1 ? lookups[0].keyNumber : null;
 }
 
 const BytesPerKilobyte = 1024;

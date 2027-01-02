@@ -217,7 +217,10 @@ public sealed class ConnectorToolbox(
 
         var content = $"{Call(toolCall)} returned:\n{Cut(result.Text)}";
         return new ChatToolResult(
-            chartNote is null ? content : $"{content}\n{chartNote}", Succeeded: true, RecordCount(result.Structured), chart);
+            chartNote is null ? content : $"{content}\n{chartNote}", Succeeded: true, RecordCount(result.Structured), chart)
+        {
+            KeyNumber = chart is null && IsOneNumber(tool, given) ? ConnectorChart.OnlyNumber(tool.Settings.Chart!, result.Structured) : null,
+        };
     }
 
     /// <summary>What the rows of a chart are per, as the user calls it.</summary>
@@ -226,6 +229,10 @@ public sealed class ConnectorToolbox(
 
     private static bool IsOverTime(ActiveTool tool, IReadOnlyDictionary<string, string> given) =>
         tool.Settings.Chart is { By: { } by, Time: var time } && given.TryGetValue(by, out var group) && time.Contains(group, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether one row of the tool is one number the user knows the meaning of: of everything, or of a moment in time.</summary>
+    private static bool IsOneNumber(ActiveTool tool, IReadOnlyDictionary<string, string> given) =>
+        tool.Settings.Chart is { } mapping && (mapping.By is null || IsOverTime(tool, given));
 
     private static ChatTool Offered(ActiveTool tool) =>
         new(

@@ -387,6 +387,26 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.Equal(["per"], Assert.Single(_server.Calls).Arguments.Keys);
     }
 
+    [Theory]
+    [InlineData("month", "40")]
+    [InlineData("rack", null)] // one shelf, and the number would not say which
+    public async Task One_row_of_a_moment_in_time_has_a_number_to_show(string per, string? value)
+    {
+        const string OneRow = """{"rows":[{"group":"2026-12","count":40}]}""";
+        _server.Result = new RemoteToolResult(OneRow, Element(OneRow), IsError: false);
+        var list = new ConnectorWordList("pengelompokan", [new("rack", ["rak"]), new("month", ["bulan"])]);
+        var settings = new ConnectorToolSettings(Sha256: null, StockChart with { Unit = "pcs", By = "per", Time = ["month"] })
+        {
+            Words = new Dictionary<string, ConnectorWordList> { ["per"] = list },
+        };
+        var toolbox = new ConnectorToolbox(
+            Definition(6000), [new ActiveTool(SummaryTool, ToolParameters.Read(SummaryTool.InputSchema).Parameters!, settings)], _server);
+
+        var result = await toolbox.RunAsync(SummaryCall(("per", per)), new AskedQuestion($"stok per {(per == "rack" ? "rak" : "bulan")}", Today), Ct);
+
+        Assert.Equal(value is null ? null : new KeyNumber(value, "pcs"), result.KeyNumber);
+    }
+
     /// <summary>Measured: "bikin bar chart-nya" after a list was refused for this argument, and the user was told there is no data.</summary>
     [Fact]
     public async Task A_chart_of_a_tool_without_one_is_answered_in_words()

@@ -291,6 +291,7 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
             new("grafik_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01", ["per"] = "karyawan" }, true, 28, chart),
             new("cari_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01" }, true, 28),
         ];
+        used[1] = used[1] with { KeyNumber = new KeyNumber("1.320", "hari") };
         conversation.AddAssistantMessage("Budi paling banyak hadir.", ChatModel, Stats(), T0.AddSeconds(3), toolCalls: used);
         await SaveNewAsync(conversation);
 
@@ -301,6 +302,7 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         Assert.Equal(chart.Categories, saved.Categories);
         Assert.Equal(chart.Series.Select(series => (series.Name, string.Join(",", series.Values))), saved.Series.Select(series => (series.Name, string.Join(",", series.Values))));
         Assert.Null(reloaded[1].Chart);
+        Assert.Equal([null, new KeyNumber("1.320", "hari")], reloaded.Select(toolCall => toolCall.KeyNumber));
     }
 
     [Fact]

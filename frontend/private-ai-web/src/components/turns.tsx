@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from "react";
-import type { AnswerSourceDto, EarlierConversationDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
+import type { AnswerSourceDto, EarlierConversationDto, KeyNumberDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
 import { ChoosingSourceText, PlainChatSource, answeredFrom, lookupsHeading, systemOf, waitingText } from "@/lib/answer-source";
 import type { ChatMessage, MessageState } from "@/lib/chat-state";
 import { textAroundChoices } from "@/lib/choices";
@@ -10,6 +10,7 @@ import {
   describeSourceVersion,
   describeStats,
   formatSpeed,
+  keyNumberOf,
   shortModelName,
   shownLookups,
 } from "@/lib/format";
@@ -66,6 +67,7 @@ export const AssistantTurn = memo(function AssistantTurn({
 }) {
   const streaming = message.state === "streaming";
   const lookups = shownLookups(message.toolCalls);
+  const keyNumber = keyNumberOf(lookups);
   // Nothing to show yet: say what the reply is waiting for, from the answer source the API chose.
   const waiting = streaming && message.content === "" && lookups.length === 0;
   const check = describeCheck(message.check);
@@ -89,6 +91,7 @@ export const AssistantTurn = memo(function AssistantTurn({
           toolCalls={lookups}
         />
       )}
+      {keyNumber && <KeyNumber number={keyNumber} />}
       {lookups.map((call, index) =>
         call.chart ? (
           <ChartView
@@ -223,6 +226,16 @@ function ToolCallList({ heading, toolCalls }: { heading: string; toolCalls: Tool
         ))}
       </ul>
     </div>
+  );
+}
+
+/** The answer at a glance: counted by code, so it is there before the model writes it and whatever it writes. */
+function KeyNumber({ number }: { number: KeyNumberDto }) {
+  return (
+    <p className="mt-3 mb-4 text-[2.5rem] leading-none font-semibold">
+      {number.value}
+      {number.unit && <span className="ml-2 text-base font-normal text-muted">{number.unit}</span>}
+    </p>
   );
 }
 

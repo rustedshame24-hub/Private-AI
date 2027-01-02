@@ -626,6 +626,13 @@ export interface components {
         };
         /** Format: binary */
         IFormFile: string;
+        /** @description The one number a lookup came down to, such as "1.320 pesanan". */
+        KeyNumberResponse: {
+            /** @description As the user reads it: "1.320", "37,8", "94%", "07:58". */
+            value: string;
+            /** @description What it is a number of; null when the value says it. */
+            unit: null | string;
+        };
         /** @description One document in the knowledge base; body of the upload answer and items of the list. */
         KnowledgeDocumentResponse: {
             /** Format: uuid */
@@ -954,6 +961,7 @@ export interface components {
              * @description Last day of the period it is about; null without one.
              */
             to: null | string;
+            keyNumber: null | components["schemas"]["KeyNumberResponse"];
         };
         MistakeResponse: {
             /**

@@ -112,6 +112,14 @@ describe("createChatApi reads", () => {
     assert.equal(health, "Unhealthy");
     assert.equal(calls[0].url, "http://api.test/health");
   });
+
+  it("lists the connected systems", async () => {
+    const systems = [{ id: "kasir", label: "Kasir", type: "mcp", connected: false, tools: [] }];
+    const { calls, fetchImpl } = fakeFetch(() => Response.json(systems));
+
+    assert.deepEqual(await createChatApi(BaseUrl, fetchImpl).listConnectors(), systems);
+    assert.equal(calls[0].url, "http://api.test/api/connectors");
+  });
 });
 
 describe("createChatApi ratings", () => {

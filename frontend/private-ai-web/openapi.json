@@ -1769,6 +1769,27 @@
         "type": "string",
         "format": "binary"
       },
+      "KeyNumberResponse": {
+        "required": [
+          "value",
+          "unit"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "As the user reads it: \"1.320\", \"37,8\", \"94%\", \"07:58\"."
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What it is a number of; null when the value says it."
+          }
+        },
+        "description": "The one number a lookup came down to, such as \"1.320 pesanan\"."
+      },
       "KnowledgeDocumentResponse": {
         "required": [
           "id",
@@ -2513,7 +2534,8 @@
           "chart",
           "description",
           "from",
-          "to"
+          "to",
+          "keyNumber"
         ],
         "type": "object",
         "properties": {
@@ -2568,6 +2590,17 @@
             ],
             "description": "Last day of the period it is about; null without one.",
             "format": "date"
+          },
+          "keyNumber": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The number the lookup came down to, counted by code; null when that is not exactly one.",
+                "$ref": "#/components/schemas/KeyNumberResponse"
+              }
+            ]
           }
         },
         "description": "A tool the model ran, for example a lookup of orders. Also the data of the \"toolCall\" event.\nThe tool's records are not included: they may hold personal data, and the reply says what mattered."

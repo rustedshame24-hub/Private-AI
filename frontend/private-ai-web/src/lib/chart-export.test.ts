@@ -49,6 +49,7 @@ const chartCall = (from: string | null, to: string | null): ToolCallDto => ({
   description: "Jumlah kiriman per status: 84 kiriman",
   from,
   to,
+  keyNumber: null,
 });
 
 describe("chartCsv", () => {

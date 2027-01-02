@@ -145,6 +145,7 @@ internal sealed record MessageChoiceResponse(string Letter, string Question);
 /// </param>
 /// <param name="From">First day of the period it is about; null without one.</param>
 /// <param name="To">Last day of the period it is about; null without one.</param>
+/// <param name="KeyNumber">The number the lookup came down to, counted by code; null when that is not exactly one.</param>
 internal sealed record MessageToolCallResponse(
     string Name,
     IReadOnlyDictionary<string, string> Arguments,
@@ -153,7 +154,8 @@ internal sealed record MessageToolCallResponse(
     MessageChartResponse? Chart,
     string? Description,
     DateOnly? From,
-    DateOnly? To)
+    DateOnly? To,
+    KeyNumberResponse? KeyNumber)
 {
     public static MessageToolCallResponse Of(ShownToolCall shown) =>
         new(
@@ -164,8 +166,14 @@ internal sealed record MessageToolCallResponse(
             shown.ToolCall.Chart is { } chart ? MessageChartResponse.From(chart, shown.Colors!) : null,
             shown.Lookup?.Text,
             shown.Lookup?.From,
-            shown.Lookup?.To);
+            shown.Lookup?.To,
+            shown.ToolCall.KeyNumber is { } number ? new KeyNumberResponse(number.Value, number.Unit) : null);
 }
+
+/// <summary>The one number a lookup came down to, such as "1.320 pesanan".</summary>
+/// <param name="Value">As the user reads it: "1.320", "37,8", "94%", "07:58".</param>
+/// <param name="Unit">What it is a number of; null when the value says it.</param>
+internal sealed record KeyNumberResponse(string Value, string? Unit);
 
 /// <summary>
 /// A chart to draw under a reply. Each series has one value per category: a pie has one series (one slice per

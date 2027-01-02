@@ -113,6 +113,27 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres) : IDisp
     }
 
     [Fact]
+    public async Task A_count_of_one_number_sends_it_and_keeps_it_in_the_history()
+    {
+        postgres.SkipIfUnavailable();
+        var count = new ChatToolCall(
+            "jumlah_absensi", new Dictionary<string, string> { ["dari"] = "2026-12-01", ["sampai"] = "2026-12-31", ["hitung"] = "jumlah terlambat" });
+        var model = ScriptedChatModel.Rounds(
+            [new ChatToolCallRequested(count), new ChatCompleted(Stats)],
+            [new ChatTextDelta("Satu kali."), new ChatCompleted(Stats)]);
+        await using var api = CreateApi(model, new FixedRowFeed { Days = [BudiLate] });
+        using var client = api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync("/api/chat", new { message = "Berapa kali terlambat Desember 2026?", source = "attendance" }, Ct);
+
+        var events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        var sent = events.Single(sse => sse.Name == "toolCall").Data.GetProperty("keyNumber");
+        var conversation = await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{events[0].Data.GetProperty("conversationId").GetGuid()}", Ct);
+        var kept = conversation.GetProperty("messages")[1].GetProperty("toolCalls")[0].GetProperty("keyNumber");
+        Assert.All([sent, kept], number => Assert.Equal(("1", "hari"), (number.GetProperty("value").GetString(), number.GetProperty("unit").GetString())));
+    }
+
+    [Fact]
     public async Task A_lookup_without_a_chart_sends_chart_null()
     {
         postgres.SkipIfUnavailable();

@@ -215,7 +215,10 @@ public sealed class WriteReplyHandler(
                     notes.Found(AnswerProblem.ToolFailed);
                 }
 
-                var record = new MessageToolCall(toolCall.Name, result.Arguments ?? toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart);
+                var record = new MessageToolCall(toolCall.Name, result.Arguments ?? toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart)
+                {
+                    KeyNumber = result.KeyNumber,
+                };
                 used!.Add(record);
                 yield return new ReplyToolCalled(sources.Show(source, record, question.Today), result.LeftOut);
             }

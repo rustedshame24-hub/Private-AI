@@ -173,7 +173,7 @@ internal sealed class RestQueries(RestConnectorDefinition definition, RestConnec
 
         parts.Add(QueryResultWriter.Write(catalog, result, context, limits.Rows));
         var recordCount = result.Groups is null && result.Spec.Measure.IsCount ? result.Rows.Count : result.Total;
-        return new ChatToolResult(string.Join('\n', parts), Succeeded: true, recordCount, chart);
+        return new ChatToolResult(string.Join('\n', parts), Succeeded: true, recordCount, chart) { KeyNumber = chart is null ? QueryKeyNumber.Of(catalog, result) : null };
     }
 
     /// <summary>What the question asks that the system's counts do not have, as the user knows it.</summary>

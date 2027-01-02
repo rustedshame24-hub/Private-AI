@@ -10,6 +10,7 @@ import {
   formatFileSize,
   formatSpeed,
   groupByDay,
+  keyNumberOf,
   shortModelName,
   shownLookups,
 } from "./format.ts";
@@ -134,6 +135,7 @@ describe("shownLookups", () => {
     description,
     from: null,
     to: null,
+    keyNumber: null,
   });
 
   it("keeps what was looked up, in the API's words and order", () => {
@@ -148,6 +150,21 @@ describe("shownLookups", () => {
 
   it("is empty for a reply without tools", () => {
     assert.deepEqual(shownLookups(null), []);
+  });
+});
+
+describe("keyNumberOf", () => {
+  const call = (value: string | null): ToolCallDto => ({
+    name: "hitung_kiriman", arguments: {}, succeeded: true, recordCount: 42, chart: null, description: "Jumlah kiriman: 42 kiriman", from: null, to: null,
+    keyNumber: value === null ? null : { value, unit: "kiriman" },
+  });
+
+  it("is the number of the only lookup", () => {
+    assert.deepEqual(keyNumberOf([call("42")]), { value: "42", unit: "kiriman" });
+  });
+
+  it("is none for a lookup without one, for several lookups and for no lookup", () => {
+    assert.deepEqual([keyNumberOf([call(null)]), keyNumberOf([call("42"), call("7")]), keyNumberOf([])], [null, null, null]);
   });
 });
 

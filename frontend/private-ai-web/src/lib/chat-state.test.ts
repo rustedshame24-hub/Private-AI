@@ -112,8 +112,8 @@ describe("chatReducer with a checked reply", () => {
 
 describe("chatReducer with documents or attendance", () => {
   const source = { number: 1, documentId: "d1", fileName: "cuti.pdf", pageNumber: 3, chunkIndex: 0, text: "12 hari cuti.", score: 0.71, version: 1, uploadedAt: null };
-  const budi = { name: "cari_absensi", arguments: { karyawan: "K-001", dari: "2026-12-02" }, succeeded: true, recordCount: 1, chart: null, description: "Absensi K-001: 1 catatan", from: "2026-12-02", to: "2026-12-02" };
-  const siti = { name: "ringkasan_absensi", arguments: { karyawan: "Siti", dari: "2026-12-01" }, succeeded: false, recordCount: 0, chart: null, description: "Absensi Siti: gagal diambil", from: null, to: null };
+  const budi = { name: "cari_absensi", arguments: { karyawan: "K-001", dari: "2026-12-02" }, succeeded: true, recordCount: 1, chart: null, description: "Absensi K-001: 1 catatan", from: "2026-12-02", to: "2026-12-02", keyNumber: null };
+  const siti = { name: "ringkasan_absensi", arguments: { karyawan: "Siti", dari: "2026-12-01" }, succeeded: false, recordCount: 0, chart: null, description: "Absensi Siti: gagal diambil", from: null, to: null, keyNumber: null };
 
   it("waits without an answer source until the API says which one the model chose", () => {
     const state = run(submitted);
