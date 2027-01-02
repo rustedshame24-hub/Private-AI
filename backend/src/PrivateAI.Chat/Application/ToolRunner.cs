@@ -53,12 +53,25 @@ public sealed partial class ToolRunner(IEnumerable<IToolRunLog> logs, TimeProvid
     private const string OtherName = "(other)";
 
     /// <inheritdoc cref="IChatToolbox.RunAsync"/>
-    public async Task<ChatToolResult> RunAsync(
+    public Task<ChatToolResult> RunAsync(
         SourceId source, IChatToolbox toolbox, ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(toolbox);
         ArgumentNullException.ThrowIfNull(toolCall);
+        return CheckedAsync(source, toolbox, toolCall, () => toolbox.RunAsync(toolCall, question, cancellationToken));
+    }
 
+    /// <inheritdoc cref="IChatToolbox.RunAgainAsync"/>
+    public Task<ChatToolResult> RunAgainAsync(
+        SourceId source, IChatToolbox toolbox, ChatToolCall toolCall, DateOnly askedOn, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(toolbox);
+        ArgumentNullException.ThrowIfNull(toolCall);
+        return CheckedAsync(source, toolbox, toolCall, () => toolbox.RunAgainAsync(toolCall, askedOn, cancellationToken));
+    }
+
+    private async Task<ChatToolResult> CheckedAsync(SourceId source, IChatToolbox toolbox, ChatToolCall toolCall, Func<Task<ChatToolResult>> run)
+    {
         var tool = toolbox.Catalog.FirstOrDefault(known => known.Tool.Name == toolCall.Name);
         if (tool is { NeedsApproval: true })
         {
@@ -73,7 +86,7 @@ public sealed partial class ToolRunner(IEnumerable<IToolRunLog> logs, TimeProvid
         try
         {
             // A name that is not in the catalogue still goes to the toolbox: it runs nothing and says which tools there are.
-            result = await toolbox.RunAsync(toolCall, question, cancellationToken);
+            result = await run();
             outcome = tool is null ? ToolRunOutcome.UnknownTool : result.Succeeded ? ToolRunOutcome.Succeeded : ToolRunOutcome.Failed;
             return result;
         }

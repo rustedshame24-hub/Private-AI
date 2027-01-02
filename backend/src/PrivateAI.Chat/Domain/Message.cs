@@ -75,6 +75,9 @@ public sealed class Message
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>The user's date when it was written.</summary>
+    public DateOnly DayIn(TimeZoneInfo timeZone) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(CreatedAt, timeZone).DateTime);
+
     /// <summary>
     /// Knowledge base passages a reply was based on, numbered like its citations; empty when the search found
     /// nothing; <c>null</c> for user messages and replies written without the knowledge base.

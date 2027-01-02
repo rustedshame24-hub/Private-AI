@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TableColumnDto, TableDto } from "./api-types.ts";
-import { columnTitle, formatCell, rowsNotSent, rowsShown, tableCsv, tableFileName } from "./table.ts";
+import { columnTitle, describeLatest, formatCell, rowsNotSent, rowsShown, tableCsv, tableFileName } from "./table.ts";
 
 const column = (kind: TableColumnDto["kind"], name = "Kolom", unit: string | null = null): TableColumnDto => ({ name, kind, unit });
 
@@ -66,4 +66,24 @@ test("the file is named after what was looked up", () => {
   );
   assert.equal(tableFileName({ description: "Semua kiriman: 42 kiriman", from: null, to: null }), "tabel-semua-kiriman.csv");
   assert.equal(tableFileName({ description: null, from: null, to: null }), "tabel.csv");
+});
+
+test("rows that were looked up again say when that was, and that the reply may say something else", () => {
+  const table: TableDto = { columns: [], rows: [], totalRows: 0 };
+  const fetchedAt = new Date(2027, 0, 2, 10, 5).toISOString();
+
+  assert.match(describeLatest({ toolCall: 0, table, problem: null, dataAsOf: null }, fetchedAt), /^Diambil 2 Jan 2027[ ,]+10\.05\. Isinya bisa berbeda dari jawaban ini\.$/);
+  assert.equal(
+    describeLatest({ toolCall: 0, table, problem: null, dataAsOf: "2027-01-01" }, fetchedAt),
+    "Sistemnya tidak bisa dihubungi, jadi ini data per 1 Jan 2027. Isinya bisa berbeda dari jawaban ini.",
+  );
+});
+
+test("when there is no table, what went wrong is said", () => {
+  const texts = (["sourceOff", "toolGone", "unavailable", "nothingFound"] as const).map((problem) =>
+    describeLatest({ toolCall: 0, table: null, problem, dataAsOf: null }, "2027-01-02T03:00:00Z"),
+  );
+
+  assert.equal(new Set(texts).size, 4);
+  assert.ok(texts.every((text) => !text.includes("Diambil")));
 });

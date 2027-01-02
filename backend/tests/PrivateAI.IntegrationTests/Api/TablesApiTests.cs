@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -27,6 +28,7 @@ public sealed class TablesApiTests(PostgresFixture postgres) : IDisposable
 
     private static readonly GenerationStats Stats = new(promptTokens: 400, completionTokens: 10, duration: TimeSpan.FromSeconds(1));
     private static readonly DateOnly December2 = new(2026, 12, 2);
+    private static readonly FixedUser Ani = FixedUser.New();
 
     private static readonly RestRow[] Days =
     [
@@ -94,6 +96,56 @@ public sealed class TablesApiTests(PostgresFixture postgres) : IDisposable
         Assert.Equal(["Gudang|2|50", "Produksi|2|50"], table.GetProperty("rows").EnumerateArray().Select(row => string.Join('|', row.EnumerateArray().Select(cell => cell.GetString()))));
     }
 
+    // --- The rows of an earlier reply ---
+
+    [Fact]
+    public async Task The_rows_of_an_earlier_reply_are_looked_up_again_and_not_kept_then_either()
+    {
+        postgres.SkipIfUnavailable();
+        var model = Asks(ListTool, ("dari", "2026-12-02"));
+        await using var api = CreateApi(model);
+        using var client = api.CreateClient();
+        _log.Clear();
+        var events = await AskAsync(client, "absensi semua karyawan 2 Desember 2026");
+        var reply = await ReplyAsync(client, Id(events));
+        Assert.True(reply.GetProperty("toolCalls")[0].GetProperty("canFetchRows").GetBoolean());
+        Assert.False(events.Single(sse => sse.Name == "done").Data.GetProperty("toolCalls")[0].GetProperty("canFetchRows").GetBoolean()); // they are there
+        var asked = model.Requests.Count;
+
+        using var response = await client.GetAsync(Tables(Id(events), reply), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl!.NoStore);
+        var latest = Assert.Single((await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("tables").EnumerateArray());
+        Assert.Equal((0, JsonValueKind.Null), (latest.GetProperty("toolCall").GetInt32(), latest.GetProperty("problem").ValueKind));
+        Assert.Equal(
+            events.Single(sse => sse.Name == "toolCall").Data.GetProperty("table").GetRawText(), latest.GetProperty("table").GetRawText());
+        Assert.Equal(asked, model.Requests.Count); // the model is not asked
+        var written = (await EveryRowAsync("public")).Concat(await EveryRowAsync("logs")).Concat(_log.Lines.Select(line => line.Message));
+        Assert.DoesNotContain(written, text => text.Contains("Citraningtyas", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>What a colleague was told about people stays theirs, and so does asking for it again.</summary>
+    [Fact]
+    public async Task Another_user_cannot_have_them_looked_up()
+    {
+        postgres.SkipIfUnavailable();
+        await using var api = CreateApi(Asks(ListTool, ("dari", "2026-12-02")), perUser: true);
+        using var ani = UserFromHeader.ClientOf(api, Ani);
+        using var budi = UserFromHeader.ClientOf(api, Ani.Colleague());
+        var id = Id(await AskAsync(ani, "absensi semua karyawan 2 Desember 2026"));
+        var tables = Tables(id, await ReplyAsync(ani, id));
+
+        using var refused = await budi.GetAsync(tables, Ct);
+        using var unknown = await ani.GetAsync($"/api/conversations/{id}/messages/{Guid.NewGuid()}/tables", Ct);
+
+        Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (refused.StatusCode, unknown.StatusCode));
+        Assert.DoesNotContain("Citraningtyas", await refused.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await ani.GetAsync(tables, Ct)).StatusCode);
+    }
+
+    private static string Tables(Guid conversationId, JsonElement reply) => $"/api/conversations/{conversationId}/messages/{reply.GetProperty("id").GetGuid()}/tables";
+
     private static ScriptedChatModel Asks(string tool, params (string Name, string Value)[] arguments) => ScriptedChatModel.Rounds(
         [
             new ChatToolCallRequested(new ChatToolCall(tool, arguments.ToDictionary(argument => argument.Name, argument => argument.Value))),
@@ -146,7 +198,7 @@ public sealed class TablesApiTests(PostgresFixture postgres) : IDisposable
         return found;
     }
 
-    private ApiTestHost CreateApi(ScriptedChatModel model) => new(
+    private ApiTestHost CreateApi(ScriptedChatModel model, bool perUser = false) => new(
         postgres.ConnectionString,
         model,
         new Dictionary<string, string?> { ["Customer:Folder"] = _customer.Folder, ["Connectors:attendance:Token"] = "an-hr-key-for-tests-only" },
@@ -156,5 +208,9 @@ public sealed class TablesApiTests(PostgresFixture postgres) : IDisposable
             services.Remove(services.Single(service => service.ImplementationType == typeof(ConnectorStartup)));
             services.Replace(ServiceDescriptor.Singleton<IRestRowFeed>(new FixedRowFeed { Days = Days }));
             services.AddSingleton<ILoggerProvider>(_log);
+            if (perUser)
+            {
+                services.AddSingleton<IStartupFilter, UserFromHeader>();
+            }
         });
 }

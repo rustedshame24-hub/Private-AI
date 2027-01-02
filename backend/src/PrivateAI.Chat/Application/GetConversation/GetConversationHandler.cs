@@ -24,7 +24,7 @@ public sealed class GetConversationHandler(IConversationReadOnlyRepository conve
 
     private MessageDetails Details(Message message)
     {
-        var askedOn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(message.CreatedAt, clock.LocalTimeZone).DateTime);
+        var askedOn = message.DayIn(clock.LocalTimeZone);
         return new MessageDetails(
             message,
             sources.LabelOf(message.AnswerSource),

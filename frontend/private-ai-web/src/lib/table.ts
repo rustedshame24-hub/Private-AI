@@ -1,4 +1,4 @@
-import type { TableColumnDto, TableDto, ToolCallDto } from "./api-types.ts";
+import type { LatestTableDto, TableColumnDto, TableDto, ToolCallDto } from "./api-types.ts";
 import { csvOf, fileNameOf } from "./csv.ts";
 
 // The table the API filled in from a system's data, as the page shows it and as a file. It says itself what each column is, so nothing
@@ -17,6 +17,8 @@ const count = new Intl.NumberFormat(Locale);
 // A day without a time is the same everywhere, so it is not moved to the user's time zone.
 const day = new Intl.DateTimeFormat(Locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const month = new Intl.DateTimeFormat(Locale, { month: "short", year: "numeric", timeZone: "UTC" });
+
+const moment = new Intl.DateTimeFormat(Locale, { dateStyle: "medium", timeStyle: "short" });
 
 const DayPattern = /\d{4}-\d{2}-\d{2}/g;
 const MonthPattern = /^\d{4}-\d{2}$/;
@@ -80,4 +82,23 @@ export function tableCsv(table: TableDto): string {
 /** e.g. "tabel-daftar-kiriman-2026-12-01-sd-2026-12-31.csv", after the first part of what was looked up. */
 export function tableFileName(call: Pick<ToolCallDto, "description" | "from" | "to">): string {
   return fileNameOf(["tabel", call.description?.split(/[,:]/, 1)[0] ?? ""], call, "csv");
+}
+
+const problems: Record<NonNullable<LatestTableDto["problem"]>, string> = {
+  sourceOff: "Sumber datanya sedang dimatikan, jadi datanya tidak bisa diambil.",
+  toolGone: "Pencarian ini sudah tidak ada di sistemnya.",
+  unavailable: "Sistemnya tidak bisa memberikan data ini sekarang. Coba lagi nanti.",
+  nothingFound: "Sekarang tidak ada data yang cocok dengan pencarian ini.",
+};
+
+/** Said with a table that was looked up again: when that was, and why it is not in the reply. What went wrong when there is none. */
+export function describeLatest(latest: LatestTableDto, fetchedAt: string): string {
+  if (latest.problem !== null) {
+    return problems[latest.problem];
+  }
+  const from =
+    latest.dataAsOf === null
+      ? `Diambil ${moment.format(new Date(fetchedAt))}.`
+      : `Sistemnya tidak bisa dihubungi, jadi ini data per ${withDays(latest.dataAsOf)}.`;
+  return `${from} Isinya bisa berbeda dari jawaban ini.`;
 }

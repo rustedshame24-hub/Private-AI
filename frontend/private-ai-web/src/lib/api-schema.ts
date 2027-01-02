@@ -110,6 +110,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{id}/messages/{messageId}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Look up again what a reply was answered from, for its rows as they are now; nothing of it is saved */
+        get: operations["GetLatestTables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations/{id}/messages/{messageId}/rating": {
         parameters: {
             query?: never;
@@ -730,6 +747,35 @@ export interface components {
              */
             uploadedAt: string;
         };
+        LatestTableResponse: {
+            /**
+             * Format: int32
+             * @description Its place in the toolCalls of the reply, from 0.
+             */
+            toolCall: number;
+            table: null | components["schemas"]["DataTableResponse"];
+            /**
+             * @description Why there is no table: "sourceOff", the source is turned off; "toolGone", it does not have this lookup any more; "unavailable", the system
+             *     did not give the data; or "nothingFound", nothing matches any more.
+             * @enum {null|string}
+             */
+            problem: "sourceOff" | "toolGone" | "unavailable" | "nothingFound" | null;
+            /**
+             * Format: date
+             * @description The day the data is from when the system could not be asked now; null when it is today's.
+             */
+            dataAsOf: null | string;
+        };
+        /** @description The rows of an earlier reply as they are now. They may differ from what the reply says. */
+        LatestTablesResponse: {
+            /**
+             * Format: date-time
+             * @description When they were asked for.
+             */
+            fetchedAt: string;
+            /** @description One for each tool call with canFetchRows. */
+            tables: components["schemas"]["LatestTableResponse"][];
+        };
         /** @description Body of GET /api/memories. */
         MemoriesResponse: {
             /** @description Whether notes and earlier conversations are used. */
@@ -976,6 +1022,8 @@ export interface components {
             to: null | string;
             keyNumber: null | components["schemas"]["KeyNumberResponse"];
             table: null | components["schemas"]["DataTableResponse"];
+            /** @description Whether it had a table that was not saved. GET /api/conversations/{id}/messages/{messageId}/tables looks it up again. */
+            canFetchRows: boolean;
         };
         MistakeResponse: {
             /**
@@ -1492,6 +1540,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetLatestTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LatestTablesResponse"];
+                };
             };
         };
     };

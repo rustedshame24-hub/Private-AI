@@ -1,3 +1,4 @@
+using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 
@@ -27,6 +28,17 @@ internal static class TableChoice
     {
         ArgumentNullException.ThrowIfNull(result);
         return TableWords.Asked(message) != false && result.Chart is null;
+    }
+
+    /// <summary>
+    /// Whether the user saw a table with this reply that was not saved. A reply from before there were tables counts when it would have
+    /// one now.
+    /// </summary>
+    public static bool HasRowsNotKept(MessageToolCall toolCall, ILookupView? view)
+    {
+        ArgumentNullException.ThrowIfNull(toolCall);
+        return toolCall is { Succeeded: true, Table: null }
+            && (toolCall.HadTable ?? (toolCall.RecordCount >= FromRows && view?.ListsRecords(toolCall.Name) == true));
     }
 
     /// <summary>Whether there is data the code has no rows of, so that the user can only see it the way the model writes it.</summary>

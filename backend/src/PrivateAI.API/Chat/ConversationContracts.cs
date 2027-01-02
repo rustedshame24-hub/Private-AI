@@ -1,6 +1,7 @@
 using PrivateAI.API.Description;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.GetConversation;
+using PrivateAI.Chat.Application.GetLatestTables;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
@@ -151,6 +152,9 @@ internal sealed record MessageChoiceResponse(string Letter, string Question);
 /// Every row it found, or a row per group it counted, filled in by code; null without one. In a saved reply only counts that name nobody
 /// are still here.
 /// </param>
+/// <param name="CanFetchRows">
+/// Whether it had a table that was not saved. GET /api/conversations/{id}/messages/{messageId}/tables looks it up again.
+/// </param>
 internal sealed record MessageToolCallResponse(
     string Name,
     IReadOnlyDictionary<string, string> Arguments,
@@ -161,7 +165,8 @@ internal sealed record MessageToolCallResponse(
     DateOnly? From,
     DateOnly? To,
     KeyNumberResponse? KeyNumber,
-    DataTableResponse? Table)
+    DataTableResponse? Table,
+    bool CanFetchRows)
 {
     public static MessageToolCallResponse Of(ShownToolCall shown) =>
         new(
@@ -174,7 +179,33 @@ internal sealed record MessageToolCallResponse(
             shown.Lookup?.From,
             shown.Lookup?.To,
             shown.ToolCall.KeyNumber is { } number ? new KeyNumberResponse(number.Value, number.Unit) : null,
-            shown.Table is { } table ? DataTableResponse.From(table) : null);
+            shown.Table is { } table ? DataTableResponse.From(table) : null,
+            shown.CanFetchRows);
+}
+
+/// <summary>The rows of an earlier reply as they are now. They may differ from what the reply says.</summary>
+/// <param name="FetchedAt">When they were asked for.</param>
+/// <param name="Tables">One for each tool call with canFetchRows.</param>
+internal sealed record LatestTablesResponse(DateTimeOffset FetchedAt, IReadOnlyList<LatestTableResponse> Tables)
+{
+    public static LatestTablesResponse From(LatestTables latest) => new(latest.FetchedAt, [.. latest.Tables.Select(LatestTableResponse.From)]);
+}
+
+/// <param name="ToolCall">Its place in the toolCalls of the reply, from 0.</param>
+/// <param name="Table">Null when there is a problem.</param>
+/// <param name="Problem">
+/// Why there is no table: "sourceOff", the source is turned off; "toolGone", it does not have this lookup any more; "unavailable", the system
+/// did not give the data; or "nothingFound", nothing matches any more.
+/// </param>
+/// <param name="DataAsOf">The day the data is from when the system could not be asked now; null when it is today's.</param>
+internal sealed record LatestTableResponse(int ToolCall, DataTableResponse? Table, [WordsOf<LatestTableProblem>] string? Problem, DateOnly? DataAsOf)
+{
+    public static LatestTableResponse From(LatestTable latest) =>
+        new(
+            latest.ToolCall,
+            latest.Table is { } table ? DataTableResponse.From(table) : null,
+            latest.Problem is { } problem ? EnumCode.Of(problem) : null,
+            latest.DataAsOf);
 }
 
 /// <summary>A table to show above a reply.</summary>

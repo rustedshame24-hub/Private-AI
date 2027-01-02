@@ -18,6 +18,8 @@ internal sealed class McpLookups(McpConnectorDefinition definition) : ILookupVie
 
     public int? PlaceOf(string value) => _places.TryGetValue(value, out var place) ? place : null;
 
+    public bool ListsRecords(string tool) => definition.Tools.TryGetValue(tool, out var settings) && settings.Chart is null;
+
     public LookupText? Describe(Lookup lookup)
     {
         ArgumentNullException.ThrowIfNull(lookup);

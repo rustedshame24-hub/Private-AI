@@ -259,6 +259,47 @@
         }
       }
     },
+    "/api/conversations/{id}/messages/{messageId}/tables": {
+      "get": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Look up again what a reply was answered from, for its rows as they are now; nothing of it is saved",
+        "operationId": "GetLatestTables",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestTablesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/conversations/{id}/messages/{messageId}/rating": {
       "put": {
         "tags": [
@@ -2011,6 +2052,76 @@
         },
         "description": "A passage and where it comes from."
       },
+      "LatestTableResponse": {
+        "required": [
+          "toolCall",
+          "table",
+          "problem",
+          "dataAsOf"
+        ],
+        "type": "object",
+        "properties": {
+          "toolCall": {
+            "type": "integer",
+            "description": "Its place in the toolCalls of the reply, from 0.",
+            "format": "int32"
+          },
+          "table": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Null when there is a problem.",
+                "$ref": "#/components/schemas/DataTableResponse"
+              }
+            ]
+          },
+          "problem": {
+            "enum": [
+              "sourceOff",
+              "toolGone",
+              "unavailable",
+              "nothingFound"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why there is no table: \"sourceOff\", the source is turned off; \"toolGone\", it does not have this lookup any more; \"unavailable\", the system\ndid not give the data; or \"nothingFound\", nothing matches any more."
+          },
+          "dataAsOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The day the data is from when the system could not be asked now; null when it is today's.",
+            "format": "date"
+          }
+        }
+      },
+      "LatestTablesResponse": {
+        "required": [
+          "fetchedAt",
+          "tables"
+        ],
+        "type": "object",
+        "properties": {
+          "fetchedAt": {
+            "type": "string",
+            "description": "When they were asked for.",
+            "format": "date-time"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LatestTableResponse"
+            },
+            "description": "One for each tool call with canFetchRows."
+          }
+        },
+        "description": "The rows of an earlier reply as they are now. They may differ from what the reply says."
+      },
       "MemoriesResponse": {
         "required": [
           "isOn",
@@ -2585,7 +2696,8 @@
           "from",
           "to",
           "keyNumber",
-          "table"
+          "table",
+          "canFetchRows"
         ],
         "type": "object",
         "properties": {
@@ -2662,6 +2774,10 @@
                 "$ref": "#/components/schemas/DataTableResponse"
               }
             ]
+          },
+          "canFetchRows": {
+            "type": "boolean",
+            "description": "Whether it had a table that was not saved. GET /api/conversations/{id}/messages/{messageId}/tables looks it up again."
           }
         },
         "description": "A tool the model ran, for example a lookup of orders. Also the data of the \"toolCall\" event.\nThe tool's records are only there right after the reply, in the table: they may hold personal data, and are not saved."

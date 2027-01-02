@@ -7,6 +7,7 @@ import type {
   ConversationSummary,
   ConnectorDto,
   HealthStatus,
+  LatestTablesDto,
   MessageRatingDto,
   ModelsDto,
   RateReplyRequest,
@@ -30,6 +31,8 @@ export interface ChatApi {
   /** Says whether a reply is right, in place of what was said before; resolves with the rating as it was saved. */
   rateReply(conversationId: string, messageId: string, rating: RateReplyRequest): Promise<MessageRatingDto>;
   takeBackRating(conversationId: string, messageId: string): Promise<void>;
+  /** Looks up again what a reply was answered from: its rows as they are now, which are saved nowhere. */
+  getLatestTables(conversationId: string, messageId: string): Promise<LatestTablesDto>;
   /** Resolves with the status even when it is Unhealthy (HTTP 503); throws only if the API is unreachable. */
   getHealth(): Promise<HealthStatus>;
   /** The connected systems, and whether they answer. */
@@ -56,7 +59,7 @@ export function createChatApi(baseUrl: string, fetchImpl: typeof fetch = fetch):
     },
 
     async rateReply(conversationId, messageId, rating) {
-      const response = await sendOk(ratingPath(conversationId, messageId), {
+      const response = await sendOk(messagePath(conversationId, messageId, "rating"), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(rating),
@@ -65,8 +68,10 @@ export function createChatApi(baseUrl: string, fetchImpl: typeof fetch = fetch):
     },
 
     async takeBackRating(conversationId, messageId) {
-      await sendOk(ratingPath(conversationId, messageId), { method: "DELETE" });
+      await sendOk(messagePath(conversationId, messageId, "rating"), { method: "DELETE" });
     },
+
+    getLatestTables: (conversationId, messageId) => getJson<LatestTablesDto>(messagePath(conversationId, messageId, "tables")),
 
     async getHealth() {
       const response = await send("/health");
@@ -87,8 +92,8 @@ export function createChatApi(baseUrl: string, fetchImpl: typeof fetch = fetch):
   };
 }
 
-function ratingPath(conversationId: string, messageId: string): string {
-  return `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/rating`;
+function messagePath(conversationId: string, messageId: string, what: "rating" | "tables"): string {
+  return `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/${what}`;
 }
 
 async function readEventStream(response: Response, onEvent: (event: ChatStreamEvent) => void): Promise<void> {

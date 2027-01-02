@@ -213,6 +213,30 @@ public sealed class ConnectorToolboxTests : IAsyncDisposable
         Assert.DoesNotContain("10.0.0.5", result.Content, StringComparison.Ordinal);
     }
 
+    // --- A lookup of an earlier reply ---
+
+    /// <summary>Also an argument that no question asks for now: what ran then was checked then.</summary>
+    [Fact]
+    public async Task A_lookup_runs_again_with_the_arguments_it_had()
+    {
+        _server.Result = new RemoteToolResult("kardus: 40", Element("""{"rows":[{"barang":"kardus","stok":40}]}"""), IsError: false);
+
+        var result = await Toolbox().RunAgainAsync(Call(("item", "kardus")), Today.AddDays(-30), Ct);
+
+        Assert.Equal(["kardus", "40"], Assert.Single(result.Table!.Rows));
+        Assert.Equal("kardus", Assert.Single(_server.Calls).Arguments["item"]?.ToString());
+    }
+
+    [Fact]
+    public async Task A_lookup_that_cannot_run_again_is_a_failed_result()
+    {
+        Assert.False((await Toolbox().RunAgainAsync(new ChatToolCall("hapus_stok", new Dictionary<string, string>()), Today, Ct)).Succeeded);
+        Assert.Empty(_server.Calls);
+
+        _server.Failure = new RemoteToolServerException(RemoteToolServerError.Unreachable, "refused");
+        Assert.False((await Toolbox().RunAgainAsync(Call(), Today, Ct)).Succeeded);
+    }
+
     [Fact]
     public async Task Cancelling_the_reply_is_not_an_outage()
     {

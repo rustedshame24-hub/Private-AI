@@ -139,6 +139,11 @@ internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = now;
 
+    /// <summary>The zone of the user; that of this computer unless a test needs another.</summary>
+    public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Local;
+
+    public override TimeZoneInfo LocalTimeZone => Zone;
+
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
@@ -201,16 +206,28 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
         return [.. Refuses.GetValueOrDefault(rewrite.Rewritten, []).Select(clause => new RewriteProblem(RewriteProblemKind.LostWords, clause))];
     }
 
+    /// <summary>The calls of earlier replies it ran again, each with the day it was asked on.</summary>
+    public List<(ChatToolCall Call, DateOnly AskedOn)> Again { get; } = [];
+
+    public Task<ChatToolResult> RunAgainAsync(ChatToolCall toolCall, DateOnly askedOn, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Again.Add((toolCall, askedOn));
+        return Found();
+    }
+
     public Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Calls.Add(toolCall);
         Questions.Add(question);
-        return Task.FromResult(new ChatToolResult(result, Succeeds, Table?.TotalRows ?? 1, Chart)
-        {
-            Arguments = RanWith, LeftOut = LeavesOut, Details = Details, Table = Table,
-        });
+        return Found();
     }
+
+    private Task<ChatToolResult> Found() => Task.FromResult(new ChatToolResult(result, Succeeds, Table?.TotalRows ?? 1, Chart)
+    {
+        Arguments = RanWith, LeftOut = LeavesOut, Details = Details, Table = Table,
+    });
 }
 
 /// <summary>A remote system with tools the test sets, which answers with <see cref="Result"/> or fails with <see cref="Failure"/>.</summary>

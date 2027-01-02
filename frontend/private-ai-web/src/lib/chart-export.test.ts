@@ -50,7 +50,7 @@ const chartCall = (from: string | null, to: string | null): ToolCallDto => ({
   from,
   to,
   keyNumber: null,
-  table: null,
+  table: null, canFetchRows: false,
 });
 
 describe("chartCsv", () => {

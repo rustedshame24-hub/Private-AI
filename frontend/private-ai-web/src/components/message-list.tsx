@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { ChatMessage, ChatPhase } from "@/lib/chat-state";
-import type { AnswerSourceDto, MessageChoiceDto, RateReplyRequest } from "@/lib/api-types";
+import type { AnswerSourceDto, LatestTablesDto, MessageChoiceDto, RateReplyRequest } from "@/lib/api-types";
 import { ChoosingSourceText, DocumentsSource, listedSources } from "@/lib/answer-source";
 import { shortModelName } from "@/lib/format";
 import { turnsOf } from "@/lib/turn";
@@ -22,6 +22,8 @@ interface MessageListProps {
   onChoose: (choice: MessageChoiceDto) => void;
   /** The user said whether a reply is right, or took that back (null). Resolves with whether it was saved. */
   onRate: (messageId: string, rating: RateReplyRequest | null) => Promise<boolean>;
+  /** The user wants the rows of a reply that were not saved. Resolves with null when they could not be looked up. */
+  onFetchRows: (messageId: string) => Promise<LatestTablesDto | null>;
   /** The user wants to see a conversation a reply refers to. */
   onOpenConversation: (id: string) => void;
   noteActions: NoteActions;
@@ -31,7 +33,7 @@ interface MessageListProps {
 const StickToBottomPx = 80;
 
 /** The conversation as a transcript. */
-export function MessageList({ messages, phase, model, sources, readyDocuments, onChoose, onRate, onOpenConversation, noteActions }: MessageListProps) {
+export function MessageList({ messages, phase, model, sources, readyDocuments, onChoose, onRate, onFetchRows, onOpenConversation, noteActions }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
 
@@ -68,6 +70,7 @@ export function MessageList({ messages, phase, model, sources, readyDocuments, o
                   sources={sources}
                   onChoose={canChoose ? onChoose : null}
                   onRate={onRate}
+                  onFetchRows={onFetchRows}
                   onOpenConversation={onOpenConversation}
                   question={question}
                   noteActions={noteActions}

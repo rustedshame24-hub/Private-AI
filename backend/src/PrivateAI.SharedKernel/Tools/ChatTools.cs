@@ -111,4 +111,12 @@ public interface IChatToolbox
     /// <param name="question">For holding the arguments against what the user asked.</param>
     /// <exception cref="OperationCanceledException">The request was cancelled.</exception>
     Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs a call of an earlier reply again, for its rows as they are now. Nothing of it is held against a question: the arguments are
+    /// those the tool really ran with (<see cref="ChatToolResult.Arguments"/>).
+    /// </summary>
+    /// <param name="askedOn">The user's date when it was asked, which "this month" in the arguments is about.</param>
+    /// <exception cref="OperationCanceledException">The request was cancelled.</exception>
+    Task<ChatToolResult> RunAgainAsync(ChatToolCall toolCall, DateOnly askedOn, CancellationToken cancellationToken);
 }

@@ -132,7 +132,7 @@ internal sealed class RestToolbox(
 
         if (toolCall.Name != list.Name && toolCall.Name != count.Name)
         {
-            return QueryTools.Failed($"There is no tool named '{toolCall.Name}'. Use {list.Name}, {count.Name} or {help.Name}.");
+            return Unknown(toolCall);
         }
 
         var context = new QueryContext(question.Today);
@@ -147,6 +147,22 @@ internal sealed class RestToolbox(
         // A list is answered with its rows, not with how many there are.
         return context.Run.AddedTo(asked.ToldIn(toolCall.Name == count.Name ? result : result with { KeyNumber = null }));
     }
+
+    public async Task<ChatToolResult> RunAgainAsync(ChatToolCall toolCall, DateOnly askedOn, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(toolCall);
+
+        if (toolCall.Name != definition.Tools.List.Name && toolCall.Name != definition.Tools.Count.Name)
+        {
+            return Unknown(toolCall);
+        }
+
+        var context = new QueryContext(askedOn);
+        return context.Run.AddedTo(await _queries.AnswerAsync(toolCall.Arguments, context, cancellationToken));
+    }
+
+    private ChatToolResult Unknown(ChatToolCall toolCall) =>
+        QueryTools.Failed($"There is no tool named '{toolCall.Name}'. Use {definition.Tools.List.Name}, {definition.Tools.Count.Name} or {definition.Tools.Help.Name}.");
 
     /// <summary>Whether the results hold what a rule is about.</summary>
     private bool Applies(RestLineCondition condition, IReadOnlyList<ChatToolResult> results) => condition switch

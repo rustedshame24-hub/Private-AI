@@ -1,4 +1,5 @@
 using PrivateAI.Chat.Application.Sources;
+using PrivateAI.Chat.Application.WriteReply;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
@@ -59,12 +60,14 @@ public sealed class AnswerSources
         ArgumentNullException.ThrowIfNull(toolCall);
 
         var view = source is null ? null : _lookups.GetValueOrDefault(source);
+        var shown = table ?? toolCall.Table;
         var lookup = new Lookup(toolCall.Name, toolCall.Arguments, toolCall.Succeeded, toolCall.RecordCount, askedOn);
         return new ShownToolCall(
             toolCall,
             view is null ? LookupText.AsCalled(lookup) : view.Describe(lookup),
             toolCall.Chart is { } chart ? ChartColors.Of(chart, value => view?.PlaceOf(value)) : null,
-            table ?? toolCall.Table);
+            shown,
+            shown is null && TableChoice.HasRowsNotKept(toolCall, view));
     }
 
     /// <summary>The sources the picker may choose from now.</summary>

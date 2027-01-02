@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.DeleteConversation;
 using PrivateAI.Chat.Application.GetConversation;
+using PrivateAI.Chat.Application.GetLatestTables;
 using PrivateAI.Chat.Application.ListConversations;
 using PrivateAI.Chat.Application.RateReply;
 using PrivateAI.SharedKernel.Messaging;
@@ -28,6 +29,10 @@ internal static class ConversationEndpoints
         conversations.MapDelete("/{id:guid}", DeleteAsync)
             .WithName("DeleteConversation")
             .WithSummary("Delete a conversation and all its messages");
+
+        conversations.MapGet("/{id:guid}/messages/{messageId:guid}/tables", GetLatestTablesAsync)
+            .WithName("GetLatestTables")
+            .WithSummary("Look up again what a reply was answered from, for its rows as they are now; nothing of it is saved");
 
         const string Rating = "/{id:guid}/messages/{messageId:guid}/rating";
         conversations.MapPut(Rating, RateAsync)
@@ -60,6 +65,16 @@ internal static class ConversationEndpoints
         return conversation is null
             ? NotFound(id)
             : TypedResults.Ok(ConversationResponse.From(conversation));
+    }
+
+    private static async Task<Results<Ok<LatestTablesResponse>, ProblemHttpResult>> GetLatestTablesAsync(
+        Guid id, Guid messageId, ISender sender, HttpResponse response, CancellationToken cancellationToken)
+    {
+        // Rows of a system may be about people: not to be kept by a browser or a proxy either.
+        response.Headers.CacheControl = "no-store";
+        return await sender.Send(new GetLatestTablesQuery(id, messageId), cancellationToken) is { } latest
+            ? TypedResults.Ok(LatestTablesResponse.From(latest))
+            : MessageNotFound(messageId);
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(

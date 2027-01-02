@@ -125,6 +125,20 @@ public sealed class ConnectorToolbox(
         return run.AddedTo(await RunAsync(toolCall, question, run, cancellationToken));
     }
 
+    public async Task<ChatToolResult> RunAgainAsync(ChatToolCall toolCall, DateOnly askedOn, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(toolCall);
+
+        // A system is asked with dates, never with "this month", so the day it was asked on does not matter.
+        var run = new RunNotes();
+        return Find(toolCall.Name) is { } tool ? run.AddedTo(await AskAsync(tool, toolCall, run, cancellationToken)) : Unknown(toolCall);
+    }
+
+    private ActiveTool? Find(string name) => tools.FirstOrDefault(candidate => candidate.Tool.Name == name);
+
+    private ChatToolResult Unknown(ChatToolCall toolCall) =>
+        Failed(toolCall, $"There is no tool '{toolCall.Name}'. The tools are: {string.Join(", ", Tools.Select(offered => offered.Name))}.");
+
     private async Task<ChatToolResult> RunAsync(ChatToolCall toolCall, AskedQuestion question, RunNotes run, CancellationToken cancellationToken)
     {
         // Before anything else: the model picks some tool for it, and takes what that tool returns for the answer.
@@ -137,9 +151,9 @@ public sealed class ConnectorToolbox(
                 "Nothing was looked up. Tell the user this in the language of their message; do not guess.");
         }
 
-        if (tools.FirstOrDefault(candidate => candidate.Tool.Name == toolCall.Name) is not { } tool)
+        if (Find(toolCall.Name) is not { } tool)
         {
-            return Failed(toolCall, $"There is no tool '{toolCall.Name}'. The tools are: {string.Join(", ", Tools.Select(offered => offered.Name))}.");
+            return Unknown(toolCall);
         }
 
         var check = ArgumentCheck.Check(tool, toolCall.Arguments, question, run);

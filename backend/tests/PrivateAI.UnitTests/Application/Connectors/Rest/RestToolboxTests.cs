@@ -129,6 +129,31 @@ public sealed class RestToolboxTests
             ["- Answer only from this data.", "- Say that orders can be asked in a separate message.", "- Give every group listed."], rules.Take(3));
     }
 
+    // --- A lookup of an earlier reply ---
+
+    /// <summary>"Umur 9 tahun" of the day it was asked on, whatever day it is now, and every argument as it was.</summary>
+    [Fact]
+    public async Task A_lookup_runs_again_as_on_the_day_it_was_asked()
+    {
+        var first = await AskAsync(List, ("rak", "a"));
+        var call = new ChatToolCall(List, new Dictionary<string, string> { ["rak"] = "a" });
+
+        var again = await Toolbox().RunAgainAsync(call, Saturday, Ct);
+        var tomorrow = await Toolbox().RunAgainAsync(call, Saturday.AddDays(1), Ct);
+
+        Assert.Equal(first.Table!.Rows[0], Assert.Single(again.Table!.Rows));
+        Assert.Contains("umur 10 tahun", tomorrow.Content, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(Help)]
+    [InlineData("hapus_barang")]
+    public async Task Only_a_lookup_runs_again(string tool)
+    {
+        Assert.False((await Toolbox().RunAgainAsync(new ChatToolCall(tool, new Dictionary<string, string>()), Saturday, Ct)).Succeeded);
+        Assert.Empty(_system.Asked);
+    }
+
     // --- Next to a table ---
 
     [Theory]

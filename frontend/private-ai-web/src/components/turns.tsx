@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from "react";
-import type { AnswerSourceDto, EarlierConversationDto, KeyNumberDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
+import type { AnswerSourceDto, EarlierConversationDto, KeyNumberDto, LatestTablesDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
 import { ChoosingSourceText, PlainChatSource, answeredFrom, lookupsHeading, systemOf, waitingText } from "@/lib/answer-source";
 import type { ChatMessage, MessageState } from "@/lib/chat-state";
 import { textAroundChoices } from "@/lib/choices";
@@ -17,6 +17,7 @@ import {
 import { noteOfCorrection } from "@/lib/memory";
 import { canRate } from "@/lib/rating";
 import { ChartView } from "./chart-view";
+import { LatestTables } from "./latest-tables";
 import { ReplyMarkdown } from "./reply-markdown";
 import { ReplyNotes, type NoteActions } from "./reply-notes";
 import { ReplyProposal } from "./reply-proposal";
@@ -49,6 +50,7 @@ export const AssistantTurn = memo(function AssistantTurn({
   sources,
   onChoose,
   onRate,
+  onFetchRows,
   onOpenConversation,
   question,
   noteActions,
@@ -59,6 +61,8 @@ export const AssistantTurn = memo(function AssistantTurn({
   onChoose: ((choice: MessageChoiceDto) => void) | null;
   /** Null where replies are only shown. */
   onRate: ((messageId: string, rating: RateReplyRequest | null) => Promise<boolean>) | null;
+  /** Looks up again the rows a reply was answered from, or null when that fails. Null where only what was saved is shown. */
+  onFetchRows: ((messageId: string) => Promise<LatestTablesDto | null>) | null;
   /** Null where conversations cannot be opened. */
   onOpenConversation: ((id: string) => void) | null;
   /** What the user asked; null when that is not known. */
@@ -104,6 +108,9 @@ export const AssistantTurn = memo(function AssistantTurn({
         ) : null,
       )}
       {lookups.map((call, index) => (call.table ? <TableView key={index} table={call.table} call={call} /> : null))}
+      {onFetchRows && message.toolCalls?.some((call) => call.canFetchRows) && (
+        <LatestTables calls={message.toolCalls} onFetch={() => onFetchRows(message.key)} />
+      )}
       {waiting && (
         <p className="mt-1 text-[0.9375rem] text-muted">
           {message.answerSource ? waitingText(sources, message.answerSource) : ChoosingSourceText}
