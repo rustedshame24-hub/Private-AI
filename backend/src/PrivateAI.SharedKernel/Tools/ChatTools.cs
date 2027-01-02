@@ -1,4 +1,5 @@
 using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tables;
 
 namespace PrivateAI.SharedKernel.Tools;
 
@@ -38,6 +39,12 @@ public sealed record ChatToolResult(string Content, bool Succeeded, int RecordCo
 
     /// <summary>The number the result comes down to, for the user to see; <c>null</c> when it is not exactly one.</summary>
     public KeyNumber? KeyNumber { get; init; }
+
+    /// <summary>
+    /// Every row it found, or a row per group it counted; <c>null</c> when there is nothing to show in a table. Whether the user is shown
+    /// it is for the chat to say.
+    /// </summary>
+    public DataTable? Table { get; init; }
 
     /// <summary>The arguments the model filled in without the question asking for it, by name; the tool ran without them.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];

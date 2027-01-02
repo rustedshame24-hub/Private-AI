@@ -5,6 +5,7 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.Infrastructure.Persistence;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.TestSupport;
 
@@ -303,6 +304,28 @@ public sealed class ConversationRepositoryTests(PostgresFixture postgres)
         Assert.Equal(chart.Series.Select(series => (series.Name, string.Join(",", series.Values))), saved.Series.Select(series => (series.Name, string.Join(",", series.Values))));
         Assert.Null(reloaded[1].Chart);
         Assert.Equal([null, new KeyNumber("1.320", "hari")], reloaded.Select(toolCall => toolCall.KeyNumber));
+    }
+
+    /// <summary>A reply from before there were tables says nothing about one, which is not the same as not having had one.</summary>
+    [Fact]
+    public async Task Only_a_table_that_may_be_saved_is_saved_with_the_reply()
+    {
+        postgres.SkipIfUnavailable();
+        var conversation = Conversation.Start("Pesanan per rak", T0);
+        var counts = DataTable.Of(
+            [new("Rak", TableColumnKind.Text), new("Jumlah", TableColumnKind.Number) { Unit = "pesanan" }], [["A", "27"], ["Tidak tercatat", null]]) with { MayBeSaved = true };
+        var used = new MessageToolCall("jumlah_pesanan", new Dictionary<string, string>(), true, 27);
+        conversation.AddAssistantMessage(
+            "Rak A paling banyak.", ChatModel, Stats(), T0.AddSeconds(3), toolCalls: [used, used.Showing(counts), used.Showing(counts with { MayBeSaved = false })]);
+        await SaveNewAsync(conversation);
+
+        var reloaded = (await InNewScopeAsync(repository => repository.GetAsync(conversation.Id, Ct)))!.Messages[1].ToolCalls!;
+
+        Assert.Equal([null, true, true], reloaded.Select(toolCall => toolCall.HadTable));
+        Assert.Equal([false, true, false], reloaded.Select(toolCall => toolCall.Table is not null));
+        var saved = reloaded[1].Table!;
+        Assert.Equal(counts.Columns, saved.Columns);
+        Assert.Equal((2, "A|27", "Tidak tercatat|"), (saved.TotalRows, string.Join('|', saved.Rows[0]), string.Join('|', saved.Rows[1])));
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application;
@@ -52,7 +53,8 @@ public sealed class AnswerSources
     /// source is no longer registered.
     /// </summary>
     /// <param name="askedOn">The user's date when it was asked.</param>
-    public ShownToolCall Show(SourceId? source, MessageToolCall toolCall, DateOnly askedOn)
+    /// <param name="table">The table that goes with it, while its rows are still at hand; <c>null</c> for the one that was saved.</param>
+    public ShownToolCall Show(SourceId? source, MessageToolCall toolCall, DateOnly askedOn, DataTable? table = null)
     {
         ArgumentNullException.ThrowIfNull(toolCall);
 
@@ -61,7 +63,8 @@ public sealed class AnswerSources
         return new ShownToolCall(
             toolCall,
             view is null ? LookupText.AsCalled(lookup) : view.Describe(lookup),
-            toolCall.Chart is { } chart ? ChartColors.Of(chart, value => view?.PlaceOf(value)) : null);
+            toolCall.Chart is { } chart ? ChartColors.Of(chart, value => view?.PlaceOf(value)) : null,
+            table ?? toolCall.Table);
     }
 
     /// <summary>The sources the picker may choose from now.</summary>

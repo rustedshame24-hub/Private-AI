@@ -1,5 +1,6 @@
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Configuration;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Connectors.Rest;
 
@@ -69,6 +70,39 @@ public sealed class RestConnectorReaderTests
         Assert.Equal(new RestLimits(20, 40, 75), catalog.Limits);
         Assert.Equal(["semua barang", "barang"], catalog.AsksForAll);
         Assert.Equal("barang", catalog.ItemField);
+    }
+
+    [Fact]
+    public void The_columns_of_a_table_are_named_by_the_file_and_know_what_they_hold() =>
+        Assert.Equal(
+            [
+                new(new TableColumn("Kode", TableColumnKind.Text), "kode", IsField: false),
+                new(new TableColumn("Nama barang", TableColumnKind.Text), "nama", IsField: false),
+                new(new TableColumn("Umur", TableColumnKind.Number) { Unit = "tahun" }, "umur", IsField: true),
+                new(new TableColumn("Dibeli", TableColumnKind.Date), "tglBeli", IsField: false),
+                new(new TableColumn("Tahun", TableColumnKind.Number), "tahun_beli", IsField: true),
+            ],
+            WarehouseFile.Read().Catalog.Table);
+
+    /// <summary>A file that says nothing about it still gives a table that is complete.</summary>
+    [Fact]
+    public void Without_them_every_column_of_the_data_is_shown_by_its_own_name() =>
+        Assert.Equal(
+            ["nomor Text", "kode Text", "nama Text", "rak Text", "tanggal Date", "dikirim Time", "diterima Time", "status Text"],
+            OrdersFile.Read().Catalog.Table.Select(shown => $"{shown.Column.Name} {shown.Column.Kind}"));
+
+    [Theory]
+    [InlineData("\"Umur\": \"umur\"", "\"Umur\": \"usia\"", "has 'Umur' with 'usia', which a row does not have. There is: kode, nama, rak, catatan, tglBeli, umur, tahun_beli.")]
+    [InlineData("\"Umur\": \"umur\"", "\"Umur\": \"ulang_tahun_beli\"", "has 'Umur' with 'ulang_tahun_beli'")]
+    [InlineData("\"Umur\": \"umur\"", "\" \": \"umur\"", "has a column without a title or a value")]
+    [InlineData("\"Umur\": \"umur\"", "\"Umur\": null", "has a column without a title or a value")]
+    [InlineData("{ \"Kode\": \"kode\", \" Nama barang \": \"nama\", \"Umur\": \"umur\", \"Dibeli\": \"tglBeli\", \"Tahun\": \"tahun_beli\" }", "{}", "must name at least one column")]
+    public void A_column_of_a_table_must_be_something_a_row_has(string original, string replacement, string said)
+    {
+        var problem = Assert.Single(Assert.Throws<InvalidConfigurationException>(() => WarehouseFile.Read(WarehouseFile.With(original, replacement))).Problems);
+
+        Assert.Contains("catalog.table", problem.Message, StringComparison.Ordinal);
+        Assert.Contains(said, problem.Message, StringComparison.Ordinal);
     }
 
     [Fact]

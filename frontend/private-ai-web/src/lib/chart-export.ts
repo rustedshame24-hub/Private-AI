@@ -1,17 +1,9 @@
 import type { ChartDto, ToolCallDto } from "./api-types.ts";
+import { csvOf, fileNameOf } from "./csv.ts";
 import { barColor, barGroups, barRows, chartTitle, formatValue, groupLabel, hasColor, lineDrawing, pieSlices, shares } from "./chart.ts";
 
 // Files the user downloads from a chart: its numbers as CSV and a picture of it as a standalone SVG (turned into a
 // PNG by the browser, see download.ts). Pure functions, so they are tested without a browser.
-
-// ";" because Excel set to Indonesian uses the decimal comma, and then reads "," as part of a number.
-const Separator = ";";
-const LineEnd = "\r\n";
-
-// A cell starting with one of these is run as a formula by Excel (OWASP "CSV injection"). Names come from a connected
-// system, so they are not trusted: such a cell is prefixed with ' to keep it plain text.
-const FormulaStart = /^[=+\-@\t\r]/;
-const NeedsQuotes = /[";\r\n]/;
 
 /** The chart's numbers as CSV, the same table as "Lihat angka": a row per slice or bar. */
 export function chartCsv(chart: ChartDto): string {
@@ -27,22 +19,12 @@ export function chartCsv(chart: ChartDto): string {
     ...(stacked ? [String(chart.series.reduce((sum, series) => sum + series.values[row], 0))] : []),
     ...(percents ? [String(percents[row])] : []),
   ]);
-  return [header, ...rows].map((fields) => fields.map(csvField).join(Separator) + LineEnd).join("");
-}
-
-function csvField(value: string): string {
-  const plain = FormulaStart.test(value) ? `'${value}` : value;
-  return NeedsQuotes.test(plain) ? `"${plain.replaceAll('"', '""')}"` : plain;
+  return csvOf([header, ...rows]);
 }
 
 /** e.g. "grafik-jumlah-kiriman-per-status-2026-12-01-sd-2026-12-31.png": the chart and the days it is about. */
 export function chartFileName(chart: ChartDto, call: ToolCallDto, extension: "png" | "csv"): string {
-  const slug = chart.title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  const days = [...new Set([call.from, call.to].filter((day) => day !== null))];
-  return `${["grafik", slug, days.join("-sd-")].filter(Boolean).join("-")}.${extension}`;
+  return fileNameOf(["grafik", chart.title], call, extension);
 }
 
 /** Concrete colors for a file, which cannot read the page's CSS variables. */

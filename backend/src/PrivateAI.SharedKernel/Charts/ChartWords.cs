@@ -38,12 +38,6 @@ public static class ChartWords
     /// <summary>The next kind named is the one to change to: "ubah pie tadi jadi batang".</summary>
     private static readonly HashSet<string> ChangesTo = new(StringComparer.Ordinal) { "jadi", "menjadi", "jdi", "jd", "ke", "to", "into" };
 
-    private static readonly HashSet<string> Denying = new(StringComparer.Ordinal) { "jangan", "jgn", "jngan" };
-
-    // What may stand between a denial and the kind it is about: "jangan pakai grafik pie".
-    private static readonly HashSet<string> Between =
-        new(["pakai", "pake", "usah", "perlu", "mau", "dalam", "bentuk", "yang", "use", "a", "as", .. Any], StringComparer.Ordinal);
-
     /// <summary>The single words that say that, or how, something is to be drawn.</summary>
     public static IEnumerable<string> Naming => Pies.Concat(Lines).Concat(Bars).Concat(Any).Where(word => !word.Contains(' ', StringComparison.Ordinal));
 
@@ -144,16 +138,7 @@ public static class ChartWords
     private static bool AsksForOne(QuestionText words) =>
         Clear.Any(phrase => words.PlacesOf(phrase.Words).Any(place => !IsDenied(words, place)));
 
-    private static bool IsDenied(QuestionText words, int place)
-    {
-        var before = place - 1;
-        while (before >= 0 && Between.Contains(words[before]))
-        {
-            before--;
-        }
-
-        return before >= 0 && (words.IsNegation(before) || Denying.Contains(words[before]));
-    }
+    private static bool IsDenied(QuestionText words, int place) => Denials.IsDenied(words, place, Any.Contains);
 
     /// <summary>The words without "-nya": "grafiknya" asks for a chart too.</summary>
     private static QuestionText Read(string text, out int changedAt)

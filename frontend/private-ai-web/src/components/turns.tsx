@@ -21,6 +21,7 @@ import { ReplyMarkdown } from "./reply-markdown";
 import { ReplyNotes, type NoteActions } from "./reply-notes";
 import { ReplyProposal } from "./reply-proposal";
 import { ReplyRating } from "./reply-rating";
+import { TableView } from "./table-view";
 
 // One turn of a conversation, as the chat and the review page show it. What the user typed is rendered as plain text, and a
 // reply as markdown that can neither load nor run anything (lib/markdown.ts).
@@ -102,6 +103,7 @@ export const AssistantTurn = memo(function AssistantTurn({
           />
         ) : null,
       )}
+      {lookups.map((call, index) => (call.table ? <TableView key={index} table={call.table} call={call} /> : null))}
       {waiting && (
         <p className="mt-1 text-[0.9375rem] text-muted">
           {message.answerSource ? waitingText(sources, message.answerSource) : ChoosingSourceText}

@@ -233,6 +233,8 @@ public sealed class McpConnectorReaderTests
         Assert.Equal(new ConnectorLookupTitle("Stok", "Stok semua barang", "barang"), tool.Shown);
         Assert.Equal(("pcs", "per"), (tool.Chart!.Unit, tool.Chart.By));
         Assert.Equal(["month"], tool.Chart.Time);
+        Assert.Equal(["picker"], tool.Chart.People);
+        Assert.Equal([new("Kelompok", "group"), new("Jumlah", "count")], tool.Table);
     }
 
     [Theory]
@@ -241,9 +243,12 @@ public sealed class McpConnectorReaderTests
     [InlineData("\"all\": \"Stok semua barang\"", "\"all\": \"\"", "ringkasan_stok.shown.all")]
     [InlineData("\"unit\": \" pcs \"", "\"unit\": \"\"", "ringkasan_stok.chart.unit")]
     [InlineData("\"by\": \"per\"", "\"by\": \"rak\"", "ringkasan_stok.chart.by")]
-    [InlineData("\"by\": \"per\", ", "", "ringkasan_stok.chart.time")] // time of what?
+    [InlineData("\"by\": \"per\", \"time\": [\"month\"], \"people\": [\"picker\"]", "\"time\": [\"month\"]", "ringkasan_stok.chart.time")] // time of what?
     [InlineData("\"time\": [\"month\"]", "\"time\": [\"week\"]", "ringkasan_stok.chart.time")]
     [InlineData("\"time\": [\"month\"]", "\"time\": [null]", "ringkasan_stok.chart.time")]
+    [InlineData("\"people\": [\"picker\"]", "\"people\": [\"driver\"]", "ringkasan_stok.chart.people")]
+    [InlineData("\"Jumlah\": \"count\"", "\"Jumlah\": \"\"", "ringkasan_stok.table")]
+    [InlineData("{ \" Kelompok \": \"group\", \"Jumlah\": \"count\" }", "{}", "ringkasan_stok.table")]
     public void What_the_user_is_shown_is_checked(string original, string replacement, string field)
     {
         Assert.Contains(original, WithShownStock, StringComparison.Ordinal);
@@ -254,11 +259,12 @@ public sealed class McpConnectorReaderTests
     private static string WithShownStock => Complete
         .Replace("\"chart\": { \"label\": \"group\", \"value\": \"count\", \"title\": \"Stok\" }", """
             "shown": { "title": " Stok ", "all": "Stok semua barang", "counts": "barang" },
-            "chart": { "label": "group", "value": "count", "title": "Stok", "unit": " pcs ", "by": "per", "time": ["month"] },
+            "chart": { "label": "group", "value": "count", "title": "Stok", "unit": " pcs ", "by": "per", "time": ["month"], "people": ["picker"] },
+            "table": { " Kelompok ": "group", "Jumlah": "count" },
             "words": { "per": "group" }
             """, StringComparison.Ordinal)
         .Replace("\"tools\": {", """
-            "words": { "group": { "label": "pengelompokan", "values": { "rack": ["rak"], "month": ["bulan"] } } },
+            "words": { "group": { "label": "pengelompokan", "values": { "rack": ["rak"], "month": ["bulan"], "picker": ["petugas"] } } },
             "tools": {
             """, StringComparison.Ordinal);
 

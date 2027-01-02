@@ -1,5 +1,6 @@
 using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Messaging;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors.Rest;
 using static PrivateAI.UnitTests.Application.Connectors.Rest.FakePeriodFeed;
@@ -107,6 +108,57 @@ public sealed class OrdersToolboxTests
         Assert.Equal(1, result.RecordCount);
         Assert.Contains(_system.Asked, asked => asked.Path == "api/barang");
     }
+
+    // --- Tables ---
+
+    /// <summary>The model gets at most 40 rows, the user every one.</summary>
+    [Fact]
+    public async Task A_list_comes_with_a_table_of_every_row()
+    {
+        _system.Orders.AddRange(Enumerable.Range(10, 50).Select(number => Order($"{number}", "B-01", "Kardus", "A", new(2026, 12, 3))));
+
+        var result = await RunAsync(List, ("dari", "2026-12-01"), ("sampai", "2026-12-05"));
+
+        Assert.Equal((51, 51), (result.Table!.Rows.Count, result.RecordCount));
+        Assert.Equal("1|B-01|Kardus|A|2026-12-02|15:20|16:00|Selesai", string.Join('|', result.Table.Rows[0]));
+        Assert.False(result.Table.MayBeSaved);
+    }
+
+    [Fact]
+    public async Task What_the_file_works_out_can_be_a_column_too()
+    {
+        var file = OrdersFile.With("\"asksForAll\": [\"semua pesanan\"],", "\"asksForAll\": [\"semua pesanan\"], \"table\": { \"Nomor\": \"nomor\", \"Terlambat\": \"terlambat\", \"Lewat\": \"menit_terlambat\", \"Jam\": \"jam_kirim\" },");
+
+        var table = (await RunAsync(OrdersFile.Read(file), List, ("dari", "2026-12-01"), ("sampai", "2026-12-15"))).Table!;
+
+        Assert.Equal(
+            [new("Nomor", TableColumnKind.Text), new("Terlambat", TableColumnKind.Text), new("Lewat", TableColumnKind.Number) { Unit = "menit" }, new("Jam", TableColumnKind.Time)],
+            table.Columns);
+        Assert.Equal(["1|Ya|20|15:20", "2|||"], table.Rows.Select(row => string.Join('|', row)));
+    }
+
+    [Fact]
+    public async Task Counts_come_with_a_table_that_may_be_saved_unless_each_row_is_one_of_them()
+    {
+        var perDay = (await RunAsync(Count, ("dari", "2026-12-01"), ("sampai", "2026-12-15"), ("per", "tanggal"))).Table!;
+        Assert.Equal((new TableColumn("Tanggal", TableColumnKind.Moment), true), (perDay.Columns[0], perDay.MayBeSaved));
+        Assert.Equal(["2026-12-02|1|50", "2026-12-09|1|50"], perDay.Rows.Select(row => string.Join('|', row)));
+
+        var perItem = (await RunAsync(Count, ("dari", "2026-12-01"), ("sampai", "2026-12-15"), ("per", "barang"), ("hitung", "rata-rata jam kirim"))).Table!;
+        Assert.Equal(new TableColumn("Rata-rata jam kirim", TableColumnKind.Time), perItem.Columns[1]);
+        Assert.Equal(["Kardus (B-01)|15:20|1", "Lakban (B-02)||1"], perItem.Rows.Select(row => string.Join('|', row)));
+        Assert.False(perItem.MayBeSaved);
+    }
+
+    [Fact]
+    public async Task The_systems_own_counts_are_a_table_of_counts() =>
+        Assert.Equal(
+            ["A|27|90", "B|3|10"],
+            (await RunAsync(Count, ("dari", "2026-09-01"), ("sampai", "2026-12-31"), ("per", "rak"))).Table!.Rows.Select(row => string.Join('|', row)));
+
+    [Fact]
+    public async Task Without_rows_there_is_no_table() =>
+        Assert.Null((await RunAsync(List, ("dari", "Oktober 2026"))).Table);
 
     // --- Long periods ---
 
@@ -270,6 +322,12 @@ public sealed class OrdersToolboxTests
 
     private Task<ChatToolResult> RunAsync(string tool, params (string Name, string? Value)[] arguments) =>
         RunAsync(new AskedQuestion("Pesanan apa saja, kecuali yang lain?", Today), tool, arguments);
+
+    private async Task<ChatToolResult> RunAsync(RestConnectorDefinition definition, string tool, params (string Name, string? Value)[] arguments)
+    {
+        _tools = new RestToolbox(definition, new RestConnection(definition, _system, TestConnectors.DailyCopies(_clock), new RecordingConnectorCallLog(), _clock), [definition.SourceId], _clock);
+        return await RunAsync(tool, arguments);
+    }
 
     private Task<ChatToolResult> RunAsync(AskedQuestion question, string tool, params (string Name, string? Value)[] arguments) => Tools.RunAsync(
         new ChatToolCall(tool, arguments.Where(argument => argument.Value is not null).ToDictionary(argument => argument.Name, argument => argument.Value!)), question, Ct);

@@ -98,6 +98,7 @@ internal sealed record CatalogContent(
     OrderedDictionary<string, ConditionContent?>? Conditions,
     ChartsContent? Charts,
     List<GroupDetailContent?>? GroupDetail,
+    OrderedDictionary<string, string?>? Table,
     OrderedDictionary<string, FieldContent?>? Fields);
 
 internal sealed record LinePartContent(string? Text, string? Else, List<string?>? When, string? Separator);

@@ -4705,6 +4705,22 @@ Yang ditentukan saat menulis urutan ini:
 - **Satuan dan angka utama disimpan bersama hitungannya,** karena keduanya hanya diketahui saat data dihitung. Grafik lama tampil tanpa satuan, seperti sekarang.
 - **Ikut dibetulkan:** gambar PNG grafik selalu bertuliskan "Sumber: sistem HR", juga untuk data dari sistem lain.
 
+**Urutan kerja R6c** (ditulis 2027-01-02, setelah R6b di-merge):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Tabel dari kode, sampai tampil di layar | Daftar dan hitungan dari sistem REST dan MCP menjadi tabel mulai 4 baris, dengan kolom dari file connector. Tampil 10 baris, sisanya satu klik, dan bisa diunduh. Baris daftar tidak ada di database dan log |
+| 2 | Model meringkas, dan tabel ketikannya dibuang | Tabel ketikan model tidak tampil, juga selagi jawabannya mengalir. Petunjuk ke model hanya berubah kalau ada tabel |
+| 3 | "Tampilkan data terbaru" | Jawaban lama bisa mengambil lagi daftarnya. Pengguna B tidak bisa mengambil milik pengguna A |
+| 4 | Diukur dengan kedua model, lalu dokumen dan ADR | Syarat section 10 |
+
+Yang ditentukan saat menulis urutan ini:
+
+- **Tabel ketikan model untuk data di bawah 4 baris diganti tabel dari kode.** Kalau hanya dibuang, datanya ikut hilang dari jawaban.
+- **Hitungan disimpan, kecuali yang per orang.** Tabel "terlambat per karyawan" berisi nama, jadi diperlakukan seperti daftar.
+- **Jumlah di ringkasan dihitung kode.** Model hanya membaca 20 atau 40 baris pertama, jadi untuk tabel yang lebih panjang hitungannya sendiri pasti salah. Kode memberi jumlah per status, departemen, dan sejenisnya dari seluruh tabelnya.
+- **Saran "persempit pertanyaannya" hilang kalau tabelnya lengkap.** Sekarang model menyarankannya begitu barisnya lebih banyak dari yang dia baca.
+
 ### 12. Pelaksanaan
 
 **R6a langkah 1 (2027-01-01): tipe dari OpenAPI**

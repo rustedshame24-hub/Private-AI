@@ -1,5 +1,6 @@
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Prompts;
+using PrivateAI.SharedKernel.Tables;
 
 namespace PrivateAI.Sources.Connectors.Rest;
 
@@ -119,7 +120,16 @@ public sealed record RestCatalog(
 
     /// <summary>What is written after a group's count; empty to name its rows.</summary>
     public IReadOnlyList<RestGroupDetail> GroupDetail { get; init; } = [];
+
+    /// <summary>The columns of a table of rows, as the user is shown them; empty for rows that are only counted.</summary>
+    public IReadOnlyList<RestTableColumn> Table { get; init; } = [];
 }
+
+/// <summary>One column of a table of rows.</summary>
+/// <param name="Column">What the user reads above it, and what its cells are.</param>
+/// <param name="Value">The column of the data, or the field that is worked out from one.</param>
+/// <param name="IsField">Whether <paramref name="Value"/> is a field.</param>
+public sealed record RestTableColumn(TableColumn Column, string Value, bool IsField);
 
 /// <summary>One part of a row's line.</summary>
 /// <param name="Else">Written instead when a value of <paramref name="Text"/> is missing; without it, the missing word is.</param>

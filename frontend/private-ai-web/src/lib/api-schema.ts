@@ -574,9 +574,20 @@ export interface components {
              */
             mustBeNotFound: boolean;
             /** @description Words or numbers the answer must have, each as "4 jam/empat jam" for either. Empty with mustBeNotFound. */
-            mustSay?: null | string[];
+            mustSay?: null | (null | string)[];
             /** @description Words or numbers it may not have, written the same way. */
-            mustNotSay?: null | string[];
+            mustNotSay?: null | (null | string)[];
+        };
+        /** @description A table to show above a reply. */
+        DataTableResponse: {
+            columns: components["schemas"]["TableColumnResponse"][];
+            /** @description In each row one cell per column, in the same order; null for a value the data does not have. */
+            rows: (null | string)[][];
+            /**
+             * Format: int32
+             * @description How many rows there were. More than there are in Rows means that only the first ones are here.
+             */
+            totalRows: number;
         };
         /** @description Body of PUT /api/reviews/{questionId}/decision. */
         DecideReviewRequest: {
@@ -935,7 +946,7 @@ export interface components {
         };
         /**
          * @description A tool the model ran, for example a lookup of orders. Also the data of the "toolCall" event.
-         *     The tool's records are not included: they may hold personal data, and the reply says what mattered.
+         *     The tool's records are only there right after the reply, in the table: they may hold personal data, and are not saved.
          */
         MessageToolCallResponse: {
             name: string;
@@ -964,6 +975,7 @@ export interface components {
              */
             to: null | string;
             keyNumber: null | components["schemas"]["KeyNumberResponse"];
+            table: null | components["schemas"]["DataTableResponse"];
         };
         MistakeResponse: {
             /**
@@ -1130,6 +1142,18 @@ export interface components {
          */
         SourcesEvent: {
             sources: components["schemas"]["MessageSourceResponse"][];
+        };
+        TableColumnResponse: {
+            /** @description What to write above it. */
+            name: string;
+            /**
+             * @description What its cells are: "text"; "number", with a decimal point; "date", as yyyy-MM-dd; "time", as HH:mm; or "moment", a day, week, month
+             *     or year written as the categories of a chart are.
+             * @enum {string}
+             */
+            kind: "text" | "number" | "date" | "time" | "moment";
+            /** @description What its numbers are, such as "tahun" or "%"; null when the name says it. */
+            unit: null | string;
         };
         /** @description Answer to POST /api/test-questions. */
         TestQuestionCreatedResponse: {

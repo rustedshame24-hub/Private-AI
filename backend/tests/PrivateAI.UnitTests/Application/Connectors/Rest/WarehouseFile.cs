@@ -60,6 +60,7 @@ internal static class WarehouseFile
             "limits": { "rows": 20, "chartCategories": 40, "tokensPerRow": 75 },
             "wordLists": { "request": ["data", "daftar"], "other": ["pesanan"] },
             "asksForAll": ["semua barang", "barang"],
+            "table": { "Kode": "kode", " Nama barang ": "nama", "Umur": "umur", "Dibeli": "tglBeli", "Tahun": "tahun_beli" },
             "itemField": "barang",
             "fields": {
               "barang": {

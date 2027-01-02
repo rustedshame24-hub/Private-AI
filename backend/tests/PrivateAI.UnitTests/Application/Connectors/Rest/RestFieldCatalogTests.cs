@@ -26,6 +26,15 @@ public sealed class RestFieldCatalogTests
         Assert.Equal((" (kode is the item's number)", "barang", ("item", "items"), "the warehouse system"), (catalog.ListNote, catalog.Noun, catalog.Items, catalog.Source));
     }
 
+    [Fact]
+    public void A_row_of_a_table_has_the_values_and_what_is_worked_out_from_them()
+    {
+        Assert.Equal("B-01|Kardus besar|10|2016-03-05|2016", Cells(Catalog(), Goods[1]));
+        Assert.Equal("B-12|Palet kayu|-|-|-", Cells(Catalog(), Goods[2]));
+    }
+
+    private static string Cells(RestFieldCatalog catalog, RestRow row) => string.Join('|', catalog.Columns.Select(column => column.Cell(row, Today) ?? "-"));
+
     /// <summary>The other text is for a value that is missing; what it names itself may be missing as well.</summary>
     [Fact]
     public void A_part_whose_value_is_missing_is_written_the_other_way()

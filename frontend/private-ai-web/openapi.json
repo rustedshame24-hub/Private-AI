@@ -1626,7 +1626,10 @@
               "array"
             ],
             "items": {
-              "type": "string"
+              "type": [
+                "null",
+                "string"
+              ]
             },
             "description": "Words or numbers the answer must have, each as \"4 jam/empat jam\" for either. Empty with mustBeNotFound."
           },
@@ -1636,12 +1639,50 @@
               "array"
             ],
             "items": {
-              "type": "string"
+              "type": [
+                "null",
+                "string"
+              ]
             },
             "description": "Words or numbers it may not have, written the same way."
           }
         },
         "description": "Body of POST /api/test-questions."
+      },
+      "DataTableResponse": {
+        "required": [
+          "columns",
+          "rows",
+          "totalRows"
+        ],
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableColumnResponse"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "description": "In each row one cell per column, in the same order; null for a value the data does not have."
+          },
+          "totalRows": {
+            "type": "integer",
+            "description": "How many rows there were. More than there are in Rows means that only the first ones are here.",
+            "format": "int32"
+          }
+        },
+        "description": "A table to show above a reply."
       },
       "DecideReviewRequest": {
         "required": [
@@ -2543,7 +2584,8 @@
           "description",
           "from",
           "to",
-          "keyNumber"
+          "keyNumber",
+          "table"
         ],
         "type": "object",
         "properties": {
@@ -2609,9 +2651,20 @@
                 "$ref": "#/components/schemas/KeyNumberResponse"
               }
             ]
+          },
+          "table": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Every row it found, or a row per group it counted, filled in by code; null without one. In a saved reply only counts that name nobody\nare still here.",
+                "$ref": "#/components/schemas/DataTableResponse"
+              }
+            ]
           }
         },
-        "description": "A tool the model ran, for example a lookup of orders. Also the data of the \"toolCall\" event.\nThe tool's records are not included: they may hold personal data, and the reply says what mattered."
+        "description": "A tool the model ran, for example a lookup of orders. Also the data of the \"toolCall\" event.\nThe tool's records are only there right after the reply, in the table: they may hold personal data, and are not saved."
       },
       "MistakeResponse": {
         "required": [
@@ -3095,6 +3148,38 @@
           }
         },
         "description": "Passages the reply may cite (\"sources\"), sent right after \"source\" when the answer comes from the documents.\nAn empty list means nothing relevant was found."
+      },
+      "TableColumnResponse": {
+        "required": [
+          "name",
+          "kind",
+          "unit"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What to write above it."
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "time",
+              "moment"
+            ],
+            "type": "string",
+            "description": "What its cells are: \"text\"; \"number\", with a decimal point; \"date\", as yyyy-MM-dd; \"time\", as HH:mm; or \"moment\", a day, week, month\nor year written as the categories of a chart are."
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What its numbers are, such as \"tahun\" or \"%\"; null when the name says it."
+          }
+        }
       },
       "TestQuestionCreatedResponse": {
         "required": [

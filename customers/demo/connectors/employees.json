@@ -95,6 +95,11 @@
       { "text": "alamat {alamat}" }
     ],
     "limits": { "rows": 20, "chartCategories": 40, "tokensPerRow": 75 },
+    // For the user, above the answer: the title of each column, and the column or field with its values.
+    "table": {
+      "NIK": "nik", "Nama": "nama", "Departemen": "dept", "Masa kerja": "masa_kerja", "Masuk kerja": "tglMasuk", "Umur": "umur", "Tanggal lahir": "tglLahir",
+      "Pendidikan": "pendidikan", "Lulusan": "lulusan", "Kota": "kota", "Alamat": "alamat"
+    },
     // Words that are never a value. Measured: "saya mau data employeenya nik,nama" was sent as a name, and nobody was
     // found; "data karyawan K-002 dan absensinya" was sent as an address.
     "wordLists": {

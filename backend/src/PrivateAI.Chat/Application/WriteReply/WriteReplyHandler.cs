@@ -6,6 +6,7 @@ using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Diagnostics;
 using PrivateAI.SharedKernel.Search;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application.WriteReply;
@@ -170,6 +171,7 @@ public sealed class WriteReplyHandler(
         }
 
         var used = prepared.Tools is null ? null : new List<MessageToolCall>();
+        var tables = new List<DataTable?>(); // of each of them, what the user is shown
         var help = prepared.Tools?.Toolbox.HelpCall(prepared.Request.Messages[^1].Content);
         var firstRound = prepared.Request;
         if (help is not null)
@@ -217,6 +219,7 @@ public sealed class WriteReplyHandler(
                 var record = new MessageToolCall(toolCall.Name, result.Arguments ?? toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart)
                 {
                     KeyNumber = result.KeyNumber,
+                    HadTable = false,
                 };
                 // What a model asks in several calls can come down to the same one, which is answered and shown once.
                 if (used!.Exists(record.AsksTheSameAs))
@@ -224,9 +227,12 @@ public sealed class WriteReplyHandler(
                     continue;
                 }
 
+                var table = TableChoice.ShownWith(reply.Conversation.Messages[^1].Content, question.Text, result);
+                record = table is null ? record : record.Showing(table);
                 results.Add(result);
                 used.Add(record);
-                yield return new ReplyToolCalled(sources.Show(source, record, question.Today), result.LeftOut);
+                tables.Add(table);
+                yield return new ReplyToolCalled(sources.Show(source, record, question.Today, table), result.LeftOut);
             }
 
             await foreach (var text in rounds.StreamAsync(AnswerRound(firstRound, prepared.Tools, results), requested, cancellationToken))
@@ -255,11 +261,12 @@ public sealed class WriteReplyHandler(
             prepared,
             used,
             check: check);
-        yield return Finished(saved, label);
+        yield return Finished(saved, label, tables);
     }
 
-    private ReplyFinished Finished(Message saved, string label) => new(
-        saved, label, saved.ToolCalls is null ? null : [.. saved.ToolCalls.Select(toolCall => sources.Show(saved.AnswerSource, toolCall, Today))]);
+    /// <param name="tables">What the user is shown with each tool call; the rows are not all saved.</param>
+    private ReplyFinished Finished(Message saved, string label, List<DataTable?>? tables = null) => new(
+        saved, label, saved.ToolCalls is null ? null : [.. saved.ToolCalls.Select((toolCall, index) => sources.Show(saved.AnswerSource, toolCall, Today, tables?[index]))]);
 
     /// <summary>The user's date.</summary>
     private DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);

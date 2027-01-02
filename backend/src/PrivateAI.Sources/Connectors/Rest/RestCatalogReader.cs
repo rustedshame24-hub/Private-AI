@@ -1,3 +1,4 @@
+using PrivateAI.SharedKernel.Tables;
 using static PrivateAI.Sources.Connectors.Rest.RestFileText;
 
 namespace PrivateAI.Sources.Connectors.Rest;
@@ -47,6 +48,7 @@ internal static class RestCatalogReader
         if (rows?.Columns is { Count: > 0 } columns)
         {
             CheckAgainst(columns, catalog, fields, refuse);
+            CheckTable(columns, catalog.Table, fields, refuse);
             new RestCountingReader(catalog, columns, refuse).Check();
         }
     }
@@ -72,6 +74,31 @@ internal static class RestCatalogReader
         new RestFieldBuilder(catalog, data).Build())
     {
         Subject = (catalog.Subject ?? catalog.Item!).Trim(),
+        Table = [.. TableOf(catalog, data[catalog.Data!]!.Columns!)],
+    };
+
+    /// <summary>The columns the file names, or else every column of the data by its own name.</summary>
+    private static IEnumerable<RestTableColumn> TableOf(CatalogContent catalog, OrderedDictionary<string, ColumnContent?> columns) =>
+        (catalog.Table ?? columns.Select(column => KeyValuePair.Create(column.Key, (string?)column.Key))).Select(shown =>
+        {
+            var (title, value) = (shown.Key.Trim(), shown.Value!);
+            if (columns.TryGetValue(value, out var column))
+            {
+                return new RestTableColumn(new TableColumn(title, KindOf(column!.Type!)), value, IsField: false);
+            }
+
+            var field = catalog.Fields![value]!;
+            var kind = field.Kind == RestFieldReader.TimeOfDay ? TableColumnKind.Time : RestFieldReader.IsNumber(field) ? TableColumnKind.Number : TableColumnKind.Text;
+            return new RestTableColumn(new TableColumn(title, kind) { Unit = kind == TableColumnKind.Number ? field.Unit?.Trim() : null }, value, IsField: true);
+        });
+
+    private static TableColumnKind KindOf(string type) => type switch
+    {
+        RestDataReader.NumberType => TableColumnKind.Number,
+        RestDataReader.DateType => TableColumnKind.Date,
+        RestDataReader.TimeType => TableColumnKind.Time,
+        RestDataReader.MonthType => TableColumnKind.Moment,
+        _ => TableColumnKind.Text,
     };
 
     private static RestLinePart Part(LinePartContent part)
@@ -136,6 +163,17 @@ internal static class RestCatalogReader
         if (limits?.TokensPerRow is null or < 1 or > MaxTokensPerRow)
         {
             refuse("catalog.limits.tokensPerRow", $"must be 1 to {MaxTokensPerRow}: about how many tokens one row takes.");
+        }
+    }
+
+    private static void CheckTable(
+        OrderedDictionary<string, ColumnContent?> columns, OrderedDictionary<string, string?>? table, OrderedDictionary<string, FieldContent?> fields, Action<string, string> refuse)
+    {
+        ConnectorFileChecks.CheckTable("catalog.table", table, refuse);
+        string[] values = [.. columns.Keys.Union(fields.Where(field => field.Value?.From is null && (RestFieldReader.IsNumber(field.Value) || RestFieldReader.IsYesOrNo(field.Value))).Select(field => field.Key))];
+        foreach (var (title, value) in (table ?? []).Where(shown => !string.IsNullOrWhiteSpace(shown.Value) && !values.Contains(shown.Value)))
+        {
+            refuse("catalog.table", $"has '{title}' with '{value}', which a row does not have. There is: {string.Join(", ", values)}.");
         }
     }
 

@@ -220,6 +220,7 @@ public sealed class ConnectorToolbox(
             chartNote is null ? content : $"{content}\n{chartNote}", Succeeded: true, RecordCount(result.Structured), chart)
         {
             KeyNumber = chart is null && IsOneNumber(tool, given) ? ConnectorChart.OnlyNumber(tool.Settings.Chart!, result.Structured) : null,
+            Table = ConnectorTable.Of(tool.Settings, result.Structured, tool.Settings.Chart?.By is { } by ? given.GetValueOrDefault(by) : null),
         };
     }
 

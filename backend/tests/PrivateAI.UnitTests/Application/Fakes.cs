@@ -2,6 +2,8 @@ using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.Summaries;
 using PrivateAI.Chat.Domain;
 using PrivateAI.Infrastructure.Snapshots;
+using PrivateAI.SharedKernel.Charts;
+using PrivateAI.SharedKernel.Tables;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
 using PrivateAI.Sources.Snapshots;
@@ -159,6 +161,11 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
 
     public ToolRunDetails Details { get; init; } = ToolRunDetails.None;
 
+    /// <summary>The rows it finds.</summary>
+    public DataTable? Table { get; init; }
+
+    public MessageChart? Chart { get; init; }
+
     public ToolEffect Effect { get; init; } = ToolEffect.ReadsData;
 
     public IReadOnlyList<ChatTool> Tools { get; } = [new(toolName, "Looks something up.", [new("barang", "What to look up.", Required: false)])];
@@ -193,7 +200,10 @@ internal sealed class StubToolbox(string toolName, string result) : IChatToolbox
         cancellationToken.ThrowIfCancellationRequested();
         Calls.Add(toolCall);
         Questions.Add(question);
-        return Task.FromResult(new ChatToolResult(result, Succeeds, RecordCount: 1) { Arguments = RanWith, LeftOut = LeavesOut, Details = Details });
+        return Task.FromResult(new ChatToolResult(result, Succeeds, Table?.TotalRows ?? 1, Chart)
+        {
+            Arguments = RanWith, LeftOut = LeavesOut, Details = Details, Table = Table,
+        });
     }
 }
 
