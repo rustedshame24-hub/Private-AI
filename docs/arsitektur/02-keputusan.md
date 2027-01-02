@@ -1757,7 +1757,7 @@ Database menyimpan pertanyaan dan jawabannya, tetapi tidak menyimpan cara jawaba
 
 ## ADR-0039 – Penilaian ada di pesannya, dan tinjauan dibaca langsung dari percakapan
 
-- **Status:** Diterima
+- **Status:** Diterima. Sejak 2027-01-02 chat tidak menanyakan "Benar" atau "Salah" lagi, dan halaman Tinjauan tidak ada di menu (keputusan pemilik project: selama pemakainya satu orang, keduanya hanya mengganggu). API-nya tetap ada, jadi bisa dinyalakan lagi
 - **Tanggal:** 2026-12-31
 - **Rancangan:** [docs/arsitektur/03-hasil-ukur.md ("Rancangan R4")](03-hasil-ukur.md#rancangan-r4-lingkar-belajar)
 - **Terkait:** ADR-0022 (project per modul), ADR-0024 (pemilik dan tenant), ADR-0038 (jejak)

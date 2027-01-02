@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from "react";
-import type { AnswerSourceDto, EarlierConversationDto, KeyNumberDto, LatestTablesDto, MessageChoiceDto, MessageSourceDto, RateReplyRequest, ToolCallDto } from "@/lib/api-types";
-import { ChoosingSourceText, PlainChatSource, answeredFrom, lookupsHeading, systemOf, waitingText } from "@/lib/answer-source";
+import type { AnswerSourceDto, EarlierConversationDto, KeyNumberDto, LatestTablesDto, MessageChoiceDto, MessageSourceDto, ToolCallDto } from "@/lib/api-types";
+import { ChoosingSourceText, answeredFrom, lookupsHeading, systemOf, waitingText } from "@/lib/answer-source";
 import type { ChatMessage, MessageState } from "@/lib/chat-state";
 import { textAroundChoices } from "@/lib/choices";
 import {
@@ -14,14 +14,11 @@ import {
   shortModelName,
   shownLookups,
 } from "@/lib/format";
-import { noteOfCorrection } from "@/lib/memory";
-import { canRate } from "@/lib/rating";
 import { ChartView } from "./chart-view";
 import { LatestTables } from "./latest-tables";
 import { ReplyMarkdown } from "./reply-markdown";
 import { ReplyNotes, type NoteActions } from "./reply-notes";
 import { ReplyProposal } from "./reply-proposal";
-import { ReplyRating } from "./reply-rating";
 import { TableView } from "./table-view";
 
 // One turn of a conversation, as the chat and the review page show it. What the user typed is rendered as plain text, and a
@@ -49,24 +46,18 @@ export const AssistantTurn = memo(function AssistantTurn({
   message,
   sources,
   onChoose,
-  onRate,
   onFetchRows,
   onOpenConversation,
-  question,
   noteActions,
 }: {
   message: ChatMessage;
   sources: AnswerSourceDto[];
   /** Null when the choices of this reply can no longer be chosen. */
   onChoose: ((choice: MessageChoiceDto) => void) | null;
-  /** Null where replies are only shown. */
-  onRate: ((messageId: string, rating: RateReplyRequest | null) => Promise<boolean>) | null;
   /** Looks up again the rows a reply was answered from, or null when that fails. Null where only what was saved is shown. */
   onFetchRows: ((messageId: string) => Promise<LatestTablesDto | null>) | null;
   /** Null where conversations cannot be opened. */
   onOpenConversation: ((id: string) => void) | null;
-  /** What the user asked; null when that is not known. */
-  question: string | null;
   /** Null where notes are only counted. */
   noteActions: NoteActions | null;
 }) {
@@ -78,11 +69,6 @@ export const AssistantTurn = memo(function AssistantTurn({
   const check = describeCheck(message.check);
   // The application writes some replies itself, such as "tidak ditemukan": no model, so no speed.
   const byModel = (message.stats?.completionTokens ?? 0) > 0;
-  // What is wrong in a document or a system is put right there, not by a note.
-  const noteOf =
-    noteActions && question !== null && message.answerSource === PlainChatSource
-      ? (correction: string) => noteOfCorrection(question, correction)
-      : null;
 
   return (
     <div className="pl-[calc(3px+1rem)]">
@@ -133,14 +119,6 @@ export const AssistantTurn = memo(function AssistantTurn({
           <span className="font-display text-[0.9375rem] font-semibold text-accent tabular-nums">{formatSpeed(message.stats)}</span>
           <span className="text-[0.8125rem] text-muted tabular-nums">{describeStats(message.stats)}</span>
         </p>
-      )}
-      {onRate && canRate(message) && (
-        <ReplyRating
-          rating={message.rating}
-          onRate={(rating) => onRate(message.key, rating)}
-          noteOf={noteOf}
-          onRemember={noteActions?.onRemember ?? null}
-        />
       )}
       {noteActions && message.state === "saved" && <ReplyProposal replyId={message.key} actions={noteActions} />}
       <StateNote state={message.state} />

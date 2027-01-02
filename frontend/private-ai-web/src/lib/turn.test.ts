@@ -35,12 +35,6 @@ describe("turnsOf", () => {
     assert.deepEqual(drawnAgain(turnsOf(state.messages, state.phase), turnsOf(next.messages, next.phase)), [next.messages[101].key]);
   });
 
-  it("gives a reply the question before it", () => {
-    const turns = turnsOf(writing(4).messages, "streaming");
-
-    assert.deepEqual(turns.map((turn) => turn.question), [null, "pesan 0", null, "pesan 2", null, "lanjut"]);
-  });
-
   it("lets only the last reply be answered with a choice, and not while another is written", () => {
     const choices = [{ letter: "A", question: "Yang mana?" }];
     const messages = writing(4).messages.slice(0, 4).map((message) => (message.role === "assistant" ? { ...message, choices } : message));

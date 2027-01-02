@@ -9,7 +9,6 @@ import type {
   MemoryProposalDto,
   MessageChoiceDto,
   ModelsDto,
-  RateReplyRequest,
 } from "@/lib/api-types";
 import { waitingAnnouncement } from "@/lib/answer-source";
 import { chatApi, knowledgeApi, memoryApi } from "@/lib/api-client";
@@ -137,24 +136,6 @@ export function ChatApp() {
   };
 
   // Given to every turn. They stay the same while a reply is written, so that the other turns are not drawn again (lib/turn.ts).
-  const rate = useCallback(async (messageId: string, rating: RateReplyRequest | null) => {
-    if (conversationId === null) {
-      return false;
-    }
-    try {
-      if (rating === null) {
-        await chatApi.takeBackRating(conversationId, messageId);
-        dispatch({ type: "rated", messageId, rating: null });
-      } else {
-        dispatch({ type: "rated", messageId, rating: await chatApi.rateReply(conversationId, messageId, rating) });
-      }
-      return true;
-    } catch (error) {
-      dispatch({ type: "failed", error });
-      return false;
-    }
-  }, [conversationId]);
-
   const fetchRows = useCallback(async (messageId: string) => {
     if (conversationId === null) {
       return null;
@@ -178,17 +159,6 @@ export function ChatApp() {
       return false;
     }
   }, [refreshMemory]);
-
-  const remember = useCallback(async (text: string) => {
-    try {
-      await memoryApi.save({ text, kind: "context", conversationId: conversationId });
-      await refreshMemory();
-      return true;
-    } catch (error) {
-      dispatch({ type: "failed", error });
-      return false;
-    }
-  }, [conversationId, refreshMemory]);
 
   const saveProposal = useCallback(async (proposal: MemoryProposalDto, note: ChangeNoteRequest) => {
     try {
@@ -214,8 +184,8 @@ export function ChatApp() {
   }, [refreshMemory]);
 
   const noteActions = useMemo(
-    () => ({ memory, onForget: forget, onRemember: remember, onSaveProposal: saveProposal, onIgnoreProposal: ignoreProposal }),
-    [memory, forget, remember, saveProposal, ignoreProposal],
+    () => ({ memory, onForget: forget, onSaveProposal: saveProposal, onIgnoreProposal: ignoreProposal }),
+    [memory, forget, saveProposal, ignoreProposal],
   );
 
   const startNewChat = () => {
@@ -334,7 +304,6 @@ export function ChatApp() {
           sources={sources}
           readyDocuments={readyDocuments}
           onChoose={choose}
-          onRate={rate}
           onFetchRows={fetchRows}
           onOpenConversation={openReference}
           noteActions={noteActions}

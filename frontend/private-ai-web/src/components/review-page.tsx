@@ -26,7 +26,10 @@ const decided: Record<ReviewDecision, string> = {
   ignored: "Diabaikan.",
 };
 
-/** /tinjauan: the answers that went wrong, how each was made, and what is done about it. */
+/**
+ * /tinjauan: the answers that went wrong, how each was made, and what is done about it. It is for who looks after the application,
+ * so the menu does not name it; it is opened by its address.
+ */
 export function ReviewPage() {
   const [reason, setReason] = useState<ReviewReason | null>(null);
   const [list, setList] = useState<ReviewListDto | null>(null);
@@ -101,7 +104,7 @@ export function ReviewPage() {
         </Link>
         <h1 className="mt-6 font-display text-[2.25rem] leading-[1.1] font-semibold tracking-tight md:text-[2.75rem]">Tinjauan</h1>
         <p className="mt-3 max-w-[62ch] text-[1.0625rem] leading-relaxed text-muted">
-          Jawaban yang dinilai salah di chat, dan yang bermasalah menurut aplikasi. Buka satu untuk melihat bagaimana jawabannya dibuat,
+          Jawaban yang bermasalah menurut aplikasi, dan yang dulu dinilai salah. Buka satu untuk melihat bagaimana jawabannya dibuat,
           lalu tandai selesai kalau penyebabnya sudah ditangani, abaikan kalau tidak perlu tindakan, atau jadikan soal uji.
         </p>
         {checkMarks && <p className="mt-4 max-w-[70ch] rounded-md bg-accent-wash px-4 py-3 text-[0.9375rem]">{checkMarks}</p>}
@@ -143,7 +146,7 @@ export function ReviewPage() {
         {list?.items.length === 0 && (
           <p className="mt-4 max-w-[60ch] text-muted">
             {reason === null
-              ? "Tidak ada yang perlu ditinjau. Jawaban yang Anda nilai “Salah” di chat akan muncul di sini."
+              ? "Tidak ada yang perlu ditinjau. Jawaban yang bermasalah menurut aplikasi akan muncul di sini."
               : `Tidak ada jawaban dengan masalah “${reasonLabel(reason)}”.`}
           </p>
         )}

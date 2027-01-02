@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { canChoose, chatReducer, initialChatState, type ChatAction, type ChatState } from "./chat-state.ts";
 import { ApiError } from "./chat-api.ts";
-import type { ConversationDto, MessageDto, MessageRatingDto } from "./api-types.ts";
+import type { ConversationDto, MessageDto } from "./api-types.ts";
 
 const stats = { promptTokens: 86, completionTokens: 4, durationSeconds: 0.2, tokensPerSecond: 20 };
 
@@ -50,7 +50,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "waiting");
     assert.deepEqual(state.messages, [
-      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, notes: null, check: null, rating: null, state: "sending" },
+      { key: "tmp-1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, notes: null, check: null, state: "sending" },
     ]);
   });
 
@@ -67,7 +67,7 @@ describe("chatReducer while sending", () => {
     assert.equal(state.conversationId, "c1");
     assert.equal(state.title, "Halo");
     assert.deepEqual(state.messages[0], {
-      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, notes: null, check: null, rating: null, state: "saved",
+      key: "m1", role: "user", content: "Halo", model: null, stats: null, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, notes: null, check: null, state: "saved",
     });
     assert.equal(state.messages[1].role, "assistant");
     assert.equal(state.messages[1].content, "");
@@ -96,7 +96,7 @@ describe("chatReducer while sending", () => {
 
     assert.equal(state.phase, "idle");
     assert.deepEqual(state.messages[1], {
-      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, notes: null, check: null, rating: null, state: "saved",
+      key: "m2", role: "assistant", content: "Halo Budi!", model: "llama3.2:3b", stats, sources: null, toolCalls: null, answerSource: null, answerSourceLabel: null, choices: null, earlierConversations: null, notes: null, check: null, state: "saved",
     });
   });
 });
@@ -348,31 +348,6 @@ describe("chatReducer for other failures", () => {
     const state = chatReducer(before, { type: "failed", error: failure });
 
     assert.deepEqual(state, { ...before, error: failure });
-  });
-});
-
-describe("chatReducer with a rated reply", () => {
-  const rating: MessageRatingDto = { verdict: "wrong", reason: "wrongData", correction: null, ratedAt: "2026-12-31T02:00:00Z" };
-  const answered = [submitted, opened, { type: "streamEvent", event: { type: "done", message: savedReply } }] satisfies ChatAction[];
-
-  it("keeps the rating with its reply, and forgets it when it is taken back", () => {
-    const rated = run(...answered, { type: "rated", messageId: "m2", rating });
-
-    assert.deepEqual(rated.messages.map((message) => message.rating), [null, rating]);
-    assert.equal(chatReducer(rated, { type: "rated", messageId: "m2", rating: null }).messages[1].rating, null);
-  });
-
-  it("ignores a rating that was saved after another conversation was opened", () => {
-    const state = run(...answered, { type: "newChat" }, submitted, { type: "rated", messageId: "m2", rating });
-
-    assert.deepEqual(state.messages.map((message) => message.rating), [null]);
-  });
-
-  it("shows the rating of a conversation that is opened again", () => {
-    const conversation = { id: "c1", title: "Halo", createdAt: "", updatedAt: "", messages: [{ ...savedReply, rating }] };
-    const state = run({ type: "loadStarted", conversationId: "c1" }, { type: "loaded", conversation });
-
-    assert.deepEqual(state.messages[0].rating, rating);
   });
 });
 

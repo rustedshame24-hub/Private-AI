@@ -10,8 +10,6 @@ export interface NoteActions {
   memory: MemoriesDto | null;
   /** Deletes a note. Resolves with whether that worked; a failure is shown elsewhere. */
   onForget: (id: string) => Promise<boolean>;
-  /** Saves a note that belongs to the conversation on screen; resolves like onForget. */
-  onRemember: (text: string) => Promise<boolean>;
   /** Makes a note of a proposal. Resolves with what was saved, or null when that failed, which is shown elsewhere. */
   onSaveProposal: (proposal: MemoryProposalDto, note: ChangeNoteRequest) => Promise<NoteSavedDto | null>;
   /** Resolves like onForget. */

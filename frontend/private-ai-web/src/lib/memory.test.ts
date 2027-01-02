@@ -2,7 +2,6 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { MemoriesDto, MemoryNoteDto, MemoryProposalDto } from "./api-types.ts";
 import {
-  MaxNoteLength,
   describeMemory,
   describeNotesToGo,
   describeProposals,
@@ -10,7 +9,6 @@ import {
   isAside,
   kindLabel,
   mayPropose,
-  noteOfCorrection,
   notesLeft,
   proposalFor,
   withProposal,
@@ -90,19 +88,5 @@ describe("describeNotesToGo", () => {
 
   it("warns without a count when the notes are not known", () => {
     assert.equal(describeNotesToGo(null, "c1"), "Catatan di Ingatan yang berasal dari sini ikut terhapus.");
-  });
-});
-
-describe("noteOfCorrection", () => {
-  it("keeps what it is about", () => {
-    assert.equal(noteOfCorrection("genset kita\n berapa kVA?", " 125 kVA\n"), 'Yang benar untuk "genset kita berapa kVA?": 125 kVA');
-  });
-
-  it("shortens a long question, and gives up on a long correction", () => {
-    const shortened = noteOfCorrection("a".repeat(500), "125 kVA");
-
-    assert.ok(shortened!.endsWith('…": 125 kVA'));
-    assert.ok(shortened!.length <= MaxNoteLength);
-    assert.equal(noteOfCorrection("berapa?", "a".repeat(300)), null);
   });
 });

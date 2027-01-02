@@ -83,9 +83,6 @@ export function ConversationSidebar({
             <span>Ingatan</span>
             {memory !== null && <span className="text-[0.8125rem] text-muted tabular-nums">{describeMemory(memory)}</span>}
           </Link>
-          <Link href="/tinjauan" className="mt-2 block rounded-md border border-rule px-4 py-2 text-[0.9375rem] hover:bg-paper">
-            Tinjauan
-          </Link>
         </div>
 
         <nav aria-label="Daftar percakapan" className="mt-4 flex-1 overflow-y-auto px-2 pb-4">

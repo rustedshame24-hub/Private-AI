@@ -13,6 +13,8 @@ interface Loaded {
   before: ChatMessage[];
   question: ChatMessage | null;
   reply: ChatMessage | null;
+  /** What the user added when they rated the reply as wrong, which the chat asked for until 2027-01-02. */
+  said: string | null;
 }
 
 interface ReviewDetailsProps {
@@ -54,9 +56,8 @@ export function ReviewDetails({ item, sources, onDecide, onMakeTest, onError }: 
     return <p className="text-muted">Memuat rinciannya…</p>;
   }
 
-  const { review, before, question, reply } = loaded;
+  const { review, before, question, reply, said } = loaded;
   const { trace } = review;
-  const said = describeWhatIsWrong(reply?.rating ?? null);
   const decide = async (decision: ReviewDecision) => {
     setBusy(true);
     await onDecide(decision);
@@ -138,6 +139,7 @@ async function load(item: ReviewItemDto): Promise<Loaded> {
     before: messages.slice(0, Math.max(at, 0)),
     question: messages[at] ?? null,
     reply: messages.find((message) => message.key === item.replyId) ?? null,
+    said: describeWhatIsWrong(conversation.messages.find((message) => message.id === item.replyId)?.rating ?? null),
   };
 }
 
@@ -145,7 +147,7 @@ function Turn({ message, sources }: { message: ChatMessage; sources: AnswerSourc
   return message.role === "user" ? (
     <UserTurn message={message} />
   ) : (
-    <AssistantTurn message={message} sources={sources} onChoose={null} onRate={null} onFetchRows={null} onOpenConversation={null} question={null} noteActions={null} />
+    <AssistantTurn message={message} sources={sources} onChoose={null} onFetchRows={null} onOpenConversation={null} noteActions={null} />
   );
 }
 

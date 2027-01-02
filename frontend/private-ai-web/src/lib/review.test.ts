@@ -89,7 +89,7 @@ describe("describeStep and describeVersions", () => {
 describe("describeCheckMarks", () => {
   it("counts how often the mark was mistaken, once answers with it are rated", () => {
     assert.equal(describeCheckMarks({ marked: 0, ratedRight: 0, ratedWrong: 0 }), null);
-    assert.match(describeCheckMarks({ marked: 5, ratedRight: 0, ratedWrong: 0 })!, /ada di 5 jawaban, dan belum ada yang dinilai/);
+    assert.match(describeCheckMarks({ marked: 5, ratedRight: 0, ratedWrong: 0 })!, /ada di 5 jawaban\.$/);
     assert.match(describeCheckMarks({ marked: 12, ratedRight: 3, ratedWrong: 1 })!, /ada di 12 jawaban\. Dari 4 yang sudah dinilai, 3 ternyata benar/);
   });
 });
