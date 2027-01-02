@@ -16,6 +16,11 @@ internal static class Repository
             .Where(Directory.Exists)
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.md"));
 
+    /// <summary>The TypeScript of the web app, without its tests.</summary>
+    public static IEnumerable<string> FrontendFiles =>
+        Directory.EnumerateFiles(Path.Combine(Root(), "frontend", "private-ai-web", "src"), "*.ts*", SearchOption.AllDirectories)
+            .Where(file => !file.EndsWith(".test.ts", StringComparison.Ordinal));
+
     /// <summary>The example customer: <c>customers/demo</c>.</summary>
     public static string DemoCustomer { get; } = Path.Combine(Root(), "customers", "demo");
 

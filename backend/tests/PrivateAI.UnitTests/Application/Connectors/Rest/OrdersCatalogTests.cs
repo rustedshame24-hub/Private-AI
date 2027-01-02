@@ -125,8 +125,8 @@ public sealed class OrdersCatalogTests
 
     [Theory]
     [InlineData("Jumlah pesanan per rak dan status", "per=rak", "jenis=bar")]
-    [InlineData("Jumlah pesanan per rak (terlambat)", "per=rak", "jenis=bar", "terlambat=ya")] // narrowed: drawn as asked
-    [InlineData("Jumlah pesanan per rak (status Tertunda or Batal)", "per=rak", "jenis=pie", "status=belum selesai")]
+    [InlineData("Jumlah pesanan per rak", "per=rak", "jenis=bar", "terlambat=ya")] // narrowed: drawn as asked
+    [InlineData("Jumlah pesanan per rak", "per=rak", "jenis=pie", "status=belum selesai")]
     [InlineData("Jumlah pesanan per rak dan status", "per=rak", "jenis=bar", "status=selesai, tertunda, batal")] // that is all of them
     [InlineData("Jumlah selesai per rak", "per=rak", "jenis=pie", "hitung=persen selesai")] // a share is no part of a whole
     [InlineData("Jumlah pesanan per status", "jenis=pie")]
@@ -135,6 +135,30 @@ public sealed class OrdersCatalogTests
         var result = Run([.. asked.Select(argument => argument.Split('=')).Select(argument => (argument[0], argument[1]))]);
 
         Assert.Equal(title, QueryResultChart.Build(_catalog, result, 40).Chart!.Title);
+    }
+
+    /// <summary>The user reads that in the sentence above the chart; the model has only the note.</summary>
+    [Fact]
+    public void Only_the_model_is_told_in_the_title_what_it_was_narrowed_to()
+    {
+        var (chart, note) = QueryResultChart.Build(_catalog, Run(("per", "rak"), ("jenis", "bar"), ("terlambat", "ya")), 40);
+
+        Assert.Equal("Jumlah pesanan per rak", chart!.Title);
+        Assert.Contains("\"Jumlah pesanan per rak (terlambat)\"", note, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("pesanan", false, "per=rak", "jenis=bar")]
+    [InlineData("pesanan", false, "per=rak", "hitung=jumlah terlambat", "jenis=bar")]
+    [InlineData("barang", false, "per=rak", "hitung=jumlah barang", "jenis=bar")]
+    [InlineData("%", false, "per=rak", "hitung=persen selesai", "jenis=bar")]
+    [InlineData("menit", false, "per=rak", "hitung=rata-rata menit terlambat", "jenis=bar")]
+    [InlineData(null, true, "per=rak", "hitung=rata-rata jam kirim", "jenis=bar")]
+    public void A_chart_says_what_its_numbers_are(string? unit, bool isTimeOfDay, params string[] asked)
+    {
+        var chart = QueryResultChart.Build(_catalog, Run([.. asked.Select(argument => argument.Split('=')).Select(argument => (argument[0], argument[1]))]), 40).Chart!;
+
+        Assert.Equal((unit, isTimeOfDay), (chart.Unit, chart.IsTimeOfDay));
     }
 
     // --- The system's counts ---

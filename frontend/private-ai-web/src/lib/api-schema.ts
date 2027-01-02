@@ -414,6 +414,11 @@ export interface components {
             name: string;
             /** @description One count per category of the chart, in the same order. */
             values: number[];
+            /**
+             * Format: int32
+             * @description The color of the series, for a chart with several: see CategoryColors.
+             */
+            color: null | number;
         };
         /**
          * @description Reply failed after streaming had started ("error"). Code is Unavailable, ModelNotFound, Failed, Conflict,
@@ -798,9 +803,18 @@ export interface components {
              */
             kind: "pie" | "bar";
             title: string;
-            /** @description Slices or bars, in drawing order, for example "Hadir", "Sakit", "Cuti". */
+            /** @description Slices or bars, in drawing order, for example "Terkirim", "Tertunda", "Batal". */
             categories: string[];
             series: components["schemas"]["ChartSeriesResponse"][];
+            /**
+             * @description The color of each category, for a chart with one series: a place in the palette from 1, or null for the color of what has no place
+             *     of its own. A value such as a status has the same color in every chart.
+             */
+            categoryColors: (null | number)[];
+            /** @description What the values are, such as "menit" or "%"; null when that is not known or the values say it. */
+            unit: null | string;
+            /** @description Whether the values are times of day, in minutes after midnight. */
+            isTimeOfDay: boolean;
         };
         /** @description What the user should look at in a reply: code cannot tell whether it is wrong. */
         MessageCheckResponse: {
@@ -924,6 +938,21 @@ export interface components {
             /** Format: int32 */
             recordCount: number;
             chart: null | components["schemas"]["MessageChartResponse"];
+            /**
+             * @description What was looked up, in a sentence for the user: "Pesanan rak A, 1–18 Des 2026: 42 pesanan". Null for a tool that looked nothing up,
+             *     such as one that says what can be asked; there is then nothing to show.
+             */
+            description: null | string;
+            /**
+             * Format: date
+             * @description First day of the period it is about; null without one.
+             */
+            from: null | string;
+            /**
+             * Format: date
+             * @description Last day of the period it is about; null without one.
+             */
+            to: null | string;
         };
         MistakeResponse: {
             /**

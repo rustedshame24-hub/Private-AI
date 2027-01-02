@@ -15,4 +15,5 @@ public sealed record ConversationDetails(
 /// The source's label, such as "Gudang" (its id when it is no longer registered); <c>null</c> for user messages and
 /// replies saved without a source.
 /// </param>
-public sealed record MessageDetails(Message Message, string? AnswerSourceLabel);
+/// <param name="ToolCalls">What was looked up for it, as its source shows that now; <c>null</c> when no tools were offered.</param>
+public sealed record MessageDetails(Message Message, string? AnswerSourceLabel, IReadOnlyList<ShownToolCall>? ToolCalls);

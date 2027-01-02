@@ -1,4 +1,5 @@
 using PrivateAI.API.Description;
+using PrivateAI.Chat.Application;
 using PrivateAI.Chat.Application.GetConversation;
 using PrivateAI.Chat.Domain;
 using PrivateAI.SharedKernel.Charts;
@@ -21,7 +22,7 @@ internal sealed record ConversationResponse(
             conversation.Title,
             conversation.CreatedAt,
             conversation.UpdatedAt,
-            [.. conversation.Messages.Select(message => MessageResponse.From(message.Message, message.AnswerSourceLabel))]);
+            [.. conversation.Messages.Select(message => MessageResponse.From(message.Message, message.AnswerSourceLabel, message.ToolCalls))]);
 }
 
 /// <summary>One message. Also the data of the "done" event that ends a reply stream.</summary>
@@ -73,7 +74,8 @@ internal sealed record MessageResponse(
     NotesEvent? Notes)
 {
     /// <param name="answerSourceLabel">The label of the connector a reply came from; <c>null</c> for any other message.</param>
-    public static MessageResponse From(Message message, string? answerSourceLabel) =>
+    /// <param name="toolCalls">Its tool calls as the user is shown them; <c>null</c> when no tools were offered.</param>
+    public static MessageResponse From(Message message, string? answerSourceLabel, IReadOnlyList<ShownToolCall>? toolCalls) =>
         new(
             message.Id,
             message.Role switch
@@ -87,7 +89,7 @@ internal sealed record MessageResponse(
             message.CreatedAt,
             message.Stats is null ? null : GenerationStatsResponse.From(message.Stats),
             MessageSourceResponse.FromAll(message.Sources),
-            message.ToolCalls is null ? null : [.. message.ToolCalls.Select(MessageToolCallResponse.From)],
+            toolCalls is null ? null : [.. toolCalls.Select(MessageToolCallResponse.Of)],
             message.AnswerSource?.Value,
             answerSourceLabel,
             message.Choices is null ? null : [.. message.Choices.Select(choice => new MessageChoiceResponse(choice.Letter, choice.Question))],
@@ -137,16 +139,32 @@ internal sealed record MessageChoiceResponse(string Letter, string Question);
 /// <param name="Arguments">What the model asked for, as text, for example barang = "kardus".</param>
 /// <param name="Succeeded">False when the arguments were wrong or the data source failed.</param>
 /// <param name="Chart">The chart the tool drew (one that counts, asked with jenis), counts only; null otherwise or when nothing was found.</param>
+/// <param name="Description">
+/// What was looked up, in a sentence for the user: "Pesanan rak A, 1–18 Des 2026: 42 pesanan". Null for a tool that looked nothing up,
+/// such as one that says what can be asked; there is then nothing to show.
+/// </param>
+/// <param name="From">First day of the period it is about; null without one.</param>
+/// <param name="To">Last day of the period it is about; null without one.</param>
 internal sealed record MessageToolCallResponse(
-    string Name, IReadOnlyDictionary<string, string> Arguments, bool Succeeded, int RecordCount, MessageChartResponse? Chart)
+    string Name,
+    IReadOnlyDictionary<string, string> Arguments,
+    bool Succeeded,
+    int RecordCount,
+    MessageChartResponse? Chart,
+    string? Description,
+    DateOnly? From,
+    DateOnly? To)
 {
-    public static MessageToolCallResponse From(MessageToolCall toolCall) =>
+    public static MessageToolCallResponse Of(ShownToolCall shown) =>
         new(
-            toolCall.Name,
-            toolCall.Arguments,
-            toolCall.Succeeded,
-            toolCall.RecordCount,
-            toolCall.Chart is null ? null : MessageChartResponse.From(toolCall.Chart));
+            shown.ToolCall.Name,
+            shown.ToolCall.Arguments,
+            shown.ToolCall.Succeeded,
+            shown.ToolCall.RecordCount,
+            shown.ToolCall.Chart is { } chart ? MessageChartResponse.From(chart, shown.Colors!) : null,
+            shown.Lookup?.Text,
+            shown.Lookup?.From,
+            shown.Lookup?.To);
 }
 
 /// <summary>
@@ -154,20 +172,36 @@ internal sealed record MessageToolCallResponse(
 /// category); a bar chart has one bar per category, stacked from its series.
 /// </summary>
 /// <param name="Kind">"pie" or "bar".</param>
-/// <param name="Categories">Slices or bars, in drawing order, for example "Hadir", "Sakit", "Cuti".</param>
+/// <param name="Categories">Slices or bars, in drawing order, for example "Terkirim", "Tertunda", "Batal".</param>
+/// <param name="CategoryColors">
+/// The color of each category, for a chart with one series: a place in the palette from 1, or null for the color of what has no place
+/// of its own. A value such as a status has the same color in every chart.
+/// </param>
+/// <param name="Unit">What the values are, such as "menit" or "%"; null when that is not known or the values say it.</param>
+/// <param name="IsTimeOfDay">Whether the values are times of day, in minutes after midnight.</param>
 internal sealed record MessageChartResponse(
-    [WordsOf<ChartKind>] string Kind, string Title, IReadOnlyList<string> Categories, IReadOnlyList<ChartSeriesResponse> Series)
+    [WordsOf<ChartKind>] string Kind,
+    string Title,
+    IReadOnlyList<string> Categories,
+    IReadOnlyList<ChartSeriesResponse> Series,
+    IReadOnlyList<int?> CategoryColors,
+    string? Unit,
+    bool IsTimeOfDay)
 {
-    public static MessageChartResponse From(MessageChart chart) =>
+    public static MessageChartResponse From(MessageChart chart, ChartColors colors) =>
         new(
             EnumCode.Of(chart.Kind),
             chart.Title,
             chart.Categories,
-            [.. chart.Series.Select(series => new ChartSeriesResponse(series.Name, series.Values))]);
+            [.. chart.Series.Zip(colors.Series, (series, color) => new ChartSeriesResponse(series.Name, series.Values, color))],
+            colors.Categories,
+            chart.Unit,
+            chart.IsTimeOfDay);
 }
 
 /// <param name="Values">One count per category of the chart, in the same order.</param>
-internal sealed record ChartSeriesResponse(string Name, IReadOnlyList<int> Values);
+/// <param name="Color">The color of the series, for a chart with several: see CategoryColors.</param>
+internal sealed record ChartSeriesResponse(string Name, IReadOnlyList<int> Values, int? Color);
 
 /// <summary>A document passage a reply can cite as [Number].</summary>
 /// <param name="PageNumber">Page in a PDF; null for other files.</param>

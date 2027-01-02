@@ -31,8 +31,14 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
         var names = new HashSet<string>(StringComparer.Ordinal);
         CheckTool("tools.list", tools?.List?.Name, tools?.List?.Description, names);
         CheckArguments("tools.list.arguments", tools?.List?.Arguments, QuerySpecReader.ListArguments);
+        ConnectorFileChecks.CheckLookupTitle("tools.list.shown", tools?.List?.Shown, refuse);
         CheckTool("tools.count", tools?.Count?.Name, tools?.Count?.Description, names);
         CheckArguments("tools.count.arguments", tools?.Count?.Arguments, QuerySpecReader.CountArguments);
+        if (tools?.Count?.Shown is not null)
+        {
+            refuse("tools.count.shown", "is only for 'tools.list': a count is called after what was counted.");
+        }
+
         if (tools?.Count?.Arguments?.ContainsKey(QuerySpecReader.GroupArgument) != true)
         {
             refuse($"tools.count.arguments.{QuerySpecReader.GroupArgument}", "is required: what the rows can be counted by.");
@@ -90,7 +96,10 @@ internal sealed partial class RestTextsReader(Func<string, string?> promptFile, 
     private static RestTool Tool(ToolContent tool) => new(
         tool.Name!,
         tool.Description!.Trim(),
-        new OrderedDictionary<string, string>((tool.Arguments ?? []).Select(argument => KeyValuePair.Create(argument.Key, argument.Value!.Trim())), StringComparer.Ordinal));
+        new OrderedDictionary<string, string>((tool.Arguments ?? []).Select(argument => KeyValuePair.Create(argument.Key, argument.Value!.Trim())), StringComparer.Ordinal))
+    {
+        Shown = ConnectorFileChecks.LookupTitle(tool.Shown),
+    };
 
     private static IReadOnlyList<RestLine> Lines(List<LineContent?>? lines) =>
         [.. (lines ?? []).Select(line => new RestLine(line!.Text!.Trim(), When(line.When), Sources(line.OnlyWith), Sources(line.OnlyWithout)))];

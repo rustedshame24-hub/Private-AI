@@ -62,6 +62,8 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres) : IDisp
         Assert.Equal("K-001", toolCall.GetProperty("arguments").GetProperty("karyawan").GetString());
         Assert.True(toolCall.GetProperty("succeeded").GetBoolean());
         Assert.Equal(1, toolCall.GetProperty("recordCount").GetInt32());
+        Assert.Equal("Absensi harian K-001, 2 Des 2026: 1 catatan", toolCall.GetProperty("description").GetString());
+        Assert.Equal(("2026-12-02", "2026-12-02"), (toolCall.GetProperty("from").GetString(), toolCall.GetProperty("to").GetString()));
         Assert.Equal("Budi masuk 08:25, terlambat.", events[5].Data.GetProperty("content").GetString());
         Assert.Equal(1, events[5].Data.GetProperty("toolCalls").GetArrayLength());
         Assert.Equal("attendance", events[5].Data.GetProperty("answerSource").GetString());
@@ -80,6 +82,7 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres) : IDisp
         Assert.Equal(SearchTool, saved.GetProperty("name").GetString());
         Assert.Equal("2026-12-02", saved.GetProperty("arguments").GetProperty("dari").GetString());
         Assert.Equal(1, saved.GetProperty("recordCount").GetInt32());
+        Assert.Equal("Absensi harian K-001, 2 Des 2026: 1 catatan", saved.GetProperty("description").GetString());
     }
 
     [Fact]
@@ -188,11 +191,14 @@ public sealed class ChatWithAttendanceApiTests(PostgresFixture postgres) : IDisp
     private static void AssertPieOfOnePresentAndOneSick(JsonElement chart)
     {
         Assert.Equal("pie", chart.GetProperty("kind").GetString());
-        Assert.Equal("Jumlah hari per status (tanggal from 2026-12-01 to 2026-12-31)", chart.GetProperty("title").GetString());
+        Assert.Equal("Jumlah hari per status", chart.GetProperty("title").GetString());
         Assert.Equal(["Hadir", "Sakit"], chart.GetProperty("categories").EnumerateArray().Select(category => category.GetString()));
         var series = Assert.Single(chart.GetProperty("series").EnumerateArray());
         Assert.Equal("Hari", series.GetProperty("name").GetString());
         Assert.Equal([1, 1], series.GetProperty("values").EnumerateArray().Select(value => value.GetInt32()));
+        Assert.Equal([1, 2], chart.GetProperty("categoryColors").EnumerateArray().Select(color => color.GetInt32()));
+        Assert.Equal("hari", chart.GetProperty("unit").GetString());
+        Assert.False(chart.GetProperty("isTimeOfDay").GetBoolean());
     }
 
     private ApiTestHost CreateApi(ScriptedChatModel model, FixedRowFeed hr) => new(

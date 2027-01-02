@@ -24,11 +24,17 @@ export function answeredFrom(source: AnswerSource, label?: string | null): strin
 }
 
 /**
- * The heading over a reply's lookups: the system they read. A source that can no longer be asked is not in the list, so
- * it is named by its label. A reply without an answer source predates the picker, when only the HR system had tools.
+ * The system a reply's data comes from. A source that can no longer be asked is not in the list, so it is named by its label. Null
+ * for a reply saved before the answer source was kept.
  */
+export function systemOf(sources: AnswerSourceDto[], source: AnswerSource | null, label?: string | null): string | null {
+  return source === null ? null : (find(sources, source)?.system ?? label ?? source);
+}
+
+/** The heading over a reply's lookups. */
 export function lookupsHeading(sources: AnswerSourceDto[], source: AnswerSource | null, label?: string | null): string {
-  return `Data dari ${source === null ? "sistem HR" : (find(sources, source)?.system ?? label ?? source)}`;
+  const system = systemOf(sources, source, label);
+  return system === null ? "Data yang diambil" : `Data dari ${system}`;
 }
 
 /** Shown once the answer source is known, while the reply waits for its first word. */
@@ -51,7 +57,7 @@ export function waitingAnnouncement(sources: AnswerSourceDto[], source: AnswerSo
   return info?.system ? `Mengambil ${dataOf(info)}.` : "Menunggu jawaban.";
 }
 
-/** "data absensi", or just "data" when the source is named after its system ("data … dari Maintenance"). */
+/** "data" with the source's name, or just "data" when the source is named after its system: that is said after it already. */
 function dataOf(source: AnswerSourceDto): string {
   return source.label === source.system ? "data" : `data ${source.label.toLowerCase()}`;
 }

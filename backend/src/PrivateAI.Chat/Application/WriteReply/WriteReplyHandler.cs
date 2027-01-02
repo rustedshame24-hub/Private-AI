@@ -154,7 +154,7 @@ public sealed class WriteReplyHandler(
 
             yield return new ReplyText(written.Text);
             var outcome = written.IsFound ? AnswerOutcome.Answered : AnswerOutcome.NotFound;
-            yield return new ReplyFinished(await SaveAnswerAsync(reply, written.Text, rounds, notes, outcome, written, toolCalls: null), label);
+            yield return Finished(await SaveAnswerAsync(reply, written.Text, rounds, notes, outcome, written, toolCalls: null), label);
             yield break;
         }
 
@@ -184,7 +184,7 @@ public sealed class WriteReplyHandler(
             {
                 var text = AskedBack.Text(choices);
                 yield return new ReplyText(text);
-                yield return new ReplyFinished(await SaveAnswerAsync(reply, text, rounds, notes, AnswerOutcome.AskedBack, prepared, used, choices), label);
+                yield return Finished(await SaveAnswerAsync(reply, text, rounds, notes, AnswerOutcome.AskedBack, prepared, used, choices), label);
                 yield break;
             }
 
@@ -217,7 +217,7 @@ public sealed class WriteReplyHandler(
 
                 var record = new MessageToolCall(toolCall.Name, result.Arguments ?? toolCall.Arguments, result.Succeeded, result.RecordCount, result.Chart);
                 used!.Add(record);
-                yield return new ReplyToolCalled(record, result.LeftOut);
+                yield return new ReplyToolCalled(sources.Show(source, record, question.Today), result.LeftOut);
             }
 
             await foreach (var text in rounds.StreamAsync(AnswerRound(firstRound, prepared.Tools, results), requested, cancellationToken))
@@ -246,8 +246,11 @@ public sealed class WriteReplyHandler(
             prepared,
             used,
             check: check);
-        yield return new ReplyFinished(saved, label);
+        yield return Finished(saved, label);
     }
+
+    private ReplyFinished Finished(Message saved, string label) => new(
+        saved, label, saved.ToolCalls is null ? null : [.. saved.ToolCalls.Select(toolCall => sources.Show(saved.AnswerSource, toolCall, Today))]);
 
     /// <summary>The user's date.</summary>
     private DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);

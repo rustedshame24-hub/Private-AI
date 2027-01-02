@@ -144,7 +144,8 @@ public static class InfrastructureServiceCollectionExtensions
         {
             services.AddSingleton<IAnswerSource>(provider => new ConnectorAnswerSource(
                 definition.Source,
-                (offered, cancellationToken) => provider.GetRequiredService<ConnectorRegistry>().ToolboxAsync(definition.Id, offered, cancellationToken)));
+                (offered, cancellationToken) => provider.GetRequiredService<ConnectorRegistry>().ToolboxAsync(definition.Id, offered, cancellationToken),
+                ConnectorLookups.Of(definition)));
         }
 
         return services;

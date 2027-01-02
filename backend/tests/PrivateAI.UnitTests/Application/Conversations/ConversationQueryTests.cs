@@ -4,10 +4,13 @@ using PrivateAI.Chat.Application.GetConversation;
 using PrivateAI.Chat.Application.ListConversations;
 using PrivateAI.Chat.Application.Sources;
 using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
 using PrivateAI.SharedKernel.Messaging;
 using PrivateAI.SharedKernel.Tools;
 using PrivateAI.Sources.Connectors;
+using PrivateAI.Sources.Connectors.Rest;
+using PrivateAI.UnitTests.Application.Connectors.Rest;
 using PrivateAI.UnitTests.Application.Summaries;
 using PrivateAI.UnitTests.Identity;
 
@@ -18,6 +21,8 @@ public sealed class ConversationQueryTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 25, 9, 0, 0, TimeSpan.Zero);
     private static readonly GenerationStats Stats = new(12, 3, TimeSpan.FromSeconds(1.5));
+
+    private static readonly RestConnectorDefinition Orders = OrdersFile.Read();
 
     private readonly InMemoryConversationRepository _conversations = new();
 
@@ -51,6 +56,42 @@ public sealed class ConversationQueryTests
         var details = await GetAsync(conversation.Id);
 
         Assert.Equal([null, expected], details!.Messages.Select(message => message.AnswerSourceLabel));
+    }
+
+    /// <summary>In the words of the source now, for the day it was asked: nothing of it is saved with the reply.</summary>
+    [Fact]
+    public async Task What_was_looked_up_is_written_by_the_source_it_was_looked_up_in()
+    {
+        var conversation = Conversation.Start("Pesanan bulan lalu?", T0);
+        var chart = new MessageChart(ChartKind.Pie, "Jumlah pesanan per status", ["Batal", "Selesai"], [new("Pesanan", [1, 3])]);
+        conversation.AddAssistantMessage(
+            "Ada 4.", "model", Stats, T0.AddSeconds(2), answerSource: new SourceId("pesanan"), toolCalls:
+            [
+                new("jumlah_pesanan", new Dictionary<string, string> { ["dari"] = "bulan lalu", ["per"] = "status" }, Succeeded: true, 4, chart),
+                new("bantuan_pesanan", new Dictionary<string, string>(), Succeeded: true, 0),
+            ]);
+        _conversations.Seed(conversation);
+
+        var shown = (await GetAsync(conversation.Id))!.Messages[1].ToolCalls!;
+
+        Assert.Equal(new LookupText("Jumlah pesanan per status, 1–30 Nov 2026: 4 pesanan", new(2026, 11, 1), new(2026, 11, 30)), shown[0].Lookup);
+        Assert.Equal([3, 1], shown[0].Colors!.Categories);
+        Assert.Equal((null, null), (shown[1].Lookup, shown[1].Colors));
+    }
+
+    [Fact]
+    public async Task What_was_looked_up_in_a_source_that_is_gone_is_shown_as_it_was_called()
+    {
+        var conversation = Conversation.Start("Stok oli?", T0);
+        conversation.AddAssistantMessage(
+            "Ada 4.", "model", Stats, T0.AddSeconds(2), answerSource: new SourceId("dilepas"),
+            toolCalls: [new("cek_stok", new Dictionary<string, string> { ["rak"] = "A" }, Succeeded: true, 4)]);
+        _conversations.Seed(conversation);
+
+        var details = await GetAsync(conversation.Id);
+
+        Assert.Null(details!.Messages[0].ToolCalls);
+        Assert.Equal("cek_stok (rak A): 4 baris", Assert.Single(details.Messages[1].ToolCalls!).Lookup!.Text);
     }
 
     [Fact]
@@ -91,7 +132,14 @@ public sealed class ConversationQueryTests
     private async Task<ConversationDetails?> GetAsync(Guid id) =>
         await new GetConversationHandler(
                 _conversations,
-                new AnswerSources([new ChatSource(), new ConnectorAnswerSource(new("gudang", "Gudang", "Stok barang", []), (_, _) => Task.FromResult<IChatToolbox?>(null))], AnswerSourceSettings.Standard))
+                new AnswerSources(
+                    [
+                        new ChatSource(),
+                        new ConnectorAnswerSource(new("gudang", "Gudang", "Stok barang", []), (_, _) => Task.FromResult<IChatToolbox?>(null)),
+                        new ConnectorAnswerSource(Orders.Source, (_, _) => Task.FromResult<IChatToolbox?>(null), ConnectorLookups.Of(Orders)),
+                    ],
+                    AnswerSourceSettings.Standard),
+                TimeProvider.System)
             .Handle(new GetConversationQuery(id), Ct);
 
     private async Task<bool> DeleteAsync(Guid id) =>

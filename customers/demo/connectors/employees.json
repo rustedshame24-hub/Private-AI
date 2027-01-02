@@ -230,6 +230,8 @@
   "tools": {
     "list": {
       "name": "data_karyawan",
+      // For the user, above the answer: "Data karyawan kota Bekasi: 2 karyawan".
+      "shown": { "title": "Data karyawan", "all": "Data semua karyawan" },
       "description": "List employees from the HR system with every detail (NIK, name, department, education, where they studied, city, birth date and age, join date and length of service, address), filtered and sorted as asked. Needs no dates.",
       "arguments": {
         "urut": "What to sort by and which way, in the user's words; only when the user asks for an order, the oldest, the newest and the like.",

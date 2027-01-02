@@ -319,6 +319,8 @@
   "tools": {
     "list": {
       "name": "data_absensi",
+      // For the user, above the answer: "Absensi harian departemen Gudang, 1–18 Des 2026: 42 catatan".
+      "shown": { "title": "Absensi harian", "counts": "catatan" },
       "description": "List employees' attendance day by day from the HR system: clock-in and clock-out times and status (Hadir, Sakit or Cuti), with late days and missing clock-outs marked. Use it for who, when, what time, and the attendance of an employee or a department.",
       "arguments": {
         "urut": "What to sort by and which way, in the user's words; only when the user asks for an order.",

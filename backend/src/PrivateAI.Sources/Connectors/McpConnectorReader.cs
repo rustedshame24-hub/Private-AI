@@ -42,10 +42,11 @@ public static partial class McpConnectorReader
                 tool => tool.Key,
                 tool => new ConnectorToolSettings(
                     tool.Value?.Sha256,
-                    tool.Value?.Chart is { } chart ? new ConnectorChartMapping(chart.Label!, chart.Value!, chart.Title) : null)
+                    tool.Value?.Chart is { } chart ? new ConnectorChartMapping(chart.Label!, chart.Value!, chart.Title) { Unit = chart.Unit?.Trim(), By = chart.By } : null)
                 {
                     Words = ConnectorWordsReader.Words(tool.Value?.Words, file.Words),
                     Period = ConnectorWordsReader.Period(tool.Value?.Period),
+                    Shown = ConnectorFileChecks.LookupTitle(tool.Value?.Shown),
                 },
                 StringComparer.Ordinal))
         {
@@ -93,6 +94,7 @@ public static partial class McpConnectorReader
             read.Refuse($"tools.{name}.sha256", "must be 64 lowercase hexadecimal characters, as GET /api/connectors shows it.");
         }
 
+        ConnectorFileChecks.CheckLookupTitle($"tools.{name}.shown", tool?.Shown, read.Refuse);
         if (tool?.Chart is { } chart)
         {
             if (string.IsNullOrWhiteSpace(chart.Label))
@@ -103,6 +105,16 @@ public static partial class McpConnectorReader
             if (string.IsNullOrWhiteSpace(chart.Value))
             {
                 read.Refuse($"tools.{name}.chart.value", "is required: the column that holds each bar's or slice's number.");
+            }
+
+            if (chart.Unit is not null && string.IsNullOrWhiteSpace(chart.Unit))
+            {
+                read.Refuse($"tools.{name}.chart.unit", "must not be empty. Leave it out when the title says what the numbers are.");
+            }
+
+            if (chart.By is not null && tool.Words?.ContainsKey(chart.By) != true)
+            {
+                read.Refuse($"tools.{name}.chart.by", "must be an argument of 'words': its values are named in the title of the chart.");
             }
         }
     }
@@ -130,7 +142,8 @@ public static partial class McpConnectorReader
     private sealed record SourceContent(
         string? Label, string? About, string? Description, List<string>? Examples, List<string?>? DataWords, string? Everything);
 
-    private sealed record ToolContent(string? Sha256, ChartContent? Chart, Dictionary<string, string?>? Words, PeriodContent? Period);
+    private sealed record ToolContent(
+        string? Sha256, ShownContent? Shown, ChartContent? Chart, Dictionary<string, string?>? Words, PeriodContent? Period);
 
-    private sealed record ChartContent(string? Label, string? Value, string? Title);
+    private sealed record ChartContent(string? Label, string? Value, string? Title, string? Unit, string? By);
 }

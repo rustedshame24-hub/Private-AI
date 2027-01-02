@@ -54,6 +54,31 @@ internal static class ConnectorFileChecks
         }
     }
 
+    /// <param name="path">Where it is in the file: "tools.list.shown".</param>
+    public static void CheckLookupTitle(string path, ShownContent? shown, Action<string, string> refuse)
+    {
+        if (shown is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(shown.Title))
+        {
+            refuse($"{path}.title", "is required: what was looked up, for the user, such as \"Daftar pesanan\".");
+        }
+
+        foreach (var (key, text) in new[] { ("all", shown.All), ("counts", shown.Counts) })
+        {
+            if (text is not null && string.IsNullOrWhiteSpace(text))
+            {
+                refuse($"{path}.{key}", "must not be empty. Leave it out to use the usual words.");
+            }
+        }
+    }
+
+    public static ConnectorLookupTitle? LookupTitle(ShownContent? shown) =>
+        shown is null ? null : new ConnectorLookupTitle(shown.Title!.Trim(), shown.All?.Trim(), shown.Counts?.Trim());
+
     public static void CheckSource(
         string? label, string? about, string? description, IReadOnlyList<string?>? examples, IReadOnlyList<string?>? dataWords, string? everything, Action<string, string> refuse)
     {
@@ -153,6 +178,9 @@ internal interface IConnectorFileContent
 
     int? PauseSeconds { get; }
 }
+
+/// <summary>How what a tool looked up is called for the user, as written in the file.</summary>
+internal sealed record ShownContent(string? Title, string? All, string? Counts);
 
 /// <summary>A test question as written in the file.</summary>
 internal sealed record TestQuestionContent(string? Question, string? Tool, Dictionary<string, string?>? Arguments);

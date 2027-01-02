@@ -1,5 +1,5 @@
 import type { ChartDto, ToolCallDto } from "./api-types.ts";
-import { barColorKey, barRows, chartSlot, groupLabel, pieSlices, shares } from "./chart.ts";
+import { barColor, barRows, chartTitle, formatValue, groupLabel, hasColor, pieSlices, shares } from "./chart.ts";
 
 // Files the user downloads from a chart: its numbers as CSV and a picture of it as a standalone SVG (turned into a
 // PNG by the browser, see download.ts). Pure functions, so they are tested without a browser.
@@ -8,7 +8,7 @@ import { barColorKey, barRows, chartSlot, groupLabel, pieSlices, shares } from "
 const Separator = ";";
 const LineEnd = "\r\n";
 
-// A cell starting with one of these is run as a formula by Excel (OWASP "CSV injection"). Names come from the HR
+// A cell starting with one of these is run as a formula by Excel (OWASP "CSV injection"). Names come from a connected
 // system, so they are not trusted: such a cell is prefixed with ' to keep it plain text.
 const FormulaStart = /^[=+\-@\t\r]/;
 const NeedsQuotes = /[";\r\n]/;
@@ -17,10 +17,13 @@ const NeedsQuotes = /[";\r\n]/;
 export function chartCsv(chart: ChartDto): string {
   const stacked = chart.series.length > 1;
   const percents = chart.kind === "pie" ? shares(chart.series[0].values) : null;
-  const header = [groupLabel(chart), ...chart.series.map((series) => series.name), ...(stacked ? ["Total"] : []), ...(percents ? ["Persen (%)"] : [])];
+  // Bare numbers, so Excel can count with them: what they are is said over them.
+  const unit = stacked || chart.unit === null || percents ? "" : ` (${chart.unit})`;
+  const number = (value: number) => (chart.isTimeOfDay ? formatValue(chart, value) : String(value));
+  const header = [groupLabel(chart), ...chart.series.map((series) => `${series.name}${unit}`), ...(stacked ? ["Total"] : []), ...(percents ? ["Persen (%)"] : [])];
   const rows = chart.categories.map((category, row) => [
     category,
-    ...chart.series.map((series) => String(series.values[row])),
+    ...chart.series.map((series) => number(series.values[row])),
     ...(stacked ? [String(chart.series.reduce((sum, series) => sum + series.values[row], 0))] : []),
     ...(percents ? [String(percents[row])] : []),
   ]);
@@ -32,15 +35,13 @@ function csvField(value: string): string {
   return NeedsQuotes.test(plain) ? `"${plain.replaceAll('"', '""')}"` : plain;
 }
 
-const IsoDay = /^\d{4}-\d{2}-\d{2}$/;
-
-/** e.g. "grafik-jumlah-hari-per-status-2026-12-01-sd-2026-12-31.png": the chart and the period the model asked for. */
+/** e.g. "grafik-jumlah-kiriman-per-status-2026-12-01-sd-2026-12-31.png": the chart and the days it is about. */
 export function chartFileName(chart: ChartDto, call: ToolCallDto, extension: "png" | "csv"): string {
   const slug = chart.title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  const days = [...new Set([call.arguments.dari, call.arguments.sampai].map((day) => day?.trim()).filter((day) => day && IsoDay.test(day)))];
+  const days = [...new Set([call.from, call.to].filter((day) => day !== null))];
   return `${["grafik", slug, days.join("-sd-")].filter(Boolean).join("-")}.${extension}`;
 }
 
@@ -49,7 +50,7 @@ export interface ExportPalette {
   background: string;
   ink: string;
   muted: string;
-  /** The palette's slots 1–6 in order (Hadir, Sakit, Cuti are 1–3), as in chart.ts. */
+  /** The palette's colors by their place, from 1, as in chart.ts. */
   series: readonly [string, string, string, string, string, string];
   other: string;
 }
@@ -82,28 +83,33 @@ const BarEndRadius = 4;
 const MaxLabelLength = 28;
 const FooterHeight = 40;
 
+/** What a picture of a chart says besides the chart itself, as it is read away from the conversation. */
+export interface ChartAbout {
+  /** What was looked up, and for which days. */
+  subtitle: string;
+  /** The system the numbers come from; null when that is not known. */
+  system: string | null;
+}
+
 /** The chart as a standalone SVG for the PNG download: title, period, the drawing and every number. */
-export function chartSvg(chart: ChartDto, subtitle: string, palette: ExportPalette): string {
+export function chartSvg(chart: ChartDto, { subtitle, system }: ChartAbout, palette: ExportPalette): string {
   const top = subtitle ? SubtitleY + 24 : SubtitleY;
-  const color = (name: string, index: number) => {
-    const slot = chartSlot(name, index);
-    return slot === null ? palette.other : palette.series[slot - 1];
-  };
+  const color = (place: number | null) => (hasColor(place) ? palette.series[place - 1] : palette.other);
   const body = chart.kind === "pie" ? pieBody(chart, top, palette, color) : barBody(chart, top, palette, color);
   const height = body.bottom + FooterHeight;
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${Width}" height="${height}" viewBox="0 0 ${Width} ${height}" font-family="Segoe UI, system-ui, sans-serif">`,
     `<rect width="100%" height="100%" fill="${palette.background}"/>`,
-    text(Padding, TitleY, chart.title, { size: 18, weight: 600, fill: palette.ink }),
+    text(Padding, TitleY, chartTitle(chart), { size: 18, weight: 600, fill: palette.ink }),
     subtitle ? text(Padding, SubtitleY, subtitle, { size: 13, fill: palette.muted }) : "",
     body.markup,
-    text(Padding, height - 16, "Sumber: sistem HR, diolah Private AI", { size: 11, fill: palette.muted }),
+    text(Padding, height - 16, system === null ? "Diolah Private AI" : `Sumber: ${system}, diolah Private AI`, { size: 11, fill: palette.muted }),
     "</svg>",
   ].join("");
 }
 
-type ColorOf = (name: string, index: number) => string;
+type ColorOf = (place: number | null) => string;
 
 function pieBody(chart: ChartDto, top: number, palette: ExportPalette, color: ColorOf): { markup: string; bottom: number } {
   const values = chart.series[0].values;
@@ -111,7 +117,7 @@ function pieBody(chart: ChartDto, top: number, palette: ExportPalette, color: Co
   // The 2px stroke in the background color is the gap between slices.
   const slices = pieSlices(values, PieRadius)
     .map(({ index, path }) => {
-      const fill = color(chart.categories[index], index);
+      const fill = color(chart.categoryColors[index]);
       return path === null
         ? `<circle cx="${PieRadius}" cy="${PieRadius}" r="${PieRadius}" fill="${fill}"/>`
         : `<path d="${path}" fill="${fill}" stroke="${palette.background}" stroke-width="2" stroke-linejoin="round"/>`;
@@ -122,8 +128,8 @@ function pieBody(chart: ChartDto, top: number, palette: ExportPalette, color: Co
     .map((category, index) => {
       const y = top + 30 + index * LegendRowHeight;
       return (
-        `<rect x="${legendX}" y="${y - Swatch + 1}" width="${Swatch}" height="${Swatch}" rx="2" fill="${color(category, index)}"/>` +
-        text(legendX + Swatch + 8, y, `${category} ${values[index]} (${percents[index]}%)`, { size: 14, fill: palette.ink })
+        `<rect x="${legendX}" y="${y - Swatch + 1}" width="${Swatch}" height="${Swatch}" rx="2" fill="${color(chart.categoryColors[index])}"/>` +
+        text(legendX + Swatch + 8, y, `${category} ${formatValue(chart, values[index])} (${percents[index]}%)`, { size: 14, fill: palette.ink })
       );
     })
     .join("");
@@ -135,9 +141,9 @@ function barBody(chart: ChartDto, top: number, palette: ExportPalette, color: Co
   let legend = "";
   let x = Padding;
   if (stacked) {
-    for (const [index, series] of chart.series.entries()) {
+    for (const series of chart.series) {
       legend +=
-        `<rect x="${x}" y="${top - Swatch + 1}" width="${Swatch}" height="${Swatch}" rx="2" fill="${color(series.name, index)}"/>` +
+        `<rect x="${x}" y="${top - Swatch + 1}" width="${Swatch}" height="${Swatch}" rx="2" fill="${color(series.color)}"/>` +
         text(x + Swatch + 6, top, series.name, { size: 13, fill: palette.ink });
       x += Swatch + 6 + series.name.length * 8 + 20;
     }
@@ -154,8 +160,7 @@ function barBody(chart: ChartDto, top: number, palette: ExportPalette, color: Co
         .map((segment, index) => {
           const width = (segment.percent / 100) * trackWidth;
           const drawn = Math.max(1, width - (index < row.segments.length - 1 ? SegmentGap : 0));
-          const key = barColorKey(chart, segment, rowIndex);
-          const fill = color(key.name, key.index);
+          const fill = color(barColor(chart, segment, rowIndex));
           const part =
             index === row.segments.length - 1
               ? `<path d="${roundedEnd(segmentX, y, drawn, BarHeight)}" fill="${fill}"/>`
@@ -167,7 +172,7 @@ function barBody(chart: ChartDto, top: number, palette: ExportPalette, color: Co
       return (
         text(Padding, y + BarHeight - 3, shorten(row.category), { size: 13, fill: palette.ink }) +
         segments +
-        text(round(segmentX) + 8, y + BarHeight - 3, String(row.total), { size: 13, fill: palette.muted })
+        text(round(segmentX) + 8, y + BarHeight - 3, formatValue(chart, row.total), { size: 13, fill: palette.muted })
       );
     })
     .join("");
@@ -187,7 +192,7 @@ function text(x: number, y: number, content: string, style: { size: number; fill
   return `<text x="${x}" y="${y}" font-size="${style.size}"${weight} fill="${style.fill}">${escapeXml(content)}</text>`;
 }
 
-/** Names come from the HR system: escaped so they can neither break the file nor add markup to it. */
+/** Names come from a connected system: escaped so they can neither break the file nor add markup to it. */
 function escapeXml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
 }

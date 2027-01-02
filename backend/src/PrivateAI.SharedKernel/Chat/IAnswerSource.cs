@@ -1,3 +1,5 @@
+using PrivateAI.SharedKernel.Tools;
+
 namespace PrivateAI.SharedKernel.Chat;
 
 /// <summary>
@@ -30,6 +32,9 @@ public interface IAnswerSource
     /// chooses, and if it chooses this source again, the two are searched together.
     /// </returns>
     QuestionRelation RelateToLast(string message) => QuestionRelation.New;
+
+    /// <summary>How what was looked up in it is shown; <c>null</c> for a source that looks nothing up.</summary>
+    ILookupView? Lookups => null;
 
     /// <summary>Whether the model reads what the user wants to be remembered (<see cref="IRememberedNotes"/>) with what this source gives it.</summary>
     NoteReading Notes => NoteReading.Never;

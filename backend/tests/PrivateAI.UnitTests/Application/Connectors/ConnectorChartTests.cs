@@ -30,6 +30,14 @@ public sealed class ConnectorChartTests
         Assert.Equal([120, 45, 210], series.Values);
     }
 
+    [Fact]
+    public void The_title_says_what_the_rows_are_per_and_the_file_what_the_numbers_are()
+    {
+        var (chart, _) = ConnectorChart.Build(new("group", "downtime_minutes", "Downtime") { Unit = "menit" }, "bar", Rows(Many(2)), per: "mesin");
+
+        Assert.Equal(("Downtime per mesin", "menit", "Downtime"), (chart!.Title, chart.Unit, Assert.Single(chart.Series).Name));
+    }
+
     [Theory]
     [InlineData("pie")]
     [InlineData(" Pie ")]

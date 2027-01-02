@@ -28,6 +28,12 @@ public sealed record MessageChart(ChartKind Kind, string Title, IReadOnlyList<st
 
     public IReadOnlyList<ChartSeries> Series { get; } = ValidSeries(Kind, Categories, Series);
 
+    /// <summary>What the values count or measure, for example "menit" or "%"; <c>null</c> when that is not known.</summary>
+    public string? Unit { get; init; }
+
+    /// <summary>Whether the values are times of day, in minutes after midnight.</summary>
+    public bool IsTimeOfDay { get; init; }
+
     private static string[] ValidCategories(IReadOnlyList<string> categories)
     {
         ArgumentNullException.ThrowIfNull(categories);

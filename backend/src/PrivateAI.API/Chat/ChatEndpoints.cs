@@ -169,8 +169,8 @@ internal static partial class ChatEndpoints
         ReplyConversationsFound found => new ConversationsEvent(EarlierConversationResponse.FromAll(found.Conversations)!),
         ReplyNotesUsed used => NotesEvent.From(used.Notes)!,
         ReplyText text => new TextDeltaEvent(text.Text),
-        ReplyToolCalled called => MessageToolCallResponse.From(called.ToolCall),
-        ReplyFinished finished => (object)MessageResponse.From(finished.AssistantMessage, finished.Label),
+        ReplyToolCalled called => MessageToolCallResponse.Of(called.Shown),
+        ReplyFinished finished => (object)MessageResponse.From(finished.AssistantMessage, finished.Label, finished.ToolCalls),
         _ => throw new UnreachableException($"Unhandled reply update {update.GetType().Name}."),
     });
 

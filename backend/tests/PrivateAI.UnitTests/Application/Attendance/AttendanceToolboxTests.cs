@@ -368,7 +368,8 @@ public sealed class AttendanceToolboxTests
         var result = await CountAsync(("per", "status"), ("jenis", "pie"), ("dari", "2026-12-01"), ("sampai", "2026-12-31"));
 
         var chart = result.Chart!;
-        Assert.Equal((ChartKind.Pie, "Jumlah hari per status (tanggal from 2026-12-01 to 2026-12-31)"), (chart.Kind, chart.Title));
+        Assert.Equal((ChartKind.Pie, "Jumlah hari per status"), (chart.Kind, chart.Title));
+        Assert.Contains("\"Jumlah hari per status (tanggal from 2026-12-01 to 2026-12-31)\"", result.Content, StringComparison.Ordinal);
         Assert.Equal([79, 2, 3], Assert.Single(chart.Series).Values);
         Assert.Equal(84, result.RecordCount);
         Assert.Contains("- Hadir: 79 hari (94%)", result.Content, StringComparison.Ordinal);

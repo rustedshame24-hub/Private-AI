@@ -208,7 +208,7 @@ public sealed class ConnectorToolbox(
         }
 
         var (chart, chartNote) = chartKind is null ? (null, null)
-            : tool.Settings.Chart is { } mapping ? ConnectorChart.Build(mapping, chartKind, result.Structured)
+            : tool.Settings.Chart is { } mapping ? ConnectorChart.Build(mapping, chartKind, result.Structured, per: NameOfGroup(tool, given))
             : (null, NoChartOfThis);
         if (chartKind is not null && chart is null)
         {
@@ -219,6 +219,10 @@ public sealed class ConnectorToolbox(
         return new ChatToolResult(
             chartNote is null ? content : $"{content}\n{chartNote}", Succeeded: true, RecordCount(result.Structured), chart);
     }
+
+    /// <summary>What the rows of a chart are per, as the user calls it.</summary>
+    private static string? NameOfGroup(ActiveTool tool, IReadOnlyDictionary<string, string> given) =>
+        tool.Settings.Chart?.By is { } by && given.TryGetValue(by, out var group) ? tool.Settings.Words[by].NameOf(group) : null;
 
     private static ChatTool Offered(ActiveTool tool) =>
         new(

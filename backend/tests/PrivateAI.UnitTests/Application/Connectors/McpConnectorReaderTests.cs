@@ -226,6 +226,39 @@ public sealed class McpConnectorReaderTests
     }
 
     [Fact]
+    public void A_tool_says_what_its_lookup_is_called_and_what_its_chart_counts_in()
+    {
+        var tool = McpConnectorReader.Read(FileName, WithShownStock).Tools["ringkasan_stok"];
+
+        Assert.Equal(new ConnectorLookupTitle("Stok", "Stok semua barang", "barang"), tool.Shown);
+        Assert.Equal(("pcs", "per"), (tool.Chart!.Unit, tool.Chart.By));
+    }
+
+    [Theory]
+    [InlineData("\"title\": \" Stok \", \"all\"", "\"all\"", "ringkasan_stok.shown.title")]
+    [InlineData("\"counts\": \"barang\"", "\"counts\": \" \"", "ringkasan_stok.shown.counts")]
+    [InlineData("\"all\": \"Stok semua barang\"", "\"all\": \"\"", "ringkasan_stok.shown.all")]
+    [InlineData("\"unit\": \" pcs \"", "\"unit\": \"\"", "ringkasan_stok.chart.unit")]
+    [InlineData("\"by\": \"per\"", "\"by\": \"rak\"", "ringkasan_stok.chart.by")]
+    public void What_the_user_is_shown_is_checked(string original, string replacement, string field)
+    {
+        Assert.Contains(original, WithShownStock, StringComparison.Ordinal);
+
+        Assert.Contains(field, Refused(WithShownStock.Replace(original, replacement, StringComparison.Ordinal)).Message, StringComparison.Ordinal);
+    }
+
+    private static string WithShownStock => Complete
+        .Replace("\"chart\": { \"label\": \"group\", \"value\": \"count\", \"title\": \"Stok\" }", """
+            "shown": { "title": " Stok ", "all": "Stok semua barang", "counts": "barang" },
+            "chart": { "label": "group", "value": "count", "title": "Stok", "unit": " pcs ", "by": "per" },
+            "words": { "per": "group" }
+            """, StringComparison.Ordinal)
+        .Replace("\"tools\": {", """
+            "words": { "group": { "label": "pengelompokan", "values": { "rack": ["rak"] } } },
+            "tools": {
+            """, StringComparison.Ordinal);
+
+    [Fact]
     public void Every_problem_is_named_at_once()
     {
         var error = Refused(Complete

@@ -25,7 +25,8 @@ public static class ConnectorChart
     /// <summary>The chart, and what the model is told about it; the note is set when it could not be drawn as asked.</summary>
     /// <param name="kind">What the model asked for: "pie" or "bar".</param>
     /// <param name="structured">The tool's structured result, with its rows in <c>rows</c>.</param>
-    public static (MessageChart? Chart, string? Note) Build(ConnectorChartMapping mapping, string kind, JsonElement? structured)
+    /// <param name="per">What the rows are per, for the title; <c>null</c> when that is not known.</param>
+    public static (MessageChart? Chart, string? Note) Build(ConnectorChartMapping mapping, string kind, JsonElement? structured, string? per = null)
     {
         ArgumentNullException.ThrowIfNull(mapping);
 
@@ -74,15 +75,16 @@ public static class ConnectorChart
             values.Add(value);
         }
 
-        var title = mapping.Title ?? mapping.Value;
-        var series = new[] { new ChartSeries(title, values) };
+        var name = mapping.Title ?? mapping.Value;
+        var title = per is null ? name : $"{name} per {per}";
+        var series = new[] { new ChartSeries(name, values) };
         if (asked == ChartKind.Pie && categories.Count > MaxPieSlices)
         {
-            return (new MessageChart(ChartKind.Bar, title, categories, series), string.Create(CultureInfo.InvariantCulture,
+            return (new MessageChart(ChartKind.Bar, title, categories, series) { Unit = mapping.Unit }, string.Create(CultureInfo.InvariantCulture,
                 $"The chart is drawn as bars, not a pie: {categories.Count} slices could not be told apart. Tell the user so."));
         }
 
-        return (new MessageChart(asked.Value, title, categories, series), null);
+        return (new MessageChart(asked.Value, title, categories, series) { Unit = mapping.Unit }, null);
     }
 
     private static (MessageChart? Chart, string? Note) NotDrawn(string reason) =>

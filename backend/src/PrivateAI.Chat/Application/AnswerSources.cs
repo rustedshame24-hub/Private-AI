@@ -1,5 +1,8 @@
 using PrivateAI.Chat.Application.Sources;
+using PrivateAI.Chat.Domain;
+using PrivateAI.SharedKernel.Charts;
 using PrivateAI.SharedKernel.Chat;
+using PrivateAI.SharedKernel.Tools;
 
 namespace PrivateAI.Chat.Application;
 
@@ -11,6 +14,7 @@ namespace PrivateAI.Chat.Application;
 public sealed class AnswerSources
 {
     private readonly Dictionary<SourceId, string> _labels;
+    private readonly Dictionary<SourceId, ILookupView> _lookups;
     private IReadOnlyList<IAnswerSource>? _offered;
 
     /// <exception cref="InvalidOperationException">Two sources share an id or a picker name, or plain chat is missing.</exception>
@@ -23,6 +27,7 @@ public sealed class AnswerSources
         RefuseDuplicates(registered, "picker name", source => source.Guide.Name);
         _labels = registered.ToDictionary(
             source => source.Info.Id, source => settings.Labels.GetValueOrDefault(source.Info.Id, source.Info.Label));
+        _lookups = registered.Where(source => source.Lookups is not null).ToDictionary(source => source.Info.Id, source => source.Lookups!);
         All = [.. registered.Where(source => !settings.TurnedOff.Contains(source.Info.Id))];
         PlainChat = All.OfType<ChatSource>().SingleOrDefault()
             ?? throw new InvalidOperationException("Plain chat is not registered: nothing would answer when no other source does.");
@@ -41,6 +46,23 @@ public sealed class AnswerSources
     /// <c>null</c> without one.
     /// </summary>
     public string? LabelOf(SourceId? id) => id is null ? null : _labels.GetValueOrDefault(id, id.Value);
+
+    /// <summary>
+    /// How the user is shown a tool call: in the words of its source, also of one that is turned off, and as it was called when the
+    /// source is no longer registered.
+    /// </summary>
+    /// <param name="askedOn">The user's date when it was asked.</param>
+    public ShownToolCall Show(SourceId? source, MessageToolCall toolCall, DateOnly askedOn)
+    {
+        ArgumentNullException.ThrowIfNull(toolCall);
+
+        var view = source is null ? null : _lookups.GetValueOrDefault(source);
+        var lookup = new Lookup(toolCall.Name, toolCall.Arguments, toolCall.Succeeded, toolCall.RecordCount, askedOn);
+        return new ShownToolCall(
+            toolCall,
+            view is null ? LookupText.AsCalled(lookup) : view.Describe(lookup),
+            toolCall.Chart is { } chart ? ChartColors.Of(chart, value => view?.PlaceOf(value)) : null);
+    }
 
     /// <summary>The sources the picker may choose from now.</summary>
     public async Task<IReadOnlyList<IAnswerSource>> OfferedAsync(CancellationToken cancellationToken)

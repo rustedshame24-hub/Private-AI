@@ -41,8 +41,24 @@ public sealed record ConnectorToolSettings(string? Sha256, ConnectorChartMapping
 
     /// <summary>The arguments that are the days of a period; <c>null</c> when the tool takes none.</summary>
     public ConnectorPeriod? Period { get; init; }
+
+    /// <summary>How what it looked up is called for the user; <c>null</c> to show the tool's own name.</summary>
+    public ConnectorLookupTitle? Shown { get; init; }
 }
+
+/// <summary>How what a tool looked up is called for the user.</summary>
+/// <param name="Title">What was looked up: "Daftar pesanan".</param>
+/// <param name="All">The same when nothing was narrowed: "Semua pesanan"; <c>null</c> for the title.</param>
+/// <param name="Counts">What its records are called: "pesanan"; <c>null</c> for the usual word.</param>
+public sealed record ConnectorLookupTitle(string Title, string? All, string? Counts);
 
 /// <summary>How a tool's structured rows become a chart: which column names the bars or slices and which holds their value.</summary>
 /// <param name="Title">The chart's title; the value column's name when <c>null</c>.</param>
-public sealed record ConnectorChartMapping(string Label, string Value, string? Title);
+public sealed record ConnectorChartMapping(string Label, string Value, string? Title)
+{
+    /// <summary>What the values are, such as "menit"; <c>null</c> when the title says it.</summary>
+    public string? Unit { get; init; }
+
+    /// <summary>The argument that says what the rows are per; <c>null</c> when they are always per the same.</summary>
+    public string? By { get; init; }
+}

@@ -4689,6 +4689,22 @@ Aturannya sama dengan R5: test dulu, hasilnya di-stage untuk dibaca, dan commit 
 | 3 | Hanya jawaban yang mengalir yang digambar ulang | Jumlah penggambaran ulang dihitung test |
 | 4 | Dokumen, ADR, dan percobaan dengan kedua model | Syarat section 10 |
 
+**Urutan kerja R6b** (ditulis 2027-01-01, setelah R6a di-merge):
+
+| # | Langkah | Selesai kalau |
+|---|---|---|
+| 1 | Kalimat pencarian, warna, dan satuan dari backend | Sistem rekaan dengan nama alat, argumen, dan status baru tampil benar. Test gagal kalau nama alat atau status muncul di kode frontend |
+| 2 | Grafik garis dan batang berdampingan | Jenisnya mengikuti kata pengguna. Jenis yang tidak dikenal frontend tampil sebagai tabel |
+| 3 | Angka utama, dan pesan status yang tepat | "42 karyawan" tampil besar kalau hasilnya tepat satu angka. Maintenance yang mati tidak lagi menyalahkan Ollama |
+| 4 | Diukur dengan kedua model, lalu dokumen dan ADR | Syarat section 10 |
+
+Yang ditentukan saat menulis urutan ini:
+
+- **Petunjuk untuk model diubah sesedikit mungkin.** Jenis grafik dibaca kode dari kata penggunanya ("garis", "lingkaran", "berdampingan"), dan pilihan model hanya dipakai kalau pengguna tidak menyebutnya. Petunjuk alatnya baru diubah kalau hasil ukurnya kurang.
+- **Kalimat dan warna dihitung saat percakapan dibaca,** jadi tidak ada yang perlu diubah di database, dan jawaban lama ikut memakainya.
+- **Satuan dan angka utama disimpan bersama hitungannya,** karena keduanya hanya diketahui saat data dihitung. Grafik lama tampil tanpa satuan, seperti sekarang.
+- **Ikut dibetulkan:** gambar PNG grafik selalu bertuliskan "Sumber: sistem HR", juga untuk data dari sistem lain.
+
 ### 12. Pelaksanaan
 
 **R6a langkah 1 (2027-01-01): tipe dari OpenAPI**

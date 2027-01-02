@@ -94,25 +94,34 @@ internal static class QueryResultChart
             values = [.. slices.Select(slice => slice.Value)];
         }
 
-        var field = measure.Field;
-        var (title, series) = measure.Kind switch
+        var series = measure.Kind switch
         {
-            MeasureKind.Count => ($"Jumlah {catalog.Noun} per {table.Field.Label}", Capital(catalog.Noun)),
-            MeasureKind.CountWhere => ($"Jumlah {measure.Condition!.Label} per {table.Field.Label}", Capital(measure.Condition.Label)),
-            MeasureKind.Distinct => ($"Jumlah {catalog.Distinct!.Noun} per {table.Field.Label}", Capital(catalog.Distinct.Noun)),
-            MeasureKind.Percent => ($"Persen {measure.Condition!.Label} per {table.Field.Label}", $"Persen {measure.Condition.Label}"),
-            MeasureKind.Average => ($"Rata-rata {field!.Label} per {table.Field.Label}", $"Rata-rata {field.Label}"),
-            MeasureKind.Highest => ($"{Capital(field!.Label)} tertinggi per {table.Field.Label}", $"{Capital(field.Label)} tertinggi"),
-            _ => ($"{Capital(field!.Label)} terendah per {table.Field.Label}", $"{Capital(field.Label)} terendah"),
+            MeasureKind.Count => QueryTitle.Capital(catalog.Noun),
+            MeasureKind.CountWhere => QueryTitle.Capital(measure.Condition!.Label),
+            MeasureKind.Distinct => QueryTitle.Capital(catalog.Distinct!.Noun),
+            _ => QueryTitle.Of(catalog, measure),
         };
         if (measure.IsNumber && rows.Any(row => row.Value!.Value % 1 != 0))
         {
             notes.Add("The bars are rounded to whole numbers; give the exact values from the lines below.");
         }
 
-        var chart = new MessageChart(kind, Titled(title, result), labels, [new ChartSeries(series, values)]);
-        return (chart, Drawn(chart, notes));
+        var chart = new MessageChart(kind, QueryTitle.Of(catalog, measure, [table.Field]), labels, [new ChartSeries(series, values)])
+        {
+            Unit = Unit(catalog, measure),
+            IsTimeOfDay = measure.Field?.IsTimeOfDay ?? false,
+        };
+        return (chart, Drawn(chart, result, notes));
     }
+
+    /// <summary>What the values are; <c>null</c> where the number says it, such as a year or a time of day.</summary>
+    private static string? Unit<T>(FieldCatalog<T> catalog, Measure<T> measure) => measure.Kind switch
+    {
+        MeasureKind.Count or MeasureKind.CountWhere => catalog.Noun,
+        MeasureKind.Distinct => catalog.Distinct!.Noun,
+        MeasureKind.Percent => "%",
+        _ => measure.Field!.Unit is { Length: > 0 } unit ? unit : null,
+    };
 
     /// <summary>What a group's bar or slice shows: its count (weighted), what meets the condition, or a value rounded to a whole number.</summary>
     private static int Drawn<T>(Measure<T> measure, GroupRow<T> row) => measure.Kind switch
@@ -164,10 +173,13 @@ internal static class QueryResultChart
 
         var chart = new MessageChart(
             ChartKind.Bar,
-            Titled($"Jumlah {catalog.Noun} per {table.Field.Label} dan {table.Second!.Label}", result),
+            QueryTitle.Of(catalog, result.Spec.Measure, [table.Field, table.Second!]),
             [.. rows.Select(row => row.Label)],
-            [.. columns.Select(column => new ChartSeries(column.Label, [.. rows.Select(row => catalog.Weigh(row.Split[column.Index]))]))]);
-        return (chart, Drawn(chart, notes));
+            [.. columns.Select(column => new ChartSeries(column.Label, [.. rows.Select(row => catalog.Weigh(row.Split[column.Index]))]))])
+        {
+            Unit = Unit(catalog, result.Spec.Measure),
+        };
+        return (chart, Drawn(chart, result, notes));
     }
 
     private static string NothingRecorded<T>(FieldCatalog<T> catalog) =>
@@ -176,15 +188,16 @@ internal static class QueryResultChart
     private static string TooManyBars(int bars, int most) => string.Create(CultureInfo.InvariantCulture,
         $"No chart was drawn: it would need {bars} bars, more than {most}; ask the user to narrow the question.");
 
-    /// <summary>The title, with what the data was narrowed to: "Jumlah barang per umur (rak A)".</summary>
+    /// <summary>
+    /// The title as the model is told it, with what the data was narrowed to: "Jumlah barang per umur (rak A)". The user is told that
+    /// above the chart, in their own language.
+    /// </summary>
     private static string Titled<T>(string title, QueryResult<T> result) =>
         result.Filters.Count > 0 ? $"{title} ({string.Join(", ", result.Filters)})" : title;
 
-    private static string Drawn(MessageChart chart, List<string> notes)
+    private static string Drawn<T>(MessageChart chart, QueryResult<T> result, List<string> notes)
     {
         var kind = chart.Kind == ChartKind.Pie ? "pie" : chart.Series.Count > 1 ? "stacked bar" : "bar";
-        return string.Join("\n", notes.Append($"A {kind} chart \"{chart.Title}\" of the data below was drawn for the user."));
+        return string.Join("\n", notes.Append($"A {kind} chart \"{Titled(chart.Title, result)}\" of the data below was drawn for the user."));
     }
-
-    private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

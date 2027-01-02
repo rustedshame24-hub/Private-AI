@@ -1132,7 +1132,8 @@
       "ChartSeriesResponse": {
         "required": [
           "name",
-          "values"
+          "values",
+          "color"
         ],
         "type": "object",
         "properties": {
@@ -1146,6 +1147,14 @@
               "format": "int32"
             },
             "description": "One count per category of the chart, in the same order."
+          },
+          "color": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The color of the series, for a chart with several: see CategoryColors.",
+            "format": "int32"
           }
         }
       },
@@ -2141,7 +2150,10 @@
           "kind",
           "title",
           "categories",
-          "series"
+          "series",
+          "categoryColors",
+          "unit",
+          "isTimeOfDay"
         ],
         "type": "object",
         "properties": {
@@ -2161,13 +2173,35 @@
             "items": {
               "type": "string"
             },
-            "description": "Slices or bars, in drawing order, for example \"Hadir\", \"Sakit\", \"Cuti\"."
+            "description": "Slices or bars, in drawing order, for example \"Terkirim\", \"Tertunda\", \"Batal\"."
           },
           "series": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ChartSeriesResponse"
             }
+          },
+          "categoryColors": {
+            "type": "array",
+            "items": {
+              "type": [
+                "null",
+                "integer"
+              ],
+              "format": "int32"
+            },
+            "description": "The color of each category, for a chart with one series: a place in the palette from 1, or null for the color of what has no place\nof its own. A value such as a status has the same color in every chart."
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What the values are, such as \"menit\" or \"%\"; null when that is not known or the values say it."
+          },
+          "isTimeOfDay": {
+            "type": "boolean",
+            "description": "Whether the values are times of day, in minutes after midnight."
           }
         },
         "description": "A chart to draw under a reply. Each series has one value per category: a pie has one series (one slice per\ncategory); a bar chart has one bar per category, stacked from its series."
@@ -2474,7 +2508,10 @@
           "arguments",
           "succeeded",
           "recordCount",
-          "chart"
+          "chart",
+          "description",
+          "from",
+          "to"
         ],
         "type": "object",
         "properties": {
@@ -2506,6 +2543,29 @@
                 "$ref": "#/components/schemas/MessageChartResponse"
               }
             ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What was looked up, in a sentence for the user: \"Pesanan rak A, 1–18 Des 2026: 42 pesanan\". Null for a tool that looked nothing up,\nsuch as one that says what can be asked; there is then nothing to show."
+          },
+          "from": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "First day of the period it is about; null without one.",
+            "format": "date"
+          },
+          "to": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Last day of the period it is about; null without one.",
+            "format": "date"
           }
         },
         "description": "A tool the model ran, for example a lookup of orders. Also the data of the \"toolCall\" event.\nThe tool's records are not included: they may hold personal data, and the reply says what mattered."
